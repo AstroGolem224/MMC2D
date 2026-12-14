@@ -43,12 +43,21 @@ var _coop_enemy_seq: int = 0
 var _coop_boss_next_t: float = -1.0
 var _coop_boss_cd_accum: float = 0.0
 
+var _wrap_map_data: WrapMapData = null
+var _wrap_renderer: WrapMapRenderer = null
+var _wrap_controller: WrapWorldController = null
+
 @onready var player: CharacterBody2D = $Room/Player
 @onready var room: Node2D = $Room
 @onready var hud_layer: CanvasLayer = $UI
 ## MMCHud ist ein CanvasLayer (nicht Control) — Typ muss Node bleiben, damit die
 ## Zuweisung nicht an Type-Mismatch scheitert.
 @onready var _hud: Node = get_node_or_null("UI/HUD")
+
+
+## Override in biome subclasses to activate the new seamless wrap-around map.
+func _get_wrap_map_id() -> String:
+	return ""
 
 
 ## Load BiomeData sidecar for this arena and push tracks to MusicManager.
@@ -323,10 +332,14 @@ func _restore_player_state() -> void:
 
 
 func _setup_camera() -> void:
+	if not _get_wrap_map_id().is_empty():
+		return
 	ArenaBootstrap.setup_camera(player, int(_get_wall_top_y()), int(_get_wall_bottom_y()), -100000, 100000)
 
 
 func _setup_walls() -> void:
+	if not _get_wrap_map_id().is_empty():
+		return
 	# Wand-z_index folgt dem y-Sort der Charaktere (z = int(y * 0.25)).
 	# Top-Wand: z eine Stufe UNTER dem Player am inneren Wandrand → Player zeichnet
 	# immer davor, auch in tiefen Korridoren wie Kantine (top_y = -420).
@@ -367,7 +380,44 @@ func _setup_music() -> void:
 	MusicManager.play_arena()
 
 
+func _setup_wrap_map(biome_id: String) -> bool:
+	var data := WrapMapData.load_for_biome(biome_id)
+	if not data:
+		return false
+	for old_name in ["Floor", "RoomDecorator", "Walls"]:
+		var old_n := room.get_node_or_null(old_name)
+		if old_n:
+			old_n.visible = false
+			room.remove_child(old_n)
+			old_n.queue_free()
+	_wrap_map_data = data
+	_wrap_renderer = WrapMapRenderer.new()
+	_wrap_renderer.name = "WrapMapRenderer"
+	room.add_child(_wrap_renderer)
+	_wrap_renderer.setup_from_data(_wrap_map_data)
+	_wrap_controller = WrapWorldController.new()
+	_wrap_controller.name = "WrapWorldController"
+	room.add_child(_wrap_controller)
+	_wrap_controller.setup(room, player, _wrap_map_data, _wrap_renderer)
+	return true
+
+
+func _get_wrap_spawn_position() -> Vector2:
+	if not _wrap_map_data or not is_instance_valid(player):
+		return Vector2.ZERO
+	var cam := player.get_node_or_null("Camera2D") as Camera2D
+	var vp := get_viewport().get_visible_rect().size
+	var zoom_x := cam.zoom.x if cam else 2.2
+	var zoom_y := cam.zoom.y if cam else 2.2
+	var half_w := (vp.x / maxf(0.1, zoom_x)) * 0.5
+	var half_h := (vp.y / maxf(0.1, zoom_y)) * 0.5
+	return _wrap_map_data.find_safe_spawn_position(player.global_position, half_w, half_h)
+
+
 func _setup_floor() -> void:
+	var wrap_id := _get_wrap_map_id()
+	if not wrap_id.is_empty() and _setup_wrap_map(wrap_id):
+		return
 	var old_floor := room.get_node_or_null("Floor")
 	if old_floor:
 		old_floor.visible = false
@@ -780,6 +830,8 @@ func _rpc_sync_boss_countdown(next_boss_t: float) -> void:
 
 
 func _get_spawn_position() -> Vector2:
+	if _wrap_map_data:
+		return _get_wrap_spawn_position()
 	var cam := player.get_node_or_null("Camera2D") as Camera2D
 	var half_w := 500.0
 	if cam:

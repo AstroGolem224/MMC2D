@@ -1,5 +1,44 @@
 # Changelog — Meat Machine Cycle
 
+## v0.4 (MMC2D_v0.4) — 2026-12-14 · Wrap-Around-Maps für alle 9 Biome
+
+Abzweigung von MMC2D v0.34 (`f6e6878b3`) mit komplett neuen, nahtlosen Wrap-Around-Maps
+inklusive gebackener Böden, 3/4-Wände, gebackener Props und Live-Animationen für alle
+9 Kampagnen-Biome.
+
+### Added
+
+- **Nahtlose Wrap-Around-Maps für alle 9 Biome** (`assets/wrap_maps/*_{base,wall_top}.png`,
+  `data/wrap_maps/*.json`) erzeugt über `tools/generate_wrap_maps.py`:
+  - **7× 2D-Torus (`3072×3072 px`, X+Y-Wrap):** Büro-Komplex, Penthouse-Etage, Recycling-Anlage,
+    FleshTek Labor, FleshTek Außenstelle, Firmenfitnessstudio, Die Cloud.
+  - **2× Horizontale Tube (`3072×1152 px`, X-Wrap, feste Nord-/Südwände):** Server-Katakomben,
+    Die Kantine.
+- **Godot Wrap-Around-Runtime (`scripts/rooms/wrap_map/`):**
+  - `WrapMapData` (JSON-Loader, Wrap-Mathematik, Begehbarkeit, Kantine-Pfützen, sichere Spawns).
+  - `WrapMapRenderer` (3×3 Torus / 3×1 Tube Kachel-Rendering + `wall_top`-Overlay + Layer-1-Collider
+    getrennt nach `map_wall` und `low_prop`+`decoration`).
+  - `WrapMapAnimator` (gebatchte ~24-FPS-Animationen für 25 Effekttypen: CRT-Flackern,
+    Glasfaser-Impulse, Server-LEDs, Kühltanks, Gold-Schimmer, Suppenkessel, Förderbänder,
+    Schredder-Walzen, Verbrennungsglut, Augapfel-Tank, Bio-Adern, Inkubator, Tentakel,
+    Sprintbahn, Neon-Kettlebell, Matrix-Code, Datenstrom-Brücken, 404-Beacons, GPU-Lüfter u. a.).
+  - `WrapWorldController` (atomarer World-Shift mit `0.00 px` Kamerasprung beim Kachelwechsel,
+    Offscreen-Wrap für Gegner/Pickups/Destructibles, feste Slots für zerstörbare Wasserspender
+    und Snack-Automaten).
+- **Automatisierte Verifikation (`tests/wrap_map/test_wrap_maps.tscn`):** 85 Assertions zu
+  Topologie, Spawn-Sicherheit, 9-Kachel-Rendering, World-Shift, Offscreen-Wrap, Projektil-Wandstopp
+  vs. Prop-Überflug und Kantine-Pfützen (`85 passed / 0 failed`).
+
+### Changed
+
+- **Abgestufte Projektil-Kollision:** Architektur-Wände (`map_wall`) blocken Bewegung sowie
+  Spieler- und Gegner-Projektile; flache gebackene Props (`low_prop`) blocken nur Bewegung,
+  Projektile fliegen darüber hinweg.
+- **Gegner-Navigation (`scripts/enemies/states/enemy_chase.gd`):** Tangentiales Wall-Sliding
+  bei Wandkontakt ergänzt.
+
+---
+
 ## v0.27 — 2026-06-21 · Koop-Multiplayer (LAN, 1–4 Spieler)
 
 Kompletter kooperativer Multiplayer-Modus: voller Kampagnen-Run mit bis zu 4 Spielern

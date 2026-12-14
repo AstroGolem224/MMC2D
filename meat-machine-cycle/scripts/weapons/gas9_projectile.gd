@@ -24,6 +24,7 @@ func _ready() -> void:
 	z_index = 4096
 	monitoring = true
 	area_entered.connect(_on_area_entered)
+	body_entered.connect(_on_body_entered)
 	var spr := Sprite2D.new()
 	spr.texture = _PELLET_TEX
 	spr.scale = Vector2.ONE * (34.0 / float(_PELLET_TEX.get_width()))
@@ -77,6 +78,14 @@ func _on_area_entered(area: Area2D) -> void:
 		var hurtbox := area as Hurtbox
 		var dir := (hurtbox.global_position - global_position).normalized()
 		hurtbox.receive_hit(_damage, 30.0, dir, self)
+		_explode()
+
+
+func _on_body_entered(body: Node2D) -> void:
+	if _hit:
+		return
+	if body.is_in_group("map_wall"):
+		_hit = true
 		_explode()
 
 

@@ -288,7 +288,13 @@ func _clamp_spawn_y(y: float) -> float:
 	return clampf(y, safe_min, safe_max)
 
 
+func _get_wrap_map_id() -> String:
+	return "04_kantine"
+
+
 func _get_spawn_position() -> Vector2:
+	if _wrap_map_data:
+		return _get_wrap_spawn_position()
 	if not player:
 		return Vector2.ZERO
 	var angle := randf() * TAU

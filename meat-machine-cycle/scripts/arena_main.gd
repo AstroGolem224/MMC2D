@@ -290,7 +290,13 @@ func _setup_music() -> void:
 	MusicManager.play_arena()
 
 
+func _get_wrap_map_id() -> String:
+	return "01_buero"
+
+
 func _setup_floor() -> void:
+	if _setup_wrap_map("01_buero"):
+		return
 	## Alten Floor-Node entfernen falls vorhanden (z.B. statischer Szene-Floor).
 	var old_floor := room.get_node_or_null("Floor")
 	if old_floor:
@@ -302,6 +308,12 @@ func _setup_floor() -> void:
 
 
 func _setup_decorator() -> void:
+	if _wrap_map_data != null:
+		var old_d := room.get_node_or_null("RoomDecorator")
+		if old_d:
+			room.remove_child(old_d)
+			old_d.queue_free()
+		return
 	var old_deco := room.get_node_or_null("RoomDecorator")
 	if old_deco:
 		room.remove_child(old_deco)
@@ -724,6 +736,8 @@ func _cleanup_gems() -> void:
 
 
 func _get_spawn_position() -> Vector2:
+	if _wrap_map_data:
+		return _get_wrap_spawn_position()
 	var angle := randf() * TAU
 	var dist := randf_range(SPAWN_DISTANCE_MIN, SPAWN_DISTANCE_MAX)
 	return player.global_position + Vector2(cos(angle), sin(angle)) * dist

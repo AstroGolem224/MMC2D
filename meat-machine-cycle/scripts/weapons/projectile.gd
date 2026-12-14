@@ -342,10 +342,10 @@ func _spawn_impact(enemy_category: int = -1) -> void:
 func _ready() -> void:
 	if is_player_projectile:
 		collision_layer = 1 << 5  # Layer 6: Player Hitbox
-		collision_mask = (1 << 4) | 1  # Layer 5: Enemy Hurtbox + Layer 1: Decorations
+		collision_mask = (1 << 4) | 1  # Layer 5: Enemy Hurtbox + Layer 1: Walls/Decorations
 	else:
 		collision_layer = 1 << 6  # Layer 7: Enemy Hitbox
-		collision_mask = 1 << 3   # Layer 4: Player Hurtbox
+		collision_mask = (1 << 3) | 1  # Layer 4: Player Hurtbox + Layer 1: Map Walls
 	## Projektile rendern ueber allen anderen Objekten (Characters clampen z_index
 	## auf ±4095, Decorator ebenso — 4096 garantiert Topmost).
 	z_as_relative = false
@@ -865,7 +865,11 @@ func _spawn_splits(hit_target: Node) -> void:
 func _on_body_entered(body: Node2D) -> void:
 	if _hit:
 		return
-	if is_player_projectile and body is DestructibleDecoration:
+	if body.is_in_group("map_wall"):
+		_hit = true
+		_spawn_impact()
+		_despawn()
+	elif is_player_projectile and body is DestructibleDecoration:
 		_hit = true
 		body._on_hit(damage, knockback_force, -_direction, self)
 		_spawn_impact()

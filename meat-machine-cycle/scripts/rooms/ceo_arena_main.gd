@@ -140,7 +140,13 @@ func _setup_camera() -> void:
 
 
 ## 360-Grad-Spawn um den Spieler herum (wie Buero-Arena).
+func _get_wrap_map_id() -> String:
+	return "03_ceo"
+
+
 func _get_spawn_position() -> Vector2:
+	if _wrap_map_data:
+		return _get_wrap_spawn_position()
 	var angle := randf() * TAU
 	var dist := randf_range(SPAWN_DISTANCE_MIN, SPAWN_DISTANCE_MAX)
 	return player.global_position + Vector2(cos(angle), sin(angle)) * dist

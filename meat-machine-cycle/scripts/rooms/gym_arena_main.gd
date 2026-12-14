@@ -312,7 +312,13 @@ func _show_boss_label(text: String) -> void:
 	tween.tween_callback(label.queue_free)
 
 
+func _get_wrap_map_id() -> String:
+	return "08_gym"
+
+
 func _get_spawn_position() -> Vector2:
+	if _wrap_map_data:
+		return _get_wrap_spawn_position()
 	if not player:
 		return Vector2.ZERO
 	var angle := randf() * TAU

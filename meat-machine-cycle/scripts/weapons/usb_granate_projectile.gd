@@ -33,6 +33,14 @@ func _ready() -> void:
 	z_index = 4096
 	monitoring = true
 	area_entered.connect(_on_area_entered)
+	body_entered.connect(func(body: Node2D) -> void:
+		if not _landed and not _exploded and body.is_in_group("map_wall"):
+			_landed = true
+			if has_method("_explode"):
+				call("_explode")
+			else:
+				queue_free()
+	)
 	_proj_sprite = Sprite2D.new()
 	_proj_sprite.texture = _USB_TEX
 	_proj_sprite.scale = Vector2.ONE * (27.5 / float(_USB_TEX.get_width()))

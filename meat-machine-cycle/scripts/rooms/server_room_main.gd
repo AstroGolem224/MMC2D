@@ -176,8 +176,14 @@ func _get_wall_top_y() -> float:
 func _get_wall_bottom_y() -> float:
 	return 320.0
 
+func _get_wrap_map_id() -> String:
+	return "02_server"
+
+
 ## Server-Racks oben und unten als dunkle Teal-Barrieren (gemaess GDD-Schlauch-Design).
 func _setup_walls() -> void:
+	if not _get_wrap_map_id().is_empty():
+		return
 	var top_y := _get_wall_top_y()
 	var bot_y := _get_wall_bottom_y()
 	var top_z := clampi(int(top_y * 0.25) - 1, -4095, 4096)

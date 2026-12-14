@@ -33,7 +33,13 @@ func launch(direction: Vector2, damage: float) -> void:
 
 
 func _ready() -> void:
+	collision_mask |= 1
 	area_entered.connect(_on_area_entered)
+	body_entered.connect(func(body: Node2D) -> void:
+		if not _hit and body.is_in_group("map_wall"):
+			_hit = true
+			queue_free()
+	)
 
 
 func _physics_process(delta: float) -> void:

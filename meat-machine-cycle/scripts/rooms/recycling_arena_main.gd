@@ -1,4 +1,4 @@
-﻿## recycling_arena_main.gd
+## recycling_arena_main.gd
 ## Recycling -- Biom 04 Arena.
 ## 6 Minuten Wave-Run. 3 Gegner-Typen: Ausgestossener, Schrottsammler, Flickmacher.
 ## 3 Boss-Wellen: Fleischwolf-KI (2min) → Schrottgolem (4min) → Aktenvernichter (6min).
@@ -323,7 +323,13 @@ func _spawn_enemy(_progress: float) -> void:
 	enemy.global_position = _get_spawn_position()
 
 
+func _get_wrap_map_id() -> String:
+	return "05_recycling"
+
+
 func _get_spawn_position() -> Vector2:
+	if _wrap_map_data:
+		return _get_wrap_spawn_position()
 	if not player:
 		return Vector2.ZERO
 	var angle := randf() * TAU

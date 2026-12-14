@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/wrap_map/test_wrap_maps.gd" id="1"]
+
+[node name="TestWrapMaps" type="Node"]
+script = ExtResource("1")

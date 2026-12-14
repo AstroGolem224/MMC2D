@@ -130,8 +130,12 @@ func _get_next_boss_time() -> float:
 
 func _process(delta: float) -> void:
 	super._process(delta)
-	if _fleshtek_floor and _wave_timer > 0.0:
-		_fleshtek_floor.set_corruption(minf(_wave_timer / 540.0, 1.0))
+	if _wave_timer > 0.0:
+		var corr := minf(_wave_timer / 540.0, 1.0)
+		if _fleshtek_floor:
+			_fleshtek_floor.set_corruption(corr)
+		if _wrap_renderer:
+			_wrap_renderer.set_corruption(corr)
 	# Phase 2: Boss-Spawn host-gaten (analog server_room/CEO) — sonst spawnt JEDER Peer Bosse.
 	# Der gesamte Boss-Sequenz-State (_boss_wave, _next_boss_spawn_time, _on_boss_died) ist
 	# host-autoritativ; Clients erhalten die Bosse via _rpc_spawn_boss. Im SP nie aktiv.
@@ -340,7 +344,13 @@ func _spawn_enemy(_progress: float) -> void:
 	enemy.global_position = _get_spawn_position()
 
 
+func _get_wrap_map_id() -> String:
+	return "06_fleshtek"
+
+
 func _get_spawn_position() -> Vector2:
+	if _wrap_map_data:
+		return _get_wrap_spawn_position()
 	if not player:
 		return Vector2.ZERO
 	var angle := randf() * TAU

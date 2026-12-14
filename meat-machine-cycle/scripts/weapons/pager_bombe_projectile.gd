@@ -28,6 +28,10 @@ func _ready() -> void:
 	z_index = 4096
 	monitoring = true
 	area_entered.connect(_on_area_entered)
+	body_entered.connect(func(body: Node2D) -> void:
+		if not _landed and body.is_in_group("map_wall"):
+			_landed = true
+	)
 	_bomb_sprite = Sprite2D.new()
 	_bomb_sprite.texture = _BOMB_TEX
 	_bomb_sprite.scale = Vector2.ONE * (14.3 / float(_BOMB_TEX.get_width()))

@@ -10,8 +10,8 @@ config_version=5
 
 [application]
 
-config/name="Meat-Machine-Cycle"
-config/version="0.34"
+config/name="MMC2D_v0.4"
+config/version="0.4"
 run/main_scene="res://scenes/ui/epilepsy_warning_screen.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.png"
