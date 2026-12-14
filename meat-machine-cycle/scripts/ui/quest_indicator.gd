@@ -22,6 +22,13 @@ var _active_poi: Node2D = null
 var _active_type: int = -1
 var _pulse_t: float = 0.0
 var _bob_t: float = 0.0
+var _router: WrapMapRouter = null
+var _minimap: WrapMinimap = null
+
+
+func setup_navigation(p_router: WrapMapRouter, p_minimap: WrapMinimap = null) -> void:
+	_router = p_router
+	_minimap = p_minimap
 
 
 func _ready() -> void:
@@ -110,12 +117,28 @@ func _clamp_to_edge(screen_pos: Vector2, viewport_size: Vector2) -> Vector2:
 
 
 func _avoid_hud_corners(edge_pos: Vector2, viewport_size: Vector2) -> Vector2:
-	# Keep edge indicator clear of top-right timer/mod strip and bottom-left portrait/HP bars.
+	# Keep edge indicator clear of top-right StatsRow, WrapMinimap, and bottom-left portrait/HP bars.
 	var p := edge_pos
-	if p.x > viewport_size.x - 360.0 and p.y < 110.0:
-		p.y = maxf(p.y, 118.0)
-	if p.x < 340.0 and p.y > viewport_size.y - 125.0:
-		p.y = minf(p.y, viewport_size.y - 134.0)
+	var mm: WrapMinimap = _minimap
+	if not is_instance_valid(mm):
+		var mms := get_tree().get_nodes_in_group("wrap_minimap")
+		if not mms.is_empty() and mms[0] is WrapMinimap:
+			mm = mms[0] as WrapMinimap
+	if is_instance_valid(mm):
+		var mm_rect := mm.get_hud_rect().grow(22.0)
+		if mm_rect.has_point(p):
+			# Push arrow below the minimap if sitting on the right edge, else left of it.
+			if p.x >= viewport_size.x - EDGE_MARGIN - 24.0:
+				p.y = maxf(p.y, mm_rect.end.y + 12.0)
+			else:
+				p.x = minf(p.x, mm_rect.position.x - 12.0)
+	if p.x > viewport_size.x - 600.0 and p.y < 126.0:
+		if p.x >= viewport_size.x - EDGE_MARGIN - 24.0:
+			p.y = maxf(p.y, 132.0)
+		else:
+			p.x = minf(p.x, viewport_size.x - 610.0)
+	if p.x < 420.0 and p.y > viewport_size.y - 190.0:
+		p.y = minf(p.y, viewport_size.y - 200.0)
 	return p
 
 
@@ -145,7 +168,15 @@ func _draw() -> void:
 		_draw_tag(Loc.t(LABELS[_active_type]), tip - Vector2(0.0, 62.0), color, alpha)
 		return
 
-	var edge_pos := _avoid_hud_corners(_clamp_to_edge(screen, viewport_size), viewport_size)
+	var center := viewport_size * 0.5
+	var aim_screen := screen
+	var player := _followed_player()
+	if _router != null and is_instance_valid(player):
+		var heading := _router.heading_for(player.global_position, _active_poi, poi_pos)
+		if heading.length_squared() > 0.001:
+			aim_screen = center + heading * 1000.0
+
+	var edge_pos := _avoid_hud_corners(_clamp_to_edge(aim_screen, viewport_size), viewport_size)
 	# Avoid overlapping an active off-screen boss arrow on the same corridor ray.
 	if get_tree().get_node_count_in_group("boss") > 0:
 		for boss in get_tree().get_nodes_in_group("boss"):
@@ -157,12 +188,10 @@ func _draw() -> void:
 			var boss_edge := _clamp_to_edge(boss_screen, viewport_size)
 			var gap := (edge_pos - boss_edge).abs()
 			if gap.x < 140.0 and gap.y < 60.0:
-				var middle := viewport_size * 0.5
-				edge_pos = edge_pos.move_toward(middle, minf(150.0, edge_pos.distance_to(middle) * 0.42))
+				edge_pos = edge_pos.move_toward(center, minf(150.0, edge_pos.distance_to(center) * 0.42))
 				break
 
-	var center := viewport_size * 0.5
-	var angle := (screen - edge_pos).angle()
+	var angle := (aim_screen - center).angle()
 	var label_angle := (edge_pos - center).angle()
 	_draw_pointer(edge_pos, angle, color, alpha)
 	var tag_center := edge_pos + Vector2(-ARROW_SIZE * 2.0, 0.0).rotated(label_angle)

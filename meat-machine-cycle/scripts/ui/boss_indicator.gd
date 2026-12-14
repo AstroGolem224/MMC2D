@@ -12,9 +12,17 @@ const PIXEL_FONT := preload("res://assets/fonts/iceland_regular.ttf")
 
 var _bosses: Array[Node2D] = []
 var _pulse_t: float = 0.0
+var _router: WrapMapRouter = null
+var _minimap: WrapMinimap = null
+
+
+func setup_navigation(p_router: WrapMapRouter, p_minimap: WrapMinimap = null) -> void:
+	_router = p_router
+	_minimap = p_minimap
 
 
 func _ready() -> void:
+	add_to_group("boss_indicator")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if EventBus:
@@ -78,7 +86,12 @@ func _draw() -> void:
 		return
 	var viewport_size := get_viewport_rect().size
 	var zoom: Vector2 = camera.zoom
-	var cam_pos := camera.global_position
+	var cam_pos := camera.get_screen_center_position()
+	var center := viewport_size * 0.5
+	var screen_box := Rect2(Vector2.ONE * 24.0, viewport_size - Vector2.ONE * 48.0)
+	var player: Node2D = null
+	if PlayerQueryCache:
+		player = PlayerQueryCache.get_player()
 
 	for boss in _bosses:
 		if not is_instance_valid(boss):
@@ -87,14 +100,36 @@ func _draw() -> void:
 		if not is_finite(boss_pos.x) or not is_finite(boss_pos.y):
 			continue
 		var offset := boss_pos - cam_pos
-		var screen_pos := viewport_size * 0.5 + Vector2(offset.x * zoom.x, offset.y * zoom.y)
+		var screen_pos := center + Vector2(offset.x * zoom.x, offset.y * zoom.y)
+		var aim_pos := screen_pos
+		if _router != null and is_instance_valid(player) and not screen_box.has_point(screen_pos):
+			var heading := _router.heading_for(player.global_position, boss, boss_pos)
+			if heading.length_squared() > 0.001:
+				aim_pos = center + heading * 1000.0
 
-		var edge_pos := _clamp_to_edge(screen_pos, viewport_size)
-		var angle := (screen_pos - viewport_size * 0.5).angle()
+		var edge_pos := _avoid_minimap(_clamp_to_edge(aim_pos, viewport_size), viewport_size)
+		var angle := (aim_pos - center).angle()
 		# Pulse zwischen 0.55 und 1.0 — aggressiver als der ruhige Enemy-Indicator
 		var alpha := 0.55 + 0.45 * absf(sin(_pulse_t))
 		_draw_boss_arrow(edge_pos, angle, alpha)
 		_draw_boss_label(edge_pos, angle, alpha)
+
+
+func _avoid_minimap(edge_pos: Vector2, viewport_size: Vector2) -> Vector2:
+	var p := edge_pos
+	var mm: WrapMinimap = _minimap
+	if not is_instance_valid(mm):
+		var mms := get_tree().get_nodes_in_group("wrap_minimap")
+		if not mms.is_empty() and mms[0] is WrapMinimap:
+			mm = mms[0] as WrapMinimap
+	if is_instance_valid(mm):
+		var mm_rect := mm.get_hud_rect().grow(24.0)
+		if mm_rect.has_point(p):
+			if p.x >= viewport_size.x - EDGE_MARGIN - 24.0:
+				p.y = maxf(p.y, mm_rect.end.y + 14.0)
+			else:
+				p.x = minf(p.x, mm_rect.position.x - 14.0)
+	return p
 
 
 func _clamp_to_edge(screen_pos: Vector2, viewport_size: Vector2) -> Vector2:

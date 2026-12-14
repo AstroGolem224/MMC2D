@@ -15,7 +15,9 @@ var base_texture_path: String = ""
 var wall_top_texture_path: String = ""
 
 var wall_rects: Array[Rect2] = []
+var wall_kinds: Array[String] = []
 var low_prop_rects: Array[Rect2] = []
+var low_prop_kinds: Array[String] = []
 var slippery_rects: Array[Rect2] = []
 var destructible_slots: Array[Dictionary] = []
 var animated_props: Array[Dictionary] = []
@@ -51,9 +53,11 @@ static func load_for_biome(id: String) -> WrapMapData:
 	for r in d.get("wall_rects", []):
 		if r is Dictionary:
 			data.wall_rects.append(Rect2(float(r["x"]), float(r["y"]), float(r["w"]), float(r["h"])))
+			data.wall_kinds.append(str(r.get("kind", "solid")))
 	for r in d.get("low_prop_rects", []):
 		if r is Dictionary:
 			data.low_prop_rects.append(Rect2(float(r["x"]), float(r["y"]), float(r["w"]), float(r["h"])))
+			data.low_prop_kinds.append(str(r.get("kind", "prop")))
 	for r in d.get("slippery_rects", []):
 		if r is Dictionary:
 			data.slippery_rects.append(Rect2(float(r["x"]), float(r["y"]), float(r["w"]), float(r["h"])))
@@ -72,18 +76,52 @@ func wrap_point(p: Vector2) -> Vector2:
 	return Vector2(rx, ry)
 
 
+## Shortest displacement vector from `from_pos` to `to_pos` respecting Torus/Tube wrapping.
+func shortest_delta(from_pos: Vector2, to_pos: Vector2) -> Vector2:
+	var dx := fposmod(to_pos.x - from_pos.x + width * 0.5, width) - width * 0.5
+	var dy := to_pos.y - from_pos.y
+	if wrap_y:
+		dy = fposmod(dy + height * 0.5, height) - height * 0.5
+	return Vector2(dx, dy)
+
+
 func is_point_walkable(world_pos: Vector2, margin: float = 24.0) -> bool:
 	var p := wrap_point(world_pos)
 	if not wrap_y:
 		if p.y < margin or p.y > height - margin:
 			return false
 	for r in wall_rects:
-		if r.grow(margin).has_point(p):
+		if _rect_contains_wrapped(r, p, margin):
 			return false
 	for r in low_prop_rects:
-		if r.grow(margin).has_point(p):
+		if _rect_contains_wrapped(r, p, margin):
 			return false
 	return true
+
+
+func _rect_contains_wrapped(r: Rect2, p: Vector2, margin: float) -> bool:
+	var expanded := r.grow(margin)
+	if expanded.has_point(p):
+		return true
+	# Handle periodic wrap when an obstacle sits within `margin` of a seam (0 or W/H).
+	if expanded.position.x < 0.0 and expanded.has_point(Vector2(p.x - width, p.y)):
+		return true
+	if expanded.end.x > width and expanded.has_point(Vector2(p.x + width, p.y)):
+		return true
+	if wrap_y:
+		if expanded.position.y < 0.0 and expanded.has_point(Vector2(p.x, p.y - height)):
+			return true
+		if expanded.end.y > height and expanded.has_point(Vector2(p.x, p.y + height)):
+			return true
+		if expanded.position.x < 0.0 and expanded.position.y < 0.0 and expanded.has_point(Vector2(p.x - width, p.y - height)):
+			return true
+		if expanded.end.x > width and expanded.end.y > height and expanded.has_point(Vector2(p.x + width, p.y + height)):
+			return true
+		if expanded.position.x < 0.0 and expanded.end.y > height and expanded.has_point(Vector2(p.x - width, p.y + height)):
+			return true
+		if expanded.end.x > width and expanded.position.y < 0.0 and expanded.has_point(Vector2(p.x + width, p.y - height)):
+			return true
+	return false
 
 
 func is_slippery(world_pos: Vector2) -> bool:

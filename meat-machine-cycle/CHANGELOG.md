@@ -41,6 +41,26 @@ inklusive gebackener Böden, 3/4-Wände, gebackener Props und Live-Animationen f
     `ALBUNE` (100 Truhen) inkl. Lifetime-Persistenz in `MetaProgression`, `[x/50]`/`[x/100]`-Fortschritt
     im Character-Select und aktualisierten Hinweisen im Unlock-Shop.
   - Automatisierte End-to-End-Testsuite `tests/map_quest/test_map_quests.tscn` (`154 passed / 0 failed`).
+- **Minimap, TAB-Vollkarte & Q-Routen-Chevrons adaptiert aus MMC (alle 9 Wrap-Around-Biome):**
+  - `WrapMapRouter` (`scripts/rooms/wrap_map/wrap_map_router.gd`): 48-px-A\*-Routing auf Torus- (`64×64`)
+    und Tube-Wrap-Maps (`64×24`) inkl. Diagonal-Corner-Guard, Wrap-Naht-Abkürzungen, Line-of-Sight-Glättung
+    und `500 ms` Ziel-Cache (`cached_path` / `heading_for`).
+  - `RouteGuide2D` (`scripts/ui/route_guide_2d.gd`, Aktion `show_route`: `Q` / Gamepad `R2`): 6-Sekunden
+    animierte, dunkel konturierte Boden-Chevrons (ohne Bodenlinie, `1.0 s` Fade-out, `reduced_motion`-kompatibel,
+    Phasenversatz bei Doppelrouten) zum nächsten **Boss (Orange)** und zur aktiven **Map-Quest**
+    (**Cyan** Zone / **Gold** Goldene Zone / **Grün** Truhe & Elite-Trigger).
+  - `WrapMinimap` (`scripts/ui/wrap_minimap.gd`, Aktion `toggle_map`: `TAB` / Gamepad `Select`):
+    - Spielerzentrierte **HUD-Minimap** oben rechts bündig unter `StatsRow` (verschiebt `ACQUIRED MODS`
+      sauber und bündig darunter, 0 px Überlappung), periodisches 3×3/3×1-Kachel-Rendering, 30-Hz-Update,
+      vorgerenderte Biom-Kartentextur (Wände, Glaswände, Props, Kantine-Pfützen, Cloud-Void-Schächte),
+      Gegner/Elite/Boss/Quest-Marker & aktive Q-Routen-Polylines.
+    - **TAB-Vollkarte** auf eigenem `CanvasLayer 12` über dem HUD (Spiel läuft weiter, schließt automatisch
+      bei Pause/Upgrade/Waffentausch): 1 vollständige Periode zentriert um den Spieler (Torus X+Y, Tube X),
+      Header/Legende/Hinweis (`TAB schließt · Q zeigt den Weg`) in 5 Sprachen (`Loc`).
+  - **Pfadgeführte Offscreen-Pfeile:** `QuestIndicator` und `BossIndicator` richten Offscreen-Randpfeile
+    über `WrapMapRouter.heading_for()` um Wände herum auf den nächsten begehbaren Wegpunkt aus und weichen
+    der HUD-Minimap dynamisch aus.
+  - Automatisierte Verifikation `tests/minimap_route/test_minimap_and_routes.tscn` (`140 passed / 0 failed`).
 
 ### Changed
 

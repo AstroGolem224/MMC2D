@@ -46,6 +46,9 @@ var _coop_boss_cd_accum: float = 0.0
 var _wrap_map_data: WrapMapData = null
 var _wrap_renderer: WrapMapRenderer = null
 var _wrap_controller: WrapWorldController = null
+var _wrap_router: WrapMapRouter = null
+var _route_guide: RouteGuide2D = null
+var _wrap_minimap: WrapMinimap = null
 var _quest_spawner: MapQuestSpawner = null
 
 @onready var player: CharacterBody2D = $Room/Player
@@ -1147,7 +1150,7 @@ func _advance_time_scaling(elapsed: float) -> void:
 		CoopManager.host_broadcast_run_state()
 
 
-## Optional side objectives share the arena lifecycle, never its victory counters.
+## Optional side objectives + tactical navigation (minimap & Q-route chevrons) share the arena lifecycle.
 func _setup_map_quests() -> void:
 	if is_instance_valid(_quest_spawner):
 		return
@@ -1157,14 +1160,42 @@ func _setup_map_quests() -> void:
 		var local_coop := get_node_or_null("Room/Player_%d" % CoopManager.local_peer_id()) as Node2D
 		if is_instance_valid(local_coop):
 			local_player = local_coop
+
+	# 1) Walkable wrap-map router & Q-triggered glowing floor chevrons (all 9 wrap-around biomes)
+	if _wrap_map_data != null:
+		_wrap_router = WrapMapRouter.new(_wrap_map_data)
+		_route_guide = RouteGuide2D.new()
+		_route_guide.name = "RouteGuide2D"
+		add_child(_route_guide)
+		_route_guide.setup(local_player, _wrap_map_data, _wrap_router)
+
+	var indicator: QuestIndicator = null
 	if is_instance_valid(ui_root):
-		var indicator: Control = load("res://scripts/ui/quest_indicator.gd").new()
+		if _wrap_map_data != null:
+			_wrap_minimap = WrapMinimap.new()
+			_wrap_minimap.name = "WrapMinimap"
+			ui_root.add_child(_wrap_minimap)
+			# Keep HUD minimap behind modal overlays (UpgradeSelection / PauseMenu / WeaponSwapPanel).
+			ui_root.move_child(_wrap_minimap, 0)
+			var hud_ref: Node = _hud if is_instance_valid(_hud) else ui_root.get_node_or_null("HUD")
+			_wrap_minimap.setup(local_player, _wrap_map_data, _route_guide, hud_ref)
+
+		indicator = load("res://scripts/ui/quest_indicator.gd").new() as QuestIndicator
 		indicator.name = "QuestIndicator"
 		ui_root.add_child(indicator)
+		if _wrap_router != null:
+			indicator.setup_navigation(_wrap_router, _wrap_minimap)
+
 		var panel: Control = load("res://scenes/ui/weapon_swap_panel.tscn").instantiate()
 		panel.name = "WeaponSwapPanel"
 		ui_root.add_child(panel)
 		panel.setup(local_player)
+
+	if _wrap_router != null:
+		for bind in get_tree().get_nodes_in_group("boss_indicator"):
+			if bind.has_method("setup_navigation"):
+				bind.call("setup_navigation", _wrap_router, _wrap_minimap)
+
 	_quest_spawner = MapQuestSpawner.new()
 	_quest_spawner.name = "MapQuestSpawner"
 	add_child(_quest_spawner)

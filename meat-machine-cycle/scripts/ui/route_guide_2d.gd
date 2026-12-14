@@ -1,0 +1,339 @@
+## RouteGuide2D — Q-triggered glowing floor chevrons guiding along walkable wrap-map paths
+## toward the nearest Boss (orange) and active MapQuest (cyan/gold/green).
+## Adapted from MMC's route_guide.gd + route_chevron.gdshader for 2D top-down arenas.
+class_name RouteGuide2D
+extends Node2D
+
+const SHOW_SECONDS: float = 6.0
+const FADE_IN_SECONDS: float = 0.16
+const FADE_SECONDS: float = 1.0
+const REBUILD_INTERVAL: float = 0.15
+const CHEVRON_EVERY: float = 112.0
+const SPEED: float = 176.0
+const START_CLEARANCE: float = 66.0
+const END_CLEARANCE: float = 46.0
+
+const COLOR_BOSS := Color("f2a544")
+const COLOR_ZONE := Color("58dfeb")
+const COLOR_GOLD := Color("ffb84f")
+const COLOR_QUEST := Color("77df82")
+const COLOR_INK := Color(0.014, 0.022, 0.036)
+
+## Exposed to WrapMinimap (HUD + TAB full map) while active.
+## Entries: { "color": Color, "points": PackedVector2Array, "kind": String }
+var routes: Array[Dictionary] = []
+
+var _player: Node2D = null
+var _map_data: WrapMapData = null
+var _router: WrapMapRouter = null
+var _active_poi: Node2D = null
+var _active_poi_type: int = -1
+var _remaining: float = 0.0
+var _elapsed: float = 0.0
+var _phase_px: float = 0.0
+var _rebuild_acc: float = 0.0
+var _last_player_pos: Vector2 = Vector2.INF
+
+
+func _ready() -> void:
+	add_to_group("wrap_map_container")
+	add_to_group("route_guide")
+	z_as_relative = false
+	z_index = -1 # Above floor (-10), animated props (-3), zone ring (-2); below entities & wall tops (+5)
+	if EventBus:
+		EventBus.quest_poi_spawned.connect(_on_poi_spawned)
+		EventBus.quest_poi_completed.connect(_on_poi_completed)
+	_adopt_existing_poi()
+
+
+func _exit_tree() -> void:
+	if EventBus:
+		if EventBus.quest_poi_spawned.is_connected(_on_poi_spawned):
+			EventBus.quest_poi_spawned.disconnect(_on_poi_spawned)
+		if EventBus.quest_poi_completed.is_connected(_on_poi_completed):
+			EventBus.quest_poi_completed.disconnect(_on_poi_completed)
+
+
+func setup(p_player: Node2D, p_map_data: WrapMapData, p_router: WrapMapRouter) -> void:
+	_player = p_player
+	_map_data = p_map_data
+	_router = p_router
+	_adopt_existing_poi()
+
+
+func is_showing() -> bool:
+	return _remaining > 0.0 and not routes.is_empty()
+
+
+func show_routes() -> void:
+	_remaining = SHOW_SECONDS
+	_elapsed = 0.0
+	_rebuild_acc = 0.0
+	_rebuild_routes(true)
+	queue_redraw()
+
+
+func clear_routes() -> void:
+	_remaining = 0.0
+	routes.clear()
+	queue_redraw()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if get_tree().paused:
+		return
+	if event.is_action_pressed(&"show_route"):
+		show_routes()
+		get_viewport().set_input_as_handled()
+
+
+func _on_poi_spawned(poi: Node, type: int) -> void:
+	if poi is Node2D:
+		_active_poi = poi as Node2D
+		_active_poi_type = type
+		if _remaining > 0.0:
+			_rebuild_routes(true)
+			queue_redraw()
+
+
+func _on_poi_completed(poi: Node, _type: int) -> void:
+	if poi == _active_poi:
+		_active_poi = null
+		_active_poi_type = -1
+		if _remaining > 0.0:
+			_rebuild_routes(true)
+			queue_redraw()
+
+
+func _adopt_existing_poi() -> void:
+	if is_instance_valid(_active_poi):
+		return
+	var pois := get_tree().get_nodes_in_group("quest_poi")
+	for p in pois:
+		if is_instance_valid(p) and p is Node2D and not p.is_queued_for_deletion():
+			_active_poi = p as Node2D
+			if "quest_type" in p:
+				_active_poi_type = int(p.get("quest_type"))
+			elif p is ChestPoi:
+				_active_poi_type = QuestPoi.Type.CHEST
+			elif p is EliteTriggerPoi:
+				_active_poi_type = QuestPoi.Type.ELITE_TRIGGER
+			else:
+				_active_poi_type = QuestPoi.Type.ZONE_CAPTURE
+			break
+
+
+func _followed_player() -> Node2D:
+	if is_instance_valid(_player):
+		return _player
+	if CoopManager and CoopManager.is_coop() and PlayerQueryCache:
+		for p in PlayerQueryCache.get_players():
+			if p.get("_coop_peer_id") == CoopManager.local_peer_id():
+				_player = p as Node2D
+				return _player
+	if PlayerQueryCache:
+		_player = PlayerQueryCache.get_player()
+		if is_instance_valid(_player):
+			return _player
+	var players := get_tree().get_nodes_in_group("player")
+	if not players.is_empty() and players[0] is Node2D:
+		_player = players[0] as Node2D
+		return _player
+	return null
+
+
+func _process(delta: float) -> void:
+	if _remaining <= 0.0:
+		return
+	_remaining = maxf(0.0, _remaining - delta)
+	_elapsed += delta
+	if _remaining <= 0.0:
+		routes.clear()
+		queue_redraw()
+		return
+
+	var reduced := SettingsManager != null and SettingsManager.has_method("get_reduced_motion") and SettingsManager.get_reduced_motion()
+	if not reduced:
+		_phase_px = fposmod(_phase_px + SPEED * delta, CHEVRON_EVERY)
+
+	var p := _followed_player()
+	var jumped := false
+	if is_instance_valid(p):
+		if _last_player_pos.is_finite() and _last_player_pos.distance_squared_to(p.global_position) > 256.0 * 256.0:
+			jumped = true
+		_last_player_pos = p.global_position
+
+	_rebuild_acc += delta
+	if jumped or _rebuild_acc >= REBUILD_INTERVAL:
+		_rebuild_acc = 0.0
+		_rebuild_routes(jumped)
+	queue_redraw()
+
+
+func _rebuild_routes(force_fresh: bool = false) -> void:
+	routes.clear()
+	var player := _followed_player()
+	if not is_instance_valid(player) or _map_data == null or _router == null:
+		return
+	var from := player.global_position
+	if not is_finite(from.x) or not is_finite(from.y):
+		return
+
+	if force_fresh:
+		_router.invalidate_cache()
+
+	# 1) Nearest living Boss -> Orange
+	var boss := _nearest_boss(from)
+	if is_instance_valid(boss):
+		var b_pts := _build_polyline(from, boss, boss.global_position)
+		if b_pts.size() >= 2:
+			routes.append({
+				"color": COLOR_BOSS,
+				"points": b_pts,
+				"kind": "boss",
+			})
+
+	# 2) Active MapQuest POI -> Cyan / Gold (Zone) or Green (Chest & Elite Trigger)
+	_adopt_existing_poi()
+	if is_instance_valid(_active_poi) and not _active_poi.is_queued_for_deletion():
+		var q_pts := _build_polyline(from, _active_poi, _active_poi.global_position)
+		if q_pts.size() >= 2:
+			routes.append({
+				"color": _quest_color(),
+				"points": q_pts,
+				"kind": "quest",
+			})
+
+
+func _build_polyline(from: Vector2, target: Node2D, to_pos: Vector2) -> PackedVector2Array:
+	var waypoints := _router.cached_path(from, target, to_pos)
+	if waypoints.is_empty():
+		return PackedVector2Array()
+	var poly := PackedVector2Array()
+	poly.append(from)
+	for wp in waypoints:
+		if poly[poly.size() - 1].distance_squared_to(wp) > 4.0:
+			poly.append(wp)
+	return poly
+
+
+func _nearest_boss(from: Vector2) -> Node2D:
+	var best: Node2D = null
+	var best_d2 := INF
+	for node in get_tree().get_nodes_in_group("boss"):
+		if not is_instance_valid(node) or not (node is Node2D) or node.is_queued_for_deletion():
+			continue
+		var b := node as Node2D
+		var d2 := _map_data.shortest_delta(from, b.global_position).length_squared()
+		if d2 < best_d2:
+			best_d2 = d2
+			best = b
+	return best
+
+
+func _quest_color() -> Color:
+	if _active_poi_type == QuestPoi.Type.ZONE_CAPTURE:
+		if is_instance_valid(_active_poi) and _active_poi.get("is_golden") == true:
+			return COLOR_GOLD
+		return COLOR_ZONE
+	return COLOR_QUEST
+
+
+func _current_alpha() -> float:
+	if _remaining <= 0.0:
+		return 0.0
+	var fade_in := clampf(_elapsed / FADE_IN_SECONDS, 0.0, 1.0)
+	var fade_out := clampf(_remaining / FADE_SECONDS, 0.0, 1.0)
+	return minf(fade_in, fade_out)
+
+
+func _draw() -> void:
+	if routes.is_empty() or _remaining <= 0.0:
+		return
+	var alpha := _current_alpha()
+	if alpha <= 0.005:
+		return
+	for idx in routes.size():
+		var route: Dictionary = routes[idx]
+		var pts: PackedVector2Array = route["points"]
+		var col: Color = route["color"]
+		# Stagger second route by half spacing so overlapping corridors alternate cleanly.
+		var stagger := (0.5 * CHEVRON_EVERY) if (idx % 2 == 1) else 0.0
+		_draw_route_chevrons(pts, col, alpha, stagger)
+
+
+func _draw_route_chevrons(pts: PackedVector2Array, color: Color, alpha: float, stagger: float) -> void:
+	if pts.size() < 2:
+		return
+	# Compute cumulative distances along the polyline.
+	var total_len := 0.0
+	var seg_lens := PackedFloat32Array()
+	seg_lens.resize(pts.size() - 1)
+	for i in range(pts.size() - 1):
+		var l := pts[i].distance_to(pts[i + 1])
+		seg_lens[i] = l
+		total_len += l
+	if total_len <= START_CLEARANCE + END_CLEARANCE + 8.0:
+		return
+
+	var usable_end := total_len - END_CLEARANCE
+	var first_offset := fposmod(_phase_px + stagger, CHEVRON_EVERY)
+	var dist := first_offset
+	while dist < START_CLEARANCE:
+		dist += CHEVRON_EVERY
+
+	var seg_i := 0
+	var seg_start_d := 0.0
+	while dist < usable_end:
+		while seg_i < seg_lens.size() - 1 and seg_start_d + seg_lens[seg_i] < dist:
+			seg_start_d += seg_lens[seg_i]
+			seg_i += 1
+		var seg_l := seg_lens[seg_i]
+		if seg_l > 0.01:
+			var local_t := clampf((dist - seg_start_d) / seg_l, 0.0, 1.0)
+			var pos := pts[seg_i].lerp(pts[seg_i + 1], local_t)
+			var dir := (pts[seg_i + 1] - pts[seg_i]) / seg_l
+			# Soft fade near start & end so chevrons emerge smoothly from player and dissolve into target.
+			var edge_fade := clampf((dist - START_CLEARANCE) / 52.0, 0.0, 1.0)
+			edge_fade = minf(edge_fade, clampf((usable_end - dist) / 52.0, 0.0, 1.0))
+			_draw_chevron(pos, dir, color, alpha * (0.35 + 0.65 * edge_fade))
+		dist += CHEVRON_EVERY
+
+
+func _draw_chevron(center: Vector2, dir: Vector2, color: Color, alpha: float) -> void:
+	var perp := Vector2(-dir.y, dir.x)
+
+	# Outer soft glow halo
+	var glow_pts := _chevron_polygon(center, dir, perp, 1.24, 2.5)
+	draw_colored_polygon(glow_pts, Color(color.r, color.g, color.b, alpha * 0.24))
+
+	# Crisp dark ink outline (reads cleanly on both bright floors and dark chasms)
+	var ink_pts := _chevron_polygon(center, dir, perp, 1.16, 1.2)
+	draw_colored_polygon(ink_pts, Color(COLOR_INK.r, COLOR_INK.g, COLOR_INK.b, alpha * 0.92))
+
+	# Main glowing chevron body
+	var main_col := color.lightened(0.12)
+	var body_pts := _chevron_polygon(center, dir, perp, 1.0, 0.0)
+	draw_colored_polygon(body_pts, Color(main_col.r, main_col.g, main_col.b, alpha * 0.96))
+
+	# Bright hot inner spine for arcade readability
+	var core_col := color.lightened(0.55)
+	var core_pts := _chevron_polygon(center + dir * 2.0, dir, perp, 0.54, 0.0)
+	draw_colored_polygon(core_pts, Color(core_col.r, core_col.g, core_col.b, alpha * 0.68))
+
+
+func _chevron_polygon(center: Vector2, dir: Vector2, perp: Vector2, scale_k: float, pad: float) -> PackedVector2Array:
+	var tip := 21.0 * scale_k + pad
+	var wing_x := -10.0 * scale_k - pad * 0.4
+	var wing_y := 22.0 * scale_k + pad
+	var back_x := -21.0 * scale_k - pad
+	var back_y := 14.5 * scale_k + pad * 0.5
+	var notch := 4.5 * scale_k - pad * 0.6
+	return PackedVector2Array([
+		center + dir * tip,
+		center + dir * wing_x + perp * wing_y,
+		center + dir * back_x + perp * back_y,
+		center + dir * notch,
+		center + dir * back_x - perp * back_y,
+		center + dir * wing_x - perp * wing_y,
+	])
