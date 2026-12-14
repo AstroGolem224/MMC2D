@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_3rgba"]
+
+[resource]
+script = ExtResource("1_3rgba")
+class_name_ref = &"ft_umstrukturierung"
+script_path = "res://scripts/enemies/ft_umstrukturierung.gd"

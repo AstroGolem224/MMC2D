@@ -1,0 +1,18 @@
+[gd_scene load_steps=3 format=3 uid="uid://kantine_enemy_proj_01"]
+
+[ext_resource type="Script" path="res://scripts/weapons/kantine_enemy_projectile.gd" id="1_script"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D"]
+radius = 5.0
+
+[node name="KantineEnemyProjectile" type="Area2D"]
+collision_layer = 64
+collision_mask = 8
+script = ExtResource("1_script")
+is_player_projectile = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+scale = Vector2(0.12, 0.12)

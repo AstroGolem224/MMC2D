@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_meta"]
+
+[resource]
+script = ExtResource("1_meta")
+class_name_ref = &"ft_elite_server_parasit"
+script_path = "res://scripts/enemies/ft_elite_server_parasit.gd"
+scene_path = "res://scenes/enemies/07_fleshtek_outpost/ft_elite_server_parasit.tscn"
+combat_type = 0
+size_class = 2
+difficulty_tier = 2
+tags = PackedStringArray("elite", "support", "aura", "tether", "fleshtek")
+notes = "Flesh-Tether: bindet bis zu 3 Trash-Mobs (340px) an organische Fleisch-Kabel (Line2D mit Sag/Wobble). Angebundene leuchten rot + sind unverwundbar. Parasit-Tod: Kabel reißen, Ex-Geschützte 1.5s gestunnt."

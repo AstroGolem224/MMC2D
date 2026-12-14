@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_bgw1c"]
+
+[resource]
+script = ExtResource("1_bgw1c")
+class_name_ref = &"ft_revisions_loop"
+script_path = "res://scripts/enemies/ft_revisions_loop.gd"
+scene_path = "res://scenes/enemies/05_fleshtek_lab/ft_revisions_loop.tscn"
+combat_type = 3
+size_class = 1
+difficulty_tier = 1
+tags = PackedStringArray("support", "revive", "ranged", "fleshtek")
+notes = "Battlefield-Support: beobachtet Player-Kills und reanimiert nach 4 s Wartezeit die Leiche mit den besten Stats bei 40 % HP. Nur einmal pro Instanz — Priorität entsprechend setzen."

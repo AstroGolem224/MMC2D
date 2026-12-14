@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=3 format=3 uid="uid://grease_gun_data_01"]
+
+[ext_resource type="Script" path="res://resources/weapon_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/grease_gun_projectile.tscn" id="2_proj"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"grease_gun"
+weapon_name = "Industrial Grease Gun"
+flavor_text = "Eigentlich fuer Aufzugsschienen. Eigentlich."
+damage = 11.0
+fire_rate = 1.4
+range_distance = 350.0
+projectile_speed = 380.0
+projectile_scene = ExtResource("2_proj")

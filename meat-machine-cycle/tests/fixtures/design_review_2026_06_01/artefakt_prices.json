@@ -1,0 +1,37 @@
+{
+  "_note": "UI-Werte sind autoritativ (ADR-1). ui == buy == refund pro Artefakt.",
+  "artefakte": [
+    {
+      "id": "notfallkoffer",
+      "ui_price": 750,
+      "buy_price": 750,
+      "refund": 750,
+      "buy_price_pre_fix": 1500,
+      "refund_pre_fix": 1500
+    },
+    {
+      "id": "sicherheitsausweis",
+      "ui_price": 875,
+      "buy_price": 875,
+      "refund": 875,
+      "buy_price_pre_fix": 1750,
+      "refund_pre_fix": 1750
+    },
+    {
+      "id": "ueberstunden_chip",
+      "ui_price": 1125,
+      "buy_price": 1125,
+      "refund": 1125,
+      "buy_price_pre_fix": 2250,
+      "refund_pre_fix": 2250
+    },
+    {
+      "id": "magnet_implantat",
+      "ui_price": 1250,
+      "buy_price": 1250,
+      "refund": 1250,
+      "buy_price_pre_fix": 2500,
+      "refund_pre_fix": 2500
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+## EnemyQueryCache — Zentraler, per-Frame gecachter Gegner-Snapshot.
+## Ersetzt direkte get_nodes_in_group("enemy")-Aufrufe in Waffen und Upgrade-Effekten.
+## Gibt denselben Array zurück solange das aktuelle Frame unverändert ist.
+## Autoload-Name: EnemyQueryCache
+
+extends "res://scripts/core/node_group_cache.gd"
+
+var _cache_2d: Array[Node2D] = []
+
+## R5-ALLOC-01 Dirty-Flag: invalidate() setzt nur noch dieses Flag statt den Cache
+## sofort zu leeren — der Rescan passiert lazy im naechsten _refresh(). Kills ohne
+## dazwischenliegende Query kollabieren so auf EINEN Rescan; liegt zwischen zwei
+## Kills eine Query, kostet das weiterhin je einen Rescan (kein harter 1x/Frame-Cap,
+## aber strikt <= dem alten Sofort-Rescan-Verhalten).
+## KONSUMENTEN-HINWEIS: get_enemies()/get_enemy_nodes_2d() koennen bis zum naechsten
+## Rescan noch soeben getoetete (aber bis queue_free valide) Nodes enthalten —
+## alle Call-Sites guarden bereits mit is_instance_valid().
+var _dirty: bool = false
+
+
+func _group_name() -> StringName:
+	return &"enemy"
+
+
+func _ready() -> void:
+	if EventBus and not EventBus.enemy_killed.is_connected(_on_enemy_killed):
+		EventBus.enemy_killed.connect(_on_enemy_killed)
+
+
+## Gibt den gecachten Gegner-Array fuer dieses Frame zurueck.
+func get_enemies() -> Array[Node]:
+	_refresh()
+	return _cached_nodes
+
+
+## Gibt den gecachten, auf Node2D gefilterten Gegner-Array zurueck.
+func get_enemy_nodes_2d() -> Array[Node2D]:
+	_refresh()
+	return _cache_2d
+
+
+func invalidate() -> void:
+	# Bewusst KEIN super-Aufruf (wuerde _last_frame=-1 setzen und damit den
+	# per-Frame-Cap aushebeln) — nur Flag setzen, Rescan macht _refresh() lazy.
+	_dirty = true
+
+
+func _refresh() -> void:
+	var frame := Engine.get_physics_frames()
+	if frame == _last_frame and not _dirty:
+		return
+	_last_frame = frame
+	_dirty = false
+	_cached_nodes = get_tree().get_nodes_in_group(&"enemy")
+	_cache_2d.clear()
+	for e: Node in _cached_nodes:
+		if e is Node2D and is_instance_valid(e):
+			_cache_2d.append(e as Node2D)
+
+
+func _on_enemy_killed(_enemy: Node, _pos: Vector2) -> void:
+	invalidate()

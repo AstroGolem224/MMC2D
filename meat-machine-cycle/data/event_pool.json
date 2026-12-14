@@ -1,0 +1,50 @@
+[
+  {
+    "title": "GEHEIMFACH GEFUNDEN",
+    "flavor": "hinter einer losen wandverkleidung:\nein geheimfach. wer weiss, wer das angelegt hat.\nwer weiss, ob er noch lebt.",
+    "choices": [
+      {"text": "a)  bargeld nehmen (+50 scrap)", "effects": [{"type": "scrap", "amount": 50}],
+        "result": "// entnahme protokolliert\n50 scrap entnommen. kein zeuge. kein beweis."},
+      {"text": "b)  verbandskasten nehmen (+30% hp)", "effects": [{"type": "hp_frac", "amount": 0.30}],
+        "result": "// erste hilfe geleistet\n+30% hp wiederhergestellt. das fach ist jetzt leer."},
+      {"text": "c)  alles nehmen (+20 scrap, +15% hp)", "effects": [{"type": "scrap", "amount": 20}, {"type": "hp_frac", "amount": 0.15}],
+        "result": "// vollentnahme\n+20 scrap + 15% hp. kompromisse sind auch eine lebensphilosophie."}
+    ]
+  },
+  {
+    "title": "NOTFALLKASSE",
+    "flavor": "die abteilungsnotfallkasse steht offen.\nkein zeuge. die überwachungskamera blinkt sporadisch.",
+    "choices": [
+      {"text": "a)  alles nehmen (+60 scrap, -20% hp)", "effects": [{"type": "scrap", "amount": 60}, {"type": "hp_frac", "amount": -0.20}],
+        "result": "// alarm ausgelöst\n60 scrap. -20% hp durch sicherheitsreaktion."},
+      {"text": "b)  diskret nehmen (+30 scrap)", "effects": [{"type": "scrap", "amount": 30}],
+        "result": "// unauffällige entnahme\n30 scrap. niemand hat etwas gesehen. oder?"},
+      {"text": "c)  weitergehen (+10 scrap belohnung)", "effects": [{"type": "scrap", "amount": 10}],
+        "result": "// anonymer hinweis\n10 scrap meldebonus eingegangen. integrität hat ihren preis."}
+    ]
+  },
+  {
+    "title": "MEATCORP WELLNESS-PAKET",
+    "flavor": "ein meatcorp wellness-paket steht für sie bereit.\nteilnahme: optional. bewertung: verpflichtend.",
+    "choices": [
+      {"text": "a)  standardpaket (+25% hp, -15 scrap)", "effects": [{"type": "hp_frac", "amount": 0.25}, {"type": "scrap", "amount": -15}],
+        "result": "// wellness abgerechnet\n+25% hp. -15 scrap selbstbeteiligung."},
+      {"text": "b)  ablehnen (+15 scrap bonus)", "effects": [{"type": "scrap", "amount": 15}],
+        "result": "// ablehnung vermerkt\n+15 scrap nichtnutzungs-bonus. meatcorp zeigt sich kulant."},
+      {"text": "c)  premiumpaket (+50% hp, -50 scrap)", "effects": [{"type": "hp_frac", "amount": 0.50}, {"type": "scrap", "amount": -50}],
+        "result": "// premium-wellness abgerechnet\n+50% hp. -50 scrap. vollständige erholung hat ihren preis."}
+    ]
+  },
+  {
+    "title": "EVAKUIERUNGSÜBUNG",
+    "flavor": "evakuierungsübung. dritter korridor. alles ruhig.\noder nicht. schwer zu sagen.",
+    "choices": [
+      {"text": "a)  ordnungsgemäß evakuieren (+20% hp)", "effects": [{"type": "hp_frac", "amount": 0.20}],
+        "result": "// evakuierung erfolgreich\n+20% hp durch erste-hilfe-station am ausgang."},
+      {"text": "b)  panik verbreiten (+40 scrap)", "effects": [{"type": "scrap", "amount": 40}],
+        "result": "// chaos protokolliert\n+40 scrap. panik ist auch eine form von führung."},
+      {"text": "c)  ignorieren, weiterarbeiten (kein effekt)", "effects": [],
+        "result": "// übung nicht teilgenommen\nkein effekt. bewertung: eigeninitiative. akte vermerkt."}
+    ]
+  }
+]

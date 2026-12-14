@@ -1,0 +1,62 @@
+[gd_scene format=3 uid="uid://8e8446c1a045"]
+
+[ext_resource type="Script" path="res://scripts/enemies/gy_sauna_ghost.gd" id="1_gysaunaghost"]
+[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/trash/gy_sauna_ghost_3x3_256.png" id="2_gysaunaghost"]
+[ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="90_spranim"]
+[ext_resource type="Resource" path="res://resources/enemies/08_gym/gy_sauna_ghost_data.tres" id="3_gysaunaghost"]
+
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="hc_script"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="hb_script"]
+[ext_resource type="Script" path="res://scripts/components/hitbox.gd" id="hit_script"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 19.5
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 22.5
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hit"]
+radius = 22.5
+
+[node name="GySaunaGhost" type="CharacterBody2D"]
+script = ExtResource("1_gysaunaghost")
+enemy_data = ExtResource("3_gysaunaghost")
+enemy_category = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+scale = Vector2(0.4400, 0.4400)
+texture = ExtResource("2_gysaunaghost")
+hframes = 3
+vframes = 3
+frame = 0
+script = ExtResource("90_spranim")
+default_flip_h = false
+loop_fps = 8.0
+pause_when_idle = false
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("hb_script")
+is_player = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("hc_script")
+max_hp = 140.0
+
+[node name="Hitbox" type="Area2D" parent="."]
+collision_layer = 64
+collision_mask = 8
+script = ExtResource("hit_script")
+source_is_player = false
+damage = 14.0
+knockback_force = 80.0
+
+[node name="HitboxShape" type="CollisionShape2D" parent="Hitbox"]
+shape = SubResource("CircleShape2D_hit")

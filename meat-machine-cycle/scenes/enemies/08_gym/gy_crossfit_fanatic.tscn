@@ -1,0 +1,40 @@
+[gd_scene format=3 uid="uid://d13d7abbaa68"]
+
+[ext_resource type="Script" path="res://scripts/enemies/gy_crossfit_fanatic.gd" id="1_gycrossfitfa"]
+[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/trash/gy_crossfit_fanatic.png" id="2_gycrossfitfa"]
+[ext_resource type="Resource" path="res://resources/enemies/08_gym/gy_crossfit_fanatic_data.tres" id="3_gycrossfitfa"]
+
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="hc_script"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="hb_script"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 13.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 15.0
+
+[node name="GyCrossfitFanatic" type="CharacterBody2D"]
+script = ExtResource("1_gycrossfitfa")
+enemy_data = ExtResource("3_gycrossfitfa")
+enemy_category = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+texture = ExtResource("2_gycrossfitfa")
+scale = Vector2(0.1019, 0.1019)
+modulate = Color(1.0, 0.85, 0.2, 1.0)
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("hb_script")
+is_player = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("hc_script")
+max_hp = 160.0

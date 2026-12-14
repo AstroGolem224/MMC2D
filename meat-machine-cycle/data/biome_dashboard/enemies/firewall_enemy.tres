@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3 uid="uid://c2ok7b1o81kpi"]
+
+[ext_resource type="Script" uid="uid://cpp5fa3a8cyvr" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_7eypl"]
+
+[resource]
+script = ExtResource("1_7eypl")
+class_name_ref = &"firewall_enemy"
+script_path = "res://scripts/enemies/firewall_enemy.gd"

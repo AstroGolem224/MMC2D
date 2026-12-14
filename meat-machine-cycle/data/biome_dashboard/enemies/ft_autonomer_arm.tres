@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_bo2qt"]
+
+[resource]
+script = ExtResource("1_bo2qt")
+class_name_ref = &"ft_autonomer_arm"
+script_path = "res://scripts/enemies/ft_autonomer_arm.gd"
+scene_path = "res://scenes/enemies/05_fleshtek_lab/ft_autonomer_arm.tscn"
+combat_type = 0
+size_class = 0
+difficulty_tier = 0
+tags = PackedStringArray("rusher", "glass-cannon", "melee", "fleshtek")
+notes = "Glass-Cannon-Rusher: abgetrennter kybernetischer Arm, rasend schnell, sehr fragil (Entity-Bible-Spec 18 HP). Aktueller Code führt ihn mit 133 HP — bewusste Balancing-Abweichung."

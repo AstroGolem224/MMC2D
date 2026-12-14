@@ -1,0 +1,26 @@
+[gd_scene load_steps=4 format=3 uid="uid://kabel_peitsche_proj_01"]
+
+[ext_resource type="Script" path="res://scripts/weapons/kabel_peitsche_projectile.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/weapons/kabelpeitsche_whip_spritesheet1x4_small.png" id="2_tex"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_1"]
+radius = 8.0
+
+[node name="KabelPeitscheProjectile" type="Area2D"]
+collision_layer = 0
+collision_mask = 0
+script = ExtResource("1_script")
+glow_enabled = true
+glow_color = Color(0.4, 0.9, 1, 1)
+glow_outline_width = 2.0
+sparks_enabled = true
+sparks_color = Color(0.5, 0.95, 1, 1)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_1")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture = ExtResource("2_tex")
+hframes = 4
+vframes = 1
+scale = Vector2(0.80903, 0.80664)

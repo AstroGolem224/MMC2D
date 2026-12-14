@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=3 format=3 uid="uid://pager_bombe_data_01"]
+
+[ext_resource type="Script" path="res://resources/weapon_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/pager_bombe_projectile.tscn" id="2_proj"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"pager_bombe"
+weapon_name = "Retro-Pager"
+flavor_text = "Empfängt: Nachrichten. Sendet: Schmerz. Betreff: DRINGEND."
+damage = 26.0
+fire_rate = 0.6
+range_distance = 300.0
+projectile_speed = 180.0
+projectile_scene = ExtResource("2_proj")
+weapon_type = 1
+attack_type = 1

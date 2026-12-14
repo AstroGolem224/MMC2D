@@ -1,0 +1,400 @@
+[gd_scene load_steps=3 format=3 uid="uid://mmc_hud_001"]
+
+[ext_resource type="Script" path="res://hud/MMCHud.gd" id="1_hud"]
+[ext_resource type="Theme" path="res://hud/mmc_theme.tres" id="2_theme"]
+
+; ════════════════════════════════════════════════════════════════════
+; MMC CYBERPUNK HUD — Godot 4 Scene
+; ════════════════════════════════════════════════════════════════════
+; Drop this folder under res://hud/ and add the scene as a CanvasLayer
+; in your main game scene. Fonts required (download + place at:
+;   res://hud/fonts/Orbitron-Bold.ttf
+;   res://hud/fonts/ShareTechMono-Regular.ttf
+;   res://hud/fonts/Rajdhani-SemiBold.ttf
+; )
+; From Google Fonts — same as the web version.
+;
+; Public API (see MMCHud.gd):
+;   set_hp(current, max)
+;   set_xp(current, needed)
+;   set_level(n)
+;   set_kills(n)
+;   set_combo(n)
+;   set_elapsed_ms(ms)
+;   set_next_boss_ms(ms)
+;   set_boss(name, hp, max_hp, phase, total_phases)
+;   add_powerup(name, rare: bool)    # auto-ranks I→II→III→MAX
+;   take_damage(n)                    # triggers shake + floater
+;   level_up()                        # triggers flash + pulse
+; ════════════════════════════════════════════════════════════════════
+
+[node name="MMCHud" type="CanvasLayer"]
+layer = 10
+script = ExtResource("1_hud")
+
+[node name="Root" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+theme = ExtResource("2_theme")
+
+; ─── BOSS BAR (top center) ────────────────────────────────────────
+[node name="BossPanel" type="PanelContainer" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -390.0
+offset_top = 54.0
+offset_right = 390.0
+offset_bottom = 144.0
+
+[node name="VB" type="VBoxContainer" parent="Root/BossPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Meta" type="HBoxContainer" parent="Root/BossPanel/VB"]
+layout_mode = 2
+
+[node name="BossName" type="Label" parent="Root/BossPanel/VB/Meta"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "▼ MIDDLE MANAGER_V9 ▼"
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(1, 0.168, 0.352, 1)
+theme_override_constants/outline_size = 4
+
+[node name="Phases" type="HBoxContainer" parent="Root/BossPanel/VB/Meta"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BossBar" type="ProgressBar" parent="Root/BossPanel/VB"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 12)
+max_value = 5000.0
+value = 3420.0
+show_percentage = false
+
+[node name="Tag" type="HBoxContainer" parent="Root/BossPanel/VB"]
+layout_mode = 2
+
+[node name="TagL" type="Label" parent="Root/BossPanel/VB/Tag"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "// TIER-9 EXEC · DO NOT MAKE EYE CONTACT"
+theme_override_colors/font_color = Color(0.43, 0.48, 0.6, 1)
+
+[node name="BossHpRead" type="Label" parent="Root/BossPanel/VB/Tag"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "3420 / 5000"
+theme_override_colors/font_color = Color(1, 0.168, 0.352, 1)
+
+; ─── STATS ROW (top right) ────────────────────────────────────────
+[node name="StatsRow" type="HBoxContainer" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -540.0
+offset_top = 14.0
+offset_right = -22.0
+offset_bottom = 78.0
+grow_horizontal = 0
+theme_override_constants/separation = 8
+
+; Each chip is a PanelContainer with label + value + sub.
+; The GDScript clones a chip template at runtime — here we only
+; declare the 4 chips we need.
+[node name="Elapsed" type="PanelContainer" parent="Root/StatsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+[node name="VB" type="VBoxContainer" parent="Root/StatsRow/Elapsed"]
+layout_mode = 2
+[node name="L" type="Label" parent="Root/StatsRow/Elapsed/VB"]
+layout_mode = 2
+text = "ELAPSED"
+[node name="V" type="Label" parent="Root/StatsRow/Elapsed/VB"]
+layout_mode = 2
+text = "08:34"
+theme_override_colors/font_color = Color(0.152, 0.898, 1, 1)
+[node name="S" type="Label" parent="Root/StatsRow/Elapsed/VB"]
+layout_mode = 2
+text = "SHIFT"
+
+[node name="Kills" type="PanelContainer" parent="Root/StatsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+[node name="VB" type="VBoxContainer" parent="Root/StatsRow/Kills"]
+layout_mode = 2
+[node name="L" type="Label" parent="Root/StatsRow/Kills/VB"]
+layout_mode = 2
+text = "KILLS"
+[node name="V" type="Label" parent="Root/StatsRow/Kills/VB"]
+layout_mode = 2
+text = "0247"
+theme_override_colors/font_color = Color(0.239, 1, 0.69, 1)
+[node name="S" type="Label" parent="Root/StatsRow/Kills/VB"]
+layout_mode = 2
+text = "HEADCOUNT"
+
+[node name="Scrap" type="PanelContainer" parent="Root/StatsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+[node name="VB" type="VBoxContainer" parent="Root/StatsRow/Scrap"]
+layout_mode = 2
+[node name="L" type="Label" parent="Root/StatsRow/Scrap/VB"]
+layout_mode = 2
+text = "SCRAP"
+[node name="V" type="Label" parent="Root/StatsRow/Scrap/VB"]
+layout_mode = 2
+text = "0"
+theme_override_colors/font_color = Color(1, 0.78, 0.25, 1)
+[node name="S" type="Label" parent="Root/StatsRow/Scrap/VB"]
+layout_mode = 2
+text = "SALVAGE"
+
+[node name="Combo" type="PanelContainer" parent="Root/StatsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+[node name="VB" type="VBoxContainer" parent="Root/StatsRow/Combo"]
+layout_mode = 2
+[node name="L" type="Label" parent="Root/StatsRow/Combo/VB"]
+layout_mode = 2
+text = "COMBO"
+[node name="V" type="Label" parent="Root/StatsRow/Combo/VB"]
+layout_mode = 2
+text = "x12"
+theme_override_colors/font_color = Color(1, 0.168, 0.839, 1)
+[node name="S" type="Label" parent="Root/StatsRow/Combo/VB"]
+layout_mode = 2
+text = "UNINTERRUPTED"
+
+[node name="NextBoss" type="PanelContainer" parent="Root/StatsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+[node name="VB" type="VBoxContainer" parent="Root/StatsRow/NextBoss"]
+layout_mode = 2
+[node name="L" type="Label" parent="Root/StatsRow/NextBoss/VB"]
+layout_mode = 2
+text = "NEXT BOSS"
+[node name="V" type="Label" parent="Root/StatsRow/NextBoss/VB"]
+layout_mode = 2
+text = "00:42"
+theme_override_colors/font_color = Color(1, 0.168, 0.352, 1)
+[node name="S" type="Label" parent="Root/StatsRow/NextBoss/VB"]
+layout_mode = 2
+text = "ETA"
+
+; ─── LEFT CLUSTER (portrait + level + bars) ───────────────────────
+[node name="LeftCluster" type="HBoxContainer" parent="Root"]
+layout_mode = 1
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 22.0
+offset_top = -200.0
+offset_right = 640.0
+offset_bottom = -22.0
+theme_override_constants/separation = 14
+alignment = 0
+
+; Portrait
+[node name="PortraitWrap" type="PanelContainer" parent="Root/LeftCluster"]
+layout_mode = 2
+size_flags_vertical = 8
+custom_minimum_size = Vector2(140, 170)
+
+[node name="VB" type="VBoxContainer" parent="Root/LeftCluster/PortraitWrap"]
+layout_mode = 2
+
+[node name="Portrait" type="TextureRect" parent="Root/LeftCluster/PortraitWrap/VB"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+custom_minimum_size = Vector2(140, 148)
+expand_mode = 1
+; Swap in your own portrait texture here:
+; texture = preload("res://hud/portrait.png")
+
+[node name="Name" type="Label" parent="Root/LeftCluster/PortraitWrap/VB"]
+layout_mode = 2
+text = "EMPL #4471"
+horizontal_alignment = 1
+theme_override_colors/font_color = Color(0.152, 0.898, 1, 1)
+
+; Level Diamond (Control with _draw)
+[node name="LevelDiamond" type="Control" parent="Root/LeftCluster"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 8
+custom_minimum_size = Vector2(78, 78)
+
+[node name="LevelNum" type="Label" parent="Root/LeftCluster/LevelDiamond"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_left = 0.0
+anchor_top = 0.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 0.0
+offset_bottom = 0.0
+text = "07"
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 1, 0.45, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 30
+
+; Bars column
+[node name="Bars" type="VBoxContainer" parent="Root/LeftCluster"]
+layout_mode = 2
+size_flags_vertical = 8
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="HpLabel" type="HBoxContainer" parent="Root/LeftCluster/Bars"]
+layout_mode = 2
+[node name="L" type="Label" parent="Root/LeftCluster/Bars/HpLabel"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "◆ VITALITY // HP"
+[node name="HpRead" type="Label" parent="Root/LeftCluster/Bars/HpLabel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "78 / 120"
+theme_override_colors/font_color = Color(0.239, 1, 0.69, 1)
+
+[node name="HpBar" type="ProgressBar" parent="Root/LeftCluster/Bars"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 14)
+max_value = 120.0
+value = 78.0
+show_percentage = false
+
+[node name="TempArmorLabel" type="HBoxContainer" parent="Root/LeftCluster/Bars"]
+layout_mode = 2
+visible = false
+[node name="L" type="Label" parent="Root/LeftCluster/Bars/TempArmorLabel"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "◇ TEMP ARMOR"
+[node name="TempArmorRead" type="Label" parent="Root/LeftCluster/Bars/TempArmorLabel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "+0"
+theme_override_colors/font_color = Color(1.0, 0.85, 0.3, 1)
+
+[node name="TempArmorBar" type="ProgressBar" parent="Root/LeftCluster/Bars"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+custom_minimum_size = Vector2(0, 6)
+max_value = 40.0
+value = 0.0
+show_percentage = false
+modulate = Color(1.0, 0.78, 0.25, 1.0)
+
+[node name="XpLabel" type="HBoxContainer" parent="Root/LeftCluster/Bars"]
+layout_mode = 2
+[node name="L" type="Label" parent="Root/LeftCluster/Bars/XpLabel"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "◆ EXP // NEURAL GAIN"
+[node name="XpRead" type="Label" parent="Root/LeftCluster/Bars/XpLabel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "42 / 165"
+theme_override_colors/font_color = Color(0.152, 0.898, 1, 1)
+
+[node name="XpBar" type="ProgressBar" parent="Root/LeftCluster/Bars"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 8)
+max_value = 165.0
+value = 42.0
+show_percentage = false
+
+; ─── RIGHT CLUSTER (powerups) ─────────────────────────────────────
+[node name="RightCluster" type="VBoxContainer" parent="Root"]
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -400.0
+offset_top = 150.0
+offset_right = -62.0
+offset_bottom = 580.0
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="Root/RightCluster"]
+layout_mode = 2
+[node name="L" type="Label" parent="Root/RightCluster/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "◢ ACQUIRED MODS"
+[node name="Count" type="Label" parent="Root/RightCluster/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "07"
+theme_override_colors/font_color = Color(1, 0.168, 0.839, 1)
+
+[node name="PowerupsPanel" type="PanelContainer" parent="Root/RightCluster"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="List" type="VBoxContainer" parent="Root/RightCluster/PowerupsPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+; ─── CORP TAG (bottom right) ──────────────────────────────────────
+[node name="Corp" type="VBoxContainer" parent="Root"]
+layout_mode = 1
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -200.0
+offset_top = -60.0
+offset_right = -22.0
+offset_bottom = -22.0
+alignment = 2
+
+[node name="Big" type="Label" parent="Root/Corp"]
+layout_mode = 2
+text = "MMC // v9.47.02"
+horizontal_alignment = 2
+theme_override_colors/font_color = Color(1, 0.168, 0.839, 1)
+
+[node name="L1" type="Label" parent="Root/Corp"]
+layout_mode = 2
+text = "SYNERGY ENGINE ACTIVE"
+horizontal_alignment = 2
+
+[node name="L2" type="Label" parent="Root/Corp"]
+layout_mode = 2
+text = "EULA WAIVED · ESTATE OF EMPL"
+horizontal_alignment = 2
+
+; ─── FX OVERLAY (scanlines, vignette, level flash) ────────────────
+; process_mode = 3 (ALWAYS) — damit der Level-Up-Flash-Tween auch während
+; Pause (Upgrade-Screen) weiterlaufen und sauber ausklingen kann. Ohne das
+; friert der Magenta-Flash bei 25% Alpha ein → ganzer Screen wird rosa.
+[node name="FxOverlay" type="ColorRect" parent="Root"]
+unique_name_in_owner = true
+process_mode = 3
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0, 0, 0, 0)

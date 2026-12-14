@@ -1,0 +1,62 @@
+[gd_scene load_steps=13 format=3 uid="uid://patch_tuesday_01"]
+
+[ext_resource type="Script" path="res://scripts/enemies/enemy_base.gd" id="1_script"]
+[ext_resource type="Resource" path="res://resources/enemies/01_office/patch_tuesday_data.tres" id="8_enemy_data"]
+[ext_resource type="Script" path="res://scripts/components/state_machine.gd" id="2_sm"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_idle.gd" id="3_idle"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_suicide.gd" id="4_suicide"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_dead.gd" id="5_dead"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="6_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="7_hurtbox"]
+[ext_resource type="Texture2D" path="res://assets/biomes/01_office/enemies/trash/of_trash_patch_tuesday_3x3_256.png" id="9_walk_sheet"]
+[ext_resource type="Texture2D" path="res://assets/biomes/01_office/enemies/trash/of_trash_patch_tuesday_3x3_256.png" id="11_overload_sheet"]
+[ext_resource type="Script" path="res://scripts/enemies/patch_tuesday_sprite.gd" id="10_sprite"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 10.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 12.0
+
+[node name="PatchTuesday" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_script")
+enemy_category = 1
+enemy_data = ExtResource("8_enemy_data")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+scale = Vector2(0.30, 0.30)
+texture = ExtResource("9_walk_sheet")
+frame = 0
+script = ExtResource("10_sprite")
+overload_texture = ExtResource("11_overload_sheet")
+
+[node name="StateMachine" type="Node" parent="."]
+script = ExtResource("2_sm")
+
+[node name="Idle" type="Node" parent="StateMachine"]
+script = ExtResource("3_idle")
+detection_range = 300.0
+
+[node name="Chase" type="Node" parent="StateMachine"]
+script = ExtResource("4_suicide")
+
+[node name="Dead" type="Node" parent="StateMachine"]
+script = ExtResource("5_dead")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("6_health")
+max_hp = 25.0
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("7_hurtbox")
+is_player = false
+
+[node name="HurtboxShape" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")

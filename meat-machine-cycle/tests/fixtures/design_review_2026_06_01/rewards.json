@@ -1,0 +1,65 @@
+{
+  "_note": "Baseline der aktuellen Reward-Formeln (victory/death/golden parachute). Feste Inputs -> erwartete Outputs. Referenz fuer P2.2 (RunRewardResolver, idempotent).",
+  "victory_midrun": {
+    "input": {
+      "rooms": 10,
+      "kills": 200,
+      "bosses": 1,
+      "biomes": 0,
+      "time_s": 600.0,
+      "streak": 2,
+      "arena_index": 4,
+      "is_final": false
+    },
+    "expected": {
+      "raw_meatcoins": 260,
+      "granted_after_coin_mult": 390,
+      "time_bonus": 30,
+      "streak_bonus": 10,
+      "arena_coin_mult": 2.0
+    }
+  },
+  "victory_final": {
+    "input": {
+      "rooms": 40,
+      "kills": 1200,
+      "bosses": 8,
+      "biomes": 8,
+      "time_s": 1500.0,
+      "streak": 5,
+      "arena_index": 8,
+      "is_final": true
+    },
+    "expected": {
+      "raw_meatcoins": 2430,
+      "granted_after_coin_mult": 3645,
+      "time_bonus": 30,
+      "streak_bonus": 20,
+      "arena_coin_mult": 3.0
+    }
+  },
+  "death_normal": {
+    "input": {
+      "kills": 300,
+      "golden_parachute": false,
+      "scrap": 0
+    },
+    "expected": {
+      "ncpfs_base": 80,
+      "granted_after_coin_mult": 120,
+      "golden_parachute": false
+    }
+  },
+  "death_golden_parachute": {
+    "input": {
+      "kills": 300,
+      "golden_parachute": true,
+      "scrap": 420
+    },
+    "expected": {
+      "ncpfs_base": 420,
+      "granted_after_coin_mult": 630,
+      "golden_parachute": true
+    }
+  }
+}

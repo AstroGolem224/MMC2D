@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_7opoo"]
+
+[resource]
+script = ExtResource("1_7opoo")
+class_name_ref = &"gym_spinning_klasse"
+script_path = "res://scripts/enemies/gym_spinning_klasse.gd"
+scene_path = "res://scenes/enemies/08_gym/gym_spinning_klasse.tscn"

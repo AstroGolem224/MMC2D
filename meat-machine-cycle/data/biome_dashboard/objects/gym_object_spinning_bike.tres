@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="ObjectMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/object_metadata.gd" id="1_ui82e"]
+
+[resource]
+script = ExtResource("1_ui82e")
+id = &"gym_object_spinning_bike"
+asset_path = "res://assets/biomes/08_gym/tiles/slices/gym_object_spinning_bike.png"
+home_biomes = PackedStringArray("gym")

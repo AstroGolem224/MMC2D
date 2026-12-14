@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="BiomeData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/biome_data.gd" id="1_h0ohn"]
+[ext_resource type="AudioStream" uid="uid://dq47ik3vssb3u" path="res://assets/music/biomes/05_fleshtek_lab/mmc_ost_lab_03_mostly_alive.mp3" id="2_track1"]
+[ext_resource type="AudioStream" uid="uid://bgkso5nlsdfna" path="res://assets/music/biomes/05_fleshtek_lab/mmc_ost_lab_04_consent_to_mutate (1).mp3" id="3_track2"]
+[ext_resource type="AudioStream" uid="uid://7a806qk6s24b" path="res://assets/music/biomes/05_fleshtek_lab/mmc_ost_lab_04_consent_to_mutate.mp3" id="4_track3"]
+[ext_resource type="AudioStream" uid="uid://xsi37ne1q01q" path="res://assets/music/biomes/05_fleshtek_lab/mmc_ost_lab_05_unanimous_decision.mp3" id="5_track4"]
+
+[resource]
+script = ExtResource("1_h0ohn")
+id = &"fleshtek"
+display_name = "FleshTek Labor"
+display_order = 5
+tier = "hard"
+description = "MMC Biom 05 — Biotech-Labor. Fleisch meets Maschine."
+arena_main_script = "res://scripts/rooms/fleshtek_arena_main.gd"
+arena_tracks = Array[AudioStream]([ExtResource("2_track1"), ExtResource("3_track2"), ExtResource("4_track3"), ExtResource("5_track4")])

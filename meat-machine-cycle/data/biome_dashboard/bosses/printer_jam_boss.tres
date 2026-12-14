@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="BossMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/boss_metadata.gd" id="1_5xhik"]
+
+[resource]
+script = ExtResource("1_5xhik")
+class_name_ref = &"printer_jam_boss"
+script_path = "res://scripts/enemies/printer_jam_boss.gd"
+scene_path = "res://scenes/enemies/01_office/printer_jam_boss.tscn"

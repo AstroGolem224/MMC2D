@@ -1,0 +1,236 @@
+class_name AktenkofferWeapon
+extends WeaponBase
+## Aktenkoffer des Schmerzes — Hybrid Melee/Ranged.
+## Melee:  Arc-Sweep 120°, 50px, 15 DMG, 120 Knockback, 2 Swings/s.
+## Ranged: 5 Papier-Shuriken (45° Fächer), 8 DMG, 3s Cooldown.
+## Rechtsklick: Modus-Wechsel. Schnell-Wechsel (<1s) = +30% DMG für 2s.
+
+enum Mode { MELEE, RANGED }
+
+const MELEE_DMG       := 15.0
+const MELEE_RANGE     := 60.0   ## +20% (war 50)
+const MELEE_KNOCKBACK := 120.0
+const MELEE_ARC_HALF  := PI / 3.0  ## ±60° = 120° Gesamtbogen
+const ARC_FLASH_DUR   := 0.15
+
+const RANGED_DMG      := 8.0
+const RANGED_COUNT    := 5
+const RANGED_SPREAD   := 45.0  ## Gesamtwinkel Fächer
+const RANGED_SPEED    := 350.0
+const RANGED_RANGE    := 294.0  ## +5% (war 280)
+const RANGED_COOLDOWN := 3.0
+
+const QUICK_SWITCH_WINDOW := 1.0
+const BONUS_DMG_MULT      := 1.3
+const BONUS_DMG_DURATION  := 2.0
+
+const _SHURIKEN      := preload("res://scenes/weapons/shuriken_projectile.tscn")
+const _SPRITE_SHEET  := preload("res://assets/weapons/aktenkofferdesschmerzes_spritesheet2x2.png")
+
+var _mode: Mode = Mode.MELEE
+var _ranged_cd: float = 0.0
+var _bonus_dmg_timer: float = 0.0
+var _last_switch_time: float = -INF
+var _last_aim_dir: Vector2 = Vector2.RIGHT
+var _current_melee_range: float = MELEE_RANGE
+
+
+func _ready() -> void:
+	auto_fire = true
+
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# SWARM-UX-12: Action-basiert (gamepad-fähig) statt hartem Rechtsklick.
+	if WeaponBase.is_weapon_special_pressed(event):
+		_toggle_mode()
+
+
+func _toggle_mode() -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	var dt := now - _last_switch_time
+	_last_switch_time = now
+	if dt < QUICK_SWITCH_WINDOW:
+		_bonus_dmg_timer = BONUS_DMG_DURATION
+	_mode = Mode.RANGED if _mode == Mode.MELEE else Mode.MELEE
+	auto_fire = (_mode == Mode.MELEE)
+	if _mode == Mode.RANGED:
+		# SWARM-BUG-50: Cooldown nicht nullen — Quick-Switch-Spam darf den
+		# 3s-RANGED_COOLDOWN nicht aushebeln; Mindest-Delay beim Moduswechsel.
+		_ranged_cd = maxf(_ranged_cd, 0.4)
+
+
+func _process(delta: float) -> void:
+	if not _owner_body or not is_instance_valid(_owner_body):
+		return
+	if _bonus_dmg_timer > 0.0:
+		_bonus_dmg_timer = maxf(0.0, _bonus_dmg_timer - delta)
+	if _mode == Mode.MELEE:
+		super._process(delta)
+	else:
+		_ranged_cd = maxf(0.0, _ranged_cd - delta)
+		if _ranged_cd <= 0.0:
+			var nearest := _find_nearest_enemy()
+			if nearest and is_instance_valid(nearest):
+				if _owner_body.global_position.distance_to(nearest.global_position) <= RANGED_RANGE:
+					_fire_ranged()
+					_ranged_cd = RANGED_COOLDOWN
+
+
+func _fire_impl(direction: Vector2) -> void:
+	_last_aim_dir = direction
+	_do_melee_swing(direction)
+
+
+func _do_melee_swing(direction: Vector2) -> void:
+	var st = _owner_body.get("stats") if _owner_body else null
+	_current_melee_range = MELEE_RANGE * ((st as CharacterStats).aoe_size_scale if st else 1.0)
+	var bonus := BONUS_DMG_MULT if _bonus_dmg_timer > 0.0 else 1.0
+	var base_dmg := MELEE_DMG * bonus
+	var dmg := base_dmg
+	if st:
+		var r := DamageCalculator.calculate(base_dmg, 1.0,
+				WeaponBase.get_effective_damage_multiplier(st), 0.0, st.get_effective_crit_chance(), st.crit_multiplier)
+		dmg = r["damage"]
+	var origin := _owner_body.global_position
+	for e in EnemyQueryCache.get_enemies():
+		if not is_instance_valid(e) or not e is Node2D:
+			continue
+		var ep := (e as Node2D).global_position
+		if origin.distance_to(ep) > _current_melee_range:
+			continue
+		var to_enemy := origin.direction_to(ep)
+		if absf(direction.angle_to(to_enemy)) > MELEE_ARC_HALF:
+			continue
+		var hb := (e as Node2D).get_node_or_null("Hurtbox")
+		if hb is Hurtbox:
+			(hb as Hurtbox).receive_hit(dmg, MELEE_KNOCKBACK, to_enemy, self)
+			_spawn_melee_impact((e as Node2D).global_position, e as Node2D)
+	_play_swing_anim(direction, _current_melee_range)
+
+
+func _draw_melee_vfx(direction: Vector2, eff_range: float) -> void:
+	if not _owner_body:
+		return
+	# LOWEND-05: Rein kosmetischer Swing-Bogen — bei vfx_alpha~0 nicht spawnen.
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
+	var vfx_alpha := SettingsManager.get_vfx_alpha()
+	var vfx := Node2D.new()
+	_owner_body.add_child(vfx)
+	vfx.z_index = 6
+	vfx.set_meta("dir", direction)
+	vfx.set_meta("r", eff_range)
+	vfx.set_meta("t", 0.0)
+	# Swing-Bogen VFX: goldenes Polygon + heller Arc-Rand
+	var _draw_fn := func() -> void:
+		var d: Vector2 = vfx.get_meta("dir", Vector2.RIGHT)
+		var r: float   = vfx.get_meta("r", MELEE_RANGE)
+		var t: float   = vfx.get_meta("t", 0.0)
+		var alpha := (1.0 - t) * vfx_alpha
+		var pts := PackedVector2Array([Vector2.ZERO])
+		for i in 24:
+			var angle := -MELEE_ARC_HALF + (i / 23.0) * (2.0 * MELEE_ARC_HALF)
+			pts.append(d.rotated(angle) * r)
+		pts.append(Vector2.ZERO)
+		vfx.draw_colored_polygon(pts, Color(1.0, 0.75, 0.1, alpha * 0.65))
+		vfx.draw_arc(Vector2.ZERO, r, d.angle() - MELEE_ARC_HALF, d.angle() + MELEE_ARC_HALF,
+				20, Color(1.0, 0.95, 0.4, alpha * 0.95), 2.5)
+		# Impact-Linien
+		for i in 5:
+			var angle := -MELEE_ARC_HALF * 0.8 + (i / 4.0) * MELEE_ARC_HALF * 1.6
+			var start := d.rotated(angle) * r * 0.7
+			var end_v := d.rotated(angle) * r * lerpf(1.2, 1.5, float(i % 2))
+			vfx.draw_line(start, end_v, Color(1.0, 1.0, 0.6, alpha * 0.7), 1.5)
+	vfx.draw.connect(_draw_fn)
+	var tw := vfx.create_tween()
+	tw.tween_method(func(t: float) -> void:
+		if is_instance_valid(vfx):
+			vfx.set_meta("t", t)
+			vfx.queue_redraw()
+	, 0.0, 1.0, 0.28).set_ease(Tween.EASE_IN)
+	tw.tween_callback(vfx.queue_free)
+
+
+func _play_swing_anim(direction: Vector2, eff_range: float) -> void:
+	if not _owner_body or not get_tree():
+		return
+	# LOWEND-05: Rein kosmetischer Swing-Sprite — Treffer sind bereits appliziert; bei vfx_alpha~0 nicht spawnen.
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
+	var spr := Sprite2D.new()
+	spr.texture = _SPRITE_SHEET
+	spr.hframes = 2
+	spr.vframes = 2
+	spr.frame = 0
+	var frame_w := float(_SPRITE_SHEET.get_width()) / 2.0
+	spr.scale = Vector2.ONE * (eff_range / frame_w)
+	spr.rotation = direction.angle() - PI * 0.5
+	spr.z_index = 5
+
+	var anchor := Node2D.new()
+	anchor.global_position = _owner_body.global_position + direction * eff_range * 0.55
+	anchor.add_child(spr)
+	if not SceneHelper.spawn_into_scene(get_tree(), anchor):
+		return  # R3-STAB-02: Szenenwechsel-sicher
+
+	const FRAMES := 4
+	const DURATION := 0.35
+	var ft := DURATION / FRAMES
+	for f in FRAMES:
+		get_tree().create_timer(ft * f).timeout.connect(func() -> void:
+			if is_instance_valid(spr): spr.frame = f)
+	get_tree().create_timer(DURATION).timeout.connect(func() -> void:
+		if is_instance_valid(anchor): anchor.queue_free())
+
+
+func _fire_ranged() -> void:
+	var st = _owner_body.get("stats") if _owner_body else null
+	var aim := _get_aim_direction()
+	var bonus := BONUS_DMG_MULT if _bonus_dmg_timer > 0.0 else 1.0
+	var base_dmg := RANGED_DMG * bonus
+	var dmg := base_dmg
+	if st:
+		var r := DamageCalculator.calculate(base_dmg, 1.0,
+				WeaponBase.get_effective_damage_multiplier(st), 0.0, st.get_effective_crit_chance(), st.crit_multiplier)
+		dmg = r["damage"]
+	for i in RANGED_COUNT:
+		var t := float(i) / float(RANGED_COUNT - 1) - 0.5
+		var angle := deg_to_rad(RANGED_SPREAD * t)
+		var dir := aim.rotated(angle)
+		var proj: Node2D = _SHURIKEN.instantiate()
+		if not SceneHelper.spawn_into_scene(get_tree(), proj):
+			return  # R3-STAB-02: Szenenwechsel-sicher
+		proj.global_position = global_position
+		if proj.has_method("launch"):
+			proj.launch(dir, dmg, RANGED_SPEED)
+	if EventBus:
+		EventBus.weapon_fired.emit(self, aim)
+	_draw_ranged_vfx(aim)
+
+
+func _draw_ranged_vfx(aim: Vector2) -> void:
+	if not _owner_body:
+		return
+	# LOWEND-05: Rein kosmetisches Muzzle-/Spread-Overlay — Projektile fliegen separat; bei vfx_alpha~0 nicht spawnen.
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
+	var vfx_alpha := SettingsManager.get_vfx_alpha()
+	var vfx := Node2D.new()
+	_owner_body.add_child(vfx)
+	vfx.z_index = 6
+	vfx.set_meta("aim", aim)
+	var _draw_fn := func() -> void:
+		var d: Vector2 = vfx.get_meta("aim", Vector2.RIGHT)
+		var spread := deg_to_rad(RANGED_SPREAD)
+		for i in RANGED_COUNT:
+			var t := float(i) / float(RANGED_COUNT - 1) - 0.5
+			var dir := d.rotated(spread * t)
+			vfx.draw_line(Vector2.ZERO, dir * 28.0,
+				Color(0.9, 0.85, 0.3, vfx_alpha * 0.85), 1.5)
+		vfx.draw_circle(Vector2.ZERO, 5.0, Color(1.0, 0.95, 0.5, vfx_alpha * 0.7))
+	vfx.draw.connect(_draw_fn, CONNECT_ONE_SHOT)
+	vfx.queue_redraw()
+	var tw := vfx.create_tween()
+	tw.tween_property(vfx, "modulate:a", 0.0, 0.12).set_ease(Tween.EASE_IN)
+	tw.tween_callback(vfx.queue_free)

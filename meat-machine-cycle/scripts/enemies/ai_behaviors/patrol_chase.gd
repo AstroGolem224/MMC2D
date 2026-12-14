@@ -1,0 +1,43 @@
+class_name PatrolChase
+extends Node
+## Patrol → Chase: Cubicle Drone. Patrouilliert, bei Sicht/Kontakt Verfolgung.
+
+var enemy: CharacterBody2D
+var target: Node2D
+var patrol_points: Array[Vector2] = []
+var patrol_index: int = 0
+var chase_speed: float = 80.0
+var patrol_speed: float = 40.0
+var detection_radius: float = 120.0
+
+func setup(enemy_body: CharacterBody2D, data: EnemyData) -> void:
+	enemy = enemy_body
+	if data:
+		chase_speed = data.move_speed
+		patrol_speed = data.move_speed * 0.5
+
+func set_target(t: Node2D) -> void:
+	target = t
+
+func _physics_process(delta: float) -> void:
+	if not is_instance_valid(enemy):
+		return
+	if not target or not is_instance_valid(target):
+		enemy.velocity = Vector2.ZERO
+		enemy.move_and_slide()
+		return
+	var to_target: Vector2 = target.global_position - enemy.global_position
+	var spd_mult: float = (enemy as EnemyBase).move_speed_multiplier * (enemy as EnemyBase).phase_speed_multiplier if enemy is EnemyBase else 1.0
+	var t_stats = target.get("stats")
+	var stealthed: bool = t_stats != null and t_stats.get("is_stealthed", false)
+	if to_target.length() <= detection_radius and not stealthed:
+		enemy.velocity = to_target.normalized() * chase_speed * spd_mult
+	else:
+		# Patrol: einfache Kreisbewegung oder Wegpunkte
+		if patrol_points.is_empty():
+			enemy.velocity = Vector2.ZERO
+		else:
+			var to_point := patrol_points[patrol_index] - enemy.global_position
+			if to_point.length() < 8.0:
+				patrol_index = (patrol_index + 1) % patrol_points.size()
+			enemy.velocity = to_point.normalized() * patrol_speed * spd_mult

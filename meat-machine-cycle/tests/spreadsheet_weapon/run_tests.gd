@@ -1,0 +1,42 @@
+## Schwebende-Tabellenkalkulation Test-Runner.
+## Läuft in _process (erster Frame) — dann sind Autoloads registriert.
+## Lauf: godot --headless --path meat-machine-cycle --script res://tests/spreadsheet_weapon/run_tests.gd
+extends SceneTree
+
+const SUITES: Array[String] = [
+	"res://tests/spreadsheet_weapon/test_spreadsheet_orbital_visuals.gd",
+]
+
+var _ran := false
+var _flush_frames := 0
+var _exit_code := 0
+
+
+func _process(_delta: float) -> bool:
+	if not _ran:
+		_ran = true
+		var total_passed := 0
+		var total_failed := 0
+		var all_failures: Array = []
+		for path in SUITES:
+			var script: GDScript = load(path)
+			if script == null:
+				total_failed += 1
+				all_failures.append("%s: KONNTE NICHT GELADEN WERDEN" % String(path).get_file())
+				continue
+			var suite: Object = script.new()
+			var res: Dictionary = suite.run()
+			total_passed += int(res.get("passed", 0))
+			total_failed += int(res.get("failed", 0))
+			for f in res.get("failures", []):
+				all_failures.append("%s: %s" % [String(path).get_file(), f])
+		print("\n=== Spreadsheet-Weapon Tests: %d passed, %d failed ===" % [total_passed, total_failed])
+		for f in all_failures:
+			print("  FAIL: ", f)
+		_exit_code = 0 if total_failed == 0 else 1
+		return false
+	_flush_frames += 1
+	if _flush_frames >= 2:
+		quit(_exit_code)
+		return true
+	return false

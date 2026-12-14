@@ -1,0 +1,55 @@
+[gd_scene load_steps=11 format=3 uid="uid://ft_revisions_loop_scene_01"]
+
+[ext_resource type="Script" path="res://scripts/enemies/ft_revisions_loop.gd" id="1_script"]
+[ext_resource type="Resource" path="res://resources/enemies/05_fleshtek_lab/ft_revisions_loop_data.tres" id="2_enemy_data"]
+[ext_resource type="Script" path="res://scripts/components/state_machine.gd" id="3_sm"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_idle.gd" id="4_idle"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_dead.gd" id="5_dead"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="6_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="7_hurtbox"]
+[ext_resource type="Texture2D" path="res://assets/biomes/05_fleshtek_lab/enemies/trash/ft_revisions_loop.png" id="8_sheet"]
+[ext_resource type="Script" path="res://scripts/enemies/enemy_sprite_static.gd" id="9_sprite"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 10.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 12.0
+
+[node name="FtRevisionLoop" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_script")
+enemy_category = 2
+enemy_data = ExtResource("2_enemy_data")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+scale = Vector2(0.2932, 0.2932)
+texture = ExtResource("8_sheet")
+script = ExtResource("9_sprite")
+
+[node name="StateMachine" type="Node" parent="."]
+script = ExtResource("3_sm")
+
+[node name="Idle" type="Node" parent="StateMachine"]
+script = ExtResource("4_idle")
+detection_range = 600.0
+
+[node name="Dead" type="Node" parent="StateMachine"]
+script = ExtResource("5_dead")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("6_health")
+max_hp = 85.0
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("7_hurtbox")
+is_player = false
+
+[node name="HurtboxShape" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")

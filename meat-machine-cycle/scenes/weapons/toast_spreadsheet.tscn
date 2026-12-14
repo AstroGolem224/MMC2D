@@ -1,0 +1,29 @@
+[gd_scene load_steps=4 format=3 uid="uid://toast_spreadsheet_pj"]
+
+[ext_resource type="Script" path="res://scripts/weapons/projectile.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/weapons/sliced_projectiles/p1_buero/wpn_proj_toast_fire.png" id="2_texture"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D"]
+radius = 13.5
+
+[node name="ToastSpreadsheet" type="Area2D"]
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("1_script")
+trail_mode = 1
+trail_color = Color(1, 0.55, 0.12, 1)
+trail_width = 7.8
+trail_lifetime = 0.118
+trail_additive = true
+glow_enabled = true
+glow_color = Color(1, 0.7, 0.35, 1)
+glow_outline_width = 2.0
+sparks_enabled = true
+sparks_color = Color(1, 0.75, 0.25, 1)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture = ExtResource("2_texture")
+scale = Vector2(0.08, 0.08)

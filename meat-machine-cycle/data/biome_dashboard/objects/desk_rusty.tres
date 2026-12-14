@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="ObjectMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/object_metadata.gd" id="1_k2gqv"]
+
+[resource]
+script = ExtResource("1_k2gqv")
+id = &"desk_rusty"
+asset_path = "res://assets/biomes/01_office/tiles/slices/desk_rusty.png"
+home_biomes = PackedStringArray("buero")

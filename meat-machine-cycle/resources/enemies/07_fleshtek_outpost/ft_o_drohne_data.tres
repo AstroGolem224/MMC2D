@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=3 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/enemy_projectile.tscn" id="2_proj"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"ft_o_drohne"
+display_name = "Die Überwachungsdrohne"
+behavior_type = 1
+max_health = 21.7
+damage_on_contact = 14.0
+move_speed = 155.0
+attack_range = 340.0
+attack_cooldown = 1.8
+experience_value = 6
+loot_weight = 0.8
+scene_path = "res://scenes/enemies/07_fleshtek_outpost/ft_o_drohne.tscn"
+projectile_scene = ExtResource("2_proj")

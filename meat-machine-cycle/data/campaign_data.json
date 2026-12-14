@@ -1,0 +1,13 @@
+{
+  "arenas": [
+    {"scene": "res://scenes/arenas/arena_main.tscn",             "name": "Büro-Komplex"},
+    {"scene": "res://scenes/arenas/main_server_room.tscn",       "name": "Server-Katakomben"},
+    {"scene": "res://scenes/arenas/main_ceo_arena.tscn",         "name": "Penthouse-Etage"},
+    {"scene": "res://scenes/arenas/main_kantine.tscn",           "name": "Die Kantine"},
+    {"scene": "res://scenes/arenas/main_recycling.tscn",         "name": "Recycling-Anlage"},
+    {"scene": "res://scenes/arenas/main_fleshtek.tscn",          "name": "FleshTek Labor"},
+    {"scene": "res://scenes/arenas/main_fleshtek_outpost.tscn",  "name": "FleshTek Außenstelle"},
+    {"scene": "res://scenes/arenas/main_gym.tscn",               "name": "Firmenfitnessstudio"},
+    {"scene": "res://scenes/arenas/main_cloud.tscn",             "name": "Die Cloud"}
+  ]
+}

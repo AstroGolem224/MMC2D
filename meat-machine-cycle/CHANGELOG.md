@@ -1,0 +1,156 @@
+# Changelog — Meat Machine Cycle
+
+## v0.27 — 2026-06-21 · Koop-Multiplayer (LAN, 1–4 Spieler)
+
+Kompletter kooperativer Multiplayer-Modus: voller Kampagnen-Run mit bis zu 4 Spielern
+über LAN/ENet, Host-Authority („Host is God"). Merge `ff8d2c89`. Singleplayer bleibt
+byte-identisch (alle Koop-Pfade hinter `CoopManager.is_coop()`).
+
+### Added
+
+- **LAN-Koop für die gesamte Kampagne** — Lobby mit Charakterwahl + Ready-Gate, echter
+  Kampagnen-Launch, alle 9 Biome koop-fähig (Office bis Cloud), Biom-für-Biom-Progression
+  mit per-Spieler-Carry-Over (HP/Waffen/XP/Upgrades).
+- **Host-Authority-Architektur** — der Host simuliert alle Spieler, Gegner, Waffen und
+  Schaden; Clients senden nur Input und rendern host→client replizierten State. Kein
+  MultiplayerSpawner (deterministische Node-Namen `Player_<peer>`/`Enemy_<seq>`).
+- **Boss-Replikation** — Trash, Bosse, Mitose-/Split-Klone, Death-Spawn-Minions; Boss-VFX
+  (Enrage-Tint, Reboot-Blitz, Server-Rack-Verbund-Aura inkl. Hit-Flash); .new()-Boss-Hazards
+  (Kühlzone/Toxic-/Toner-Pfütze) als visual-only Repliken.
+- **Individuelle Progression** — eigenes XP/Level-Up/Upgrades pro Spieler, geteiltes Scrap,
+  per-Client-Meta-Boni, nicht-pausierendes Level-Up-Overlay.
+- **Down-State + Spectator** — erster Tod beendet den Run nicht mehr; Run endet erst wenn
+  alle Spieler down sind; tote Spieler folgen als Zuschauer einem lebenden Teamkollegen.
+- **HUD-Koop** — per-Spieler-HP-Balken, Boss-Countdown host→client, Acquired-Mods-Panel
+  (inkl. Cross-Biom-Carry), Projektil-Sichtbarkeit auf Clients.
+
+### Fixed / Hardened
+
+- **Host-Authority-Bruch der Hazard-Bosse** — server_rack/chief_wellbeing/printer_jam liefen
+  ihre volle AI auf dem Client-Puppet (lokale Schaden-/Slow-Zonen, Sog-Pull, Geister-Minions);
+  jetzt client-AI-gegated, Host repliziert alles.
+- **Ready-Gate-Timeout-Fallback** — ein Peer, der die Arena nie als ready meldet, blockiert
+  den Run nicht mehr dauerhaft (20s-Host-Fallback).
+- **Disconnect-Handling** — Client-Drop lässt den Run weiterlaufen; Host-Drop schickt Clients
+  ins Hauptmenü (keine Host-Migration im MVP).
+
+### Tests
+
+- `tests/coop/` Unit-Suite (22/0) + `tests/coop/integration/` Headless-Smoke-Suite (24/24,
+  je 2-Prozess host+client über ENet). SP-Invariante: `tests/features/` 46/0 durchgehend.
+
+### Known limitations
+
+- macOS-Build unsigniert (Gatekeeper-Quarantäne). Host-Migration nicht implementiert
+  (Nicht-MVP). Keine Online-/Internet-Verbindung (nur LAN).
+
+## v0.16 — 2026-06-04 · Save-Management-Menü
+
+Neues Menü zur Verwaltung des Spielstands, erreichbar über einen Textlink
+„SAVE-VERWALTUNG" unten rechts im Hauptmenü.
+
+### Added
+
+- **Spielstand exportieren** — sichert die Meta-Progression (MeatCoins, Unlocks,
+  Highscores, Lifetime-Stats, Artefakte, Uniques) als einzelne, selbstbeschreibende
+  `.mmcsave`-Datei an einen frei wählbaren Ort (nativer FileDialog).
+- **Spielstand importieren** — liest eine `.mmcsave` ein und übernimmt sie als
+  aktiven Spielstand. Robuste Validierung: Magic-Header, Versions-Gate, zwei
+  Checksum-Ebenen (Transport-Korruption + Anti-Tamper-Integrität). Fremde,
+  korrupte oder zu neue Dateien werden mit klarer Meldung abgelehnt — kein Crash,
+  kein Datenverlust.
+- **Spielstand zurücksetzen** — setzt die Progression auf Default (mit
+  Bestätigungsdialog).
+- **Auto-Backup** vor jeder destruktiven Aktion (Reset/Import) als Rollback-Netz.
+- Neues autoload-freies Modul `scripts/core/save_transfer.gd` (headless testbar);
+  `MetaProgression` um `export_save()/import_save()/reset_save()` + Signale erweitert.
+- i18n in 5 Sprachen. Headless-Tests: `tests/save_management/` (Logik 19/19, E2E 6/6).
+
+## v0.13 — 2026-06-01 · Bugfixes (#32–#34) + Features (Kabelpeitsche / Kantine)
+
+Behebt drei vom Online-Bug-Reporter gemeldete Bugs und setzt zwei Feature-Requests um.
+
+### Fixed
+
+- **#34 — Boss-HP-Leiste blieb nach Despawn hängen.**
+  Boss-Pfeil und HP-Leiste hingen an unterschiedlichen Mechanismen: Der Pfeil nutzt
+  einen per-Frame `is_instance_valid`-Sweep über die `"boss"`-Gruppe, die HP-Leiste
+  verschwand nur via `boss_died`-Signal oder HP≤0. Wurde der Boss still ge-`queue_free`d,
+  blieb die Leiste hängen. HP-Leiste an denselben Gruppen-Sweep gekoppelt (Spawn-Frame-
+  Guard, Multi-Boss-sicher). → `hud/MMCHud.gd`
+
+- **#33 — Doppeltes Upgrade-Angebot kurz nach Level-Up.**
+  Der intendierte 30s-Auto-Upgrade-Timer (`UPGRADE_OFFER_INTERVAL`) in Wave-Arenen wurde
+  bei einem Level-Up nicht zurückgesetzt → fiel ein Level-Up nahe an den Timer-Tick, kamen
+  zwei Karten in Sekunden. Timer wird jetzt bei jedem Level-Up-Angebot resettet. XP-System
+  selbst war korrekt. → `scripts/rooms/wave_arena_main.gd`
+
+- **#32 — „Gegner werden beim Beschuss geheilt".**
+  Fehldiagnose des Reporters (404-Upgrade) — die Damage-Pipeline ist negativ-geklammert.
+  Echte Quelle: der intendierte Heiler-Gegner Clipboard Karen, dessen Heilung unsichtbar
+  war. Heiler jetzt deutlich telegrafiert (pulsierende grüne Aura + kräftigerer Heal-Beam),
+  Mechanik unverändert. → `scripts/enemies/states/enemy_support_heal.gd`
+
+### Added
+
+- **#27 — Kabelpeitsche: SHOCK-Status + 1-DPS-DOT + 5%-Chain.**
+  Neuer `SHOCK`-Statuseffekt (`shock_data.tres`: 1 DPS, 0.5s-Tick, 3s) bei jedem Treffer,
+  plus 5%-Chance pro Treffer auf einen kleinen Kettenblitz (additiv zur Overclock-Kette;
+  gesprungene Ziele werden mitgeschockt).
+  → `resources/status_effect_data.gd`, `status_effect_component.gd`, `kabel_peitsche_weapon.gd`,
+  `chain_lightning_runner.gd`, neu `resources/status_effects/shock_data.tres`
+
+- **#28 — Rutschige grüne Kantinen-Tiles.**
+  Die Slip-Tiles (`tile_cafeteria_03_01/02`) werden deterministisch erkannt
+  (`KantineFloor.is_slippery_world_pos`). Neuer Trägheits-Hook im Player (`slip_factor` +
+  `move_velocity`): auf rutschigem Boden läuft die Velocity nach und behält Restschwung,
+  außerhalb der Kantine unverändert instant.
+  → `kantine_floor.gd`, `character_controller.gd`, `states/run.gd`, `states/idle.gd`
+
+### Tests
+
+- `tests/features/` — SHOCK-Status-Integrität + Kantine-Slip-Erkennung (12 Assertions, grün).
+
+## v0.12 — 2026-05-31 · Bugfixes (Firewall / Scaling / YOLO / CEO-Mech)
+
+Behebt vier vom In-Game-Bug-Reporter gemeldete Bugs (Session 9390, Bugs #1–#4).
+
+### Fixed
+
+- **#1 — Firewall Tank lief rückwärts.**
+  Das Firewall-Sheet ist nach links gezeichnet, aber `default_flip_h` war am
+  Sprite-Node nicht gesetzt (Default `false`) — dadurch zeigte das Sprite dauerhaft
+  entgegen der Laufrichtung. `default_flip_h = true` ergänzt (analog zu
+  `abteilungsleiter`, der dasselbe Sheet-Muster korrekt handhabt).
+  → `scenes/enemies/01_office/firewall.tscn`
+
+- **#2 — Gegner-Größen angepasst.**
+  Reine Sprite-Skalierung (Kollision/Hurtbox unverändert, konsistent mit dem
+  bestehenden Design, in dem Sprite-Scale ohnehin von der Collision entkoppelt ist).
+  - Printer Jam (klein): `0.9384 → 0.4692` (−50 %) — `scenes/enemies/01_office/printer_jam.tscn`
+  - Der Abteilungsleiter (Elite): `0.70376 → 0.52782` (−25 %) — `scenes/enemies/01_office/abteilungsleiter.tscn`
+
+- **#3 — YOLO Protokoll drittelt jetzt die Heilung statt sie zu blockieren.**
+  Zuvor setzte das Upgrade `CharacterStats.heal_blocked = true` (komplette Sperre) —
+  und das wirkte nur auf den Stats-Spiegel, nicht auf die echte HP im
+  `HealthComponent`, war also doppelt fehlerhaft. Ersetzt durch einen zentralen
+  `healing_multiplier` (Standard `1.0`, YOLO `1/3`), der im einzigen Heil-Chokepoint
+  `CharacterController.heal()` greift und damit **alle** Heilquellen erfasst.
+  Max-HP-Aufstockungen (`_on_stats_recalculated`) bleiben bewusst unberührt.
+  → `scripts/characters/character_stats.gd`, `scripts/characters/character_controller.gd`,
+    `scripts/upgrades/effects/yolo_protocol_effect.gd`
+
+- **#4 — Zweiter CEO-Mech "unsichtbar" / abwesend.**
+  Boss-Welle 3 spawnt zwei `ceo_mech`-Instanzen, die sich dieselbe geteilte
+  `enemy_data`-Ressource teilten (ExtResource wird nur einmal geladen). `ceo_mech.gd`
+  schreibt bei Phasenwechsel/Ground-Slam/Aerial in `enemy_data.move_speed`; sobald
+  ein Boss in die Aerial-Phase ging (`move_speed = 0`), fror der andere off-screen am
+  Spawn-Ring ein und erreichte den Spieler nie ("abwesend, aber Spawn-Sound spielte").
+  Per Headless-Repro bestätigt (`shared enemy_data? true`) und gefixt: jede Instanz
+  dupliziert ihre `enemy_data` in `_ready()` (`shared enemy_data? false`).
+  → `scripts/enemies/ceo_mech.gd`
+
+### Verifikation
+
+- Vollständiger Godot-Headless-Import ohne Parse-/Load-Fehler.
+- Headless-Reproduktionstest für #4 vor/nach dem Fix (geteilte → entkoppelte Ressource).

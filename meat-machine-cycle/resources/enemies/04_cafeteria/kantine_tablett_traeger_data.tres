@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3 uid="uid://kantine_tablett_traeger_data_01"]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"kantine_tablett_traeger"
+display_name = "Der Tablett-Träger"
+behavior_type = 0
+max_health = 13.3
+damage_on_contact = 5.0
+move_speed = 110.0
+attack_range = 0.0
+attack_cooldown = 3.0
+experience_value = 5
+loot_weight = 0.5
+scene_path = ""
+projectile_scene = null

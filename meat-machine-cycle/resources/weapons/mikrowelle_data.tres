@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://mikrowelle_weapon_01"]
+
+[ext_resource type="Script" path="res://resources/weapon_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"mikrowelle"
+weapon_name = "Die Mikrowelle"
+flavor_text = "Offiziell für Kaffee zugelassen. Inoffiziell für alles andere."
+damage = 16.0
+fire_rate = 0.5
+range_distance = 300.0
+weapon_type = 4
+attack_type = 1

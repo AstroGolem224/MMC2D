@@ -1,0 +1,98 @@
+[gd_scene load_steps=7 format=3 uid="uid://powerup_card_dyn"]
+
+[ext_resource type="Script" path="res://scenes/ui/cards/powerup_card.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui/powerups/sliced/cards/card_common.png" id="2_card_common"]
+[ext_resource type="FontFile" path="res://assets/fonts/orbitron_bold.woff2" id="3_orbitron"]
+[ext_resource type="FontFile" path="res://assets/fonts/silkscreen_bold.ttf" id="4_silkscreen"]
+[ext_resource type="FontFile" path="res://assets/fonts/jetbrainsmono_regular.woff2" id="5_jetbrains"]
+
+[sub_resource type="FontVariation" id="FV_italic"]
+base_font = ExtResource("5_jetbrains")
+variation_transform = Transform2D(1, 0, 0.22, 1, 0, 0)
+
+[node name="PowerupCard" type="Control"]
+custom_minimum_size = Vector2(399, 482)
+mouse_filter = 2
+script = ExtResource("1_script")
+
+[node name="Background" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_card_common")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="TitleLabel" type="Label" parent="."]
+layout_mode = 0
+offset_left = 44.0
+offset_top = 38.0
+offset_right = 346.0
+offset_bottom = 82.0
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("3_orbitron")
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "TITEL"
+
+[node name="IconRect" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 44.0
+offset_top = 100.0
+offset_right = 346.0
+offset_bottom = 300.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 3
+
+[node name="InfoPanel" type="Control" parent="."]
+layout_mode = 0
+offset_left = 44.0
+offset_top = 308.0
+offset_right = 356.0
+offset_bottom = 442.0
+mouse_filter = 2
+
+[node name="TagLabel" type="Label" parent="InfoPanel"]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 18.0
+offset_right = 298.0
+offset_bottom = 36.0
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("4_silkscreen")
+theme_override_font_sizes/font_size = 13
+text = "SYNERGY-TAG: FLESH"
+
+[node name="EffectLabel" type="Label" parent="InfoPanel"]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 40.0
+offset_right = 298.0
+offset_bottom = 94.0
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("5_jetbrains")
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 2
+text = "Effekt-Beschreibung."
+
+[node name="FlavorLabel" type="Label" parent="InfoPanel"]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 94.0
+offset_right = 298.0
+offset_bottom = 130.0
+mouse_filter = 2
+theme_override_fonts/font = SubResource("FV_italic")
+theme_override_font_sizes/font_size = 12
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+max_lines_visible = 2
+clip_text = true
+text = "\"Flavor-Zitat.\""

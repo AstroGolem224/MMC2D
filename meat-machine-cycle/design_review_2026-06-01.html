@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="markdown-sha256" content="e4b0216915a13e0af806e61583dcc18382b1981199af34a406ed009761f4eade">
+<title>MMC — Game-Design Review — 2026-06-01</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f5f7fb; --paper: #ffffff; --ink: #20242b; --muted: #667085;
+  --line: #d7dde7; --soft: #eef2f7; --accent: #3456d1; --accent-soft: #e8edff;
+  --ok-bg: #dff6e8; --ok-fg: #17613a; --warn-bg: #fff0bf; --warn-fg: #7a5600;
+  --bad-bg: #ffe0e0; --bad-fg: #9b2525; --unknown-bg: #e8ebef; --unknown-fg: #56606d;
+  --code-bg: #eef1f5; --shadow: 0 10px 32px rgba(21, 31, 52, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #11151b; --paper: #181d25; --ink: #e7ebf2; --muted: #9aa6b5;
+    --line: #323b49; --soft: #222a35; --accent: #9eb2ff; --accent-soft: #242f55;
+    --ok-bg: #173d2a; --ok-fg: #9ae6b4; --warn-bg: #4d3a12; --warn-fg: #ffe08a;
+    --bad-bg: #4b2024; --bad-fg: #ffb3b8; --unknown-bg: #303742; --unknown-fg: #d1d7df;
+    --code-bg: #252c36; --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.62;
+}
+.layout { display: grid; grid-template-columns: minmax(190px, 250px) minmax(0, 900px); gap: 28px; max-width: 1220px; margin: 0 auto; padding: 28px; }
+.toc {
+  position: sticky; top: 18px; align-self: start; max-height: calc(100vh - 36px); overflow: auto;
+  padding: 18px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow);
+}
+.toc strong { display: block; margin-bottom: 8px; color: var(--muted); font-size: .76rem; letter-spacing: .12em; text-transform: uppercase; }
+.toc a { display: block; padding: 5px 0; color: var(--muted); font-size: .88rem; line-height: 1.3; text-decoration: none; }
+.toc a:hover { color: var(--accent); }
+.toc-l1 { font-weight: 700; }
+main { min-width: 0; padding: 34px 42px 52px; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+h1 { margin: 0 0 22px; font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.05; letter-spacing: -.04em; }
+h2 { margin-top: 52px; padding-bottom: 9px; border-bottom: 2px solid var(--line); font-size: 1.65rem; letter-spacing: -.025em; }
+h3 { margin-top: 34px; font-size: 1.22rem; color: var(--accent); }
+h4 { margin-top: 25px; margin-bottom: 4px; font-size: 1.06rem; }
+p { margin: 8px 0 12px; }
+ul, ol { padding-left: 1.35rem; }
+li { margin: 5px 0; }
+code { padding: .12em .38em; border-radius: 5px; background: var(--code-bg); color: var(--ink); font: .88em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.table-wrap { margin: 16px 0 26px; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+th, td { padding: 10px 12px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th:last-child, td:last-child { border-right: 0; }
+tr:last-child td { border-bottom: 0; }
+thead th { background: var(--accent-soft); color: var(--ink); font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; }
+tbody tr:nth-child(even) { background: var(--soft); }
+.badge { display: inline-block; white-space: nowrap; padding: 2px 7px; border-radius: 999px; font-weight: 700; font-size: .8rem; }
+.ok { background: var(--ok-bg); color: var(--ok-fg); }
+.warn { background: var(--warn-bg); color: var(--warn-fg); }
+.bad { background: var(--bad-bg); color: var(--bad-fg); }
+.unknown { background: var(--unknown-bg); color: var(--unknown-fg); }
+hr { margin: 32px 0; border: 0; border-top: 1px solid var(--line); }
+@media (max-width: 900px) {
+  .layout { display: block; padding: 0; }
+  .toc { position: static; max-height: none; margin: 0; border-radius: 0; box-shadow: none; border-width: 0 0 1px; }
+  main { padding: 26px 20px 42px; border: 0; border-radius: 0; box-shadow: none; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav class="toc" aria-label="Inhaltsverzeichnis">
+    <strong>Inhalt</strong>
+    <a class="toc-l1" href="#mmc-game-design-review-2026-06-01">MMC — Game-Design Review — 2026-06-01</a>
+<a class="toc-l2" href="#tl-dr">TL;DR</a>
+<a class="toc-l2" href="#methodik">Methodik</a>
+<a class="toc-l2" href="#destilliertes-prinzipien-set">Destilliertes Prinzipien-Set</a>
+<a class="toc-l2" href="#bewertung-des-spiels-gegen-die-prinzipien">Bewertung des Spiels gegen die Prinzipien</a>
+<a class="toc-l2" href="#kritische-befunde">Kritische Befunde</a>
+<a class="toc-l2" href="#verbesserungs-empfehlungen-priorisiert">Verbesserungs-Empfehlungen (priorisiert)</a>
+<a class="toc-l2" href="#priorisierte-roadmap">Priorisierte Roadmap</a>
+<a class="toc-l2" href="#quick-wins-1-tag">Quick Wins (≤1 Tag)</a>
+<a class="toc-l2" href="#offene-fragen-nicht-feststellbar">Offene Fragen / nicht feststellbar</a>
+  </nav>
+  <main><h1 id="mmc-game-design-review-2026-06-01">MMC — Game-Design Review — 2026-06-01</h1>
+<h2 id="tl-dr">TL;DR</h2>
+<ul>
+<li><strong>Größte Stärke:</strong> MMC besitzt bereits einen erkennbaren, umfangreichen Roguelite-Unterbau: neun Kampagnen-Arenen, verzweigte Raumwahl, Event-Räume, Upgrade-Auswahl, Meta-Progression, Achievements, persistente Settings und QA-Telemetrie. Die Architektur ist pragmatisch hybrid und nutzt Godot-Ressourcen, Autoload-Systeme und Events an vielen sinnvollen Stellen.</li>
+<li><strong>Größte 3 Hebel zur Verbesserung:</strong> 1. Eine einzige Balance- und Economy-Wahrheit etablieren; der Artefakt-Shop zeigt aktuell exakt halbierte Preise gegenüber der tatsächlich abgebuchten Summe. 2. Difficulty-Skalierung zentralisieren; Gegner-HP berücksichtigt den Difficulty-Multiplikator derzeit doppelt. 3. Beobachtbarkeit ausbauen; der globale <code>EventBus</code> ist groß, während Telemetrie noch nicht genug Kontext für Balancing und Kausalitätsanalyse liefert.</li>
+<li><strong>Quick Wins (≤1 Tag):</strong> Artefaktpreise angleichen und Regressionstest ergänzen; HP-Difficulty nur einmal anwenden; den vorhandenen <code>reduced_motion</code>-Schalter in den Optionen sichtbar machen und Vollbild-Blitze daran koppeln; Telemetrie um <code>difficulty</code>, Arena und Reward-Auszahlung ergänzen.</li>
+</ul>
+<h2 id="methodik">Methodik</h2>
+<h3 id="scope-check">Scope-Check</h3>
+<ul>
+<li><strong>Wissensquelle:</strong> <code>/home/itiger013/Downloads/Kimi_Agent_Game-Design Grundregeln/</code> — vorhanden und rekursiv gelesen.</li>
+<li><strong>Spielprojekt:</strong> <code>/home/itiger013/Dokumente/Github/MMC/meat-machine-cycle/</code> — vorhanden und ausschließlich dieser Projektpfad wurde analysiert.</li>
+<li><strong>Pfad-Diskrepanz:</strong> Keine. Beide vorgegebenen Pfade waren auflösbar.</li>
+<li><strong>Stichtag:</strong> <code>2026-06-01</code>.</li>
+</ul>
+<h3 id="inventur-wissensquelle">Inventur Wissensquelle</h3>
+<ul>
+<li><strong>39 unterstützte Dateien vollständig gelesen:</strong> 36 Markdown-Dateien und 3 DOCX-Dateien. Die DOCX-Dateien wurden über <code>word/document.xml</code> extrahiert.</li>
+<li><strong>Keine weiteren unterstützten Formate gefunden:</strong> keine <code>.txt</code>, <code>.pdf</code>, <code>.html</code> oder <code>.csv</code>.</li>
+<li><strong>Inhaltlicher Scope-Hinweis:</strong> Das Material ist primär eine Referenz für modulare Game-Software-Architektur. Es enthält belastbare Regeln zu Komposition, Datenautorität, UI-Trennung, Events, Save/Load, Pooling, Fixed Timestep und Debuggability. Es ist keine vollständige Roguelite-Designlehre zu Pacing, Encounter-Komposition oder Onboarding. Solche Punkte werden unten als projektbezogene Beobachtung oder offene Playtest-Frage markiert, nicht als Quellenaussage ausgegeben.</li>
+</ul>
+<h3 id="ingestierte-wissensdateien">Ingestierte Wissensdateien</h3>
+<ul>
+<li><code>Modulares_Game-Design_Referenz.docx</code></li>
+<li><code>modulares-game-design.agent.final.base.docx</code></li>
+<li><code>modulares-game-design.agent.final.converted.md</code></li>
+<li><code>modulares-game-design.agent.final.footnote.docx</code></li>
+<li><code>modulares-game-design.agent.final.md</code></li>
+<li><code>modulares-game-design.agent.outline.md</code></li>
+<li><code>modulares-game-design_sec01.md</code></li>
+<li><code>modulares-game-design_sec02.md</code></li>
+<li><code>modulares-game-design_sec03.md</code></li>
+<li><code>modulares-game-design_sec04.md</code></li>
+<li><code>modulares-game-design_sec05.md</code></li>
+<li><code>modulares-game-design_sec06.md</code></li>
+<li><code>modulares-game-design_sec07.md</code></li>
+<li><code>modulares-game-design_sec08.md</code></li>
+<li><code>modulares-game-design_sec09.md</code></li>
+<li><code>modulares-game-design_sec10.md</code></li>
+<li><code>modulares-game-design_sec11.md</code></li>
+<li><code>modulares-game-design_sec12.md</code></li>
+<li><code>modulares-game-design_sec13.md</code></li>
+<li><code>modulares-game-design_sec14.md</code></li>
+<li><code>plan.md</code></li>
+<li><code>research/artifact_synthesis.md</code></li>
+<li><code>research/content_plan.md</code></li>
+<li><code>research/modular-gamedesign_cross_verification.md</code></li>
+<li><code>research/modular-gamedesign_dim01.md</code></li>
+<li><code>research/modular-gamedesign_dim02.md</code></li>
+<li><code>research/modular-gamedesign_dim03.md</code></li>
+<li><code>research/modular-gamedesign_dim04.md</code></li>
+<li><code>research/modular-gamedesign_dim05.md</code></li>
+<li><code>research/modular-gamedesign_dim06.md</code></li>
+<li><code>research/modular-gamedesign_dim07.md</code></li>
+<li><code>research/modular-gamedesign_dim08.md</code></li>
+<li><code>research/modular-gamedesign_dim09.md</code></li>
+<li><code>research/modular-gamedesign_dim10.md</code></li>
+<li><code>research/modular-gamedesign_dim11.md</code></li>
+<li><code>research/modular-gamedesign_dim12.md</code></li>
+<li><code>research/modular-gamedesign_insight.md</code></li>
+<li><code>research/requirements_analysis.md</code></li>
+<li><code>research/structure_design.md</code></li>
+</ul>
+<h3 id="inventur-mmc">Inventur MMC</h3>
+<ul>
+<li><strong>Engine:</strong> Godot <code>4.6</code>, Projektversion <code>0.13</code>; Startszene ist <code>res://scenes/ui/epilepsy_warning_screen.tscn</code> (<code>project.godot:13-16</code>).</li>
+<li><strong>Umfang:</strong> 407 GDScript-Dateien mit ca. 54.793 LOC; 279 Scenes (<code>.tscn</code>) mit ca. 13.056 LOC; 422 Resources (<code>.tres</code>). Generierte <code>.godot</code>-Inhalte und Build-Ausgaben wurden nicht als Quellcode gewertet.</li>
+<li><strong>Struktur:</strong> <code>scripts/core</code>, <code>scripts/components</code>, <code>scripts/characters</code>, <code>scripts/enemies</code>, <code>scripts/weapons</code>, <code>scripts/rooms</code>, <code>scripts/ui</code>, <code>scripts/systems</code>, <code>resources</code>, <code>data</code>, <code>hud</code>, <code>scenes</code>, <code>tests</code>.</li>
+<li><strong>Hauptsysteme:</strong> <code>RunManager</code>, <code>MetaProgression</code>, <code>GameManager</code>, <code>EventBus</code>, <code>Telemetry</code>, <code>SettingsManager</code>, <code>UpgradeManager</code>, Dungeon-Generator, HUD, Reward-Screens und Shop.</li>
+<li><strong>Content-Gerüst:</strong> neun Kampagnen-Arenen in <code>data/campaign_data.json:1-12</code>; vier konfigurierte Event-Räume in <code>data/event_pool.json:1-50</code>; Charakter- und Waffen-Ressourcen werden in <code>scripts/core/arena_bootstrap.gd:9-60</code> registriert.</li>
+</ul>
+<h2 id="destilliertes-prinzipien-set">Destilliertes Prinzipien-Set</h2>
+<h3 id="architektur-und-zustaendigkeiten">Architektur und Zuständigkeiten</h3>
+<h4 id="p-01-komposition-ueber-tiefe-vererbung">P-01 — Komposition über tiefe Vererbung</h4>
+<p><strong>Kern:</strong> Verhalten bevorzugt aus klar begrenzten Components und Systems zusammensetzen.  </p>
+<p><strong>Begründung:</strong> Laufzeit-Komposition reduziert fragile Klassenhierarchien und erhöht Wiederverwendbarkeit.  </p>
+<p><strong>Quelle:</strong> <code>modulares-game-design.agent.final.md:2076</code>; <code>research/modular-gamedesign_cross_verification.md:11-15</code>.</p>
+<h4 id="p-02-pragmatiker-hybrid-statt-dogmatisches-ecs">P-02 — Pragmatiker-Hybrid statt dogmatisches ECS</h4>
+<p><strong>Kern:</strong> Pure ECS ist kein Selbstzweck. In Godot ist eine hybride Component-/Node-Architektur legitim, wenn Zuständigkeiten nachvollziehbar bleiben.  </p>
+<p><strong>Begründung:</strong> Das Quellenmaterial warnt explizit vor premature Modularization und verweist auf Produktionsrealität hybrider Ansätze.  </p>
+<p><strong>Quelle:</strong> <code>modulares-game-design.agent.final.md:2056-2058</code>; <code>research/modular-gamedesign_cross_verification.md:110-114</code>.</p>
+<h4 id="p-03-module-mit-definierten-schnittstellen-trennen">P-03 — Module mit definierten Schnittstellen trennen</h4>
+<p><strong>Kern:</strong> Rendering, Physics, Audio, AI, Input und persistente Systeme sollen unabhängig ansprechbare Grenzen besitzen.  </p>
+<p><strong>Begründung:</strong> Trennung senkt Kopplung und vereinfacht Austausch, Tests und Fehlersuche.  </p>
+<p><strong>Quelle:</strong> <code>research/modular-gamedesign_cross_verification.md:23-27</code>; <code>modulares-game-design.agent.final.md:2110-2112</code>.</p>
+<h3 id="daten-balance-und-progression">Daten, Balance und Progression</h3>
+<h4 id="p-04-volatile-balance-daten-in-config-oder-resources">P-04 — Volatile Balance-Daten in Config oder Resources</h4>
+<p><strong>Kern:</strong> Häufig balancierte Werte gehören in JSON, Godot-Resources oder vergleichbare Konfiguration; Mechanik bleibt im Code.  </p>
+<p><strong>Begründung:</strong> Die Quellen beschreiben eine Volatilitäts-Hierarchie <code>Code → Config → Database</code> und warnen gleichzeitig vor „alles data-driven“.  </p>
+<p><strong>Quelle:</strong> <code>modulares-game-design.agent.final.md:2036-2038</code>; <code>modulares-game-design.agent.final.md:2097</code>; <code>research/modular-gamedesign_cross_verification.md:29-33,116-120</code>.</p>
+<h4 id="p-05-prototype-instance-trennung">P-05 — Prototype-Instance-Trennung</h4>
+<p><strong>Kern:</strong> Gemeinsame Typwerte gehören in Prototypen; Laufzeitzustand gehört in Instanzen.  </p>
+<p><strong>Begründung:</strong> Das senkt Redundanz und verhindert divergierende Definitionen.  </p>
+<p><strong>Quelle:</strong> <code>modulares-game-design.agent.final.md:2080</code>; <code>research/modular-gamedesign_cross_verification.md:59-63</code>.</p>
+<h4 id="p-06-eine-autoritaet-pro-zustand-und-preis">P-06 — Eine Autorität pro Zustand und Preis</h4>
+<p><strong>Kern:</strong> Derselbe Gameplay-Wert darf nicht unabhängig in UI, System und Laufzeitscript gepflegt werden.  </p>
+<p><strong>Begründung:</strong> Das folgt aus Datenhierarchie, Prototype-Instance-Trennung und der UI-Regel: Duplikate driften und erzeugen für Spieler falsche Aussagen.  </p>
+<p><strong>Quelle:</strong> <code>modulares-game-design.agent.final.md:2036-2038,2052-2054,2080-2081</code>.</p>
+<h3 id="ui-feedback-und-accessibility">UI, Feedback und Accessibility</h3>
+<h4 id="p-07-ui-liest-systems-schreiben">P-07 — UI liest, Systems schreiben</h4>
+<p><strong>Kern:</strong> UI zeigt Zustand an und sendet Commands oder Events; Gameplay- und Persistenzzustand wird in dedizierten Systems verändert.  </p>
+<p><strong>Begründung:</strong> Direkte UI-Mutationen verursachen Race Conditions, Desynchronisation und schwer testbare Reward-Pfade.  </p>
+<p><strong>Quelle:</strong> <code>modulares-game-design.agent.final.md:2052-2054,2081,2096,2120</code>.</p>
+<h4 id="p-08-feedback-systeme-zentral-steuerbar-machen">P-08 — Feedback-Systeme zentral steuerbar machen</h4>
+<p><strong>Kern:</strong> Juice wie Shake, Flash und Hit-Freeze soll über zentral konfigurierbare Systeme laufen.  </p>
+<p><strong>Begründung:</strong> Das ist eine MMC-spezifische Ableitung aus Modultrennung und UI-/Systemgrenzen; sie ermöglicht konsistentes Verhalten und zugängliche Optionen.  </p>
+<p><strong>Quelle:</strong> <code>research/modular-gamedesign_cross_verification.md:23-27</code>; Projektintention in <code>scripts/core/settings_manager.gd:34-38,105-109,182-188</code>.</p>
+<h3 id="laufzeit-performance-und-game-loop">Laufzeit, Performance und Game Loop</h3>
+<h4 id="p-09-fixed-timestep-fuer-physics">P-09 — Fixed Timestep für Physics</h4>
+<p><strong>Kern:</strong> Physics- und Bewegungslogik gehört in den festen Tick, Rendering und UI in variable Updates.  </p>
+<p><strong>Begründung:</strong> Das ist der quellenübergreifend bestätigte Standard für stabile Simulation.  </p>
+<p><strong>Quelle:</strong> <code>research/modular-gamedesign_cross_verification.md:53-57</code>; <code>modulares-game-design.agent.final.md:2114</code>.</p>
+<h4 id="p-10-object-pooling-an-gemessenen-hotspots">P-10 — Object Pooling an gemessenen Hotspots</h4>
+<p><strong>Kern:</strong> Häufig gespawnte und zerstörte Bullets, Pickups und Partikel werden wiederverwendet, wenn Profiling den Bedarf bestätigt.  </p>
+<p><strong>Begründung:</strong> Pooling reduziert Allokationskosten und GC-Pausen; die Over-Engineering-Warnung verlangt jedoch eine hotspot-basierte Einführung.  </p>
+<p><strong>Quelle:</strong> <code>modulares-game-design.agent.final.md:2056-2058,2082,2118</code>; <code>research/modular-gamedesign_cross_verification.md:47-51</code>.</p>
+<h4 id="p-11-datenlayout-und-profiling-vor-abstrakter-optimierung">P-11 — Datenlayout und Profiling vor abstrakter Optimierung</h4>
+<p><strong>Kern:</strong> Erst messen; dann Hotpaths, Query-Caches und Speicherzugriffsmuster optimieren.  </p>
+<p><strong>Begründung:</strong> Das Quellenmaterial priorisiert Datenlayout und Profiling vor Algorithmus- oder Architekturaktionismus.  </p>
+<p><strong>Quelle:</strong> <code>modulares-game-design.agent.final.md:2040-2042,2123-2124</code>; <code>research/modular-gamedesign_cross_verification.md:41-45</code>.</p>
+<h3 id="events-debugging-und-persistenz">Events, Debugging und Persistenz</h3>
+<h4 id="p-12-events-fuer-moduluebergreifende-kommunikation-direkte-calls-fuer-lokale-hotpaths">P-12 — Events für modulübergreifende Kommunikation, direkte Calls für lokale Hotpaths</h4>
+<p><strong>Kern:</strong> Events entkoppeln Systeme; ein globaler Bus darf nicht zur unsichtbaren Standardroute für jede Interaktion werden.  </p>
+<p><strong>Begründung:</strong> Zu viel Entkopplung verschlechtert Kausalitätsanalyse. Die Quelle löst den scheinbaren Widerspruch kontextabhängig auf.  </p>
+<p><strong>Quelle:</strong> <code>modulares-game-design.agent.final.md:2028-2030,2079,2094</code>; <code>research/modular-gamedesign_cross_verification.md:35-39,104-108</code>.</p>
+<h4 id="p-13-debug-tools-kompensieren-modularitaet">P-13 — Debug-Tools kompensieren Modularität</h4>
+<p><strong>Kern:</strong> Event-Tracing, Laufzeitmetriken und Inspectors sind Bestandteil der Architektur, nicht spätere Bequemlichkeit.  </p>
+<p><strong>Begründung:</strong> Entkopplung verschiebt Komplexität in die Beobachtungsebene.  </p>
+<p><strong>Quelle:</strong> <code>modulares-game-design.agent.final.md:2028-2030,2123-2125</code>.</p>
+<h4 id="p-14-save-load-als-architekturtest">P-14 — Save/Load als Architekturtest</h4>
+<p><strong>Kern:</strong> Persistenter und transienter Zustand müssen klar getrennt, versioniert und serialisierbar sein.  </p>
+<p><strong>Begründung:</strong> Save/Load deckt versteckte Kopplung zuverlässig auf.  </p>
+<p><strong>Quelle:</strong> <code>modulares-game-design.agent.final.md:2060-2062,2084,2122</code>.</p>
+<h3 id="widersprueche-und-aufloesung">Widersprüche und Auflösung</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Konflikt</th>
+<th>Spannungsfeld</th>
+<th>Auflösung für MMC</th>
+<th>Quelle</th>
+</tr></thead><tbody>
+<tr>
+<td>C-01</td>
+<td>Event-Entkopplung vs. unübersichtlicher globaler Bus</td>
+<td>Events nur cross-module; direkte Calls für lokale Hotpaths; zusätzlich Tracing.</td>
+<td><code>research/modular-gamedesign_cross_verification.md:104-108</code></td>
+</tr>
+<tr>
+<td>C-02</td>
+<td>Pure ECS vs. Godot-Node-Hybrid</td>
+<td>Hybrid beibehalten; Zuständigkeiten und Autoritäten schärfen, keinen Komplettumbau starten.</td>
+<td><code>research/modular-gamedesign_cross_verification.md:110-114</code></td>
+</tr>
+<tr>
+<td>C-03</td>
+<td>Data-Driven vs. Over-Engineering</td>
+<td>Nur volatile Balance-, Economy- und Contentwerte auslagern; Mechanik bleibt Code.</td>
+<td><code>research/modular-gamedesign_cross_verification.md:116-120</code></td>
+</tr>
+<tr>
+<td>C-04</td>
+<td>Einheitliche vs. getrennte Resource-Components</td>
+<td>Lesbarkeit zuerst; erst bei gemessenem Hotspot stärker aufteilen.</td>
+<td><code>research/modular-gamedesign_cross_verification.md:122-126</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="bewertung-des-spiels-gegen-die-prinzipien">Bewertung des Spiels gegen die Prinzipien</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Prinzip</th>
+<th>Status</th>
+<th>Evidenz (Datei:Zeile/Scene)</th>
+<th>Gap</th>
+</tr></thead><tbody>
+<tr>
+<td>P-01 Komposition über Vererbung</td>
+<td><span class="badge ok">✅ erfüllt</span></td>
+<td><code>scripts/components/health_component.gd:12-64</code>; <code>scripts/components/status_effect_component.gd:68-83,142-189</code>; <code>scripts/characters/character_controller.gd:87-102</code></td>
+<td>MMC nutzt Components praktisch. Kein Grund für einen ECS-Komplettumbau.</td>
+</tr>
+<tr>
+<td>P-02 Pragmatiker-Hybrid</td>
+<td><span class="badge ok">✅ erfüllt</span></td>
+<td>Autoload-Systeme in <code>project.godot:19-44</code>; Node-Components und Managers im gesamten Projekt</td>
+<td>Die hybride Struktur passt zu Godot. Dokumentation der Autoritäten fehlt teilweise.</td>
+</tr>
+<tr>
+<td>P-03 Modultrennung</td>
+<td><span class="badge warn">⚠️ teilweise</span></td>
+<td>Getrennte Core-Systeme in <code>project.godot:21-44</code>; <code>scripts/core/sfx_manager.gd</code>; <code>scripts/systems/screen_shake.gd</code>; UI-Scripts separat</td>
+<td>Reward-Berechnung und Persistenzmutationen liegen teilweise in UI-Controllern.</td>
+</tr>
+<tr>
+<td>P-04 Volatile Balance-Daten in Config/Resources</td>
+<td><span class="badge warn">⚠️ teilweise</span></td>
+<td>Gut: <code>data/campaign_data.json:1-12</code>, <code>data/event_pool.json:1-50</code>, <code>resources/upgrade_data.gd:1-35</code>. Hartkodiert: <code>scripts/upgrades/upgrade_manager.gd:76-309,414-439</code>; <code>scripts/rooms/dungeon_generator.gd:72-177</code>; <code>scripts/pickups/xp_manager.gd:8-10</code></td>
+<td>Viele häufig zu tunende Werte liegen in Scripts. Iteration und Konsistenzprüfung sind unnötig teuer.</td>
+</tr>
+<tr>
+<td>P-05 Prototype-Instance-Trennung</td>
+<td><span class="badge warn">⚠️ teilweise</span></td>
+<td>Weapon-/Character-Resources in <code>scripts/core/arena_bootstrap.gd:9-60</code>; <code>EnemyData</code> wird in <code>scripts/enemies/enemy_base.gd:72-77</code> gelesen</td>
+<td>Upgrade-Prototypen werden überwiegend inline in <code>UpgradeManager</code> erzeugt. Shop-Daten sind dupliziert.</td>
+</tr>
+<tr>
+<td>P-06 Eine Autorität pro Zustand und Preis</td>
+<td><span class="badge bad">❌ verletzt</span></td>
+<td>UI zeigt Artefaktkosten <code>750/875/1125/1250</code> in <code>scripts/ui/unlock_shop_controller.gd:198-207</code>; System bucht <code>1500/1750/2250/2500</code> in <code>scripts/core/meta_progression.gd:400-463</code>; UI dispatcht die Systemmethode in <code>scripts/ui/unlock_shop_controller.gd:744-759</code></td>
+<td>Sichtbarer Shoppreis und tatsächliche Abbuchung widersprechen sich exakt um Faktor 2.</td>
+</tr>
+<tr>
+<td>P-07 UI liest, Systems schreiben</td>
+<td><span class="badge bad">❌ verletzt</span></td>
+<td><code>scripts/ui/victory_screen_controller.gd:49-68</code> berechnet Rewards und schreibt <code>boss_kill_streak</code>, <code>ncpf_earned_total</code>, Coins; <code>scripts/ui/death_screen_controller.gd:33-42</code> schreibt Death-Rewards</td>
+<td>Reward-Logik hängt an Screens. Headless-Test, Retry-Sicherheit und konsistente Auszahlungen werden erschwert.</td>
+</tr>
+<tr>
+<td>P-08 Feedback zentral steuerbar</td>
+<td><span class="badge warn">⚠️ teilweise</span></td>
+<td><code>scripts/systems/screen_shake.gd:39-52</code> respektiert Shake und Reduced Motion; Backend vorhanden in <code>scripts/core/settings_manager.gd:34-38,105-109,182-188</code>; Options-UI baut nur Shake und Colorblind in <code>options/MMCOptions.gd:521-528</code></td>
+<td><code>reduced_motion</code> ist nicht auswählbar. <code>hit_freeze</code>/<code>freeze_frame</code> und einzelne Vollbild-Blitze umgehen die Einstellung.</td>
+</tr>
+<tr>
+<td>P-09 Fixed Timestep</td>
+<td><span class="badge ok">✅ erfüllt</span></td>
+<td>Bewegungslogik in <code>scripts/characters/character_controller.gd:87-102</code>; Physics-Nutzung auch in <code>scripts/pickups/xp_gem.gd:198-205</code></td>
+<td>Für komplexe Bossmuster bleibt ein Laufzeit-Check sinnvoll, aber die Grundstruktur stimmt.</td>
+</tr>
+<tr>
+<td>P-10 Object Pooling</td>
+<td><span class="badge warn">⚠️ teilweise</span></td>
+<td>Positiv: XP-Gem-Pool in <code>scripts/pickups/xp_gem.gd:6-8,44-100,221-231</code>; Status-Icon-Pool in <code>scripts/components/status_effect_component.gd:68-83</code>. Offen: Projectile-Instanziierung in <code>scripts/weapons/weapon_base.gd:184</code>; Impact-VFX und <code>queue_free</code> in <code>scripts/weapons/projectile.gd:53,152,182,244-267</code></td>
+<td>Pooling ist vorhanden, aber Schuss- und Impact-Hotpaths sind nicht abgedeckt. Erst messen, dann gezielt erweitern.</td>
+</tr>
+<tr>
+<td>P-11 Profiling vor Optimierung</td>
+<td><span class="badge warn">⚠️ teilweise</span></td>
+<td>Query-Caches als Autoloads in <code>project.godot:38-39</code>; cache-bezogene Invalidierung z. B. <code>scripts/arena_main.gd:437</code></td>
+<td>Es ist kein belastbarer Profiling-Report für Spawn-/Projectile-Hotpaths im Projekt ersichtlich.</td>
+</tr>
+<tr>
+<td>P-12 Event-Nutzung mit Augenmaß</td>
+<td><span class="badge warn">⚠️ teilweise</span></td>
+<td>Zentraler <code>EventBus</code> mit 47 Signalen in <code>scripts/core/event_bus.gd:10-136</code>; Referenzen in 102 Dateien; HUD hört ereignisgetrieben in <code>hud/MMCHud.gd:134-148</code></td>
+<td>Gute Entkopplung, aber hohe globale Reichweite. Ohne Tracing steigt Debug-Aufwand.</td>
+</tr>
+<tr>
+<td>P-13 Debug-Tools und Telemetrie</td>
+<td><span class="badge warn">⚠️ teilweise</span></td>
+<td><code>Telemetry</code> loggt Session, Run-Ende, Tod, Bosse, Upgrades, Waffen und Räume in <code>scripts/core/telemetry.gd:1-95</code>; Bug-/Debug-Autoloads in <code>project.godot:21,41-44</code></td>
+<td>Für Balancing fehlen u. a. Difficulty, Arena-Kontext, Upgrade-Angebote, Routenwahl, Shop-Transaktionen und Todesquelle. Event-Kausalität ist nicht tracebar.</td>
+</tr>
+<tr>
+<td>P-14 Save/Load-Architektur</td>
+<td><span class="badge ok">✅ erfüllt</span></td>
+<td>Versionierte Progression und Migrationen in <code>scripts/core/meta_progression.gd:567-752</code>; Settings persistieren einschließlich Reduced Motion in <code>scripts/core/settings_manager.gd:288-298,328-338</code></td>
+<td>Solide Basis. Reward-UI-Mutationen liegen jedoch außerhalb eines klaren Transaktionssystems.</td>
+</tr>
+<tr>
+<td>Core Loop und Agency (Projektbeobachtung)</td>
+<td><span class="badge warn">⚠️ teilweise</span></td>
+<td>Kampagne in <code>data/campaign_data.json:1-12</code>; verzweigte Raumkarten und Spezialräume in <code>scripts/rooms/dungeon_generator.gd:9-39,119-177</code>; Auswahlfluss in <code>scripts/main.gd:376-429</code></td>
+<td>Code zeigt einen vollständigen Loop. Ob Entscheidungen spielerisch gleichwertig, verständlich und spannend sind, ist nur per Playtest feststellbar.</td>
+</tr>
+<tr>
+<td>Risk/Reward (Projektbeobachtung)</td>
+<td><span class="badge warn">⚠️ teilweise</span></td>
+<td>Vier Event-Räume mit Choices in <code>data/event_pool.json:1-50</code>; Map-Branches in <code>scripts/rooms/dungeon_generator.gd:119-177</code></td>
+<td>Struktur vorhanden, aber Contentbreite und tatsächliche Wahlqualität sind nicht aus Code beweisbar.</td>
+</tr>
+<tr>
+<td>Meta-Progression und Replayability (Projektbeobachtung)</td>
+<td><span class="badge ok">✅ erfüllt</span></td>
+<td>Unlocks, Artefakte und Save-Schema in <code>scripts/core/meta_progression.gd</code>; Achievements in <code>scripts/core/achievement_tracker.gd:10-54</code>; viele Ressourcen in <code>scripts/core/arena_bootstrap.gd:9-60</code></td>
+<td>Große Breite vorhanden. Economy-Balancing bleibt wegen Preisdrift und fehlender Telemetrie riskant.</td>
+</tr>
+<tr>
+<td>Onboarding (Projektbeobachtung)</td>
+<td><span class="badge warn">⚠️ teilweise</span></td>
+<td>Epilepsie-Warnung als Startszene <code>project.godot:15</code>; Onboarding-Overlay in <code>scripts/main.gd:137-148</code>; Options-Kategorien und Keybinds in <code>options/MMCOptions.gd:490-528</code></td>
+<td>Implementierung vorhanden. Verständlichkeit, Lernkurve und First-Run-Abbruchpunkte sind nicht aus Code feststellbar.</td>
+</tr>
+</tbody></table></div>
+<h2 id="kritische-befunde">Kritische Befunde</h2>
+<h3 id="k-01-artefakt-shop-kommuniziert-falsche-preise">K-01 — Artefakt-Shop kommuniziert falsche Preise</h3>
+<p>Die vier Artefakte zeigen im Shop nur die Hälfte der tatsächlich von <code>MetaProgression</code> abgebuchten Kosten. Beispiel: <code>NOTFALLKOFFER</code> wird mit <code>750</code> angezeigt (<code>scripts/ui/unlock_shop_controller.gd:198-200</code>), die Kaufmethode fordert <code>1500</code> (<code>scripts/core/meta_progression.gd:401-407</code>). Da der UI-Controller die Methode direkt über <code>MetaProgression.call(item.buy_fn)</code> aufruft (<code>scripts/ui/unlock_shop_controller.gd:748-749</code>), kann ein sichtbar bezahlbarer Kauf scheitern oder mehr Coins kosten als kommuniziert. Das ist ein unmittelbarer Vertrauensbruch in die Meta-Economy.</p>
+<h3 id="k-02-difficulty-skalierung-fuer-gegner-hp-wird-doppelt-angewendet">K-02 — Difficulty-Skalierung für Gegner-HP wird doppelt angewendet</h3>
+<p><code>scripts/arena_main.gd:80-83</code> und <code>scripts/rooms/wave_arena_main.gd:105-108</code> schreiben einen <code>enemy_hp_multiplier</code>, der <code>diff_mult</code> bereits enthält. Beim Spawn multipliziert <code>EnemyBase</code> nochmals separat mit <code>SettingsManager.get_difficulty_mult()</code> (<code>scripts/enemies/enemy_base.gd:66-77</code>). Damit geht Difficulty quadratisch in reguläre Gegner-HP ein. Beispiel: Aus <code>1.35</code> auf Hard wird allein durch doppelte Anwendung <code>1.8225</code>; aus <code>1.8</code> auf Insane wird <code>3.24</code>, jeweils zusätzlich zu Arena-, Threat- und weiteren Multiplikatoren. Zusätzlich existieren vor <code>add_child()</code> liegende manuelle HP-Multiplikationen in Arena-Scripts (<code>scripts/arena_main.gd:426-430</code>, <code>scripts/rooms/kantine_arena_main.gd:251-255</code>), die den Pfad weiter verunklaren.</p>
+<h3 id="k-03-reward-transaktionen-liegen-in-ui-controllern">K-03 — Reward-Transaktionen liegen in UI-Controllern</h3>
+<p>Victory- und Death-Screens berechnen Auszahlungen und verändern persistente Werte direkt (<code>scripts/ui/victory_screen_controller.gd:49-68</code>, <code>scripts/ui/death_screen_controller.gd:33-42</code>). Das widerspricht der Quellenregel „UI reads, Systems write“. Reward-Entscheidungen sollten unabhängig vom Screen genau einmal ausführbar, testbar und telemetrierbar sein.</p>
+<h3 id="k-04-accessibility-backend-ist-vorhanden-aber-nicht-vollstaendig-verdrahtet">K-04 — Accessibility-Backend ist vorhanden, aber nicht vollständig verdrahtet</h3>
+<p><code>SettingsManager</code> kann <code>reduced_motion</code> laden, speichern und setzen (<code>scripts/core/settings_manager.gd:37,108-109,186-188,295,334</code>). <code>MMCOptions</code> führt den Schlüssel weder im Dictionary noch in Pull/Apply noch in der Accessibility-Seite (<code>options/MMCOptions.gd:61-74,213-265,521-528</code>). Screen Shake respektiert Reduced Motion, aber Hit-Freeze nicht (<code>scripts/systems/screen_shake.gd:39-70</code>); einzelne Boss-Phasen erzeugen ungefilterte Vollbild-Blitze (<code>scripts/enemies/server_cloud_boss_p1.gd:283-310</code>, <code>scripts/enemies/server_cloud_boss_p3.gd:328-380</code>).</p>
+<h2 id="verbesserungs-empfehlungen-priorisiert">Verbesserungs-Empfehlungen (priorisiert)</h2>
+<h3 id="gd-001-artefakt-shop-auf-eine-preisautoritaet-umstellen-impact-hoch-aufwand-s-prinzip-p-06-modulares-game-design-agent-final-md">[GD-001] Artefakt-Shop auf eine Preisautorität umstellen  ·  Impact: hoch  ·  Aufwand: S  ·  Prinzip: P-06 (<code>modulares-game-design.agent.final.md</code>)</h3>
+<p><strong>Problem/Gap:</strong> UI und System pflegen Artefaktpreise getrennt. Aktuell zeigt die UI exakt halbe Preise.  </p>
+<p><strong>Empfehlung:</strong> Für Artefakte eine einzige autoritative Katalogdefinition einführen und sowohl Anzeige als auch Kauf-/Refund-Logik daraus lesen lassen.  </p>
+<p><strong>Konkrete Umsetzung:</strong>  </p>
+<ol>
+<li>Kurzfristig die sichtbaren Kosten in <code>scripts/ui/unlock_shop_controller.gd:198-207</code> auf die tatsächlichen Kosten angleichen oder die Systemkosten bewusst anpassen.  </li>
+<li>Danach <code>ARTEFAKTE_ITEMS</code> in einen <code>MetaShopCatalog</code> als Godot-Resource oder zentrale Config verschieben.  </li>
+<li><code>MetaProgression.unlock_artefakt_*()</code> auf einen generischen Kaufpfad mit <code>item_id</code>, <code>cost</code>, <code>tier_prop</code> umstellen.  </li>
+<li>Einen Test ergänzen, der angezeigte, abgebuchte und erstattete Kosten für jedes Shop-Item vergleicht.  </li>
+</ol>
+<p><strong>Erwarteter Effekt:</strong> Sofort korrekte Kommunikation, weniger Economy-Drift, einfacher testbare Meta-Progression.  </p>
+<p><strong>Risiko/Trade-off:</strong> Vor der Zahlenänderung festlegen, ob UI oder System das beabsichtigte Balancing enthält; Code allein beweist die Designabsicht nicht.</p>
+<h3 id="gd-002-difficulty-ueber-einen-zentralen-enemy-scaling-resolver-anwenden-impact-hoch-aufwand-s-prinzip-p-04-p-06-modulares-game-design-agent-final-md">[GD-002] Difficulty über einen zentralen Enemy-Scaling-Resolver anwenden  ·  Impact: hoch  ·  Aufwand: S  ·  Prinzip: P-04, P-06 (<code>modulares-game-design.agent.final.md</code>)</h3>
+<p><strong>Problem/Gap:</strong> Difficulty ist in <code>RunManager.enemy_hp_multiplier</code> enthalten und wird in <code>EnemyBase</code> erneut multipliziert. Arena-Scripts enthalten zusätzliche manuelle HP-Pfade.  </p>
+<p><strong>Empfehlung:</strong> Einen einzigen Resolver für Spawn-Stats definieren: Basis-Prototyp × Arena-Tiefe × Difficulty × Threat × Upgrade-Modifikatoren. Jeder Faktor wird exakt einmal angewendet.  </p>
+<p><strong>Konkrete Umsetzung:</strong>  </p>
+<ol>
+<li>Entscheiden, ob <code>RunManager.enemy_hp_multiplier</code> Difficulty enthalten soll. Empfehlung: ja, dann <code>_difficulty_mult</code> aus <code>EnemyBase</code> für HP entfernen.  </li>
+<li>Manuelle <code>hc.max_hp *= RunManager.enemy_hp_multiplier</code>-Blöcke in Arena-Scripts prüfen und entfernen, sobald der Spawnpfad zentral greift.  </li>
+<li>Damage-Skalierung angleichen: <code>scripts/arena_main.gd:83</code> und <code>scripts/rooms/wave_arena_main.gd:108</code> verwenden unterschiedliche Formeln.  </li>
+<li>Parametrisierte Tests für alle vier Difficulty-Stufen und mehrere Arena-Indizes ergänzen.  </li>
+</ol>
+<p><strong>Erwarteter Effekt:</strong> Vorhersagbare Schwierigkeit, leichteres Balancing, weniger unbeabsichtigte Difficulty-Spikes.  </p>
+<p><strong>Risiko/Trade-off:</strong> Der Fix verändert Live-Balance deutlich. Vorher aktuelle Effektivwerte snapshotten und danach Playtests durchführen.</p>
+<h3 id="gd-003-rewardresolver-zwischen-run-ende-und-screens-setzen-impact-hoch-aufwand-m-prinzip-p-07-modulares-game-design-agent-final-md">[GD-003] RewardResolver zwischen Run-Ende und Screens setzen  ·  Impact: hoch  ·  Aufwand: M  ·  Prinzip: P-07 (<code>modulares-game-design.agent.final.md</code>)</h3>
+<p><strong>Problem/Gap:</strong> Victory- und Death-Screens führen persistente Reward-Transaktionen selbst aus.  </p>
+<p><strong>Empfehlung:</strong> Ein dediziertes <code>RunRewardResolver</code>-System berechnet und verbucht Rewards genau einmal; Screens erhalten ein unveränderliches Ergebnisobjekt zur Anzeige.  </p>
+<p><strong>Konkrete Umsetzung:</strong>  </p>
+<ol>
+<li>Reward-Formeln aus <code>scripts/ui/victory_screen_controller.gd:49-68</code> und <code>scripts/ui/death_screen_controller.gd:33-42</code> herauslösen.  </li>
+<li>Ein Ergebnis-Dictionary oder eine Resource mit Breakdown erstellen: Basis, Kills, Bosse, Biome, Zeit, Streak, Multiplikator, final ausgezahlte NCPFs.  </li>
+<li><code>MetaProgression</code> nur über eine idempotente Transaktion mit Run-ID verändern.  </li>
+<li>Screens nur noch rendern lassen; Telemetrie loggt denselben Breakdown.  </li>
+</ol>
+<p><strong>Erwarteter Effekt:</strong> UI wird verlässlich, Reward-Bugs werden reproduzierbar, doppelte Auszahlung bei Screen-Reentry wird vermeidbar.  </p>
+<p><strong>Risiko/Trade-off:</strong> Bestehende Save- und Screen-Flows brauchen einen fokussierten Regressionstest.</p>
+<h3 id="gd-004-volatile-balance-werte-inkrementell-aus-scripts-auslagern-impact-hoch-aufwand-l-prinzip-p-04-p-05-modulares-game-design-agent-final-md">[GD-004] Volatile Balance-Werte inkrementell aus Scripts auslagern  ·  Impact: hoch  ·  Aufwand: L  ·  Prinzip: P-04, P-05 (<code>modulares-game-design.agent.final.md</code>)</h3>
+<p><strong>Problem/Gap:</strong> MMC nutzt bereits JSON und Resources, hält aber Upgrades, Rarity-Gewichte, Room-Spawnwerte und XP-Kurve großteils hartkodiert.  </p>
+<p><strong>Empfehlung:</strong> Keine Vollmigration. Zuerst die Werte auslagern, die im Balancing häufig verändert oder zwischen Systemen verglichen werden.  </p>
+<p><strong>Konkrete Umsetzung:</strong>  </p>
+<ol>
+<li><code>UpgradeManager</code>-Pool und Rarity-Gewichte aus <code>scripts/upgrades/upgrade_manager.gd:76-309,414-439</code> in <code>.tres</code>-Prototypen und eine Registry überführen.  </li>
+<li>XP-Kurve aus <code>scripts/pickups/xp_manager.gd:8-10</code> in eine kleine <code>BalanceConfig</code> verschieben.  </li>
+<li>Dungeon-Spawn- und Branch-Werte aus <code>scripts/rooms/dungeon_generator.gd:72-177</code> nach Biome-Config sortieren.  </li>
+<li>Mechanik und Effect-Scripts im Code belassen.  </li>
+</ol>
+<p><strong>Erwarteter Effekt:</strong> Schnellere Tuning-Zyklen, weniger Copy/Paste-Drift, bessere Validierbarkeit.  </p>
+<p><strong>Risiko/Trade-off:</strong> Zu viel Config erschwert Debugging. Die Migration strikt nach Änderungsfrequenz priorisieren.</p>
+<h3 id="gd-005-telemetrie-zum-balancing-instrument-erweitern-impact-hoch-aufwand-m-prinzip-p-13-modulares-game-design-agent-final-md">[GD-005] Telemetrie zum Balancing-Instrument erweitern  ·  Impact: hoch  ·  Aufwand: M  ·  Prinzip: P-13 (<code>modulares-game-design.agent.final.md</code>)</h3>
+<p><strong>Problem/Gap:</strong> Die bestehende Telemetrie ist ein guter Start, beantwortet aber zentrale Balance-Fragen nicht.  </p>
+<p><strong>Empfehlung:</strong> Ein kleines versioniertes Event-Schema definieren, das Entscheidungen und Auszahlungskontext erfasst.  </p>
+<p><strong>Konkrete Umsetzung:</strong>  </p>
+<ol>
+<li>Bei <code>run_start</code> zusätzlich Build, Difficulty, Modus, Arena/Biome und aktive Meta-Boni loggen.  </li>
+<li><code>upgrade_choice_offered</code>, gewählte Option, Rerolls, Routenwahl und Event-Choice erfassen.  </li>
+<li>Shop-Kauf, Refund, Preis, Kontostand vorher/nachher und Reward-Breakdown erfassen.  </li>
+<li>Todesquelle sowie grobe Performance-Marker wie Peak-Gegnerzahl und Projectile-Anzahl erfassen.  </li>
+<li>Ein kurzes Schema-Dokument und eine Session-Auswertung ergänzen.  </li>
+</ol>
+<p><strong>Erwarteter Effekt:</strong> Pacing-, Economy- und Upgrade-Fragen werden datenbasiert beantwortbar.  </p>
+<p><strong>Risiko/Trade-off:</strong> Logs dürfen nicht ungebremst wachsen; bestehendes 2-MB-Limit und Event-Sampling weiterverwenden.</p>
+<h3 id="gd-006-eventbus-beobachtbar-machen-dann-nach-domaenen-schneiden-impact-mittel-hoch-aufwand-m-prinzip-p-12-p-13-modulares-game-design-agent-final-md">[GD-006] EventBus beobachtbar machen, dann nach Domänen schneiden  ·  Impact: mittel-hoch  ·  Aufwand: M  ·  Prinzip: P-12, P-13 (<code>modulares-game-design.agent.final.md</code>)</h3>
+<p><strong>Problem/Gap:</strong> 47 globale Signale und Nutzung in 102 Dateien schaffen Reichweite, aber die Ursache-Wirkungs-Kette bleibt schwer sichtbar.  </p>
+<p><strong>Empfehlung:</strong> Zuerst Tracebarkeit ergänzen. Erst danach häufige oder lokale Signalpfade gezielt in direkte Calls oder domänenspezifische Channels überführen.  </p>
+<p><strong>Konkrete Umsetzung:</strong>  </p>
+<ol>
+<li>Für Debug-Builds Emit-Logging mit Signalname, Run-ID und optionalem Ursprung ergänzen.  </li>
+<li>Signale in Domänen dokumentieren: Run/Room, Combat, XP, Meta, Boss, UI-Requests.  </li>
+<li>Lokale Hotpaths wie häufige Combat-Notifications profilieren; nur dort direkte Calls einsetzen, wo die Event-Indirektion keinen Modulnutzen bringt.  </li>
+<li>Einen einfachen Ingame- oder Datei-Trace für die letzten N Events bereitstellen.  </li>
+</ol>
+<p><strong>Erwarteter Effekt:</strong> Schnellere Fehlersuche ohne riskanten Big-Bang-Umbau.  </p>
+<p><strong>Risiko/Trade-off:</strong> Tracing selbst kostet Laufzeit; nur in Debug-/QA-Builds aktivieren.</p>
+<h3 id="gd-007-reduced-motion-als-echte-accessibility-garantie-umsetzen-impact-hoch-aufwand-s-prinzip-p-08-abgeleitet-aus-modultrennung-projektintention-in-settings-manager-gd">[GD-007] Reduced Motion als echte Accessibility-Garantie umsetzen  ·  Impact: hoch  ·  Aufwand: S  ·  Prinzip: P-08 (abgeleitet aus Modultrennung; Projektintention in <code>settings_manager.gd</code>)</h3>
+<p><strong>Problem/Gap:</strong> Persistenz und Getter existieren, aber Nutzer können den Schalter nicht setzen. Einzelne Freeze- und Flash-Effekte umgehen ihn.  </p>
+<p><strong>Empfehlung:</strong> Reduced Motion in der Accessibility-Seite sichtbar machen und einen zentralen Effektvertrag definieren.  </p>
+<p><strong>Konkrete Umsetzung:</strong>  </p>
+<ol>
+<li><code>reduced_motion</code> in <code>options/MMCOptions.gd</code> zu Dictionary, Pull, Apply und <code>_build_accessibility()</code> ergänzen.  </li>
+<li>In <code>ScreenShakeSystem.hit_freeze()</code> und <code>freeze_frame()</code> definieren, ob Reduced Motion blockiert oder stark verkürzt.  </li>
+<li>Vollbild-Blitze über einen zentralen FX-Helper routen, der bei Reduced Motion Intensität und Dauer deckelt oder den Effekt auslässt.  </li>
+<li>Boss-Phasen P1/P3 und weitere Treffer aus der <code>screen_flash</code>-Suche prüfen.  </li>
+</ol>
+<p><strong>Erwarteter Effekt:</strong> Vorhandene Accessibility-Absicht wird tatsächlich nutzbar und konsistent.  </p>
+<p><strong>Risiko/Trade-off:</strong> Zu starke Reduktion kann Telegraphing entfernen; reduzierte Ersatzsignale wie Sound, Outline oder kurzer Farbwechsel vorsehen.</p>
+<h3 id="gd-008-projectile-und-impact-pooling-nach-profiling-ergaenzen-impact-mittel-aufwand-m-prinzip-p-10-p-11-modulares-game-design-agent-final-md">[GD-008] Projectile- und Impact-Pooling nach Profiling ergänzen  ·  Impact: mittel  ·  Aufwand: M  ·  Prinzip: P-10, P-11 (<code>modulares-game-design.agent.final.md</code>)</h3>
+<p><strong>Problem/Gap:</strong> XP-Gems und Status-Icons besitzen Pools, Projektile und Impact-VFX werden in Hotpaths instanziert und freigegeben.  </p>
+<p><strong>Empfehlung:</strong> Erst Peak-Last messen, dann die häufigsten Projectile- und Impact-Typen poolen.  </p>
+<p><strong>Konkrete Umsetzung:</strong>  </p>
+<ol>
+<li>Peak-Projektilzahl, Spawns pro Sekunde und Frame-Zeit in typischen Endgame-Runs messen.  </li>
+<li>Einen kleinen Pool für Standardprojektile hinter <code>weapon_base.gd</code> einführen.  </li>
+<li>Häufige Impact-VFX in <code>projectile.gd</code> wiederverwenden.  </li>
+<li>Sonderprojektile erst migrieren, wenn Messdaten sie rechtfertigen.  </li>
+</ol>
+<p><strong>Erwarteter Effekt:</strong> Stabilere Frame-Zeiten bei hoher Feuerrate ohne unnötigen Architekturumbau.  </p>
+<p><strong>Risiko/Trade-off:</strong> Pooling erhöht Lifecycle-Komplexität; Reset-Verträge pro Objekt testen.</p>
+<h3 id="gd-009-gameplay-state-autoritaeten-dokumentieren-und-health-spiegel-pruefen-impact-mittel-aufwand-m-prinzip-p-05-p-06-p-14-modulares-game-design-agent-final-md">[GD-009] Gameplay-State-Autoritäten dokumentieren und Health-Spiegel prüfen  ·  Impact: mittel  ·  Aufwand: M  ·  Prinzip: P-05, P-06, P-14 (<code>modulares-game-design.agent.final.md</code>)</h3>
+<p><strong>Problem/Gap:</strong> Health existiert als Component, während <code>CharacterStats</code> ebenfalls aktuelle und maximale HP führt. Synchronisierung kann funktionieren, erhöht aber Drift-Risiko.  </p>
+<p><strong>Empfehlung:</strong> Für zentrale Werte eine Autorität festlegen und Spiegel explizit als Derived State behandeln.  </p>
+<p><strong>Konkrete Umsetzung:</strong>  </p>
+<ol>
+<li>Eine kurze Authority-Matrix für HP, Damage, Speed, Difficulty, Coins, Rewards und Unlocks erstellen.  </li>
+<li>HP-Schreibpfade suchen und auf <code>HealthComponent</code> konzentrieren; <code>CharacterStats</code> nur als Basis-/Derived-Stats verwenden.  </li>
+<li>Synchronisationspunkte mit Tests absichern, insbesondere nach Upgrades und Revive.  </li>
+</ol>
+<p><strong>Erwarteter Effekt:</strong> Weniger Race Conditions und leichter verständliche Stat-Pipelines.  </p>
+<p><strong>Risiko/Trade-off:</strong> Kein vorschneller Refactor: Erst tatsächliche doppelte Schreibpfade identifizieren.</p>
+<h3 id="gd-010-design-konsistenztests-ergaenzen-impact-mittel-hoch-aufwand-s-prinzip-p-06-p-14-modulares-game-design-agent-final-md">[GD-010] Design-Konsistenztests ergänzen  ·  Impact: mittel-hoch  ·  Aufwand: S  ·  Prinzip: P-06, P-14 (<code>modulares-game-design.agent.final.md</code>)</h3>
+<p><strong>Problem/Gap:</strong> Die vorhandenen Tests verhindern den Shoppreis-Drift und doppelte Skalierungsfaktoren offenbar nicht.  </p>
+<p><strong>Empfehlung:</strong> Kleine datenorientierte Regressionstests ergänzen, bevor neue Content-Mengen hinzukommen.  </p>
+<p><strong>Konkrete Umsetzung:</strong>  </p>
+<ol>
+<li>Shop-Katalog: Anzeige, Kauf, Refund und Max-Tier müssen übereinstimmen.  </li>
+<li>Difficulty: effektive Enemy-HP für alle Stufen und zwei Arena-Indizes snapshotten.  </li>
+<li>RewardResolver: Victory, Death, Golden Parachute und Meta-Multiplikator prüfen.  </li>
+<li>Telemetrie: Pflichtfelder jedes Eventtyps validieren.  </li>
+</ol>
+<p><strong>Erwarteter Effekt:</strong> Geringer Aufwand mit hoher Schutzwirkung gegen Content-Drift.  </p>
+<p><strong>Risiko/Trade-off:</strong> Snapshots nicht blind aktualisieren; Änderungen als bewusste Balance-Entscheidung reviewen.</p>
+<h3 id="gd-011-roguelite-qualitaet-mit-fokussierten-playtests-messen-impact-mittel-hoch-aufwand-m-prinzip-p-13-modulares-game-design-agent-final-md">[GD-011] Roguelite-Qualität mit fokussierten Playtests messen  ·  Impact: mittel-hoch  ·  Aufwand: M  ·  Prinzip: P-13 (<code>modulares-game-design.agent.final.md</code>)</h3>
+<p><strong>Problem/Gap:</strong> Code beweist das Vorhandensein von Branches, Events, Upgrade-Choices und Meta-Progression, aber nicht deren spielerische Qualität.  </p>
+<p><strong>Empfehlung:</strong> Nach GD-005 drei Playtest-Fragen priorisieren: Welche Route wird warum gewählt? Welche Upgrade-Angebote sind faktisch Nicht-Entscheidungen? Wo brechen Runs je Difficulty ab?  </p>
+<p><strong>Konkrete Umsetzung:</strong>  </p>
+<ol>
+<li>Pro Run Route, Angebot, Auswahl, Reroll, Todesraum, Todesquelle und Difficulty loggen.  </li>
+<li>Nach 20–30 internen Runs erste Ausreißer prüfen.  </li>
+<li>Events mit dominanter Choice und Upgrades mit extrem hoher Pick-/Skip-Rate gezielt überarbeiten.  </li>
+</ol>
+<p><strong>Erwarteter Effekt:</strong> Agency, Risk/Reward und Pacing werden anhand echter Entscheidungen verbessert.  </p>
+<p><strong>Risiko/Trade-off:</strong> Kleine Samples nicht überinterpretieren; Telemetrie mit qualitativen Notizen kombinieren.</p>
+<h2 id="priorisierte-roadmap">Priorisierte Roadmap</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Rang</th>
+<th>ID</th>
+<th>Titel</th>
+<th>Impact</th>
+<th>Aufwand</th>
+<th>Prinzip-Quelle</th>
+</tr></thead><tbody>
+<tr>
+<td>1</td>
+<td>GD-001</td>
+<td>Artefakt-Shop auf eine Preisautorität umstellen</td>
+<td>hoch</td>
+<td>S</td>
+<td>P-06 · <code>modulares-game-design.agent.final.md</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>GD-002</td>
+<td>Difficulty über zentralen Enemy-Scaling-Resolver anwenden</td>
+<td>hoch</td>
+<td>S</td>
+<td>P-04, P-06 · <code>modulares-game-design.agent.final.md</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td>GD-007</td>
+<td>Reduced Motion als echte Accessibility-Garantie umsetzen</td>
+<td>hoch</td>
+<td>S</td>
+<td>P-08 · <code>settings_manager.gd</code> + Modultrennung</td>
+</tr>
+<tr>
+<td>4</td>
+<td>GD-010</td>
+<td>Design-Konsistenztests ergänzen</td>
+<td>mittel-hoch</td>
+<td>S</td>
+<td>P-06, P-14 · <code>modulares-game-design.agent.final.md</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td>GD-003</td>
+<td>RewardResolver zwischen Run-Ende und Screens setzen</td>
+<td>hoch</td>
+<td>M</td>
+<td>P-07 · <code>modulares-game-design.agent.final.md</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td>GD-005</td>
+<td>Telemetrie zum Balancing-Instrument erweitern</td>
+<td>hoch</td>
+<td>M</td>
+<td>P-13 · <code>modulares-game-design.agent.final.md</code></td>
+</tr>
+<tr>
+<td>7</td>
+<td>GD-006</td>
+<td>EventBus beobachtbar machen, dann schneiden</td>
+<td>mittel-hoch</td>
+<td>M</td>
+<td>P-12, P-13 · <code>modulares-game-design.agent.final.md</code></td>
+</tr>
+<tr>
+<td>8</td>
+<td>GD-004</td>
+<td>Volatile Balance-Werte inkrementell auslagern</td>
+<td>hoch</td>
+<td>L</td>
+<td>P-04, P-05 · <code>modulares-game-design.agent.final.md</code></td>
+</tr>
+<tr>
+<td>9</td>
+<td>GD-008</td>
+<td>Projectile- und Impact-Pooling nach Profiling ergänzen</td>
+<td>mittel</td>
+<td>M</td>
+<td>P-10, P-11 · <code>modulares-game-design.agent.final.md</code></td>
+</tr>
+<tr>
+<td>10</td>
+<td>GD-009</td>
+<td>Gameplay-State-Autoritäten dokumentieren und Health-Spiegel prüfen</td>
+<td>mittel</td>
+<td>M</td>
+<td>P-05, P-06, P-14 · <code>modulares-game-design.agent.final.md</code></td>
+</tr>
+<tr>
+<td>11</td>
+<td>GD-011</td>
+<td>Roguelite-Qualität mit fokussierten Playtests messen</td>
+<td>mittel-hoch</td>
+<td>M</td>
+<td>P-13 · <code>modulares-game-design.agent.final.md</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="quick-wins-1-tag">Quick Wins (≤1 Tag)</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>ID</th>
+<th>Maßnahme</th>
+<th>Warum zuerst</th>
+</tr></thead><tbody>
+<tr>
+<td>GD-001</td>
+<td>Artefaktpreise angleichen und einen Preis-Konsistenztest hinzufügen</td>
+<td>Sichtbarer Economy-Bug mit direktem Spieler-Vertrauensschaden.</td>
+</tr>
+<tr>
+<td>GD-002</td>
+<td>Difficulty-Doppelung entfernen und Effektivwerte snapshotten</td>
+<td>Hoher Balance-Effekt bei kleiner Codefläche.</td>
+</tr>
+<tr>
+<td>GD-007</td>
+<td><code>reduced_motion</code> in Options verdrahten; Boss-Flashes zentral deckeln</td>
+<td>Backend existiert bereits, Nutzerzugriff fehlt.</td>
+</tr>
+<tr>
+<td>GD-005</td>
+<td><code>difficulty</code>, Arena/Biome und Reward-Breakdown in Telemetrie ergänzen</td>
+<td>Sofort bessere Daten für nachfolgende Balance-Arbeit.</td>
+</tr>
+</tbody></table></div>
+<h2 id="offene-fragen-nicht-feststellbar">Offene Fragen / nicht feststellbar</h2>
+<ul>
+<li><strong>Beabsichtigter Artefaktpreis:</strong> Sind die UI-Werte oder die <code>MetaProgression</code>-Werte das gewünschte Balancing? Der Code enthält zwei widersprüchliche Wahrheiten.</li>
+<li><strong>Difficulty-Zielkurve:</strong> Soll Difficulty HP, Damage oder beide skalieren? Die aktuellen Pfade sind inkonsistent und aus Code nicht als bewusste Designentscheidung beweisbar.</li>
+<li><strong>Pacing:</strong> Wie lange dauern Runs je Difficulty, wo liegen Abbruch- und Todespunkte, und wie stark variiert die Dauer zwischen Biomen? Dafür fehlen Telemetrie und Playtestdaten.</li>
+<li><strong>Agency:</strong> Welche Kartenrouten, Events und Upgrade-Choices werden tatsächlich gewählt? Die Implementierung beweist Auswahlmöglichkeiten, nicht deren Qualität.</li>
+<li><strong>Accessibility-Vertrag:</strong> Welche Effekte sollen bei Reduced Motion vollständig entfallen, welche nur abgeschwächt werden, und welche Telegraphing-Ersatzsignale sind nötig?</li>
+<li><strong>Performance:</strong> Sind Projectile-/Impact-Allokationen bereits messbare Hotspots? Ohne Profiling keine globale Pooling-Migration.</li>
+<li><strong>Onboarding:</strong> Verstehen neue Spieler Map, Upgrade-Qualitäten, Meta-Shop und Schwierigkeitsbezeichnungen ohne Erklärung? Das erfordert beobachtete First-Run-Tests.</li>
+<li><strong>Multiplayer:</strong> Nicht als Ziel erkennbar. Die Multiplayer-spezifischen ECS-Empfehlungen der Wissensquelle wurden daher bewusst nicht priorisiert.</li>
+</ul></main>
+</div>
+</body>
+</html>

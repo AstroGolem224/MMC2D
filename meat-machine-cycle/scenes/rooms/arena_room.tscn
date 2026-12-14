@@ -1,0 +1,18 @@
+[gd_scene load_steps=4 format=3 uid="uid://arena_room_01"]
+
+[ext_resource type="Script" path="res://scripts/rooms/room_manager.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/rooms/infinite_floor.gd" id="2_floor"]
+[ext_resource type="Script" path="res://scripts/rooms/arena_room_decorator.gd" id="3_decorator"]
+
+[node name="ArenaRoom" type="Node2D"]
+
+[node name="Floor" type="Node2D" parent="."]
+script = ExtResource("2_floor")
+
+[node name="RoomDecorator" type="Node2D" parent="."]
+script = ExtResource("3_decorator")
+
+[node name="RoomManager" type="Node" parent="."]
+script = ExtResource("1_script")
+
+[node name="SpawnPoints" type="Node2D" parent="."]

@@ -1,0 +1,59 @@
+name: GDScript Compile Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  GODOT_VERSION: "4.6-stable"
+  GODOT_BIN: "Godot_v4.6-stable_linux.x86_64"
+
+jobs:
+  check:
+    name: Godot headless compile check
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/godot
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot headless
+        run: |
+          if [ ! -f ~/.local/godot/godot ]; then
+            mkdir -p ~/.local/godot
+            wget -q "https://github.com/godotengine/godot/releases/download/${{ env.GODOT_VERSION }}/${{ env.GODOT_BIN }}.zip" \
+                 -O /tmp/godot.zip
+            unzip -q /tmp/godot.zip -d /tmp/
+            mv /tmp/${{ env.GODOT_BIN }} ~/.local/godot/godot
+            chmod +x ~/.local/godot/godot
+          fi
+          echo "$HOME/.local/godot" >> $GITHUB_PATH
+
+      - name: Cache import cache
+        uses: actions/cache@v4
+        with:
+          path: meat-machine-cycle/.godot/imported
+          key: godot-imports-${{ env.GODOT_VERSION }}-${{ hashFiles('meat-machine-cycle/assets/**', 'meat-machine-cycle/project.godot') }}
+          restore-keys: |
+            godot-imports-${{ env.GODOT_VERSION }}-
+
+      - name: Import project resources
+        run: |
+          timeout 120 godot --headless --path meat-machine-cycle --import --quit 2>&1 | tail -10 || true
+
+      - name: GDScript compile check
+        run: |
+          godot --headless --path meat-machine-cycle --check-only --quit 2>&1
+          EXIT=$?
+          if [ $EXIT -ne 0 ]; then
+            echo "::error::GDScript compile check failed (exit $EXIT)"
+            exit $EXIT
+          fi
+          echo "Compile check passed."

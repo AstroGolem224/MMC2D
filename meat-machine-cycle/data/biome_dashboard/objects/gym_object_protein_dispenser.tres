@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="ObjectMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/object_metadata.gd" id="1_evutp"]
+
+[resource]
+script = ExtResource("1_evutp")
+id = &"gym_object_protein_dispenser"
+asset_path = "res://assets/biomes/08_gym/tiles/slices/gym_object_protein_dispenser.png"
+home_biomes = PackedStringArray("gym")

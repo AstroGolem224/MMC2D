@@ -1,0 +1,137 @@
+## ScreenShakeSystem — Autoload. Camera-Shake + Hit-Freeze.
+## register_camera(cam) aufrufen wenn Spieler/Kamera initialisiert wird.
+## shake(trauma) und hit_freeze(ms) koennen direkt aufgerufen werden.
+extends Node
+
+const TRAUMA_DECAY: float = 1.6
+const MAX_OFFSET: float = 14.0
+const MAX_ROT: float = 0.04
+
+var _trauma: float = 0.0
+var _camera: Camera2D = null
+var _rng := RandomNumberGenerator.new()
+
+var _last_ms: int = 0
+var _freeze_end_ms: int = 0
+var _death_slow_end_ms: int = 0
+var _owned_time_scale: bool = false
+var _previous_time_scale: float = 1.0
+var _applied_time_scale: float = 1.0
+var _scripted_shake_end_ms: int = 0
+var _scripted_trauma_decay: float = TRAUMA_DECAY
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_rng.randomize()
+	_last_ms = Time.get_ticks_msec()
+	if EventBus:
+		EventBus.player_damaged.connect(_on_player_damaged)
+		EventBus.enemy_killed.connect(_on_enemy_killed)
+		EventBus.boss_died.connect(_on_boss_died)
+		EventBus.player_died.connect(_on_player_died_slow)
+
+
+func register_camera(cam: Camera2D) -> void:
+	_camera = cam
+
+
+func shake(trauma: float) -> void:
+	if SettingsManager and (not SettingsManager.get_screen_shake() or SettingsManager.get_reduced_motion()):
+		return
+	_trauma = minf(_trauma + trauma, 1.0)
+
+
+func shake_pixels(amplitude_px: float, duration: float) -> void:
+	if SettingsManager and (not SettingsManager.get_screen_shake() or SettingsManager.get_reduced_motion()):
+		return
+	var trauma := sqrt(clampf(amplitude_px / MAX_OFFSET, 0.0, 1.0))
+	_trauma = maxf(_trauma, trauma)
+	if duration > 0.0:
+		_scripted_shake_end_ms = Time.get_ticks_msec() + int(duration * 1000.0)
+		_scripted_trauma_decay = trauma / duration
+
+
+func hit_freeze(duration_ms: int = 80) -> void:
+	# GD-REV P1.3 / ADR-3: Reduced Motion blockiert den Time-Scale-Sprung.
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		return
+	_freeze_end_ms = maxi(_freeze_end_ms, Time.get_ticks_msec() + duration_ms)
+	if not _owned_time_scale:
+		_previous_time_scale = Engine.time_scale
+	_owned_time_scale = true
+	_applied_time_scale = minf(_previous_time_scale, 0.05)
+	Engine.time_scale = _applied_time_scale
+
+
+func freeze_frame(duration_ms: int = 50) -> void:
+	# GD-REV P1.3 / ADR-3: Reduced Motion blockiert den Freeze-Frame.
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		return
+	_freeze_end_ms = maxi(_freeze_end_ms, Time.get_ticks_msec() + duration_ms)
+	if not _owned_time_scale:
+		_previous_time_scale = Engine.time_scale
+	_owned_time_scale = true
+	_applied_time_scale = 0.0
+	Engine.time_scale = 0.0
+
+
+func _process(_delta: float) -> void:
+	var now := Time.get_ticks_msec()
+	var real_dt := clampf((now - _last_ms) * 0.001, 0.0, 0.1)
+	_last_ms = now
+
+	if _owned_time_scale and now >= _freeze_end_ms and now >= _death_slow_end_ms:
+		if is_equal_approx(Engine.time_scale, _applied_time_scale):
+			Engine.time_scale = _previous_time_scale
+		_owned_time_scale = false
+
+	if _trauma > 0.0:
+		var decay := _scripted_trauma_decay if now <= _scripted_shake_end_ms else TRAUMA_DECAY
+		_trauma = maxf(0.0, _trauma - decay * real_dt)
+
+	if not _camera or not is_instance_valid(_camera):
+		return
+
+	if _trauma <= 0.0:
+		_camera.offset = Vector2.ZERO
+		_camera.rotation = 0.0
+		return
+
+	var s := _trauma * _trauma
+	_camera.offset = Vector2(
+		_rng.randf_range(-1.0, 1.0) * MAX_OFFSET * s,
+		_rng.randf_range(-1.0, 1.0) * MAX_OFFSET * s
+	)
+	_camera.rotation = _rng.randf_range(-1.0, 1.0) * MAX_ROT * s
+
+
+## SWARM-UX-08: Feedback skaliert mit Schadenshöhe. DoT-Kleinsttreffer (<10)
+## bekommen nur einen Mini-Shake und keinen Hitstop — sonst stottert das Spiel
+## chronisch, solange der Spieler in einer tickenden Schadenszone steht.
+func _on_player_damaged(amount: float, _source: Node) -> void:
+	shake(clampf(amount / 25.0, 0.1, 0.45))
+	if amount >= 10.0:
+		hit_freeze(clampi(int(amount * 2.0), 40, 110))
+
+
+func _on_enemy_killed(_enemy: Node, _pos: Vector2) -> void:
+	shake(0.07)
+
+
+func _on_boss_died() -> void:
+	shake(0.85)
+	hit_freeze(160)
+
+
+func _on_player_died_slow() -> void:
+	shake(0.7)
+	# GD-REV P1.3 / ADR-3: Reduced Motion blockiert die Death-Slow-Mo (Tod bleibt via HUD klar).
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		return
+	_death_slow_end_ms = Time.get_ticks_msec() + 1200
+	if not _owned_time_scale:
+		_previous_time_scale = Engine.time_scale
+	_owned_time_scale = true
+	_applied_time_scale = minf(_previous_time_scale, 0.12)
+	Engine.time_scale = _applied_time_scale

@@ -1,0 +1,180 @@
+class_name PagerBombeProjectile
+extends Area2D
+## Pager-Bombe Projektil: fliegt, landet, beept 2s, explodiert dann als Slow-Field.
+
+const BEEP_DURATION: float = 2.0
+const SLOW_ZONE_RADIUS: float = 95.0
+const _SLOW_ZONE := preload("res://scenes/weapons/pager_slow_zone.tscn")
+const _BOMB_TEX := preload("res://assets/weapons/sliced_projectiles/p2_matrix_a/wpn_proj_pager.png")
+const _VFX_SHEET := preload("res://assets/sfx/vfx_USB_and_pager.png")
+
+var _bomb_sprite: Sprite2D = null
+var _direction: Vector2 = Vector2.RIGHT
+var _speed: float = 180.0
+var _damage: float = 22.0
+var _range: float = 240.0
+var _traveled: float = 0.0
+var _landed: bool = false
+var _beep_timer: float = 0.0
+var _size_scale: float = 1.0
+var _aoe_scale: float = 1.0
+
+
+func _ready() -> void:
+	collision_layer = 1 << 5
+	collision_mask = (1 << 4) | 1
+	## Projektile rendern immer ueber allen anderen Objekten
+	z_as_relative = false
+	z_index = 4096
+	monitoring = true
+	area_entered.connect(_on_area_entered)
+	_bomb_sprite = Sprite2D.new()
+	_bomb_sprite.texture = _BOMB_TEX
+	_bomb_sprite.scale = Vector2.ONE * (14.3 / float(_BOMB_TEX.get_width()))
+	add_child(_bomb_sprite)
+	modulate.a = clampf(SettingsManager.get_vfx_alpha(), 0.05, 1.0) if SettingsManager else 1.0
+	if SettingsManager:
+		SettingsManager.vfx_alpha_changed.connect(_on_vfx_alpha_changed)
+
+
+func _on_vfx_alpha_changed(a: float) -> void:
+	modulate.a = clampf(a, 0.05, 1.0)
+
+
+## STAB-101: SettingsManager (Autoload) ueberlebt dieses Projektil — Connection beim Freigeben trennen.
+func _exit_tree() -> void:
+	if SettingsManager and SettingsManager.vfx_alpha_changed.is_connected(_on_vfx_alpha_changed):
+		SettingsManager.vfx_alpha_changed.disconnect(_on_vfx_alpha_changed)
+
+
+func launch_pager(direction: Vector2, dmg: float, spd: float, range_px: float) -> void:
+	_direction = direction.normalized()
+	_damage = dmg
+	_speed = spd
+	_range = range_px
+	rotation = _direction.angle()
+
+
+func launch(direction: Vector2, dmg: float, spd: float = -1.0,
+		_pierce: int = 0, _split: int = 0, _proj_scene: PackedScene = null) -> void:
+	_direction = direction.normalized()
+	_damage = dmg
+	if spd > 0.0:
+		_speed = spd
+	rotation = _direction.angle()
+
+
+func set_aoe_scale(sc: float) -> void:
+	_aoe_scale = sc
+
+
+func apply_size_scale(sc: float) -> void:
+	_size_scale = sc
+	for child in get_children():
+		if child is Sprite2D:
+			(child as Sprite2D).scale *= sc
+		elif child is CollisionShape2D:
+			var col := child as CollisionShape2D
+			if col.shape is CircleShape2D:
+				col.shape = col.shape.duplicate()
+				(col.shape as CircleShape2D).radius *= sc
+
+
+func _process(delta: float) -> void:
+	if _landed:
+		_beep_timer += delta
+		queue_redraw()
+		if _beep_timer >= BEEP_DURATION:
+			_explode()
+		return
+	var move := _direction * _speed * delta
+	global_position += move
+	_traveled += move.length()
+	queue_redraw()
+	if _traveled >= _range:
+		_land()
+
+
+func _land() -> void:
+	_landed = true
+	_direction = Vector2.ZERO
+	if _bomb_sprite:
+		_bomb_sprite.visible = false
+
+
+func _explode() -> void:
+	if not is_inside_tree():
+		return
+	# Explosions-VFX: Additive Blend, Scale-Pop 0.05→1 in 0.1s, dann Alpha-Fade
+	var exp_mat := CanvasItemMaterial.new()
+	exp_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	var exp_spr := Sprite2D.new()
+	exp_spr.texture = _VFX_SHEET
+	exp_spr.hframes = 2
+	exp_spr.vframes = 2
+	exp_spr.frame = 2
+	exp_spr.material = exp_mat
+	var radius_vis := SLOW_ZONE_RADIUS * _size_scale * _aoe_scale
+	exp_spr.scale = Vector2.ONE * ((radius_vis * 2.0) / (float(_VFX_SHEET.get_width()) / 2.0))
+	exp_spr.z_index = 4
+	var exp_node := Node2D.new()
+	exp_node.scale = Vector2.ONE * 0.05
+	exp_node.global_position = global_position
+	exp_node.add_child(exp_spr)
+	# R3-STAB-01: Szenenwechsel-sicher (current_scene kann 1 Frame null sein).
+	if not SceneHelper.spawn_into_scene(get_tree(), exp_node):
+		return
+	var exp_tw := exp_node.create_tween()
+	exp_tw.tween_property(exp_node, "scale", Vector2.ONE, 0.1) \
+		.set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	exp_tw.tween_property(exp_spr, "modulate:a", 0.0, 0.35)
+	exp_tw.tween_callback(exp_node.queue_free)
+	get_tree().create_timer(0.15).timeout.connect(func() -> void:
+		if is_instance_valid(exp_spr): exp_spr.frame = 3)
+	# Burst damage to all enemies in explosion radius (distance check — collision shape too small)
+	var explosion_radius := SLOW_ZONE_RADIUS * _size_scale * _aoe_scale
+	for node in EnemyQueryCache.get_enemies():
+		if not is_instance_valid(node) or not node is Node2D:
+			continue
+		var enemy := node as Node2D
+		if enemy.global_position.distance_to(global_position) > explosion_radius:
+			continue
+		var hurtbox: Hurtbox = null
+		for child in enemy.get_children():
+			if child is Hurtbox:
+				hurtbox = child as Hurtbox
+				break
+		if hurtbox:
+			var dir := (enemy.global_position - global_position).normalized()
+			hurtbox.receive_hit(_damage, 60.0, dir, self)
+	# Spawn slow zone
+	var zone: PagerSlowZone = _SLOW_ZONE.instantiate()
+	zone.global_position = global_position
+	if not SceneHelper.spawn_into_scene(get_tree(), zone):
+		return
+	zone.configure(8.0, SLOW_ZONE_RADIUS, _size_scale * _aoe_scale)
+	queue_free()
+
+
+func _on_area_entered(area: Area2D) -> void:
+	if _landed:
+		return
+	# Stop early if projectile hits an enemy hurtbox while flying
+	if area is Hurtbox and not (area as Hurtbox).is_player:
+		_land()
+
+
+func _draw() -> void:
+	if not _landed:
+		return
+	# Landed: ambient blue glow — pager body stays, soft ring pulses slowly
+	var pulse := absf(sin(_beep_timer * TAU * 0.9)) * 0.5 + 0.5  # slow 0.9 Hz, range [0,1]
+	# Pager body
+	draw_rect(Rect2(-7.0, -4.0, 14.0, 8.0), Color(0.25, 0.28, 0.32, 0.85))
+	draw_rect(Rect2(-4.0, -2.0, 5.0, 4.0), Color(0.3, 0.75, 1.0, 0.4 + 0.3 * pulse))
+	# Outer soft glow rings
+	draw_arc(Vector2.ZERO, 16.0, 0.0, TAU, 32, Color(0.2, 0.7, 1.0, 0.12 + 0.10 * pulse), 6.0)
+	draw_arc(Vector2.ZERO, 24.0, 0.0, TAU, 32, Color(0.2, 0.7, 1.0, 0.06 + 0.06 * pulse), 3.0)
+	# Tiny LED blink: on during first half of pulse cycle
+	if pulse > 0.5:
+		draw_circle(Vector2(5.0, -2.5), 1.5, Color(0.4, 0.9, 1.0, pulse))

@@ -1,0 +1,48 @@
+[gd_scene load_steps=8 format=3 uid="uid://kantine_koch_scene_01"]
+
+[ext_resource type="Script" path="res://scripts/enemies/kantine_koch.gd" id="1_script"]
+[ext_resource type="Resource" path="res://resources/enemies/04_cafeteria/kantine_koch_data.tres" id="2_data"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="3_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="4_hurtbox"]
+[ext_resource type="Texture2D" uid="uid://bo8axqiot67jj" path="res://assets/biomes/04_cafeteria/enemies/trash/kantine_koch_spritesheet3x3_256.png" id="5_sheet"]
+[ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="6_sprite"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 10.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 12.0
+
+[node name="KantineKoch" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 5
+script = ExtResource("1_script")
+enemy_category = 2
+enemy_data = ExtResource("2_data")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+scale = Vector2(0.3373, 0.3373)
+texture = ExtResource("5_sheet")
+hframes = 3
+vframes = 3
+frame = 0
+script = ExtResource("6_sprite")
+default_flip_h = false
+loop_fps = 8.0
+pause_when_idle = true
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("3_health")
+max_hp = 95.0
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("4_hurtbox")
+is_player = false
+
+[node name="HurtboxShape" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")

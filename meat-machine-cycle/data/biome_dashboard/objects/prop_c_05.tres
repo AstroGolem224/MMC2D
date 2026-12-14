@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="ObjectMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/object_metadata.gd" id="1_db88q"]
+
+[resource]
+script = ExtResource("1_db88q")
+id = &"prop_c_05"
+asset_path = "res://assets/biomes/02_server_room/tiles/slices/prop_c_05.png"
+home_biomes = PackedStringArray("server_biome")

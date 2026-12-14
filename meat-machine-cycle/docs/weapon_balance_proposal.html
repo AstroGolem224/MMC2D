@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MMC · Weapon Balance Proposal</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg:      #0e1117;
+  --s1:      #131720;
+  --s2:      #161b25;
+  --border:  #1e2535;
+  --text:    #b8c8d8;
+  --dim:     #4a5570;
+  --accent:  #4a9eff;
+  --gold:    #f5c842;
+  --buff:    #3fcf6e;
+  --nerf:    #e05252;
+  --same:    #4a5570;
+  --t0:      #4a9eff;
+  --t1:      #b05af5;
+  --t2:      #e05252;
+  --t4:      #f5a030;
+  --t5:      #3fcf6e;
+  --font:    'Courier New', Courier, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 13px;
+  padding: 2rem;
+  max-width: 1500px;
+  margin: 0 auto;
+}
+h1 {
+  font-size: 1.5rem;
+  color: var(--accent);
+  letter-spacing: .08em;
+  margin-bottom: .25rem;
+}
+.sub {
+  color: var(--dim);
+  font-size: .8rem;
+  margin-bottom: 2.5rem;
+}
+h2 {
+  font-size: .9rem;
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  margin: 2rem 0 .75rem;
+  padding-bottom: .3rem;
+  border-bottom: 1px solid var(--border);
+}
+h3 {
+  color: var(--accent);
+  font-size: .78rem;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  margin-bottom: .6rem;
+}
+
+/* ── Methodology ───────────────────────────────── */
+.method {
+  background: var(--s1);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 2rem;
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1fr;
+  gap: 2rem;
+  align-items: start;
+}
+.formula-line {
+  font-size: .85rem;
+  line-height: 2.1;
+}
+.formula-line code {
+  background: var(--s2);
+  padding: .1em .45em;
+  color: #7aedb0;
+  border-radius: 2px;
+}
+.factor-table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+.factor-table th {
+  color: var(--dim);
+  text-align: left;
+  padding: .2rem .4rem;
+  border-bottom: 1px solid var(--border);
+}
+.factor-table td { padding: .2rem .4rem; color: var(--text); }
+.factor-table tr:nth-child(even) td { background: rgba(255,255,255,.02); }
+
+/* ── Summary Bar ───────────────────────────────── */
+.summary-bar {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+.stat-card {
+  background: var(--s2);
+  border: 1px solid var(--border);
+  padding: .9rem 1rem;
+  text-align: center;
+}
+.stat-card .val {
+  font-size: 1.8rem;
+  font-weight: bold;
+  line-height: 1.1;
+}
+.stat-card .lbl {
+  color: var(--dim);
+  font-size: .7rem;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  margin-top: .2rem;
+}
+.val-buff { color: var(--buff); }
+.val-nerf { color: var(--nerf); }
+.val-accent { color: var(--accent); }
+.val-gold { color: var(--gold); }
+
+/* ── Charts ────────────────────────────────────── */
+.charts-grid {
+  display: grid;
+  grid-template-columns: 3fr 1fr;
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+.chart-card {
+  background: var(--s2);
+  border: 1px solid var(--border);
+  padding: 1.25rem;
+}
+.chart-card canvas { width: 100% !important; }
+
+/* ── Weapon Table ──────────────────────────────── */
+.type-group {
+  margin-bottom: 2rem;
+}
+.type-header {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  margin-bottom: .6rem;
+}
+.type-badge {
+  display: inline-block;
+  padding: .15rem .55rem;
+  font-size: .7rem;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  border-radius: 2px;
+  font-weight: bold;
+}
+.type-0  { background: rgba(74,158,255,.15); color: var(--t0); border: 1px solid rgba(74,158,255,.3); }
+.type-1  { background: rgba(176,90,245,.15); color: var(--t1); border: 1px solid rgba(176,90,245,.3); }
+.type-2  { background: rgba(224,82,82,.15);  color: var(--t2); border: 1px solid rgba(224,82,82,.3); }
+.type-4  { background: rgba(245,160,48,.15); color: var(--t4); border: 1px solid rgba(245,160,48,.3); }
+.type-5  { background: rgba(63,207,110,.15); color: var(--t5); border: 1px solid rgba(63,207,110,.3); }
+
+table.weapons {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .78rem;
+}
+table.weapons thead th {
+  background: var(--s1);
+  color: var(--dim);
+  text-align: left;
+  padding: .4rem .6rem;
+  border-bottom: 2px solid var(--border);
+  white-space: nowrap;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  font-size: .7rem;
+}
+table.weapons tbody tr {
+  border-bottom: 1px solid rgba(255,255,255,.03);
+}
+table.weapons tbody tr:hover { background: rgba(255,255,255,.02); }
+table.weapons td {
+  padding: .38rem .6rem;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.td-name { color: var(--text); font-weight: bold; min-width: 200px; }
+.td-id   { color: var(--dim); font-size: .7rem; }
+
+.delta-buff { color: var(--buff); }
+.delta-nerf { color: var(--nerf); }
+.delta-same { color: var(--dim); }
+
+.dps-old { color: var(--dim); }
+.dps-new { color: var(--text); font-weight: bold; }
+
+/* EWP inline bar */
+.ewp-cell { display: flex; align-items: center; gap: .5rem; min-width: 110px; }
+.ewp-bar-bg {
+  flex: 1;
+  height: 6px;
+  background: var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.ewp-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width .3s;
+}
+.ewp-val { font-size: .7rem; min-width: 30px; text-align: right; }
+
+/* Difficulty pill */
+.diff-pill {
+  display: inline-block;
+  padding: .1rem .45rem;
+  border-radius: 2px;
+  font-size: .68rem;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+.diff-1 { background: rgba(63,207,110,.15); color: var(--buff); }
+.diff-2 { background: rgba(245,200,66,.15); color: var(--gold); }
+.diff-3 { background: rgba(224,82,82,.15);  color: var(--nerf); }
+
+/* AP badge */
+.ap-badge {
+  display: inline-block;
+  background: rgba(245,160,48,.15);
+  color: var(--t4);
+  border: 1px solid rgba(245,160,48,.3);
+  padding: .05rem .35rem;
+  border-radius: 2px;
+  font-size: .68rem;
+}
+.status-tag {
+  display: inline-block;
+  background: rgba(176,90,245,.12);
+  color: var(--t1);
+  padding: .05rem .35rem;
+  border-radius: 2px;
+  font-size: .68rem;
+}
+.passive-tag {
+  display: inline-block;
+  background: rgba(63,207,110,.1);
+  color: var(--t5);
+  padding: .05rem .35rem;
+  border-radius: 2px;
+  font-size: .68rem;
+}
+
+/* ── Hard Weapons Infobox ──────────────────────── */
+.infobox {
+  background: var(--s1);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--nerf);
+  padding: 1.25rem 1.5rem;
+  margin-top: 2rem;
+}
+.infobox h3 { color: var(--nerf); margin-bottom: .75rem; }
+.infobox ul { list-style: none; }
+.infobox ul li {
+  padding: .3rem 0;
+  border-bottom: 1px solid var(--border);
+  line-height: 1.6;
+}
+.infobox ul li:last-child { border-bottom: none; }
+.infobox .weapon-name { color: var(--gold); }
+</style>
+</head>
+<body>
+
+<h1>MMC · Weapon Balance Proposal</h1>
+<p class="sub">Meat Machine Cycle — 32 Waffen · EWP-Normalisierung · Stand 2026-05-11</p>
+
+<div class="method">
+  <div>
+    <h3>Methodik — EWP</h3>
+    <div class="formula-line">
+      <code>DPS = damage × fire_rate</code><br>
+      <code>EWP = DPS × type_factor × range_factor</code><br>
+      <br>
+      Zielkorridor: <code>13 – 15 EWP</code> (alle Typen nach Faktoren)<br>
+      Status-Effekt-Bonus: <code>+15% EWP</code> (Chance &ge;80%)<br>
+      Status-Effekt-Bonus: <code>+8% EWP</code> (Chance 30–65%)
+    </div>
+  </div>
+  <div>
+    <h3>Type-Faktoren</h3>
+    <table class="factor-table">
+      <thead><tr><th>Typ</th><th>Name</th><th>Faktor</th></tr></thead>
+      <tbody>
+        <tr><td>0</td><td>Projektil</td><td>1.00</td></tr>
+        <tr><td>1</td><td>Schrotflinte</td><td>1.05</td></tr>
+        <tr><td>2</td><td>Nahkampf</td><td>0.65</td></tr>
+        <tr><td>4</td><td>AOE / Strahl</td><td>1.15</td></tr>
+        <tr><td>5</td><td>Drohne / Aura</td><td>1.20</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div>
+    <h3>Range-Faktoren</h3>
+    <table class="factor-table">
+      <thead><tr><th>Range</th><th>Faktor</th></tr></thead>
+      <tbody>
+        <tr><td>&ge;350</td><td>1.00</td></tr>
+        <tr><td>200–349</td><td>0.95</td></tr>
+        <tr><td>100–199</td><td>0.85</td></tr>
+        <tr><td>50–99</td><td>0.75</td></tr>
+        <tr><td>&lt;50</td><td>0.65</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="summary-bar" id="summaryBar"></div>
+
+<h2>DPS-Vergleich &amp; Typ-Verteilung</h2>
+<div class="charts-grid">
+  <div class="chart-card">
+    <h3>DPS Alt (grau) vs. Neu (farbig nach Typ) — alle 32 Waffen</h3>
+    <canvas id="dpsChart" height="620"></canvas>
+  </div>
+  <div class="chart-card">
+    <h3>Waffen nach Typ</h3>
+    <canvas id="typeChart" height="320"></canvas>
+  </div>
+</div>
+
+<h2>Waffentabelle</h2>
+<div id="weaponTables"></div>
+
+<div class="infobox">
+  <h3>Schwierigkeits-Premium — Warum bekommen harte Waffen mehr Rohschaden?</h3>
+  <ul>
+    <li><span class="weapon-name">Nahkampf (alle, Typ 2):</span> Spieler muessen direkt neben Gegnern stehen. Jeder Angriff setzt den Charakter Risiko aus. Ziel-DPS ist daher 28–36 statt 14–18 fuer Fernkampf. type_factor 0.65 gleicht das EWP-seitig aus, aber der Rohschaden muss hoch sein, damit Nahkampf sich lohnt.</li>
+    <li><span class="weapon-name">Kabel-Peitsche (buro_tacker-Kategorie, Typ 0):</span> Range 140 — Halbmelee. Zu kurz fuer sicheres Spielen, zu lang fuer Nahkampf-Premium. Ziel-DPS 28–32 als Kompromiss.</li>
+    <li><span class="weapon-name">Fallakte (Typ 5, Schwer):</span> Drohnen-Mechanik mit sehr eingeschraenkter Platzierung und hartem Cooldown. Ziel-DPS 11–13 (vs. 6–9 fuer normale Drohnen). Hoehere Basis-DPS kompensiert die fehlende Spieler-Kontrolle.</li>
+    <li><span class="weapon-name">Schwebende Tabellenkalkulation (Typ 5, Schwer):</span> Komplexeste Drohnen-Waffe im Spiel, erfordert Positionierung und Vorhersage. Ziel-DPS 12–14. Bekommt die hoeuchste Drohnen-DPS nach Normalisierung.</li>
+    <li><span class="weapon-name">Mikrowelle (Typ 4):</span> Fire Rate 0.18 war offensichtlich ein Datenfehler (DPS=2.16 als Startwaffe). Neue Rate 1.2 bringt sie in den AOE-Zielkorridor.</li>
+  </ul>
+</div>
+
+<script>
+// ── Weapon data ──────────────────────────────────────────────────────────────
+const WEAPONS = [
+  // type 0 — Projektil
+  { id:'toaster_arm',        name:'Toaster Arm',                   type:0, range:400, dmg:4.0,  rate:3.0,  dmgN:5,  rateN:3.0,  ap:0,  status:null,                diff:1 },
+  { id:'staubsauger',        name:'Staubsauger',                   type:0, range:320, dmg:6.0,  rate:4.5,  dmgN:5,  rateN:3.5,  ap:0,  status:null,                diff:1 },
+  { id:'buro_tacker',        name:'Buero-Tacker',                  type:0, range:350, dmg:5.0,  rate:1.5,  dmgN:7,  rateN:2.2,  ap:0,  status:null,                diff:1 },
+  { id:'grease_gun',         name:'Industrial Grease Gun',         type:0, range:350, dmg:9.0,  rate:1.2,  dmgN:11, rateN:1.4,  ap:0,  status:null,                diff:1 },
+  { id:'redacted_file',      name:'Redacted File',                 type:0, range:280, dmg:14.0, rate:1.8,  dmgN:10, rateN:1.8,  ap:0,  status:'Silenced 100%',     diff:2 },
+  { id:'ping',               name:'Ping',                          type:0, range:400, dmg:4.0,  rate:4.0,  dmgN:4,  rateN:4.0,  ap:0,  status:'Marked 100%',      diff:1 },
+  { id:'biohazard_spitter',  name:'Biohazard Spitter',             type:0, range:260, dmg:5.0,  rate:1.4,  dmgN:7,  rateN:2.0,  ap:0,  status:'Toxic 65%',        diff:1 },
+  { id:'powerpoint',         name:'PowerPoint-Fernbedienung',      type:0, range:300, dmg:8.0,  rate:0.9,  dmgN:9,  rateN:1.7,  ap:0,  status:null,                diff:1 },
+  { id:'staplerpistole',     name:'Staplerpistole',                type:0, range:300, dmg:4.0,  rate:5.0,  dmgN:4,  rateN:4.5,  ap:0,  status:'Bleed 100%',       diff:1 },
+  { id:'usb_granate',        name:'USB-Stick Granate',             type:0, range:260, dmg:18.0, rate:0.4,  dmgN:20, rateN:0.6,  ap:0,  status:null,                diff:2 },
+  { id:'gas9',               name:'GAS-9 Gehaltsflinte',           type:0, range:180, dmg:15.0, rate:0.7,  dmgN:18, rateN:1.0,  ap:0,  status:'Weakened 35%',     diff:1 },
+  { id:'kabel_peitsche',     name:'Kabel-Peitsche',                type:0, range:140, dmg:12.0, rate:2.5,  dmgN:14, rateN:2.5,  ap:0,  status:null,                diff:2 },
+  // type 1 — Schrotflinte
+  { id:'locher_shotgun',     name:'Locher-Shotgun',                type:1, range:200, dmg:18.0, rate:0.85, dmgN:22, rateN:0.85, ap:3,  status:null,                diff:1 },
+  { id:'pager_bombe',        name:'Retro-Pager',                   type:1, range:300, dmg:22.0, rate:0.5,  dmgN:26, rateN:0.6,  ap:0,  status:null,                diff:1 },
+  { id:'papier_shuriken',    name:'Papier-Shuriken Set',           type:1, range:250, dmg:22.0, rate:1.1,  dmgN:18, rateN:1.1,  ap:0,  status:'Slow 30%',         diff:1 },
+  // type 2 — Nahkampf
+  { id:'der_locher',         name:'Der Locher',                    type:2, range:50,  dmg:22.0, rate:1.3,  dmgN:24, rateN:1.4,  ap:5,  status:null,                diff:3 },
+  { id:'der_wischmopp',      name:'Der Wischmopp',                 type:2, range:90,  dmg:12.0, rate:1.8,  dmgN:16, rateN:2.0,  ap:0,  status:null,                diff:2 },
+  { id:'aktenkoffer',        name:'Aktenkoffer des Schmerzes',     type:2, range:50,  dmg:15.0, rate:2.0,  dmgN:17, rateN:2.0,  ap:0,  status:null,                diff:2 },
+  { id:'kettensaege',        name:'Kettensaegen-Regenschirm',      type:2, range:65,  dmg:18.0, rate:1.8,  dmgN:20, rateN:1.9,  ap:0,  status:null,                diff:2 },
+  { id:'taschenmesser',      name:'Improvisiertes Taschenmesser',  type:2, range:50,  dmg:18.0, rate:2.2,  dmgN:16, rateN:2.0,  ap:0,  status:null,                diff:2 },
+  // type 4 — AOE / Strahl
+  { id:'mikrowelle',         name:'Die Mikrowelle',                type:4, range:300, dmg:12.0, rate:0.18, dmgN:16, rateN:1.2,  ap:0,  status:null,                diff:1 },
+  { id:'co2_feuerloescher',  name:'CO2-Feuerloescher',             type:4, range:180, dmg:10.0, rate:0.7,  dmgN:12, rateN:1.2,  ap:0,  status:null,                diff:1 },
+  { id:'dauer_praesentation',name:'Die Dauer-Praesentation',       type:4, range:120, dmg:10.0, rate:1.0,  dmgN:12, rateN:1.3,  ap:0,  status:null,                diff:1 },
+  { id:'kaffeekanne',        name:'Kaffeekanne-Flammenwerfer',     type:4, range:120, dmg:8.0,  rate:1.5,  dmgN:10, rateN:1.6,  ap:0,  status:null,                diff:1 },
+  { id:'megaphon',           name:'Compliance-Megaphon',           type:4, range:250, dmg:6.0,  rate:0.8,  dmgN:10, rateN:1.5,  ap:0,  status:null,                diff:1 },
+  // type 5 — Drohne / Aura
+  { id:'ausbildungsleiter',  name:'Der Ausbildungsleiter',         type:5, range:300, dmg:6.0,  rate:0.2,  dmgN:12, rateN:0.6,  ap:0,  status:null,                diff:1 },
+  { id:'automatische_heft',  name:'Automatische Heftanlage',       type:5, range:350, dmg:6.0,  rate:0.2,  dmgN:12, rateN:0.6,  ap:0,  status:null,                diff:1 },
+  { id:'fallakte',           name:'Die Fallakte',                  type:5, range:250, dmg:9.0,  rate:0.2,  dmgN:16, rateN:0.7,  ap:0,  status:null,                diff:3 },
+  { id:'mainframe_stab',     name:'Mainframe-Stab',                type:5, range:300, dmg:10.0, rate:0.2,  dmgN:14, rateN:0.7,  ap:0,  status:null,                diff:1 },
+  { id:'meeting_protokoll',  name:'Meeting-Protokoll',             type:5, range:250, dmg:6.0,  rate:0.25, dmgN:10, rateN:0.55, ap:0,  status:null,                diff:1 },
+  { id:'spreadsheet',        name:'Schwebende Tabellenkalkulation',type:5, range:200, dmg:12.0, rate:0.2,  dmgN:20, rateN:0.65, ap:0,  status:null,                diff:3 },
+  // Orbiter — Stats hardcoded in schluesselband_weapon.gd, .tres-Werte werden ignoriert
+  // dmg = CONTACT_DMG, rate = 1/CONTACT_CD (Kontakte/s), range = ORBIT_RADIUS
+  // skyDmg/skyCd = Sky-Drop-Special (Rechtsklick), separat von der Orbit-Mechanik
+  { id:'schluesselband', name:'Schluesselband des Ruins', type:6, range:55,
+    dmg:10.0, rate:1.67, dmgN:12, rateN:2.0,
+    ap:0, status:null, diff:2, scriptBased:true,
+    skyDmg:35, skyDmgN:42, skyCd:3.0, skyCdN:2.5 },
+];
+
+const TYPE_NAMES   = { 0:'Projektil', 1:'Schrotflinte', 2:'Nahkampf', 4:'AOE / Strahl', 5:'Drohne / Aura', 6:'Orbiter' };
+const TYPE_FACTORS = { 0:1.00, 1:1.05, 2:0.65, 4:1.15, 5:1.20, 6:0.80 };
+const TYPE_COLORS  = { 0:'#4a9eff', 1:'#b05af5', 2:'#e05252', 4:'#f5a030', 5:'#3fcf6e', 6:'#f5c842' };
+const TARGET_EWP   = 14;
+
+function rangeFactor(r) {
+  if (r >= 350) return 1.00;
+  if (r >= 200) return 0.95;
+  if (r >= 100) return 0.85;
+  if (r >= 50)  return 0.75;
+  return 0.65;
+}
+
+function statusBonus(s) {
+  if (!s || s === 'passiv') return 1.0;
+  if (s.includes('100%')) return 1.15;
+  if (s.includes('65%') || s.includes('35%') || s.includes('30%')) return 1.08;
+  return 1.0;
+}
+
+function calcDPS(dmg, rate) { return dmg * rate; }
+function calcEWP(dmg, rate, type, range, status) {
+  const dps = calcDPS(dmg, rate);
+  return dps * TYPE_FACTORS[type] * rangeFactor(range) * statusBonus(status);
+}
+
+// Augment each weapon with computed values
+WEAPONS.forEach(w => {
+  w.dpsOld = calcDPS(w.dmg, w.rate);
+  w.dpsNew = calcDPS(w.dmgN, w.rateN);
+  w.ewpOld = calcEWP(w.dmg, w.rate, w.type, w.range, w.status);
+  w.ewpNew = calcEWP(w.dmgN, w.rateN, w.type, w.range, w.status);
+  w.dmgDelta  = w.dmgN  - w.dmg;
+  w.rateDelta = +(w.rateN - w.rate).toFixed(2);
+  w.dpsDelta  = +(w.dpsNew - w.dpsOld).toFixed(2);
+  w.isPassive = (w.rate === 0 && w.rateN === 0);
+});
+
+// ── Summary bar ──────────────────────────────────────────────────────────────
+(function buildSummary() {
+  const active  = WEAPONS.filter(w => !w.isPassive);
+  const avgOld  = active.reduce((a,w)=>a+w.dpsOld,0) / active.length;
+  const avgNew  = active.reduce((a,w)=>a+w.dpsNew,0) / active.length;
+  const buffs   = WEAPONS.filter(w=>w.dpsDelta>0.05).length;
+  const nerfs   = WEAPONS.filter(w=>w.dpsDelta<-0.05).length;
+  const avgEWPn = active.reduce((a,w)=>a+w.ewpNew,0) / active.length;
+
+  const cards = [
+    { val: WEAPONS.length,      lbl: 'Waffen gesamt',    cls: 'val-accent' },
+    { val: avgOld.toFixed(1),   lbl: 'Avg DPS Alt',      cls: 'val-nerf'   },
+    { val: avgNew.toFixed(1),   lbl: 'Avg DPS Neu',      cls: 'val-buff'   },
+    { val: avgEWPn.toFixed(1),  lbl: 'Avg EWP Neu',      cls: 'val-gold'   },
+    { val: buffs,               lbl: 'Buffs',            cls: 'val-buff'   },
+    { val: nerfs,               lbl: 'Nerfs',            cls: 'val-nerf'   },
+  ];
+  const el = document.getElementById('summaryBar');
+  cards.forEach(c => {
+    el.innerHTML += `<div class="stat-card"><div class="val ${c.cls}">${c.val}</div><div class="lbl">${c.lbl}</div></div>`;
+  });
+})();
+
+// ── DPS Chart (horizontal bar) ───────────────────────────────────────────────
+(function buildDPSChart() {
+  // Sort: by type, then dpsNew desc within type
+  const order = [0,1,2,4,5,6];
+  const sorted = [...WEAPONS].sort((a,b) => {
+    const ti = order.indexOf(a.type) - order.indexOf(b.type);
+    if (ti !== 0) return ti;
+    return b.dpsNew - a.dpsNew;
+  });
+
+  const labels  = sorted.map(w => w.name);
+  const dpsOld  = sorted.map(w => +w.dpsOld.toFixed(2));
+  const dpsNew  = sorted.map(w => +w.dpsNew.toFixed(2));
+  const colors  = sorted.map(w => TYPE_COLORS[w.type]);
+
+  const ctx = document.getElementById('dpsChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'DPS Alt',
+          data: dpsOld,
+          backgroundColor: 'rgba(74,85,112,0.5)',
+          borderColor: 'rgba(74,85,112,0.8)',
+          borderWidth: 1,
+        },
+        {
+          label: 'DPS Neu',
+          data: dpsNew,
+          backgroundColor: colors.map(c => c + 'aa'),
+          borderColor: colors,
+          borderWidth: 1,
+        }
+      ]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      plugins: {
+        legend: {
+          labels: {
+            color: '#b8c8d8',
+            font: { family: "'Courier New', monospace", size: 11 }
+          }
+        },
+        tooltip: {
+          backgroundColor: '#161b25',
+          titleColor: '#4a9eff',
+          bodyColor: '#b8c8d8',
+          borderColor: '#1e2535',
+          borderWidth: 1,
+          callbacks: {
+            label: ctx => {
+              const w = sorted[ctx.dataIndex];
+              if (ctx.datasetIndex === 1) {
+                return ` DPS Neu: ${ctx.raw}  (EWP ${w.ewpNew.toFixed(1)})`;
+              }
+              return ` DPS Alt: ${ctx.raw}  (EWP ${w.ewpOld.toFixed(1)})`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#4a5570', font: { family: "'Courier New', monospace", size: 10 } },
+          grid: { color: '#1e2535' },
+        },
+        y: {
+          ticks: {
+            color: '#b8c8d8',
+            font: { family: "'Courier New', monospace", size: 10 },
+          },
+          grid: { color: '#1e2535' },
+        }
+      }
+    }
+  });
+})();
+
+// ── Type Donut Chart ─────────────────────────────────────────────────────────
+(function buildTypeChart() {
+  const counts = {};
+  WEAPONS.forEach(w => { counts[w.type] = (counts[w.type]||0) + 1; });
+  const types  = Object.keys(counts).sort((a,b)=>+a - +b);
+  const labels = types.map(t => TYPE_NAMES[t]);
+  const data   = types.map(t => counts[t]);
+  const colors = types.map(t => TYPE_COLORS[t]);
+
+  const ctx = document.getElementById('typeChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{
+        data,
+        backgroundColor: colors.map(c => c + 'aa'),
+        borderColor: colors,
+        borderWidth: 2,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: {
+            color: '#b8c8d8',
+            font: { family: "'Courier New', monospace", size: 11 },
+            padding: 12,
+          }
+        },
+        tooltip: {
+          backgroundColor: '#161b25',
+          titleColor: '#4a9eff',
+          bodyColor: '#b8c8d8',
+          borderColor: '#1e2535',
+          borderWidth: 1,
+        }
+      }
+    }
+  });
+})();
+
+// ── Weapon Tables ─────────────────────────────────────────────────────────────
+(function buildTables() {
+  const container = document.getElementById('weaponTables');
+  const typeOrder = [0,1,2,4,5,6];
+
+  typeOrder.forEach(type => {
+    const group = WEAPONS.filter(w => w.type === type);
+    if (!group.length) return;
+
+    const sorted = [...group].sort((a,b) => b.dpsNew - a.dpsNew);
+    const color  = TYPE_COLORS[type];
+
+    let html = `
+    <div class="type-group">
+      <div class="type-header">
+        <span class="type-badge type-${type}">${TYPE_NAMES[type]}</span>
+        <span style="color:var(--dim);font-size:.75rem">${group.length} Waffen</span>
+      </div>
+      <table class="weapons">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Range</th>
+            <th>DMG (alt&rarr;neu)</th>
+            <th>Rate (alt&rarr;neu)</th>
+            <th>DPS (alt&rarr;neu)</th>
+            <th>EWP neu</th>
+            <th>Diff</th>
+            <th>AP / Status</th>
+            <th>Aenderung</th>
+          </tr>
+        </thead>
+        <tbody>
+    `;
+
+    sorted.forEach(w => {
+      const dmgCls  = w.dmgDelta  > 0 ? 'delta-buff' : w.dmgDelta  < 0 ? 'delta-nerf' : 'delta-same';
+      const rateCls = w.rateDelta > 0 ? 'delta-buff' : w.rateDelta < 0 ? 'delta-nerf' : 'delta-same';
+      const dpsCls  = w.dpsDelta  > 0.05 ? 'delta-buff' : w.dpsDelta < -0.05 ? 'delta-nerf' : 'delta-same';
+
+      const dmgStr  = w.dmgDelta  !== 0 ? `<span class="${dmgCls}">${w.dmgN}</span>` : `<span class="delta-same">${w.dmgN}</span>`;
+      const rateStr = w.rateDelta !== 0 ? `<span class="${rateCls}">${w.rateN.toFixed(2)}</span>` : `<span class="delta-same">${w.rateN.toFixed(2)}</span>`;
+
+      const ewpPct  = Math.min(100, (w.ewpNew / TARGET_EWP) * 70).toFixed(1);
+      const ewpColor = w.ewpNew >= 13 ? (w.ewpNew <= 16 ? '#3fcf6e' : '#e05252') : '#f5c842';
+
+      const diffLabel = { 1:'Einfach', 2:'Mittel', 3:'Schwer' };
+      const diffPill  = `<span class="diff-pill diff-${w.diff}">${diffLabel[w.diff]}</span>`;
+
+      let extras = '';
+      if (w.ap) extras += `<span class="ap-badge">AP ${w.ap}</span> `;
+      if (w.status && w.status !== 'passiv') extras += `<span class="status-tag">${w.status}</span>`;
+      if (w.status === 'passiv') extras += `<span class="passive-tag">passiv</span>`;
+      if (w.scriptBased) extras += `<span class="passive-tag" style="background:#2a2500;color:#f5c842;border-color:#5a4a00">.gd-Script</span>`;
+
+      // Build change note
+      const notes = [];
+      if (w.dmgDelta > 0)  notes.push(`Orbit DMG +${w.dmgDelta}`);
+      if (w.dmgDelta < 0)  notes.push(`Orbit DMG ${w.dmgDelta}`);
+      if (w.rateDelta > 0) notes.push(`Orbit CD ${w.scriptBased ? (1/w.rate).toFixed(2)+'s→'+(1/w.rateN).toFixed(2)+'s' : 'Rate +'+w.rateDelta.toFixed(2)}`);
+      if (w.rateDelta < 0) notes.push(`Orbit CD ${w.scriptBased ? (1/w.rate).toFixed(2)+'s→'+(1/w.rateN).toFixed(2)+'s' : 'Rate '+w.rateDelta.toFixed(2)}`);
+      if (w.scriptBased && w.skyDmg) notes.push(`Sky-Drop ${w.skyDmg}→${w.skyDmgN} DMG / CD ${w.skyCd}s→${w.skyCdN}s`);
+      if (w.isPassive) notes.push('passiver Trigger');
+      if (!notes.length) notes.push('unveraendert');
+
+      html += `
+        <tr>
+          <td class="td-name">${w.name}</td>
+          <td>${w.range}</td>
+          <td><span class="delta-same">${w.dmg}</span> &rarr; ${dmgStr}</td>
+          <td><span class="delta-same">${w.rate.toFixed(2)}</span> &rarr; ${rateStr}</td>
+          <td>
+            <span class="dps-old">${w.dpsOld.toFixed(1)}</span>
+            &rarr;
+            <span class="dps-new ${dpsCls}">${w.dpsNew.toFixed(1)}</span>
+          </td>
+          <td>
+            <div class="ewp-cell">
+              <div class="ewp-bar-bg">
+                <div class="ewp-bar-fill" style="width:${ewpPct}%;background:${ewpColor}"></div>
+              </div>
+              <span class="ewp-val" style="color:${ewpColor}">${w.ewpNew.toFixed(1)}</span>
+            </div>
+          </td>
+          <td>${diffPill}</td>
+          <td>${extras || '<span style="color:var(--dim)">—</span>'}</td>
+          <td style="color:var(--dim);font-size:.72rem">${notes.join(', ')}</td>
+        </tr>
+      `;
+    });
+
+    html += `</tbody></table></div>`;
+    container.innerHTML += html;
+  });
+})();
+</script>
+</body>
+</html>

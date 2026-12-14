@@ -1,0 +1,63 @@
+---
+description: Agent-Workflow zum Testen und iterativen Verbessern von KI-generiertem GDScript (Godot 4.6)
+globs: "**/*.gd"
+alwaysApply: false
+---
+
+# GDScript Test & Fix Agent (Godot 4.6)
+
+Wenn du KI-generierten oder unsicheren GDScript-Code prüfen und solange verbessern sollst, bis er funktioniert, folge diesem Workflow.
+
+## 1. Godot-CLI nutzen
+
+- **Projektpfad**: Immer `--path` mit absolutem oder relativem Pfad zum Projekt (Ordner mit `project.godot`).
+- **Parse-Check (nur Syntax/Statik)**:
+  ```bash
+  godot --path "<PROJECT_ROOT>" --script "<res://path/to/script.gd>" --check-only
+  ```
+  Beendet mit Exit-Code 0 bei Erfolg, sonst nicht. Kein Fenster nötig.
+- **Headless ausführen** (Skript muss `SceneTree` oder `MainLoop` erweitern):
+  ```bash
+  godot --path "<PROJECT_ROOT>" --headless --script "<res://path/to/script.gd>"
+  ```
+- Wenn `godot` nicht im PATH ist: vollständigen Pfad zur Godot-Binary angeben (z. B. `"C:/Program Files/Godot/godot.exe"`).
+
+## 2. Fehler aus der Ausgabe lesen
+
+Godot schreibt Parse- und Laufzeitfehler auf stderr/stdout. Typisches Format:
+
+- `res://path/file.gd:42` – Datei und Zeile
+- `Parse Error: ...` – Syntax/Parse-Fehler
+- `Error: ...` – Laufzeitfehler
+- `SCRIPT ERROR: ...` – Skriptfehler mit Kontext
+
+Jede Iteration: Ausgabe vollständig erfassen, Zeilennummer und Meldung extrahieren, daraus eine konkrete Korrektur ableiten.
+
+## 3. Iterativer Fix-Loop
+
+1. **Code schreiben/übernehmen** (z. B. in eine temporäre oder echte `.gd`-Datei im Projekt).
+2. **Parse-Check ausführen** (`--check-only`). Bei Fehlern: Zeile und Meldung → Code anpassen → erneut `--check-only`.
+3. **Optional: Laufzeittest** – nur wenn das Skript als Einstieg lauffähig ist (extends `SceneTree`/`MainLoop`). Sonst: zugehörige Szene mit `--scene <scene.tscn>` starten oder Test-Szene nutzen.
+4. **Max. Iterationen** (z. B. 5): Nach X Fehlversuchen kurze Zusammenfassung der verbleibenden Fehler und Vorschlag für manuellen Fix.
+5. **Erfolg**: Wenn `--check-only` (und ggf. Laufzeittest) ohne Fehler durchläuft, als „funktioniert“ bestätigen.
+
+## 4. Typische GDScript-Fixes (Godot 4.x)
+
+- **Typen**: Explizite Typen nutzen; bei Zuweisung inkompatibler Typen Anpassung oder Cast (`as Typ`).
+- **Signale**: Typisierte Signatur; Verbindung mit `.connect()`, nicht per String.
+- **Nodes**: `@onready` oder `%UniqueName`; nach `_ready()` auf Baum zugreifen.
+- **Async**: `await` statt `yield`.
+- **Physik/Entfernen**: Logik in `_physics_process`; Nodes mit `queue_free()` entfernen, nicht `free()` in Callbacks.
+- **Pfade**: `res://` für Projektressourcen; Skriptpfad relativ zum Projekt angeben.
+
+## 5. Projektkontext
+
+- Bestehende Konventionen und Architektur (z. B. Godot-GDScript-Architect-Skill) einhalten.
+- Vor dem Testen: prüfen, ob das Skript in einer Szene eingebunden ist oder als Standalone-Skript laufen soll; ggf. minimale Test-Szene oder `extends SceneTree` + `quit()` nach Test.
+
+## Kurz-Checkliste pro Runde
+
+- [ ] `godot --path <projekt> --script <skript> --check-only` ausgeführt
+- [ ] stderr/stdout nach Datei, Zeile und Fehlermeldung durchsucht
+- [ ] Eine konkrete Änderung pro Fehler (oder begründet mehrere in einem Schritt)
+- [ ] Nach jeder Änderung erneut Check (und ggf. Laufzeittest) bis Erfolg oder Limit

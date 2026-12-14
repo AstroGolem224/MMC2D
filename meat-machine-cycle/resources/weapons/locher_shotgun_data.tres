@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=3 format=3 uid="uid://locher_sg_data_01"]
+
+[ext_resource type="Script" uid="uid://dr6vxm848e1xb" path="res://resources/weapon_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/locher_shotgun_projectile.tscn" id="2_proj"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"locher_shotgun"
+weapon_name = "Locher-Shotgun"
+flavor_text = "Drei Löcher auf einmal. Effizienz ist alles."
+damage = 22.0
+fire_rate = 0.85
+range_distance = 200.0
+projectile_speed = 450.0
+projectile_scene = ExtResource("2_proj")
+weapon_type = 1
+armor_pierce = 3.0

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"patch_tuesday"
+display_name = "Patch Tuesday"
+behavior_type = 3
+max_health = 25.0
+damage_on_contact = 32.0
+move_speed = 140.0
+attack_range = 30.0
+attack_cooldown = 0.3
+experience_value = 8
+loot_weight = 1.0
+scene_path = ""
+projectile_scene = null

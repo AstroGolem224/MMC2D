@@ -1,0 +1,62 @@
+[gd_scene load_steps=10 format=3 uid="uid://hopper_zecke_01"]
+
+[ext_resource type="Script" path="res://scripts/enemies/enemy_base.gd" id="1_script"]
+[ext_resource type="Resource" path="res://resources/enemies/05_fleshtek_lab/hopper_zecke_data.tres" id="2_enemy_data"]
+[ext_resource type="Script" path="res://scripts/components/state_machine.gd" id="3_sm"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_idle.gd" id="4_idle"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_chase.gd" id="5_chase"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_dead.gd" id="6_dead"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="7_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="8_hurtbox"]
+[ext_resource type="Texture2D" path="res://assets/biomes/05_fleshtek_lab/enemies/trash/hopper_zecke/hopper_zecke.png" id="9_sheet"]
+[ext_resource type="Script" path="res://scripts/enemies/enemy_sprite.gd" id="10_sprite"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 9.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 11.0
+
+[node name="HopperZecke" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_script")
+enemy_category = 2
+enemy_data = ExtResource("2_enemy_data")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+scale = Vector2(0.58653, 0.58653)
+texture = ExtResource("9_sheet")
+hframes = 6
+vframes = 6
+frame = 0
+script = ExtResource("10_sprite")
+
+[node name="StateMachine" type="Node" parent="."]
+script = ExtResource("3_sm")
+
+[node name="Idle" type="Node" parent="StateMachine"]
+script = ExtResource("4_idle")
+detection_range = 300.0
+
+[node name="Chase" type="Node" parent="StateMachine"]
+script = ExtResource("5_chase")
+
+[node name="Dead" type="Node" parent="StateMachine"]
+script = ExtResource("6_dead")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("7_health")
+max_hp = 10.0
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("8_hurtbox")
+is_player = false
+
+[node name="HurtboxShape" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")

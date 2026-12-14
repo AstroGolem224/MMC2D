@@ -1,0 +1,279 @@
+class_name KantineSuppentopfBoss
+extends EnemyBase
+
+const _PROJ_SCENE := preload("res://scenes/weapons/kantine_cauldron_projectile.tscn")
+const _MINION_SCENE := preload("res://scenes/enemies/04_cafeteria/kt_meat_grinder.tscn")
+
+const PROJ_DMG_P1 := 9.0
+const PROJ_DMG_P2 := 13.0
+const PROJ_DMG_P3 := 16.0
+const PROJ_SPEED := 145.0
+const SLAM_DMG := 18.0
+const SLAM_RADIUS := 100.0
+const STEAM_TELEGRAPH := 0.9
+
+var _current_phase: int = 1
+var _shoot_timer: float = 0.0
+var _minion_timer: float = 0.0
+var _slam_timer: float = 0.0
+var _carpet_timer: float = 0.0
+var _base_move_speed: float = 0.0
+
+
+func _ready() -> void:
+	super._ready()
+	add_to_group("boss")
+	# Geteilte enemy_data-.tres nicht mutieren: _advance_phase schreibt in move_speed,
+	# ohne Kopie persistiert der Multiplikator über Spawns/Runs hinweg (wie ceo_mech, Bug #4).
+	if enemy_data:
+		enemy_data = enemy_data.duplicate()
+		_base_move_speed = enemy_data.move_speed
+	sprite = get_node_or_null("Sprite2D")
+	await get_tree().process_frame
+	var hc := get_node_or_null("HealthComponent")
+	if hc:
+		EventBus.boss_spawned.emit(self, hc.max_hp, "SUPPENTOPF-UNGETÜM")
+	SFX.play("boss_spawn" if SFX.has_sound("boss_spawn") else "explosion", -1.0)
+	MusicManager.play_boss()
+
+
+func _physics_process(delta: float) -> void:
+	if not target or not is_instance_valid(target):
+		return
+
+	var is_frozen: bool = _status_component != null and _status_component._active.get(StatusEffectData.StatusType.FROZEN, false)
+	if is_frozen:
+		velocity = Vector2.ZERO
+		move_and_slide()
+		return
+
+	var dir := get_direction_to_player()
+	velocity = dir * enemy_data.move_speed * move_speed_multiplier * decoration_speed_multiplier
+	move_and_slide()
+
+	_shoot_timer -= delta
+	_minion_timer -= delta
+	_slam_timer -= delta
+	_carpet_timer -= delta
+
+	match _current_phase:
+		1:
+			if _shoot_timer <= 0.0:
+				_shoot_timer = 4.5
+				_fire_soup_fan(5, deg_to_rad(34.0), PROJ_DMG_P1)
+			if _minion_timer <= 0.0:
+				_minion_timer = 14.0
+				_spawn_minions(2, 4)
+		2:
+			if _shoot_timer <= 0.0:
+				_shoot_timer = 3.0
+				_fire_soup_fan(7, deg_to_rad(34.0), PROJ_DMG_P2)
+			if _slam_timer <= 0.0:
+				_slam_timer = 5.5
+				_steam_explosion(target.global_position)
+		3:
+			if _shoot_timer <= 0.0:
+				_shoot_timer = 2.2
+				_fire_radial_ring(9, PROJ_DMG_P3)
+			if _carpet_timer <= 0.0:
+				_carpet_timer = 3.8
+				_steam_carpet()
+			if _minion_timer <= 0.0:
+				_minion_timer = 9.0
+				_spawn_minions(3, 9999)
+
+
+func _on_health_changed(old: float, new_val: float, max_hp: float) -> void:
+	super._on_health_changed(old, new_val, max_hp)
+	EventBus.boss_hp_changed.emit(new_val, max_hp)
+	var pct := new_val / max_hp
+	if _current_phase == 1 and pct <= 0.60:
+		_advance_phase(2)
+	elif _current_phase == 2 and pct <= 0.30:
+		_advance_phase(3)
+
+
+func _on_died() -> void:
+	EventBus.boss_died.emit()
+	super._on_died()
+
+
+func _advance_phase(new_phase: int) -> void:
+	_current_phase = new_phase
+	_shoot_timer = 0.0
+	match new_phase:
+		2:
+			enemy_data.move_speed = _base_move_speed * 1.5
+			_glitch_flash(Color(1.0, 0.4, 0.0))
+			_show_phase_quote("Heute auf der Karte: IHR UNTERGANG")
+		3:
+			enemy_data.move_speed = _base_move_speed * 1.05
+			_shock_flash(Color(1.0, 0.0, 0.0))
+			_show_phase_quote("WARNUNG: SIEDEPUNKT ÜBERSCHRITTEN")
+
+
+func _fire_soup_fan(count: int, spread: float, dmg: float) -> void:
+	if not target or not is_instance_valid(target):
+		return
+	var root := get_tree().current_scene
+	if not root:
+		return
+	var base_dir := get_direction_to_player()
+	var base_angle := base_dir.angle()
+	var half := spread * (count - 1) / 2.0
+	for i in count:
+		var angle := base_angle - half + spread * i
+		var dir := Vector2(cos(angle), sin(angle))
+		var proj: Node2D = _PROJ_SCENE.instantiate()
+		root.add_child(proj)
+		proj.global_position = global_position
+		proj.launch(dir, dmg, PROJ_SPEED)
+
+
+func _fire_radial_ring(count: int, dmg: float) -> void:
+	if not target or not is_instance_valid(target):
+		return
+	var root := get_tree().current_scene
+	if not root:
+		return
+	for i in count:
+		var angle := TAU * i / float(count)
+		var dir := Vector2(cos(angle), sin(angle))
+		var proj: Node2D = _PROJ_SCENE.instantiate()
+		root.add_child(proj)
+		proj.global_position = global_position
+		proj.launch(dir, dmg, PROJ_SPEED)
+
+
+func _steam_explosion(pos: Vector2) -> void:
+	_steam_strike(pos, SLAM_DMG, SLAM_RADIUS, Color(0.7, 0.9, 1.0, 0.9), true)
+
+
+func _steam_carpet() -> void:
+	if not target or not is_instance_valid(target):
+		return
+	for i in 4:
+		var offset := Vector2(randf_range(-180.0, 180.0), randf_range(-180.0, 180.0))
+		var pos := target.global_position + offset
+		_steam_strike(pos, SLAM_DMG * 0.8, SLAM_RADIUS * 0.85, Color(0.6, 0.9, 1.0, 0.85), false)
+
+
+## Telegraph + Impact als Coroutine: Position ist eingefroren, der Warn-Ring pulsiert
+## STEAM_TELEGRAPH lang — erst danach fällt der Schaden (vorher war er instant und
+## damit nicht ausweichbar).
+func _steam_strike(pos: Vector2, dmg: float, radius: float, color: Color, flash: bool) -> void:
+	var root := get_tree().current_scene
+	if not root:
+		return
+	_spawn_warning_ring(pos, radius, color, root)
+	await get_tree().create_timer(STEAM_TELEGRAPH).timeout
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	root = get_tree().current_scene
+	if not root:
+		return
+	_spawn_aoe_ring(pos, radius, color, root)
+	_damage_player_at(pos, dmg, radius)
+	if flash:
+		_screen_flash(Color(0.8, 0.8, 1.0, 0.25), 0.3)
+
+
+## Pulsierender Warn-Ring (Muster: server_cloud_boss_p1._spawn_warning_ring); räumt sich
+## über den eigenen Tween selbst auf — leakt auch bei Boss-Tod während des Telegraphs nicht.
+func _spawn_warning_ring(pos: Vector2, radius: float, color: Color, root: Node) -> void:
+	var ring := Line2D.new()
+	ring.global_position = pos
+	ring.width = 3.0
+	ring.default_color = color
+	ring.closed = true
+	var pts := PackedVector2Array()
+	for i in 24:
+		var a := TAU * i / 24.0
+		pts.append(Vector2(cos(a), sin(a)) * radius)
+	ring.points = pts
+	root.add_child(ring)
+	var tw := ring.create_tween()
+	for i in 3:
+		tw.tween_property(ring, "modulate:a", 0.2, STEAM_TELEGRAPH / 6.0)
+		tw.tween_property(ring, "modulate:a", 1.0, STEAM_TELEGRAPH / 6.0)
+	tw.tween_callback(ring.queue_free)
+
+
+func _spawn_minions(count: int, cap: int) -> void:
+	var active := get_tree().get_nodes_in_group("kt_meat_grinder").size()
+	if active >= cap:
+		return
+	var root := get_tree().current_scene
+	if not root:
+		return
+	for i in count:
+		if active + i >= cap:
+			break
+		var m: Node2D = _MINION_SCENE.instantiate()
+		root.add_child(m)
+		m.global_position = global_position + Vector2(randf_range(-80.0, 80.0), randf_range(-80.0, 80.0))
+
+
+func _spawn_aoe_ring(pos: Vector2, radius: float, color: Color, root: Node) -> void:
+	var ring := Line2D.new()
+	ring.global_position = pos
+	ring.width = 3.0
+	ring.default_color = color
+	ring.closed = true
+	var pts := PackedVector2Array()
+	for i in 24:
+		var a := TAU * i / 24.0
+		pts.append(Vector2(cos(a), sin(a)) * 8.0)
+	ring.points = pts
+	root.add_child(ring)
+	var tw := ring.create_tween()
+	tw.tween_property(ring, "scale", Vector2.ONE * (radius / 8.0), 0.35).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(ring.queue_free)
+
+
+func _damage_player_at(pos: Vector2, dmg: float, radius: float) -> void:
+	if not target or not is_instance_valid(target):
+		return
+	if target.global_position.distance_squared_to(pos) <= radius * radius:
+		# Über target.take_damage statt HealthComponent direkt, damit die
+		# Spieler-Schadenspipeline (Events/Stats) greift.
+		if target.has_method("take_damage"):
+			target.take_damage(dmg, self)
+
+
+func _damage_player(damage: float) -> void:
+	if not target or not is_instance_valid(target):
+		return
+	## SWARM-BUG-04: Player-Pfad statt direkter HealthComponent-Zugriff.
+	if target.has_method("take_damage"):
+		target.take_damage(damage, self)
+
+
+func _screen_flash(flash_color: Color, duration: float) -> void:
+	# GD-REV P1.3 / ADR-3: zentral über ScreenFX (deckelt Alpha unter Reduced Motion).
+	ScreenFX.flash(self, flash_color, duration)
+
+
+func _show_phase_quote(text: String) -> void:
+	print("[SuppentopfBoss] ", text)
+
+
+func _glitch_flash(color: Color) -> void:
+	if not sprite or not is_instance_valid(sprite):
+		return
+	if _flash_tween and _flash_tween.is_valid():
+		_flash_tween.kill()
+	_flash_tween = create_tween()
+	_flash_tween.tween_property(sprite, "modulate", color, 0.08)
+	_flash_tween.tween_property(sprite, "modulate", Color.WHITE, 0.28)
+
+
+func _shock_flash(color: Color) -> void:
+	if not sprite or not is_instance_valid(sprite):
+		return
+	if _flash_tween and _flash_tween.is_valid():
+		_flash_tween.kill()
+	_flash_tween = create_tween()
+	_flash_tween.tween_property(sprite, "modulate", color, 0.06)
+	_flash_tween.tween_property(sprite, "modulate", Color.WHITE, 0.22)

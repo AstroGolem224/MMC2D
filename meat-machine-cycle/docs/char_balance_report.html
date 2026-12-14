@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>MMC Balance Report — Stat-Anpassung 2026-05-11</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg: #0e1117;
+  --card: #161b25;
+  --border: #252d3d;
+  --accent: #4a9eff;
+  --buff: #3fcf6e;
+  --nerf: #e05252;
+  --neutral: #6b7a92;
+  --gold: #f5c842;
+  --text: #c8d4e8;
+  --muted: #6b7a92;
+  --header: #1a2133;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: 'Courier New', monospace; font-size: 13px; }
+h1 { font-size: 22px; color: var(--accent); }
+h2 { font-size: 15px; color: var(--gold); margin-bottom: 10px; }
+h3 { font-size: 13px; color: var(--accent); margin-bottom: 6px; }
+
+.page-header { padding: 28px 32px 20px; border-bottom: 1px solid var(--border); }
+.page-header p { color: var(--muted); margin-top: 6px; font-size: 12px; }
+
+.summary-bar { display: flex; gap: 20px; padding: 16px 32px; background: var(--header); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.summary-pill { padding: 6px 14px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+.pill-neutral { background: #1e2a3d; border: 1px solid var(--border); color: var(--text); }
+.pill-buff { background: #1a2e22; border: 1px solid #2a6040; color: var(--buff); }
+.pill-nerf { background: #2e1a1a; border: 1px solid #602a2a; color: var(--nerf); }
+.pill-gold { background: #2e2a14; border: 1px solid #6a5a20; color: var(--gold); }
+
+.content { padding: 24px 32px; }
+.section { margin-bottom: 40px; }
+
+/* Big comparison table */
+.big-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.big-table th { background: var(--header); color: var(--muted); font-weight: normal; padding: 8px 10px; text-align: center; border: 1px solid var(--border); white-space: nowrap; }
+.big-table th.col-name { text-align: left; }
+.big-table td { padding: 7px 10px; border: 1px solid var(--border); text-align: center; vertical-align: middle; }
+.big-table td.col-name { text-align: left; font-weight: bold; color: var(--accent); }
+.big-table tr:nth-child(even) td { background: #12161f; }
+.big-table tr:nth-child(odd) td { background: var(--card); }
+.big-table tr:hover td { background: #1d2535; }
+
+.cell-pair { display: flex; flex-direction: column; gap: 2px; align-items: center; }
+.val-old { color: var(--muted); font-size: 10px; text-decoration: line-through; }
+.val-new { font-size: 12px; }
+.val-same { color: var(--text); font-size: 12px; }
+.val-buff { color: var(--buff); }
+.val-nerf { color: var(--nerf); }
+.delta { font-size: 9px; margin-top: 1px; }
+.delta-buff { color: var(--buff); }
+.delta-nerf { color: var(--nerf); }
+
+.changes-badge { display: inline-block; padding: 2px 6px; border-radius: 3px; font-size: 10px; font-weight: bold; }
+.changes-high { background: #2a3a52; color: var(--accent); }
+.changes-med { background: #252d3d; color: var(--text); }
+.changes-low { background: #1e2330; color: var(--muted); }
+
+.ecp-bar-wrap { display: flex; align-items: center; gap: 6px; }
+.ecp-bar-bg { height: 6px; background: #1e2a3d; border-radius: 3px; flex: 1; }
+.ecp-bar-fill { height: 6px; border-radius: 3px; }
+
+/* Weapon section */
+.weapon-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.weapon-table th { background: var(--header); color: var(--muted); padding: 7px 10px; text-align: left; border: 1px solid var(--border); font-weight: normal; }
+.weapon-table td { padding: 7px 10px; border: 1px solid var(--border); }
+.weapon-table tr:nth-child(even) td { background: #12161f; }
+.weapon-table tr:nth-child(odd) td { background: var(--card); }
+.weapon-table tr:hover td { background: #1d2535; }
+.weapon-name { color: var(--gold); font-weight: bold; }
+.weapon-id { color: var(--muted); font-size: 10px; }
+.tag { display: inline-block; padding: 2px 6px; border-radius: 3px; font-size: 10px; margin: 0 2px; }
+.tag-proj { background: #1a2e40; color: #5ab4f5; }
+.tag-melee { background: #3a1a20; color: #f55a6a; }
+.tag-aura { background: #1a3020; color: #5af585; }
+.tag-special { background: #2a2a10; color: #f5c842; }
+.tag-status { background: #2a1a3a; color: #b05af5; }
+
+.char-col { font-weight: bold; color: var(--accent); }
+
+/* Chart */
+.chart-wrap { background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 20px; margin-bottom: 12px; }
+
+/* Notes */
+.note-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.note-table th { background: var(--header); color: var(--muted); padding: 7px 10px; text-align: left; border: 1px solid var(--border); font-weight: normal; }
+.note-table td { padding: 8px 10px; border: 1px solid var(--border); }
+.note-table tr:nth-child(even) td { background: #12161f; }
+.note-table tr:nth-child(odd) td { background: var(--card); }
+.note-cell { color: var(--muted); font-size: 11px; line-height: 1.5; }
+
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+@media (max-width: 1100px) { .grid-2 { grid-template-columns: 1fr; } }
+
+.legend { display: flex; gap: 16px; margin-bottom: 12px; font-size: 11px; align-items: center; flex-wrap: wrap; }
+.leg-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+</style>
+</head>
+<body>
+
+<div class="page-header">
+  <h1>MMC — Charakter-Balance Report</h1>
+  <p>Stat-Normalisierung applied · 13 Charaktere · 2026-05-11 · Dateien: resources/characters/*.tres + scripts/core/character_data.gd</p>
+</div>
+
+<div class="summary-bar">
+  <span class="summary-pill pill-neutral">13 Charaktere</span>
+  <span class="summary-pill pill-neutral">2 Dateien geändert (.tres + .gd)</span>
+  <span class="summary-pill pill-buff">▲ 26 Felder gebufft</span>
+  <span class="summary-pill pill-nerf">▼ 28 Felder generft</span>
+  <span class="summary-pill pill-gold">ECP-Ziel: ~1100 · Spread: 974–1382</span>
+  <span class="summary-pill pill-neutral">Speed: 100–220 normalisiert</span>
+</div>
+
+<div class="content">
+
+<!-- ECP Chart -->
+<div class="section">
+  <h2>ECP-Vergleich (Effective Combat Power)</h2>
+  <p style="color:var(--muted);font-size:11px;margin-bottom:12px;">O = DMG × (1 + Crit% × (Crit×−1)) &nbsp;·&nbsp; D = HP × (1 + Armor×0.05) / (1−Dodge%) &nbsp;·&nbsp; ECP = O × D &nbsp;·&nbsp; Speed wird separat normalisiert (100–220), fließt nicht in ECP ein</p>
+  <div class="chart-wrap">
+    <canvas id="ecpChart" height="80"></canvas>
+  </div>
+</div>
+
+<!-- Main comparison table -->
+<div class="section">
+  <h2>Stat-Änderungen — Alle Charaktere</h2>
+  <div class="legend">
+    <span><span class="leg-dot" style="background:var(--buff)"></span>Buff</span>
+    <span><span class="leg-dot" style="background:var(--nerf)"></span>Nerf</span>
+    <span><span class="leg-dot" style="background:var(--muted)"></span>Unverändert</span>
+  </div>
+
+  <table class="big-table">
+    <thead>
+      <tr>
+        <th class="col-name">Charakter</th>
+        <th>HP</th>
+        <th>Speed</th>
+        <th>DMG</th>
+        <th>Crit%</th>
+        <th>Crit×</th>
+        <th>Dodge%</th>
+        <th>Armor</th>
+        <th>ECP alt</th>
+        <th>ECP neu</th>
+        <th>Δ ECP</th>
+        <th>Änderungen</th>
+      </tr>
+    </thead>
+    <tbody id="charTableBody">
+    </tbody>
+  </table>
+</div>
+
+<!-- Weapon table -->
+<div class="section">
+  <h2>Startwaffen (unverändert)</h2>
+  <table class="weapon-table">
+    <thead>
+      <tr>
+        <th>Charakter</th>
+        <th>Waffe</th>
+        <th>DMG</th>
+        <th>Rate/s</th>
+        <th>Typ</th>
+        <th>Reichweite</th>
+        <th>Besonderheit</th>
+      </tr>
+    </thead>
+    <tbody id="weaponTableBody">
+    </tbody>
+  </table>
+</div>
+
+<!-- Notes / rationale -->
+<div class="section">
+  <h2>Balancing-Begründungen</h2>
+  <table class="note-table">
+    <thead>
+      <tr>
+        <th style="width:120px">Charakter</th>
+        <th>Begründung</th>
+      </tr>
+    </thead>
+    <tbody id="noteTableBody">
+    </tbody>
+  </table>
+</div>
+
+</div><!-- /content -->
+
+<script>
+const CHARS = [
+  {
+    name: "Klaus", id: "Klaus",
+    old: { hp:100, spd:105, dmg:10, crit:10, critM:1.5, armor:5, dodge:5 },
+    new: { hp:100, spd:100, dmg:10, crit:10, critM:1.5, armor:5, dodge:5 },
+    weapon: "toaster_arm",
+    note: "Allrounder-Anker. ECP unverändert. Speed minimal angepasst (105→100) auf Normierungs-Minimum."
+  },
+  {
+    name: "Maxim", id: "Maxim",
+    old: { hp:85, spd:380, dmg:8, crit:10, critM:1.5, armor:3, dodge:5 },
+    new: { hp:90, spd:220, dmg:9, crit:10, critM:1.5, armor:3, dodge:5 },
+    weapon: "fallakte",
+    note: "Jurist auf Rollstuhl war deutlich unterpowered. HP+5, DMG+1. Speed auf Maximum normalisiert (380→220) — schnellster Char, thematisch korrekt."
+  },
+  {
+    name: "Robert", id: "Robert",
+    old: { hp:110, spd:220, dmg:9, crit:5, critM:1.5, armor:8, dodge:0 },
+    new: { hp:105, spd:105, dmg:9, crit:7, critM:1.5, armor:6, dodge:0 },
+    weapon: "grease_gun",
+    note: "Aufzugstechniker war zu zäh. HP−5, Armor−2. Kleiner Crit-Buff (+2%) als Ausgleich. Speed normalisiert (220→105)."
+  },
+  {
+    name: "ALBUNE", id: "ALBUNE",
+    old: { hp:75, spd:240, dmg:10, crit:8, critM:1.5, armor:2, dodge:0 },
+    new: { hp:85, spd:120, dmg:10, crit:8, critM:1.5, armor:3, dodge:0 },
+    weapon: "mainframe_stab",
+    note: "Archiv-Automat war unterpowered. HP+10, Armor+1 für mehr Stabilität. Speed normalisiert (240→120)."
+  },
+  {
+    name: "Carmen", id: "Carmen",
+    old: { hp:55, spd:350, dmg:16, crit:25, critM:3.0, armor:0, dodge:8 },
+    new: { hp:62, spd:200, dmg:12, crit:18, critM:2.5, armor:0, dodge:8 },
+    weapon: "redacted_file",
+    note: "Offensiv gebrochen — stärkste Alt-Offensive. DMG−4, Crit%−7%, Crit×−0.5. HP+7 kompensiert Fragilität. Crit-Build bleibt Alleinstellungsmerkmal. Speed normalisiert (350→200)."
+  },
+  {
+    name: "Unit-404", id: "Unit-404",
+    old: { hp:60, spd:340, dmg:14, crit:20, critM:2.5, armor:0, dodge:12 },
+    new: { hp:68, spd:190, dmg:12, crit:16, critM:2.0, armor:0, dodge:10 },
+    weapon: "mikrowelle",
+    note: "Zu stark in allen Offensiv-Werten gleichzeitig. DMG−2, Crit%−4%, Crit×−0.5, Dodge−2%. HP+8. Speed normalisiert (340→190)."
+  },
+  {
+    name: "Dr. Fleisch", id: "Dr.Fleisch",
+    old: { hp:140, spd:250, dmg:8, crit:5, critM:1.5, armor:12, dodge:0 },
+    new: { hp:110, spd:130, dmg:8, crit:5, critM:1.5, armor:8, dodge:0 },
+    weapon: "toaster_arm",
+    note: "Massiv übertankend — fast doppelter ECP des Durchschnitts. HP−30, Armor−4. Bleibt tankigster Char. Speed normalisiert (250→130)."
+  },
+  {
+    name: "Ingrid", id: "Ingrid",
+    old: { hp:70, spd:310, dmg:6, crit:8, critM:1.5, armor:3, dodge:0 },
+    new: { hp:90, spd:170, dmg:8, crit:10, critM:1.5, armor:5, dodge:3 },
+    weapon: "meeting_protokoll",
+    note: "Weitaus schwächster Char — kombiniert mit −30% DMG-Passiv kritisch. HP+20, DMG+2, Crit%+2%, Armor+2, Dodge+3%. Speed normalisiert (310→170)."
+  },
+  {
+    name: "Kosta", id: "Kosta",
+    old: { hp:80, spd:290, dmg:8, crit:10, critM:1.5, armor:4, dodge:0 },
+    new: { hp:85, spd:155, dmg:9, crit:10, critM:1.5, armor:4, dodge:2 },
+    weapon: "spreadsheet",
+    note: "Praktikant war unterpowered. HP+5, DMG+1, Dodge+2%. Speed normalisiert (290→155)."
+  },
+  {
+    name: "Sabine", id: "Sabine",
+    old: { hp:95, spd:260, dmg:7, crit:10, critM:1.5, armor:3, dodge:5 },
+    new: { hp:100, spd:135, dmg:8, crit:10, critM:1.5, armor:3, dodge:5 },
+    weapon: "der_locher",
+    note: "Sachbearbeiterin war leicht unterpowered. HP+5, DMG+1. Speed normalisiert (260→135)."
+  },
+  {
+    name: "Jürgen", id: "Jürgen",
+    old: { hp:120, spd:240, dmg:10, crit:5, critM:1.5, armor:7, dodge:2 },
+    new: { hp:100, spd:120, dmg:10, crit:5, critM:1.5, armor:5, dodge:2 },
+    weapon: "der_wischmopp",
+    note: "Gebäudemanager war massiv übertankend. HP−20, Armor−2. Fallen-Natur kompensiert defensiven Verlust. Speed normalisiert (240→120)."
+  },
+  {
+    name: "Roxy", id: "Roxy",
+    old: { hp:80, spd:120, dmg:12, crit:10, critM:1.5, armor:5, dodge:5 },
+    new: { hp:80, spd:120, dmg:11, crit:10, critM:1.5, armor:3, dodge:5 },
+    weapon: "staubsauger",
+    note: "War durch Standard-Armor 5 irrtümlich zu zäh für eine 'fragile' Figur. DMG−1, Armor−2 korrigiert das. Armor nun explizit in .tres gesetzt."
+  },
+  {
+    name: "Null", id: "Null",
+    old: { hp:75, spd:300, dmg:9, crit:10, critM:1.5, armor:0, dodge:5 },
+    new: { hp:90, spd:165, dmg:9, crit:10, critM:1.5, armor:2, dodge:5 },
+    weapon: "ping",
+    note: "Fehler-Charakter war ohne Passiv-Synergien zu schwach. HP+15, Armor+2. Speed normalisiert (300→165)."
+  }
+];
+
+const WEAPONS = {
+  toaster_arm:      { name:"Toaster Arm",                  dmg:4.0,  rate:3.0,  type:"proj",    range:400, special:null },
+  staubsauger:      { name:"Staubsauger",                  dmg:6.0,  rate:4.5,  type:"proj",    range:320, special:null },
+  mikrowelle:       { name:"Die Mikrowelle",               dmg:12.0, rate:0.18, type:"special",  range:300, special:null },
+  meeting_protokoll:{ name:"Meeting-Protokoll",            dmg:6.0,  rate:0.25, type:"aura",    range:250, special:"Drohne" },
+  spreadsheet:      { name:"Schwebende Tabellenkalkulation",dmg:12.0, rate:0.2,  type:"aura",    range:200, special:"Drohne" },
+  der_locher:       { name:"Der Locher",                   dmg:22.0, rate:1.3,  type:"melee",   range:50,  special:"+5 Armor Pierce" },
+  redacted_file:    { name:"Redacted File",                dmg:14.0, rate:1.8,  type:"proj",    range:280, special:"Silenced 100%" },
+  der_wischmopp:    { name:"Der Wischmopp",                dmg:12.0, rate:1.8,  type:"melee",   range:90,  special:null },
+  fallakte:         { name:"Die Fallakte",                 dmg:9.0,  rate:0.2,  type:"aura",    range:250, special:"Drohne" },
+  grease_gun:       { name:"Industrial Grease Gun",        dmg:9.0,  rate:1.2,  type:"proj",    range:350, special:null },
+  mainframe_stab:   { name:"Mainframe-Stab",               dmg:10.0, rate:0.2,  type:"aura",    range:300, special:"Drohne (Nahkampf)" },
+  ping:             { name:"Ping",                         dmg:4.0,  rate:4.0,  type:"proj",    range:400, special:"Marked 100%" },
+};
+
+function calcECP(c) {
+  const O = c.dmg * (1 + (c.crit/100) * (c.critM - 1));
+  const D = c.hp * (1 + c.armor * 0.05) / (1 - c.dodge/100);
+  return Math.round(O * D);
+}
+
+function diff(o, n) {
+  if (o === n) return null;
+  return n - o;
+}
+
+function renderCell(oldVal, newVal, fmt) {
+  const d = diff(oldVal, newVal);
+  if (d === null) return `<span class="val-same">${fmt(newVal)}</span>`;
+  const cls = d > 0 ? 'buff' : 'nerf';
+  const sign = d > 0 ? '+' : '';
+  return `<div class="cell-pair">
+    <span class="val-old">${fmt(oldVal)}</span>
+    <span class="val-new val-${cls}">${fmt(newVal)}</span>
+    <span class="delta delta-${cls}">${sign}${fmt(d)}</span>
+  </div>`;
+}
+
+const tbody = document.getElementById('charTableBody');
+const wtbody = document.getElementById('weaponTableBody');
+const ntbody = document.getElementById('noteTableBody');
+
+const names = [], ecpOld = [], ecpNew = [];
+
+CHARS.forEach(c => {
+  const eo = calcECP(c.old);
+  const en = calcECP(c.new);
+  names.push(c.name);
+  ecpOld.push(eo);
+  ecpNew.push(en);
+
+  const ecpDelta = en - eo;
+  const ecpCls = ecpDelta > 0 ? 'buff' : ecpDelta < 0 ? 'nerf' : 'neutral';
+  const ecpSign = ecpDelta > 0 ? '+' : '';
+
+  let changes = 0;
+  ['hp','spd','dmg','crit','critM','armor','dodge'].forEach(k => { if(c.old[k]!==c.new[k]) changes++; });
+  const badgeCls = changes >= 4 ? 'changes-high' : changes >= 2 ? 'changes-med' : 'changes-low';
+
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td class="col-name">${c.name}</td>
+    <td>${renderCell(c.old.hp,   c.new.hp,   v=>Math.round(v))}</td>
+    <td>${renderCell(c.old.spd,  c.new.spd,  v=>Math.round(v))}</td>
+    <td>${renderCell(c.old.dmg,  c.new.dmg,  v=>v)}</td>
+    <td>${renderCell(c.old.crit, c.new.crit, v=>v+'%')}</td>
+    <td>${renderCell(c.old.critM,c.new.critM,v=>v+'×')}</td>
+    <td>${renderCell(c.old.dodge,c.new.dodge,v=>v+'%')}</td>
+    <td>${renderCell(c.old.armor,c.new.armor,v=>v)}</td>
+    <td style="color:var(--muted)">${eo}</td>
+    <td style="color:var(--accent)">${en}</td>
+    <td style="color:var(--${ecpCls})">${ecpSign}${ecpDelta}</td>
+    <td><span class="changes-badge ${badgeCls}">${changes} Felder</span></td>
+  `;
+  tbody.appendChild(tr);
+
+  // weapon row
+  const w = WEAPONS[c.weapon];
+  const typeMap = { proj:'Projektil', melee:'Nahkampf', aura:'Drohne/Aura', special:'Spezial' };
+  const tagMap = { proj:'tag-proj', melee:'tag-melee', aura:'tag-aura', special:'tag-special' };
+  const wtr = document.createElement('tr');
+  wtr.innerHTML = `
+    <td class="char-col">${c.name}</td>
+    <td><span class="weapon-name">${w.name}</span><br><span class="weapon-id">${c.weapon}</span></td>
+    <td style="color:var(--gold)">${w.dmg.toFixed(1)}</td>
+    <td>${w.rate.toFixed(2)}/s</td>
+    <td><span class="tag ${tagMap[w.type]}">${typeMap[w.type]}</span></td>
+    <td>${w.range}</td>
+    <td>${w.special ? `<span class="tag tag-status">${w.special}</span>` : '<span style="color:var(--muted)">—</span>'}</td>
+  `;
+  wtbody.appendChild(wtr);
+
+  // note row
+  const ntr = document.createElement('tr');
+  ntr.innerHTML = `
+    <td style="color:var(--accent);font-weight:bold;white-space:nowrap">${c.name}</td>
+    <td class="note-cell">${c.note}</td>
+  `;
+  ntbody.appendChild(ntr);
+});
+
+// ECP Chart
+const avg = Math.round(ecpNew.reduce((a,b)=>a+b,0)/ecpNew.length);
+const ctx = document.getElementById('ecpChart').getContext('2d');
+new Chart(ctx, {
+  type: 'bar',
+  data: {
+    labels: names,
+    datasets: [
+      {
+        label: 'ECP Alt',
+        data: ecpOld,
+        backgroundColor: 'rgba(107,122,146,0.35)',
+        borderColor: 'rgba(107,122,146,0.7)',
+        borderWidth: 1,
+        order: 2
+      },
+      {
+        label: 'ECP Neu',
+        data: ecpNew,
+        backgroundColor: ecpNew.map(v => v > avg*1.15 ? 'rgba(74,158,255,0.55)' : v < avg*0.85 ? 'rgba(224,82,82,0.45)' : 'rgba(74,158,255,0.4)'),
+        borderColor: ecpNew.map(v => v > avg*1.15 ? 'rgba(74,158,255,0.9)' : v < avg*0.85 ? 'rgba(224,82,82,0.7)' : 'rgba(74,158,255,0.7)'),
+        borderWidth: 1,
+        order: 1
+      },
+      {
+        label: `Ø ${avg} (Neu)`,
+        data: Array(names.length).fill(avg),
+        type: 'line',
+        borderColor: 'rgba(245,200,66,0.7)',
+        borderDash: [4,4],
+        borderWidth: 1.5,
+        pointRadius: 0,
+        fill: false,
+        order: 0
+      }
+    ]
+  },
+  options: {
+    responsive: true,
+    plugins: {
+      legend: { labels: { color: '#c8d4e8', font: { family: 'Courier New', size: 11 } } },
+      tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y}` } }
+    },
+    scales: {
+      x: { ticks: { color: '#6b7a92', font: { family: 'Courier New', size: 11 } }, grid: { color: '#1e2a3d' } },
+      y: { ticks: { color: '#6b7a92', font: { family: 'Courier New', size: 11 } }, grid: { color: '#1e2a3d' } }
+    }
+  }
+});
+</script>
+</body>
+</html>

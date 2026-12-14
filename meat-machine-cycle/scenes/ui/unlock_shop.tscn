@@ -1,0 +1,229 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/unlock_shop_controller.gd" id="1_script"]
+[ext_resource type="Theme" path="res://ui/cyber/cyber_options_theme.tres" id="2_theme"]
+[ext_resource type="FontFile" path="res://hud/fonts/Orbitron-Bold.ttf" id="3_orbitron"]
+[ext_resource type="FontFile" path="res://hud/fonts/ShareTechMono-Regular.ttf" id="4_mono"]
+[ext_resource type="FontFile" path="res://hud/fonts/Rajdhani-SemiBold.ttf" id="5_rajdhani"]
+[ext_resource type="Shader" path="res://ui/cyber/shaders/crt_scanlines.gdshader" id="6_crt"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_crt"]
+shader = ExtResource("6_crt")
+shader_parameter/scanline_strength = 0.12
+shader_parameter/scanline_count = 900.0
+shader_parameter/noise_strength = 0.018
+shader_parameter/flicker_strength = 0.006
+shader_parameter/vignette_strength = 0.32
+shader_parameter/base_opacity = 0.05
+
+; ════════════════════════════════════════════════════════════════════
+; CORPORATE BENEFITS — Cyber-Terminal-Design (identisch zu MMCOptions)
+; ════════════════════════════════════════════════════════════════════
+
+[node name="UnlockShop" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = ExtResource("2_theme")
+script = ExtResource("1_script")
+
+; ─── Flat Black Background ────────────────────────────────────────
+[node name="DarkOverlay" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.012, 0.02, 0.031, 1.0)
+
+; ─── CRT Scanline Overlay ─────────────────────────────────────────
+[node name="CrtOverlay" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(1, 1, 1, 1)
+material = SubResource("ShaderMaterial_crt")
+
+; ─── 16:9 Wrapper (zentriert auf Ultrawide) ───────────────────────
+[node name="Wrapper" type="AspectRatioContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+ratio = 1.7778
+stretch_mode = 1
+
+; ─── 16:9 Content — einziges direktes Kind des ARC ───────────────
+[node name="WrapperContent" type="Control" parent="Wrapper"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+; ─── Title Bar ────────────────────────────────────────────────────
+[node name="TitleBar" type="HBoxContainer" parent="Wrapper/WrapperContent"]
+layout_mode = 1
+anchor_right = 1.0
+offset_left = 24.0
+offset_top = 14.0
+offset_right = -24.0
+offset_bottom = 32.0
+theme_override_constants/separation = 12
+
+[node name="Brand" type="Label" parent="Wrapper/WrapperContent/TitleBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "MMC_TERMINAL_v1.04"
+theme_override_colors/font_color = Color(0, 0.851, 1, 0.75)
+theme_override_font_sizes/font_size = 13
+
+[node name="LineL" type="ColorRect" parent="Wrapper/WrapperContent/TitleBar"]
+layout_mode = 2
+custom_minimum_size = Vector2(60, 1)
+size_flags_vertical = 4
+color = Color(0, 0.851, 1, 0.42)
+
+[node name="Center" type="Label" parent="Wrapper/WrapperContent/TitleBar"]
+layout_mode = 2
+text = "CORPORATE BENEFITS"
+horizontal_alignment = 1
+theme_override_colors/font_color = Color(1, 0.102, 0.784, 1)
+theme_override_font_sizes/font_size = 20
+
+[node name="LineR" type="ColorRect" parent="Wrapper/WrapperContent/TitleBar"]
+layout_mode = 2
+custom_minimum_size = Vector2(60, 1)
+size_flags_vertical = 4
+color = Color(0, 0.851, 1, 0.42)
+
+[node name="Rec" type="Label" parent="Wrapper/WrapperContent/TitleBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "[REC]"
+horizontal_alignment = 2
+theme_override_colors/font_color = Color(1, 0.168, 0.352, 0.8)
+theme_override_font_sizes/font_size = 12
+
+; ─── Main Content ─────────────────────────────────────────────────
+[node name="MarginContainer" type="MarginContainer" parent="Wrapper/WrapperContent"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 44
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 46
+
+[node name="RootVBox" type="VBoxContainer" parent="Wrapper/WrapperContent/MarginContainer"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Header" type="HBoxContainer" parent="Wrapper/WrapperContent/MarginContainer/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="TitleLabel" type="Label" parent="Wrapper/WrapperContent/MarginContainer/RootVBox/Header"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("3_orbitron")
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(1.0, 0.102, 0.784, 1.0)
+text = "CORPORATE BENEFITS"
+
+[node name="HeaderSpacer" type="Control" parent="Wrapper/WrapperContent/MarginContainer/RootVBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="CoinsLabel" type="Label" parent="Wrapper/WrapperContent/MarginContainer/RootVBox/Header"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("4_mono")
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.0, 0.851, 1.0, 1.0)
+text = "MC 0"
+horizontal_alignment = 2
+
+[node name="TabBar" type="HBoxContainer" parent="Wrapper/WrapperContent/MarginContainer/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BoniTab" type="Button" parent="Wrapper/WrapperContent/MarginContainer/RootVBox/TabBar"]
+layout_mode = 2
+flat = true
+theme_override_fonts/font = ExtResource("5_rajdhani")
+theme_override_font_sizes/font_size = 13
+text = "BONI"
+
+[node name="WaffenTab" type="Button" parent="Wrapper/WrapperContent/MarginContainer/RootVBox/TabBar"]
+layout_mode = 2
+flat = true
+theme_override_fonts/font = ExtResource("5_rajdhani")
+theme_override_font_sizes/font_size = 13
+text = "WAFFEN"
+
+[node name="CharaktereTab" type="Button" parent="Wrapper/WrapperContent/MarginContainer/RootVBox/TabBar"]
+layout_mode = 2
+flat = true
+theme_override_fonts/font = ExtResource("5_rajdhani")
+theme_override_font_sizes/font_size = 13
+text = "CHARAKTERE"
+
+[node name="ArtefakteTab" type="Button" parent="Wrapper/WrapperContent/MarginContainer/RootVBox/TabBar"]
+layout_mode = 2
+flat = true
+theme_override_fonts/font = ExtResource("5_rajdhani")
+theme_override_font_sizes/font_size = 13
+text = "ARTEFAKTE"
+
+[node name="LeistungspaketTab" type="Button" parent="Wrapper/WrapperContent/MarginContainer/RootVBox/TabBar"]
+layout_mode = 2
+flat = true
+theme_override_fonts/font = ExtResource("5_rajdhani")
+theme_override_font_sizes/font_size = 13
+text = "LEISTUNGSPAKET"
+
+[node name="ShopScroll" type="ScrollContainer" parent="Wrapper/WrapperContent/MarginContainer/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="ItemsContainer" type="VBoxContainer" parent="Wrapper/WrapperContent/MarginContainer/RootVBox/ShopScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Footer" type="HBoxContainer" parent="Wrapper/WrapperContent/MarginContainer/RootVBox"]
+layout_mode = 2
+
+[node name="BackButton" type="Button" parent="Wrapper/WrapperContent/MarginContainer/RootVBox/Footer"]
+layout_mode = 2
+flat = true
+theme_override_fonts/font = ExtResource("5_rajdhani")
+theme_override_font_sizes/font_size = 13
+text = "◄ ZURÜCK"
+
+; ─── Footer Status Line ───────────────────────────────────────────
+[node name="StatusFooter" type="HBoxContainer" parent="Wrapper/WrapperContent"]
+layout_mode = 1
+anchor_left = 0.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -24.0
+offset_right = -24.0
+offset_bottom = -10.0
+
+[node name="L" type="Label" parent="Wrapper/WrapperContent/StatusFooter"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "// STATUS: META-PROGRESSION · WRITE /etc/mmc/meta.dat"
+theme_override_colors/font_color = Color(0.22, 0.314, 0.353, 1)
+theme_override_font_sizes/font_size = 10
+
+[node name="R" type="Label" parent="Wrapper/WrapperContent/StatusFooter"]
+layout_mode = 2
+text = "BENEFITS §4.2.A"
+horizontal_alignment = 2
+theme_override_colors/font_color = Color(1, 0.69, 0, 0.75)
+theme_override_font_sizes/font_size = 10

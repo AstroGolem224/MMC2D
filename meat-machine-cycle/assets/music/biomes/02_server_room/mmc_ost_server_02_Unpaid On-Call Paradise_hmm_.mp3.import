@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://dqu8exm0fhwy3"
+path="res://.godot/imported/mmc_ost_server_02_Unpaid On-Call Paradise_hmm_.mp3-c749441e4f0896474d5957e0ce111d47.mp3str"
+
+[deps]
+
+source_file="res://assets/music/biomes/02_server_room/mmc_ost_server_02_Unpaid On-Call Paradise_hmm_.mp3"
+dest_files=["res://.godot/imported/mmc_ost_server_02_Unpaid On-Call Paradise_hmm_.mp3-c749441e4f0896474d5957e0ce111d47.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

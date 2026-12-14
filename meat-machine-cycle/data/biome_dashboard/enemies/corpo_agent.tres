@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3 uid="uid://iv3t60apx4dd"]
+
+[ext_resource type="Script" uid="uid://cpp5fa3a8cyvr" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_g0n6r"]
+
+[resource]
+script = ExtResource("1_g0n6r")
+class_name_ref = &"corpo_agent"
+script_path = "res://scripts/enemies/corpo_agent.gd"
+scene_path = "res://scenes/enemies/01_office/corpo_agent.tscn"

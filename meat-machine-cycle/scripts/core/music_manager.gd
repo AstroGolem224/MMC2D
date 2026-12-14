@@ -1,0 +1,336 @@
+## Music Manager — Spielt Arena-Musik, wechselt zu Boss-Track, Menu-Musik.
+## Autoload oder als Child von ArenaMain.
+## Crossfade zwischen Tracks.
+
+extends Node
+
+enum MusicState { MENU, ARENA, BOSS, VICTORY, SILENCE }
+
+const CROSSFADE_DURATION: float = 1.5
+
+var _arena_player: AudioStreamPlayer
+var _boss_player: AudioStreamPlayer
+var _current_state: MusicState = MusicState.SILENCE
+var _fade_tween_arena: Tween
+var _fade_tween_boss: Tween
+# Duck-Tween als Member (kill() vor Neuanlage — kein Tween-Stacking bei schnellen
+# Folge-Ducks) + gemerkte Soll-Lautstärken je Player (Boss -3.0, Menü -8.0, Arena -5.0).
+var _duck_tween: Tween
+var _duck_restore_arena: float = -5.0
+var _duck_restore_boss: float = -3.0
+
+## Tracks — werden von arena_main gesetzt oder hier preloaded
+var arena_tracks: Array[AudioStream] = []
+var boss_tracks: Array[AudioStream] = []
+var menu_track: AudioStream
+
+## Explizite Pfade — DirAccess-Listing für res:// in Godot-4-Release-Builds unzuverlässig.
+const _GLOBAL_ARENA_PATHS: Array[String] = [
+	"res://assets/music/global/clawmachinegames_mmc_ost_track_3_chrome_blood_protocol.mp3",
+	"res://assets/music/global/clawmachinegames_mmc_ost_track_4_chrome_blood_protocol_2.mp3",
+	"res://assets/music/global/clawmachinegames_mmc_ost_track_7_chrome_cathedral.mp3",
+	"res://assets/music/global/clawmachinegames_mmc_ost_track_8_chrome_cathedral.mp3",
+	"res://assets/music/global/edm1.mp3",
+	"res://assets/music/global/kpop1.mp3",
+	"res://assets/music/global/mmc_ost_carpet_floor2.mp3",
+	"res://assets/music/global/mmc_ost_industrial.mp3",
+	"res://assets/music/global/mmc_ost_industrial_1.mp3",
+	"res://assets/music/global/mmc_ost_metal.mp3",
+	"res://assets/music/global/mmc_ost_metal_1.mp3",
+	"res://assets/music/global/mmc_ost_straaaaange.mp3",
+	"res://assets/music/global/mmc_ost_techno.mp3",
+	"res://assets/music/global/mmc_ost_techno_1.mp3",
+	"res://assets/music/global/mmc_ost_track_1_neon_faultline.mp3",
+	"res://assets/music/global/mmc_ost_track_2_neon_faultline_2.mp3",
+	"res://assets/music/global/mmc_ost_unsetteling.mp3",
+	"res://assets/music/global/mmc_ost_unsetteling_1.mp3",
+	"res://assets/music/global/mmc_ost_unsettleing.mp3",
+]
+const _GLOBAL_BOSS_PATHS: Array[String] = [
+	"res://assets/music/bosses/clawmachinegames_mmc_ost_track_6_neon_boss_protocol_2.mp3",
+	"res://assets/music/bosses/clawmachinegames_mmc_ost_track_8_boss_process_access_denied.mp3",
+	"res://assets/music/bosses/mmc_ost_boss_fight_3.mp3",
+	"res://assets/music/bosses/mmc_ost_long_boss_fight.mp3",
+]
+
+
+## Lädt AudioStreams aus einer Liste expliziter Pfade.
+func _load_streams_from_paths(paths: Array[String]) -> Array[AudioStream]:
+	var out: Array[AudioStream] = []
+	for path: String in paths:
+		var s := load(path) as AudioStream
+		if s:
+			out.append(s)
+	return out
+
+
+## Befüllt arena_tracks aus assets/music/global/ und boss_tracks aus assets/music/bosses/.
+## Wird von Arenas/Menüs aufgerufen wenn keine biom-spezifischen Tracks gesetzt sind.
+func use_global_fallback() -> void:
+	if arena_tracks.is_empty():
+		arena_tracks = _load_streams_from_paths(_GLOBAL_ARENA_PATHS)
+	if boss_tracks.is_empty():
+		boss_tracks = _load_streams_from_paths(_GLOBAL_BOSS_PATHS)
+
+var _current_arena_index: int = 0
+var _global_music_override: bool = false
+var _global_streams_cache: Array[AudioStream] = []
+
+
+func _get_active_tracks() -> Array[AudioStream]:
+	if _global_music_override:
+		_ensure_global_streams()
+		return _global_streams_cache
+	return arena_tracks
+
+
+func _ensure_global_streams() -> void:
+	if not _global_streams_cache.is_empty():
+		return
+	_global_streams_cache = _load_streams_from_paths(_GLOBAL_ARENA_PATHS)
+
+
+func get_global_track_display_names() -> Array[String]:
+	var names: Array[String] = []
+	for path: String in _GLOBAL_ARENA_PATHS:
+		names.append(path.get_file().get_basename())
+	return names
+
+
+func set_global_override(enabled: bool, start_index: int) -> void:
+	_global_music_override = enabled
+	if enabled:
+		_ensure_global_streams()
+		_current_arena_index = clampi(start_index, 0, max(0, _global_streams_cache.size() - 1))
+		if _current_state == MusicState.ARENA and not _global_streams_cache.is_empty():
+			_arena_player.stream = _global_streams_cache[_current_arena_index]
+			_arena_player.volume_db = -5.0
+			_arena_player.play()
+	else:
+		if not arena_tracks.is_empty():
+			_current_arena_index = randi() % arena_tracks.size()
+			if _current_state == MusicState.ARENA:
+				_arena_player.stream = arena_tracks[_current_arena_index]
+				_arena_player.volume_db = -5.0
+				_arena_player.play()
+
+
+func _on_global_music_changed(enabled: bool, track_index: int) -> void:
+	set_global_override(enabled, track_index)
+
+
+func _ready() -> void:
+	## PROCESS_MODE_ALWAYS: Music-Skip-Keys (music_prev/music_next) sollen auch im
+	## Pause-Menu funktionieren — sonst wirkt es inkonsistent, wenn man Pause öffnet
+	## um "gerade aus zu machen" und die Tasten plötzlich nichts tun.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+	_arena_player = AudioStreamPlayer.new()
+	_arena_player.bus = &"Music"
+	_arena_player.volume_db = -5.0
+	_arena_player.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_arena_player)
+	_arena_player.finished.connect(_on_arena_track_finished)
+
+	_boss_player = AudioStreamPlayer.new()
+	_boss_player.bus = &"Music"
+	_boss_player.volume_db = -5.0
+	_boss_player.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_boss_player)
+	_boss_player.finished.connect(_on_boss_track_finished)
+
+	if SettingsManager:
+		_global_music_override = SettingsManager.get_global_music_enabled()
+		if _global_music_override:
+			_current_arena_index = SettingsManager.get_global_music_track_index()
+		SettingsManager.global_music_changed.connect(_on_global_music_changed)
+
+
+func play_arena() -> void:
+	var tracks := _get_active_tracks()
+	if _current_state == MusicState.ARENA and _arena_player.playing \
+			and _arena_player.stream in tracks:
+		return
+	_current_state = MusicState.ARENA
+	# Kill pending fade tweens to avoid race condition
+	if _fade_tween_arena and _fade_tween_arena.is_valid():
+		_fade_tween_arena.kill()
+	if _fade_tween_boss and _fade_tween_boss.is_valid():
+		_fade_tween_boss.kill()
+	_boss_player.stop()
+	if tracks.is_empty():
+		return
+	if not _global_music_override:
+		_current_arena_index = randi() % tracks.size()
+	else:
+		_current_arena_index = clampi(_current_arena_index, 0, tracks.size() - 1)
+	_arena_player.stream = tracks[_current_arena_index]
+	_arena_player.volume_db = -5.0
+	_arena_player.play()
+
+
+func play_boss() -> void:
+	if _current_state == MusicState.BOSS:
+		return
+	_current_state = MusicState.BOSS
+	if boss_tracks.is_empty():
+		return
+	var track := boss_tracks[randi() % boss_tracks.size()]
+	# Fade out arena — store tween so play_arena() can kill it
+	if _fade_tween_arena and _fade_tween_arena.is_valid():
+		_fade_tween_arena.kill()
+	_fade_tween_arena = create_tween()
+	_fade_tween_arena.tween_property(_arena_player, "volume_db", -40.0, CROSSFADE_DURATION)
+	_fade_tween_arena.tween_callback(_arena_player.stop)
+	# Fade in boss
+	if _fade_tween_boss and _fade_tween_boss.is_valid():
+		_fade_tween_boss.kill()
+	_boss_player.stream = track
+	_boss_player.volume_db = -40.0
+	_boss_player.play()
+	_fade_tween_boss = create_tween()
+	_fade_tween_boss.tween_property(_boss_player, "volume_db", -3.0, CROSSFADE_DURATION)
+
+func play_menu() -> void:
+	if _current_state == MusicState.MENU:
+		return
+	_current_state = MusicState.MENU
+	_stop_all_fade()
+	if not menu_track:
+		return
+	_arena_player.stream = menu_track
+	_arena_player.volume_db = -8.0
+	_arena_player.play()
+
+
+func stop_all() -> void:
+	_current_state = MusicState.SILENCE
+	_stop_all_fade()
+
+
+func _stop_all_fade() -> void:
+	if _arena_player.playing:
+		if _fade_tween_arena:
+			_fade_tween_arena.kill()
+		_fade_tween_arena = create_tween()
+		_fade_tween_arena.tween_property(_arena_player, "volume_db", -40.0, 0.5)
+		_fade_tween_arena.tween_callback(_arena_player.stop)
+	if _boss_player.playing:
+		if _fade_tween_boss:
+			_fade_tween_boss.kill()
+		_fade_tween_boss = create_tween()
+		_fade_tween_boss.tween_property(_boss_player, "volume_db", -40.0, 0.5)
+		_fade_tween_boss.tween_callback(_boss_player.stop)
+
+
+func _on_arena_track_finished() -> void:
+	if _current_state == MusicState.ARENA:
+		var tracks := _get_active_tracks()
+		if tracks.is_empty():
+			return
+		if tracks.size() > 1:
+			var new_index := randi() % (tracks.size() - 1)
+			if new_index >= _current_arena_index:
+				new_index += 1
+			_current_arena_index = new_index
+		_arena_player.stream = tracks[_current_arena_index]
+		_arena_player.play()
+	elif _current_state == MusicState.MENU and menu_track:
+		_arena_player.stream = menu_track
+		_arena_player.play()
+
+
+func get_track_names() -> Array[String]:
+	var names: Array[String] = []
+	for t: AudioStream in arena_tracks:
+		var path: String = t.resource_path if t and t.resource_path else "Track"
+		names.append(path.get_file().get_basename())
+	return names
+
+
+func play_specific_track(index: int) -> void:
+	if arena_tracks.is_empty() or index < 0 or index >= arena_tracks.size():
+		return
+	_current_state = MusicState.ARENA
+	_current_arena_index = index
+	_arena_player.stream = arena_tracks[_current_arena_index]
+	_arena_player.volume_db = -5.0
+	_arena_player.play()
+
+
+## Duckt die Musik kurz (z.B. für einen großen Explosion-Impact).
+func duck(duration: float = 0.4) -> void:
+	# Kein Duck während eines laufenden Crossfades — zwei Tweens würden sonst um
+	# dieselben volume_db-Properties kämpfen (Fade-Out könnte "zurückgezogen" werden).
+	if (_fade_tween_arena and _fade_tween_arena.is_valid()) \
+			or (_fade_tween_boss and _fade_tween_boss.is_valid()):
+		return
+	if _duck_tween and _duck_tween.is_valid():
+		_duck_tween.kill()
+	else:
+		# Nur merken wenn gerade KEIN Duck läuft — sonst wäre -32.0 das "Soll".
+		_duck_restore_arena = _arena_player.volume_db
+		_duck_restore_boss = _boss_player.volume_db
+	_arena_player.volume_db = -32.0
+	_boss_player.volume_db  = -32.0
+	_duck_tween = create_tween()
+	_duck_tween.tween_interval(0.12)
+	_duck_tween.tween_property(_arena_player, "volume_db", _duck_restore_arena, duration)
+	_duck_tween.parallel().tween_property(_boss_player, "volume_db", _duck_restore_boss, duration)
+
+
+func skip_track() -> void:
+	if _current_state != MusicState.ARENA:
+		return
+	var tracks := _get_active_tracks()
+	if tracks.is_empty():
+		return
+	if tracks.size() > 1:
+		var new_index := randi() % (tracks.size() - 1)
+		if new_index >= _current_arena_index:
+			new_index += 1
+		_current_arena_index = new_index
+	_arena_player.stream = tracks[_current_arena_index]
+	_arena_player.volume_db = -5.0
+	_arena_player.play()
+
+
+## Nächster Track in der Arena-Liste (deterministisch, wraparound).
+func next_track() -> void:
+	_step_track(1)
+
+
+## Vorheriger Track in der Arena-Liste (deterministisch, wraparound).
+func previous_track() -> void:
+	_step_track(-1)
+
+
+func _step_track(direction: int) -> void:
+	var tracks := _get_active_tracks()
+	if tracks.is_empty():
+		return
+	## Erlaubt Track-Wechsel auch in MENU/BOSS-States — User will selber wählen können.
+	_current_arena_index = posmod(_current_arena_index + direction, tracks.size())
+	_current_state = MusicState.ARENA
+	if _fade_tween_arena and _fade_tween_arena.is_valid():
+		_fade_tween_arena.kill()
+	if _fade_tween_boss and _fade_tween_boss.is_valid():
+		_fade_tween_boss.kill()
+	_boss_player.stop()
+	_arena_player.stream = tracks[_current_arena_index]
+	_arena_player.volume_db = -5.0
+	_arena_player.play()
+
+
+## Global Input-Hook: reagiert auf music_prev/music_next in allen Scenes (Menu, Arena, Pause).
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"music_next"):
+		next_track()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"music_prev"):
+		previous_track()
+		get_viewport().set_input_as_handled()
+
+func _on_boss_track_finished() -> void:
+	if _current_state == MusicState.BOSS:
+		_boss_player.play()

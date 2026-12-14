@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="BossMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/boss_metadata.gd" id="1_o5num"]
+
+[resource]
+script = ExtResource("1_o5num")
+class_name_ref = &"pl_schrottgolem_boss"
+script_path = "res://scripts/enemies/pl_schrottgolem_boss.gd"
+scene_path = "res://scenes/enemies/06_recycling/pl_schrottgolem_boss.tscn"

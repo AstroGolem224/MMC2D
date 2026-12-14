@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=3 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/en1_proj_synapse.tscn" id="2_proj"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"ft_debugger"
+display_name = "Der Debugger"
+behavior_type = 1
+max_health = 28.1
+damage_on_contact = 12.0
+move_speed = 130.0
+attack_range = 300.0
+attack_cooldown = 2.2
+experience_value = 4
+loot_weight = 1.0
+scene_path = ""
+projectile_scene = ExtResource("2_proj")
+description = "RANGED_BURST (Homing). Fliegende Einheit, die systematisch nach Fehlern im Spieler sucht. Reichweite 300 px. Reboot-Mechanik: Wenn er getötet wird, verzögert sich sein Tod um 1.5 s, woraufhin er einmalig mit 50 % HP neustartet — erst der zweite Tod ist endgültig. Zielt bevorzugt auf Spieler mit vielen Upgrades."
+spec_stats = "Entity Bible Base-Werte: 45 HP, 130 px/s Speed, 12 Schaden, Range 300 px. Aktuelle max_health mit Difficulty-Multiplikator x1.4 skaliert. Reboot-Logik (1.5 s Delay, 50 % HP, einmalig) ist im Verhaltensskript verdrahtet, nicht hier."

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=3 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/en3_proj_synapse_node.tscn" id="2_proj"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"ft_o_synapse_spinne"
+display_name = "Die Synapse-Spinne"
+behavior_type = 0
+max_health = 34.4
+damage_on_contact = 20.0
+move_speed = 125.0
+attack_range = 65.0
+attack_cooldown = 1.2
+experience_value = 9
+loot_weight = 1.5
+scene_path = "res://scenes/enemies/07_fleshtek_outpost/ft_o_synapse_spinne.tscn"
+projectile_scene = ExtResource("2_proj")

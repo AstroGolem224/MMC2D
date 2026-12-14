@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="BiomeData" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/biome_data.gd" id="1_83hph"]
+
+[resource]
+script = ExtResource("1_83hph")
+id = &"wave"
+display_name = "Endless Mode"
+display_order = 99
+tier = "medium"
+description = "Generischer Endlos-Modus (nicht Teil der Story-Progression). Parent-Class für alle Arenas."
+arena_main_script = "res://scripts/rooms/wave_arena_main.gd"

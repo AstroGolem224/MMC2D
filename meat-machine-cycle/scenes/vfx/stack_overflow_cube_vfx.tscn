@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3 uid="uid://stack_overflow_cube_vfx_01"]
+
+[ext_resource type="Script" path="res://scripts/vfx/stack_overflow_cube_vfx.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://ctlgd0shwjymm" path="res://assets/weapons/wpn_proj_void_cube.png" id="2_tex"]
+
+[node name="StackOverflowCubeVFX" type="Node2D"]
+z_index = 50
+script = ExtResource("1_script")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture = ExtResource("2_tex")

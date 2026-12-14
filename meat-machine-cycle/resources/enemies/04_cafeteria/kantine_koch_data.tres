@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=3 format=3 uid="uid://kantine_koch_data_01"]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/en1_proj_soup_bowl.tscn" id="2_proj"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"kantine_koch"
+display_name = "Der Kantinen-Koch"
+behavior_type = 1
+max_health = 54.9
+damage_on_contact = 12.0
+move_speed = 70.0
+attack_range = 500.0
+attack_cooldown = 3.5
+experience_value = 8
+loot_weight = 1.5
+is_elite = true
+scene_path = ""
+projectile_scene = ExtResource("2_proj")
+projectile_speed = 200.0

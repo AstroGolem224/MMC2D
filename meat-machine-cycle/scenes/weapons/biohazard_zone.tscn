@@ -1,0 +1,23 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/biohazard_zone.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sfx/hz_slime_pool.png" id="2_tex"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_0"]
+radius = 45.0
+
+[node name="BiohazardZone" type="Area2D"]
+z_as_relative = false
+z_index = -4095
+collision_layer = 0
+collision_mask = 16
+monitoring = true
+script = ExtResource("1_script")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_0")
+
+[node name="Glow" type="Sprite2D" parent="."]
+texture = ExtResource("2_tex")
+modulate = Color(1, 1, 1, 0.5)
+scale = Vector2(0.37, 0.37)

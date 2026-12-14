@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MMC · Character Balance Proposal</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg:     #080c0a;
+  --s1:     #0f1410;
+  --s2:     #161d17;
+  --border: #1e2b1f;
+  --text:   #b8d4bc;
+  --dim:    #507055;
+  --accent: #3ddc84;
+  --gold:   #f5c842;
+  --green:  #4ade80;
+  --red:    #f87171;
+  --font:   'Courier New', Courier, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 13px;
+  padding: 2rem;
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+h1 {
+  font-size: 1.5rem;
+  color: var(--accent);
+  letter-spacing: .08em;
+  margin-bottom: .25rem;
+}
+.sub {
+  color: var(--dim);
+  font-size: .8rem;
+  margin-bottom: 2.5rem;
+}
+h2 {
+  font-size: .9rem;
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  margin: 2rem 0 .75rem;
+  padding-bottom: .3rem;
+  border-bottom: 1px solid var(--border);
+}
+
+/* ── Methodology ───────────────────────────────── */
+.method {
+  background: var(--s1);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 2rem;
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 2rem;
+  align-items: start;
+}
+.method h3 {
+  color: var(--accent);
+  font-size: .78rem;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  margin-bottom: .6rem;
+}
+.formula-line {
+  font-size: .85rem;
+  line-height: 2.1;
+}
+.formula-line code {
+  background: var(--s2);
+  padding: .1em .45em;
+  color: #7aedb0;
+  font-size: .85rem;
+}
+.method-note {
+  color: var(--dim);
+  font-size: .77rem;
+  margin-top: .75rem;
+  line-height: 1.6;
+}
+.kv {
+  display: flex;
+  justify-content: space-between;
+  padding: .28rem 0;
+  border-bottom: 1px dotted var(--border);
+  font-size: .82rem;
+}
+.kv .k { color: var(--dim); }
+.kv .v { font-weight: bold; }
+.kv .v.bad  { color: var(--red); }
+.kv .v.good { color: var(--green); }
+
+/* ── Speed normalization box ───────────────────── */
+.spd-box {
+  background: var(--s1);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--gold);
+  padding: 1rem 1.5rem;
+  margin-bottom: 2rem;
+  font-size: .82rem;
+  line-height: 1.8;
+}
+.spd-box h3 {
+  color: var(--gold);
+  font-size: .78rem;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  margin-bottom: .5rem;
+}
+.spd-box code {
+  background: var(--s2);
+  padding: .1em .4em;
+  color: #f5e07a;
+}
+
+/* ── Table ─────────────────────────────────────── */
+.scroll { overflow-x: auto; margin-bottom: 2rem; }
+table { border-collapse: collapse; width: 100%; font-size: 11.5px; }
+th {
+  background: var(--s2);
+  color: var(--dim);
+  padding: .5rem .75rem;
+  text-align: center;
+  border: 1px solid var(--border);
+  font-size: .7rem;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+th:first-child { text-align: left; }
+td {
+  padding: .45rem .75rem;
+  border: 1px solid var(--border);
+  text-align: center;
+  vertical-align: middle;
+}
+tr:nth-child(even) td { background: var(--s1); }
+tr:hover td { background: var(--s2); }
+td:first-child {
+  text-align: left;
+  font-weight: bold;
+  color: #fff;
+  white-space: nowrap;
+  min-width: 92px;
+}
+.cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.25;
+  gap: 1px;
+}
+.old-v { color: var(--dim); font-size: 10px; }
+.arr    { font-size: 8px; line-height: 1; }
+.new-v  { font-size: 12px; font-weight: bold; }
+
+.up .arr, .up .new-v { color: var(--green); }
+.dn .arr, .dn .new-v { color: var(--red); }
+.eq .arr, .eq .new-v { color: var(--text); }
+
+.ecp-o { color: #fca5a5; font-weight: bold; font-size: 12px; }
+.ecp-n { color: var(--green); font-weight: bold; font-size: 12px; }
+.delta  { font-weight: bold; font-size: 12px; }
+.delta.pos  { color: var(--green); }
+.delta.neg  { color: var(--red); }
+.delta.zero { color: var(--dim); }
+
+/* ── Chart ─────────────────────────────────────── */
+.chart-wrap {
+  background: var(--s1);
+  border: 1px solid var(--border);
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+/* ── Rationale ─────────────────────────────────── */
+.rat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: .75rem;
+}
+.rat-card {
+  background: var(--s1);
+  border: 1px solid var(--border);
+  padding: .8rem 1rem;
+}
+.rat-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: .4rem;
+}
+.rat-name { color: #fff; font-weight: bold; font-size: .9rem; }
+.rat-text { color: var(--text); font-size: .78rem; line-height: 1.6; }
+.badge {
+  display: inline-block;
+  padding: .06em .5em;
+  border-radius: 2px;
+  font-size: .68rem;
+  text-transform: uppercase;
+}
+.badge.up { background: #1b3b27; color: var(--green); border: 1px solid #2d6b46; }
+.badge.dn { background: #3b1b1b; color: var(--red);   border: 1px solid #6b2d2d; }
+.badge.eq { background: var(--s2); color: var(--dim); border: 1px solid var(--border); }
+
+footer {
+  color: var(--dim);
+  font-size: .72rem;
+  border-top: 1px solid var(--border);
+  padding-top: 1rem;
+  margin-top: 2.5rem;
+  line-height: 1.8;
+}
+</style>
+</head>
+<body>
+
+<h1>CHARACTER BALANCE PROPOSAL</h1>
+<div class="sub">Meat Machine Cycle &nbsp;·&nbsp; 2026-05-11 &nbsp;·&nbsp; Basisstats — Passives ausgenommen &nbsp;·&nbsp; Nur Vorschlag — kein Code-Commit</div>
+
+<h2>Methodik — Expected Combat Power (ECP)</h2>
+<div class="method">
+  <div>
+    <h3>Formel</h3>
+    <div class="formula-line">
+      <code>O</code> &nbsp;= DMG × (1 + Crit% × (Crit× − 1))<br>
+      <code>D</code> &nbsp;= HP × (1 + Armor × 0.05) × 1 / (1 − Dodge%)<br>
+      <code>ECP</code> = O × D
+    </div>
+    <div class="method-note">
+      Speed ist aus ECP ausgeklammert — er beeinflusst Spielgefühl und Kiting,
+      nicht direkte Kampfkraft.<br>
+      Passives werden separat balanciert und sind hier nicht eingerechnet.
+    </div>
+  </div>
+  <div>
+    <h3>Alt-Spread (vor Proposal)</h3>
+    <div class="kv"><span class="k">Durchschnitt</span><span class="v bad">1150</span></div>
+    <div class="kv"><span class="k">Minimum</span><span class="v bad">502 (Ingrid)</span></div>
+    <div class="kv"><span class="k">Maximum</span><span class="v bad">1837 (Dr.Fleisch)</span></div>
+    <div class="kv"><span class="k">Spread-Faktor</span><span class="v bad">3.7×</span></div>
+  </div>
+  <div>
+    <h3>Neu-Spread (nach Proposal)</h3>
+    <div class="kv"><span class="k">Durchschnitt</span><span class="v good">1109</span></div>
+    <div class="kv"><span class="k">Minimum</span><span class="v good">974 (Ingrid)</span></div>
+    <div class="kv"><span class="k">Maximum</span><span class="v good">1382 (Klaus)</span></div>
+    <div class="kv"><span class="k">Spread-Faktor</span><span class="v good">1.4×</span></div>
+  </div>
+</div>
+
+<h2>Speed-Normalisierung</h2>
+<div class="spd-box">
+  <h3>Formel &amp; Methodik</h3>
+  <code>new_speed = round_5( 100 + (old_speed − 210) / 170 × 120 )</code>
+  &nbsp;·&nbsp; Minimum 100 (Klaus, war 210) &nbsp;·&nbsp; Maximum 220 (Maxim, war 380) &nbsp;·&nbsp; Relative Reihenfolge erhalten &nbsp;·&nbsp; Gerundet auf nächste 5
+</div>
+
+<h2>Stat-Vergleich — Alt vs. Neu</h2>
+<div class="scroll">
+  <table>
+    <thead>
+      <tr>
+        <th>Charakter</th>
+        <th>HP</th>
+        <th>Speed</th>
+        <th>DMG</th>
+        <th>Crit%</th>
+        <th>Crit×</th>
+        <th>Armor</th>
+        <th>Dodge%</th>
+        <th>ECP alt</th>
+        <th>ECP neu</th>
+        <th>ΔECP</th>
+      </tr>
+    </thead>
+    <tbody id="stats-body"></tbody>
+  </table>
+</div>
+
+<h2>ECP Vergleich — alt vs. neu</h2>
+<div class="chart-wrap">
+  <canvas id="ecpChart" height="75"></canvas>
+</div>
+
+<h2>Änderungs-Rationale</h2>
+<div class="rat-grid" id="rat-grid"></div>
+
+<footer>
+  Proposal-Werte &nbsp;·&nbsp; kein Code-Commit &nbsp;·&nbsp; Passives und Weapons unverändert<br>
+  ECP-Formel berücksichtigt nicht: Speed, Pickup-Radius, passive_damage_mult, passive_luck, passive_xp_mult<br>
+  Speed-Normalisierung: linear auf [100, 220] gemappt (Basis: Alt-Werte), Originalreihenfolge erhalten, auf 5 gerundet
+</footer>
+
+<script>
+const CHARS = [
+  {
+    name: "Klaus",
+    old: { hp:100, spd:210, dmg:10, crit:10, critM:1.5, armor:5, dodge:5 },
+    new: { hp:100, spd:100, dmg:10, crit:10, critM:1.5, armor:5, dodge:5 },
+    ecpO: 1382, ecpN: 1382,
+    note: "Allrounder-Anker. ECP bleibt identisch. Speed normalisiert auf Minimum (210→100) — definiert die Bewegungs-Baseline."
+  },
+  {
+    name: "Maxim",
+    old: { hp:85, spd:380, dmg:8, crit:10, critM:1.5, armor:3, dodge:5 },
+    new: { hp:90, spd:220, dmg:9, crit:10, critM:1.5, armor:3, dodge:5 },
+    ecpO: 864, ecpN: 1030,
+    note: "Jurist auf Rollstuhl war deutlich unterpowered. HP+5, DMG+1. Speed normalisiert auf Maximum (380→220) — schnellster Char, thematisch korrekt für motorisierten Rollstuhl."
+  },
+  {
+    name: "Robert",
+    old: { hp:110, spd:220, dmg:9, crit:5, critM:1.5, armor:8, dodge:0 },
+    new: { hp:105, spd:105, dmg:9, crit:7, critM:1.5, armor:6, dodge:0 },
+    ecpO: 1421, ecpN: 1271,
+    note: "Aufzugstechniker war zu zäh. HP−5, Armor−2. Kleiner Crit-Buff (+2%) als Ausgleich. Speed normalisiert (220→105)."
+  },
+  {
+    name: "ALBUNE",
+    old: { hp:75, spd:240, dmg:10, crit:8, critM:1.5, armor:2, dodge:0 },
+    new: { hp:85, spd:120, dmg:10, crit:8, critM:1.5, armor:3, dodge:0 },
+    ecpO: 858, ecpN: 1017,
+    note: "Archiv-Automat war unterpowered. HP+10, Armor+1 für mehr Stabilität. Speed normalisiert (240→120)."
+  },
+  {
+    name: "Carmen",
+    old: { hp:55, spd:350, dmg:16, crit:25, critM:3.0, armor:0, dodge:8 },
+    new: { hp:62, spd:200, dmg:12, crit:18, critM:2.5, armor:0, dodge:8 },
+    ecpO: 1435, ecpN: 1027,
+    note: "Offensiv gebrochen — stärkste Alt-Offensive im Roster. DMG−4, Crit%−7%, Crit×−0.5. HP+7 kompensiert Fragilität leicht. Crit-Build bleibt ihr Alleinstellungsmerkmal. Speed normalisiert (350→200) — zweitschnellste Figur."
+  },
+  {
+    name: "Unit-404",
+    old: { hp:60, spd:340, dmg:14, crit:20, critM:2.5, armor:0, dodge:12 },
+    new: { hp:68, spd:190, dmg:12, crit:16, critM:2.0, armor:0, dodge:10 },
+    ecpO: 1241, ecpN: 1052,
+    note: "Zu stark in allen Offensiv-Werten gleichzeitig. DMG−2, Crit%−4%, Crit×−0.5, Dodge−2%. HP+8. Speed normalisiert (340→190)."
+  },
+  {
+    name: "Dr.Fleisch",
+    old: { hp:140, spd:250, dmg:8, crit:5, critM:1.5, armor:12, dodge:0 },
+    new: { hp:110, spd:130, dmg:8, crit:5, critM:1.5, armor:8, dodge:0 },
+    ecpO: 1837, ecpN: 1263,
+    note: "Massiv übertankend — fast doppelter ECP des Durchschnitts. HP−30, Armor−4. Bleibt tankigster Char. Speed normalisiert (250→130)."
+  },
+  {
+    name: "Ingrid",
+    old: { hp:70, spd:310, dmg:6, crit:8, critM:1.5, armor:3, dodge:0 },
+    new: { hp:90, spd:170, dmg:8, crit:10, critM:1.5, armor:5, dodge:3 },
+    ecpO: 502, ecpN: 974,
+    note: "Weitaus schwächster Char — kombiniert mit −30% DMG-Passiv kritisch. HP+20, DMG+2, Crit%+2%, Armor+2, Dodge+3%. Speed normalisiert (310→170)."
+  },
+  {
+    name: "Kosta",
+    old: { hp:80, spd:290, dmg:8, crit:10, critM:1.5, armor:4, dodge:0 },
+    new: { hp:85, spd:155, dmg:9, crit:10, critM:1.5, armor:4, dodge:2 },
+    ecpO: 806, ecpN: 984,
+    note: "Praktikant war unterpowered. HP+5, DMG+1, Dodge+2% — kleiner Fortune-Bonus. Speed normalisiert (290→155)."
+  },
+  {
+    name: "Sabine",
+    old: { hp:95, spd:260, dmg:7, crit:10, critM:1.5, armor:3, dodge:5 },
+    new: { hp:100, spd:135, dmg:8, crit:10, critM:1.5, armor:3, dodge:5 },
+    ecpO: 845, ecpN: 1017,
+    note: "Sachbearbeiterin war leicht unterpowered. HP+5, DMG+1. Speed normalisiert (260→135)."
+  },
+  {
+    name: "Jürgen",
+    old: { hp:120, spd:240, dmg:10, crit:5, critM:1.5, armor:7, dodge:2 },
+    new: { hp:100, spd:120, dmg:10, crit:5, critM:1.5, armor:5, dodge:2 },
+    ecpO: 1694, ecpN: 1307,
+    note: "Gebäudemanager war massiv übertankend. HP−20, Armor−2. Fallen-Natur kompensiert defensiven Verlust thematisch. Speed normalisiert (240→120)."
+  },
+  {
+    name: "Roxy",
+    old: { hp:80, spd:240, dmg:12, crit:10, critM:1.5, armor:5, dodge:5 },
+    new: { hp:80, spd:120, dmg:11, crit:10, critM:1.5, armor:3, dodge:5 },
+    ecpO: 1326, ecpN: 1119,
+    note: "War durch Standard-Armor 5 irrtümlich zu zäh für eine \"fragile\" Figur. DMG−1, Armor−2 korrigiert das. Speed normalisiert (240→120)."
+  },
+  {
+    name: "Null",
+    old: { hp:75, spd:300, dmg:9, crit:10, critM:1.5, armor:0, dodge:5 },
+    new: { hp:90, spd:165, dmg:9, crit:10, critM:1.5, armor:2, dodge:5 },
+    ecpO: 746, ecpN: 985,
+    note: "Fehler-Charakter war ohne Passiv-Synergien zu schwach. HP+15, Armor+2. Speed normalisiert (300→165)."
+  },
+];
+
+const STAT_KEYS = ['hp','spd','dmg','crit','critM','armor','dodge'];
+
+function dir(o, n) { return n > o ? 'up' : n < o ? 'dn' : 'eq'; }
+function arrow(d)  { return d === 'up' ? '▲' : d === 'dn' ? '▼' : '='; }
+
+function fmt(key, val) {
+  if (key === 'crit' || key === 'dodge') return val + '%';
+  if (key === 'critM') return val.toFixed(1) + '×';
+  return val;
+}
+
+// ── Build table ─────────────────────────────────────────────────────────────
+const tbody = document.getElementById('stats-body');
+
+for (const c of CHARS) {
+  const tr = document.createElement('tr');
+
+  const nameTd = document.createElement('td');
+  nameTd.textContent = c.name;
+  tr.appendChild(nameTd);
+
+  for (const k of STAT_KEYS) {
+    const o = c.old[k], n = c.new[k];
+    const d = dir(o, n);
+    const td = document.createElement('td');
+    td.innerHTML =
+      `<div class="cell ${d}">` +
+        `<span class="old-v">${fmt(k, o)}</span>` +
+        `<span class="arr">${arrow(d)}</span>` +
+        `<span class="new-v">${fmt(k, n)}</span>` +
+      `</div>`;
+    tr.appendChild(td);
+  }
+
+  const tdO = document.createElement('td');
+  tdO.innerHTML = `<span class="ecp-o">${c.ecpO}</span>`;
+  tr.appendChild(tdO);
+
+  const tdN = document.createElement('td');
+  tdN.innerHTML = `<span class="ecp-n">${c.ecpN}</span>`;
+  tr.appendChild(tdN);
+
+  const delta = c.ecpN - c.ecpO;
+  const cls   = delta > 0 ? 'pos' : delta < 0 ? 'neg' : 'zero';
+  const tdD   = document.createElement('td');
+  tdD.innerHTML = `<span class="delta ${cls}">${delta > 0 ? '+' : ''}${delta}</span>`;
+  tr.appendChild(tdD);
+
+  tbody.appendChild(tr);
+}
+
+// ── Build rationale cards ────────────────────────────────────────────────────
+const ratGrid = document.getElementById('rat-grid');
+
+for (const c of CHARS) {
+  const delta = c.ecpN - c.ecpO;
+  const bcls  = delta > 15 ? 'up' : delta < -15 ? 'dn' : 'eq';
+  const blbl  = delta > 0 ? `ECP +${delta}` : delta < 0 ? `ECP ${delta}` : 'ECP ±0';
+
+  const card = document.createElement('div');
+  card.className = 'rat-card';
+  card.innerHTML =
+    `<div class="rat-head">` +
+      `<span class="rat-name">${c.name}</span>` +
+      `<span class="badge ${bcls}">${blbl}</span>` +
+    `</div>` +
+    `<div class="rat-text">${c.note}</div>`;
+  ratGrid.appendChild(card);
+}
+
+// ── Chart ────────────────────────────────────────────────────────────────────
+const ctx = document.getElementById('ecpChart').getContext('2d');
+
+new Chart(ctx, {
+  type: 'bar',
+  data: {
+    labels: CHARS.map(c => c.name),
+    datasets: [
+      {
+        label: 'ECP alt',
+        data: CHARS.map(c => c.ecpO),
+        backgroundColor: 'rgba(248, 113, 113, 0.60)',
+        borderColor: '#f87171',
+        borderWidth: 1,
+        borderRadius: 2,
+        order: 1,
+      },
+      {
+        label: 'ECP neu',
+        data: CHARS.map(c => c.ecpN),
+        backgroundColor: 'rgba(74, 222, 128, 0.55)',
+        borderColor: '#4ade80',
+        borderWidth: 1,
+        borderRadius: 2,
+        order: 1,
+      },
+      {
+        type: 'line',
+        label: 'Ziel-Avg 1109',
+        data: new Array(CHARS.length).fill(1109),
+        borderColor: '#f5c842',
+        borderWidth: 2,
+        borderDash: [6, 4],
+        pointRadius: 0,
+        fill: false,
+        tension: 0,
+        order: 0,
+      },
+    ]
+  },
+  options: {
+    responsive: true,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: {
+        labels: {
+          color: '#b8d4bc',
+          font: { family: 'Courier New', size: 11 },
+          boxWidth: 14,
+        }
+      },
+      tooltip: {
+        backgroundColor: '#0f1410',
+        borderColor: '#1e2b1f',
+        borderWidth: 1,
+        titleColor: '#4ade80',
+        bodyColor: '#b8d4bc',
+        titleFont: { family: 'Courier New', size: 12 },
+        bodyFont: { family: 'Courier New', size: 11 },
+      }
+    },
+    scales: {
+      x: {
+        ticks: {
+          color: '#507055',
+          font: { family: 'Courier New', size: 10 },
+          maxRotation: 25,
+        },
+        grid: { color: '#1e2b1f' }
+      },
+      y: {
+        min: 0,
+        max: 2000,
+        ticks: {
+          color: '#507055',
+          font: { family: 'Courier New', size: 10 },
+          stepSize: 200,
+        },
+        grid: { color: '#1e2b1f' }
+      }
+    }
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="BossMetadata" format=3 uid="uid://q5gootth0jm0"]
+
+[ext_resource type="Script" uid="uid://y2t0pn7bfvke" path="res://addons/biome_dashboard/data/resources/boss_metadata.gd" id="1_q67st"]
+
+[resource]
+script = ExtResource("1_q67st")
+class_name_ref = &"der_betriebsrat_boss"
+script_path = "res://scripts/enemies/der_betriebsrat_boss.gd"
+scene_path = "res://scenes/enemies/05_fleshtek_lab/der_betriebsrat_boss.tscn"

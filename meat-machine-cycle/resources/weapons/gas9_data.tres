@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=4 format=3 uid="uid://gas9_data_01"]
+
+[ext_resource type="Script" uid="uid://dr6vxm848e1xb" path="res://resources/weapon_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/gas9_projectile.tscn" id="2_proj"]
+[ext_resource type="Resource" uid="uid://weakened_status_01" path="res://resources/status_effects/weakened_status.tres" id="3_status"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"gas9"
+weapon_name = "GAS-9 Gehaltsflinte"
+flavor_text = "Drei Lohnabzuege auf einmal — plus Bearbeitungsgebuehr. Zahlung sofort faellig."
+damage = 18.0
+fire_rate = 1.0
+range_distance = 180.0
+projectile_speed = 420.0
+projectile_scene = ExtResource("2_proj")
+weapon_type = 0
+status_effect = ExtResource("3_status")
+status_chance = 0.35
+armor_pierce = 0.0

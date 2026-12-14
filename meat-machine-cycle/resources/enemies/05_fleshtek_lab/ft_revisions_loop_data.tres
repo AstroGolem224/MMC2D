@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=3 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/en3_proj_revival_ring.tscn" id="2_proj"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"ft_revisions_loop"
+display_name = "Der Revisions-Loop"
+behavior_type = 1
+max_health = 53.1
+damage_on_contact = 6.0
+move_speed = 130.0
+attack_range = 350.0
+attack_cooldown = 0.0
+experience_value = 5
+loot_weight = 1.2
+scene_path = ""
+projectile_speed = 220.0
+projectile_scene = ExtResource("2_proj")
+description = "RANGED (Support/Revive). Support-Einheit, die das Schlachtfeld überwacht. Erledigt der Spieler einen anderen Gegner, beobachtet der Revisions-Loop dies und reanimiert nach 4 s Wartezeit die Leiche mit den besten Stats bei 40 % HP. Diese Fähigkeit kann er nur ein einziges Mal pro Instanz einsetzen."
+spec_stats = "Entity Bible Base-Werte: 85 HP, 130 px/s Speed, 6 Schaden. Revive: 4 s Delay, 40 % HP, einmalig, wählt Leiche mit besten Stats. Aktuelle max_health mit Difficulty-Multiplikator x1.4 skaliert."

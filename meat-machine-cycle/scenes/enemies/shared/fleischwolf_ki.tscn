@@ -1,0 +1,69 @@
+[gd_scene load_steps=11 format=3 uid="uid://fleischwolf_ki_01"]
+
+[ext_resource type="Script" path="res://scripts/enemies/fleischwolf_ki.gd" id="1_script"]
+[ext_resource type="Resource" path="res://resources/bosses/06_recycling/fleischwolf_ki_boss_data.tres" id="2_enemy_data"]
+[ext_resource type="Script" path="res://scripts/components/state_machine.gd" id="3_sm"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_idle.gd" id="4_idle"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_chase.gd" id="5_chase"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_dead.gd" id="6_dead"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="7_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="8_hurtbox"]
+[ext_resource type="Texture2D" path="res://assets/biomes/06_recycling/enemies/bosses/fleischwolf_ki/fleischwolf_ki_3x3_256.png" id="9_walk"]
+[ext_resource type="Texture2D" path="res://assets/biomes/06_recycling/enemies/bosses/fleischwolf_ki/fleischwolf_ki_3x3_256.png" id="10_dmg"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 120.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 144.0
+
+[node name="FleischwolfKI" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 5
+script = ExtResource("1_script")
+enemy_data = ExtResource("2_enemy_data")
+enemy_category = 2
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+scale = Vector2(1.7595, 1.7595)
+texture = ExtResource("9_walk")
+hframes = 3
+vframes = 3
+frame = 0
+
+[node name="DamageSprite" type="Sprite2D" parent="."]
+scale = Vector2(2.6400, 2.6400)
+visible = false
+texture = ExtResource("10_dmg")
+hframes = 3
+vframes = 3
+frame = 0
+
+[node name="StateMachine" type="Node" parent="."]
+script = ExtResource("3_sm")
+
+[node name="Idle" type="Node" parent="StateMachine"]
+script = ExtResource("4_idle")
+detection_range = 350.0
+
+[node name="Chase" type="Node" parent="StateMachine"]
+script = ExtResource("5_chase")
+
+[node name="Dead" type="Node" parent="StateMachine"]
+script = ExtResource("6_dead")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("7_health")
+max_hp = 10.0
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("8_hurtbox")
+is_player = false
+
+[node name="HurtboxShape" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")

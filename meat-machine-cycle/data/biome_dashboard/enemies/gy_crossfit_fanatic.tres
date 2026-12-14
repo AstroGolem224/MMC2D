@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_gfdtw"]
+
+[resource]
+script = ExtResource("1_gfdtw")
+class_name_ref = &"gy_crossfit_fanatic"
+script_path = "res://scripts/enemies/gy_crossfit_fanatic.gd"
+scene_path = "res://scenes/enemies/08_gym/gy_crossfit_fanatic.tscn"

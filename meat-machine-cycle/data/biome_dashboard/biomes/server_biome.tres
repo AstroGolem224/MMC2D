@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="BiomeData" format=3 uid="uid://cfwiknsnb264p"]
+
+[ext_resource type="Script" uid="uid://bnodj84b4cmob" path="res://addons/biome_dashboard/data/resources/biome_data.gd" id="1_oxnd7"]
+[ext_resource type="AudioStream" path="res://assets/music/biomes/02_server_room/mmc_ost_server_01_dark_lords_of_bmc.mp3" id="2_track1"]
+[ext_resource type="AudioStream" path="res://assets/music/biomes/02_server_room/mmc_ost_server_01_missing_licenses.mp3" id="3_track2"]
+[ext_resource type="AudioStream" path="res://assets/music/biomes/02_server_room/mmc_ost_server_01_sla_violation.mp3" id="4_track3"]
+[ext_resource type="AudioStream" path="res://assets/music/biomes/02_server_room/mmc_ost_server_02_cab_approval_denied.mp3" id="5_track4"]
+[ext_resource type="AudioStream" path="res://assets/music/biomes/02_server_room/mmc_ost_server_02_Unpaid On-Call Paradise_hmm_.mp3" id="6_track5"]
+
+[resource]
+script = ExtResource("1_oxnd7")
+id = &"server_biome"
+display_name = "Server Room"
+display_order = 2
+arena_main_script = "res://scripts/rooms/server_room_main.gd"
+description = "MMC Biom 02 — Server-Räume / Datenströme. Zweite Station im Story-Flow."
+arena_tracks = Array[AudioStream]([ExtResource("2_track1"), ExtResource("3_track2"), ExtResource("4_track3"), ExtResource("5_track4"), ExtResource("6_track5")])

@@ -1,0 +1,188 @@
+## ArenaBootstrap — Gemeinsame Bootstrap-Logik für alle Arena-Typen.
+## Verhindert Bootstrap-Drift zwischen main.gd, arena_main.gd und WaveArenaMain.
+## Problem: Alle drei duplizierten UpgradeManager/XPManager-Setup, Magnet, Kamera,
+##          Meta-Bonus-Anwendung und Player-State-Restore → führte zu Biom-Direktstart-Bugs.
+## Fix: Alle shared Setup-Methoden sind static, kein new() nötig.
+##      Aufruf: ArenaBootstrap.setup_upgrade_manager(self, player)
+class_name ArenaBootstrap
+
+## Vollständige Waffendaten-Liste — Single Source of Truth für alle Arena-Typen.
+static var ALL_WEAPON_DATA: Array = [
+	preload("res://resources/weapons/staubsauger_data.tres"),
+	preload("res://resources/weapons/toaster_arm_data.tres"),
+	preload("res://resources/weapons/mikrowelle_data.tres"),
+	preload("res://resources/weapons/biohazard_spitter_data.tres"),
+	preload("res://resources/weapons/spreadsheet_data.tres"),
+	preload("res://resources/weapons/meeting_protokoll_data.tres"),
+	preload("res://resources/weapons/dauer_praesentation_data.tres"),
+	preload("res://resources/weapons/buro_tacker_data.tres"),
+	preload("res://resources/weapons/kabel_peitsche_data.tres"),
+	preload("res://resources/weapons/powerpoint_data.tres"),
+	preload("res://resources/weapons/aktenkoffer_data.tres"),
+	preload("res://resources/weapons/locher_data.tres"),
+	preload("res://resources/weapons/redacted_file_data.tres"),
+	preload("res://resources/weapons/wischmopp_data.tres"),
+	preload("res://resources/weapons/ping_data.tres"),
+	preload("res://resources/weapons/kettensaege_data.tres"),
+	preload("res://resources/weapons/schluesselband_data.tres"),
+	preload("res://resources/weapons/megaphon_data.tres"),
+	preload("res://resources/weapons/taschenmesser_data.tres"),
+	preload("res://resources/weapons/pager_bombe_data.tres"),
+	preload("res://resources/weapons/co2_feuerloescher_data.tres"),
+	preload("res://resources/weapons/kaffeekanne_data.tres"),
+	preload("res://resources/weapons/staplerpistole_data.tres"),
+	preload("res://resources/weapons/locher_shotgun_data.tres"),
+	preload("res://resources/weapons/usb_granate_data.tres"),
+	preload("res://resources/weapons/gas9_data.tres"),
+	preload("res://resources/weapons/papier_shuriken_data.tres"),
+	preload("res://resources/weapons/fallakte_data.tres"),
+	preload("res://resources/weapons/grease_gun_data.tres"),
+	preload("res://resources/weapons/mainframe_stab_data.tres"),
+	preload("res://resources/weapons/ausbildungsleiter_data.tres"),
+	preload("res://resources/weapons/automatische_heftmaschine_data.tres"),
+]
+
+## Vollständige Charakterdaten-Liste — Single Source of Truth für alle UI-Controller.
+static var ALL_CHARACTER_DATA: Array[CharacterData] = [
+	preload("res://resources/characters/klaus_data.tres"),
+	preload("res://resources/characters/roxy_data.tres"),
+	preload("res://resources/characters/unit_404_data.tres"),
+	preload("res://resources/characters/dr_fleisch_data.tres"),
+	preload("res://resources/characters/ingrid_data.tres"),
+	preload("res://resources/characters/kosta_data.tres"),
+	preload("res://resources/characters/sabine_data.tres"),
+	preload("res://resources/characters/carmen_data.tres"),
+	preload("res://resources/characters/jurgen_data.tres"),
+	preload("res://resources/characters/null_data.tres"),
+	preload("res://resources/characters/maxim_data.tres"),
+	preload("res://resources/characters/robert_data.tres"),
+	preload("res://resources/characters/albune_data.tres"),
+]
+
+
+## Erstellt UpgradeManager, fügt ihn als Child hinzu und initialisiert ihn mit Player-Stats.
+static func setup_upgrade_manager(arena: Node, player: CharacterBody2D) -> UpgradeManager:
+	var um := UpgradeManager.new()
+	arena.add_child(um)
+	um.set_biome_depth(current_biome_depth())
+	if player is CharacterController:
+		var char_data: CharacterData = GameManager.selected_character if GameManager else null
+		um.setup((player as CharacterController).stats, player, char_data)
+	return um
+
+
+## PT-04: Biom-Tiefe (0 = Startbiom) fuer den Rarity-Shift der Upgrade-Angebote.
+## Im Koop ist der lokale RunManager der Clients nicht repliziert — dort den
+## host-gebroadcasteten run_state lesen, damit alle Peers dieselbe Verteilung sehen.
+static func current_biome_depth() -> int:
+	if CoopManager and CoopManager.is_coop():
+		return int(CoopManager.run_state_value("arena_index", 0))
+	return RunManager.arena_index if RunManager else 0
+
+
+## Erstellt XPManager und fügt ihn als Child hinzu.
+static func setup_xp_manager(arena: Node) -> XPManager:
+	var xm := XPManager.new()
+	arena.add_child(xm)
+	return xm
+
+
+## Fügt MagnetArea zum Player hinzu (Radius 100).
+static func setup_magnet(player: CharacterBody2D) -> void:
+	if not player:
+		return
+	var magnet := MagnetArea.new()
+	magnet.magnet_radius = 100.0
+	player.add_child(magnet)
+
+
+## Setzt Camera2D-Limits und registriert sie im ScreenShakeSystem.
+static func setup_camera(player: CharacterBody2D, top: int, bottom: int, left: int, right: int) -> void:
+	var cam := player.get_node_or_null("Camera2D") as Camera2D
+	if not cam:
+		return
+	cam.limit_top = top
+	cam.limit_bottom = bottom
+	cam.limit_left = left
+	cam.limit_right = right
+	ScreenShakeSystem.register_camera(cam)
+
+
+## Tauscht den Player-Node aus wenn char_data eine andere Scene vorgibt, initialisiert Stats.
+## Gibt den (ggf. neuen) Player-Node zurück — Caller muss den Rückgabewert zuweisen.
+static func apply_character_data(room: Node2D, player: CharacterBody2D, char_data: CharacterData) -> CharacterBody2D:
+	var scene_path: String = char_data.scene_path if char_data and char_data.scene_path else "res://scenes/characters/player.tscn"
+	if scene_path != "res://scenes/characters/player.tscn":
+		var old := room.get_node_or_null("Player")
+		if old:
+			old.queue_free()
+		var new_scene := load(scene_path) as PackedScene
+		if not new_scene:
+			push_error("ArenaBootstrap: failed to load character scene: %s" % scene_path)
+			return player
+		var new_player := new_scene.instantiate() as CharacterBody2D
+		new_player.name = "Player"
+		room.add_child(new_player)
+		player = new_player
+	else:
+		player = room.get_node_or_null("Player") as CharacterBody2D
+	if player is CharacterController and char_data:
+		var stats: CharacterStats = (player as CharacterController).stats
+		if stats:
+			stats.init_from_character_data(char_data)
+		# Passive NACH der Stats-Init spawnen: _ready() lief beim add_child noch mit
+		# leerer passive_ability_id und machte early-return (sonst spawnt nie ein Passive).
+		(player as CharacterController)._spawn_passive()
+	return player
+
+
+## Stellt HP, Upgrades und optional XP aus RunManager wieder her (Arena-Transition).
+## xp_manager kann null sein wenn XP-Persistenz nicht benötigt wird (z.B. main.gd).
+static func restore_player_state(player: CharacterBody2D, upgrade_manager: UpgradeManager, xp_manager: XPManager) -> void:
+	if not RunManager or not RunManager.is_arena_transition:
+		return
+	var hc := player.get_node_or_null("HealthComponent") as HealthComponent
+	if hc:
+		hc.set_hp_from_fraction(RunManager.hp_fraction_on_exit)
+	if upgrade_manager and RunManager.applied_upgrade_ids.size() > 0:
+		upgrade_manager.restore_upgrades(RunManager.applied_upgrade_ids)
+	if RunManager.saved_weapon_ids.size() > 0:
+		var wm := player.get_node_or_null("WeaponManager") as WeaponManager
+		if wm:
+			wm.clear_weapons()
+			# LOAD-403: Waffen-Szenen-Pfade sind dynamisch (weapon_id) → kein preload möglich.
+			# Threaded laden: alle Requests anstossen, dann einsammeln — parallele Disk-IO statt
+			# seriellem Blockieren beim Arena-Transition-Restore.
+			for weapon_id: String in RunManager.saved_weapon_ids:
+				ResourceLoader.load_threaded_request("res://scenes/weapons/%s.tscn" % weapon_id)
+			for weapon_id: String in RunManager.saved_weapon_ids:
+				var scene := ResourceLoader.load_threaded_get("res://scenes/weapons/%s.tscn" % weapon_id) as PackedScene
+				if scene:
+					var weapon := scene.instantiate() as WeaponBase
+					if weapon:
+						wm.add_weapon(weapon, true)
+	if xp_manager and (RunManager.xp_level > 1 or RunManager.xp_current > 0):
+		xp_manager.current_level = RunManager.xp_level
+		xp_manager.current_xp = RunManager.xp_current
+		xp_manager._recalc_xp_needed()
+		xp_manager._emit_xp_changed()
+
+
+## Zufällige Startwaffe vergeben (Zufallsmodus). Löscht alle vorhandenen Waffen und gibt eine zufällige zu.
+static func apply_random_start_weapon(player: CharacterBody2D) -> void:
+	var wm := player.get_node_or_null("WeaponManager") as WeaponManager
+	if not wm:
+		return
+	var shuffled := ALL_WEAPON_DATA.duplicate()
+	shuffled.shuffle()
+	wm.clear_weapons()
+	# LOAD-403: dynamischer Pfad (weapon_id) → kein preload. Schleife bricht nach der ERSTEN
+	# erfolgreich geladenen Waffe ab → genau ein load(); Threaded-Prefetch brächte hier keinen
+	# Vorteil (alle anstossen wäre verschwendete Arbeit). Single sync load() bleibt.
+	for wd in shuffled:
+		var scene := load("res://scenes/weapons/%s.tscn" % (wd as WeaponData).weapon_id) as PackedScene
+		if scene:
+			var weapon := scene.instantiate() as WeaponBase
+			if weapon:
+				wm.add_weapon(weapon, true)
+				break

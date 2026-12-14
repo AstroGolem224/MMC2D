@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"ft_elite_server_parasit"
+display_name = "Server-Parasit"
+behavior_type = 0
+max_health = 600.0
+damage_on_contact = 15.0
+move_speed = 70.0
+attack_range = 0.0
+attack_cooldown = 0.0
+experience_value = 30
+loot_weight = 3.0
+is_elite = true
+scene_path = "res://scenes/enemies/07_fleshtek_outpost/ft_elite_server_parasit.tscn"
+projectile_scene = null

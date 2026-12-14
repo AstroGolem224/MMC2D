@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="BossMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/boss_metadata.gd" id="1_apddy"]
+
+[resource]
+script = ExtResource("1_apddy")
+class_name_ref = &"agile_transformation_boss"
+script_path = "res://scripts/enemies/agile_transformation_boss.gd"
+scene_path = "res://scenes/enemies/05_fleshtek_lab/agile_transformation_boss.tscn"

@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_84xf0"]
+
+[resource]
+script = ExtResource("1_84xf0")
+class_name_ref = &"pl_schrottsammler"
+script_path = "res://scripts/enemies/pl_schrottsammler.gd"
+scene_path = "res://scenes/enemies/06_recycling/pl_schrottsammler.tscn"

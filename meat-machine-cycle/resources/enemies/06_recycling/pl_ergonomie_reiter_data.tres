@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"pl_ergonomie_reiter"
+display_name = "Der Ergonomie-Reiter"
+behavior_type = 0
+max_health = 44.5
+damage_on_contact = 12.0
+move_speed = 90.0
+attack_range = 60.0
+attack_cooldown = 3.5
+experience_value = 8
+loot_weight = 1.3
+scene_path = "res://scenes/enemies/06_recycling/pl_ergonomie_reiter.tscn"
+projectile_scene = null
+description = "Fast Chase. Ex-Manager auf defektem Bürostuhl. Dasht und prallt klappernd an Wänden ab."

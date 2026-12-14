@@ -1,0 +1,212 @@
+class_name TackerTurret
+extends CharacterBody2D
+
+const LIFETIME: float = 12.0
+const FIRE_RATE: float = 3.5
+const RANGE: float = 350.0
+## Leash: Turret darf nicht weiter als LEASH_RADIUS vom Spieler entfernt sein.
+## Bei Überschreitung wird er hard-clamped (teleportiert), damit der Spieler
+## keine Turret-Felder hinter sich lässt.
+const LEASH_RADIUS: float = 700.0
+const LAND_RADIUS: float = 30.0
+const LAND_DAMAGE: float = 20.0
+const DEATH_RADIUS: float = 100.0
+const DEATH_DAMAGE: float = 30.0
+const DROP_HEIGHT: float = 200.0
+const DROP_DURATION: float = 0.25
+const SPRITE_SCALE: float = 0.175
+
+const _KLAMMER_SCENE := preload("res://scenes/weapons/tacker_klammer.tscn")
+const _BLEED_DATA    := preload("res://resources/status_effects/bleed_data.tres")
+const _SPRITE_TEX    := preload("res://assets/weapons/automatische_heftmaschine.png")
+
+var is_player_projectile: bool = true
+var _damage: float = 6.0
+var _armor_pierce: float = 0.0
+var _split_count: int = 0
+var _hit_count: int = 0
+var _fire_cooldown: float = 0.0
+var _lifetime: float = LIFETIME
+var _landed: bool = false
+var _target: Node2D
+var _pivot: Node2D
+var _retarget_timer: float = 0.0
+const RETARGET_INTERVAL: float = 0.35
+
+
+func setup(damage: float, armor_pierce: float = 0.0, split_count: int = 0) -> void:
+	_damage = damage
+	_armor_pierce = armor_pierce
+	_split_count = split_count
+
+
+func _ready() -> void:
+	add_to_group("tacker_turret")
+	_build_visuals()
+	_build_collision()
+	_start_drop()
+
+
+func _build_visuals() -> void:
+	_pivot = Node2D.new()
+	add_child(_pivot)
+	var spr := Sprite2D.new()
+	spr.texture = _SPRITE_TEX
+	spr.scale = Vector2(SPRITE_SCALE, SPRITE_SCALE)
+	_pivot.add_child(spr)
+
+
+func _build_collision() -> void:
+	var col := CollisionShape2D.new()
+	var shape := CircleShape2D.new()
+	shape.radius = 18.0
+	col.shape = shape
+	add_child(col)
+
+
+func _start_drop() -> void:
+	var target_y := global_position.y
+	global_position.y -= DROP_HEIGHT
+	var tw := create_tween()
+	tw.tween_property(self, "global_position:y", target_y, DROP_DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(_on_landed)
+
+
+func _on_landed() -> void:
+	_landed = true
+	_deal_aoe(LAND_RADIUS, LAND_DAMAGE)
+	SFX.play_varied("shoot_heftklammer", -1.0, 0.04)
+
+
+func _process(delta: float) -> void:
+	if not _landed:
+		return
+	_lifetime -= delta
+	if _lifetime <= 0.0:
+		_die()
+		return
+	_clamp_to_leash()
+	_retarget_timer -= delta
+	if _retarget_timer <= 0.0:
+		_retarget_timer = RETARGET_INTERVAL
+		_update_target()
+	_fire_cooldown -= delta
+	if _fire_cooldown > 0.0:
+		return
+	if _target and is_instance_valid(_target):
+		_fire()
+		_fire_cooldown = 1.0 / FIRE_RATE
+
+
+## Harte Positions-Klammer: Turret bleibt im 700-px-Radius des Spielers.
+func _clamp_to_leash() -> void:
+	var owner := PlayerQueryCache.get_player()
+	if owner == null:
+		return
+	var from_owner := global_position - owner.global_position
+	if from_owner.length() > LEASH_RADIUS:
+		global_position = owner.global_position + from_owner.normalized() * LEASH_RADIUS
+
+
+func _update_target() -> void:
+	var closest: Node2D = null
+	var closest_dist_sq := RANGE * RANGE
+	for e: Node2D in EnemyQueryCache.get_enemy_nodes_2d():
+		if not is_instance_valid(e):
+			continue
+		var d_sq := global_position.distance_squared_to(e.global_position)
+		if d_sq < closest_dist_sq:
+			closest_dist_sq = d_sq
+			closest = e
+	_target = closest
+
+
+func _fire() -> void:
+	if not _target or not is_instance_valid(_target):
+		return
+	var scene_root := get_tree().current_scene
+	if not scene_root:
+		return
+	var dir := global_position.direction_to(_target.global_position)
+
+	var proj := _KLAMMER_SCENE.instantiate() as TackerKlammer
+	scene_root.add_child(proj)
+	proj.global_position = global_position
+	proj.armor_pierce = _armor_pierce
+	proj.split_count = _split_count
+	proj._split_scene = _KLAMMER_SCENE
+	proj.launch(dir, _damage)
+	proj.staple_hit.connect(_on_staple_hit, CONNECT_ONE_SHOT)
+
+	var tw := create_tween()
+	tw.tween_property(_pivot, "scale", Vector2(0.8, 1.3), 0.05)
+	tw.tween_property(_pivot, "scale", Vector2(1.0, 1.0), 0.07).set_trans(Tween.TRANS_ELASTIC)
+
+	SFX.play_varied("shoot_heftklammer", -4.0, 0.15)
+
+
+func _on_staple_hit(enemy: Node2D) -> void:
+	_hit_count += 1
+	if _hit_count % 10 == 0:
+		_trigger_stapled(enemy)
+
+
+func _trigger_stapled(enemy: Node2D) -> void:
+	if not is_instance_valid(enemy):
+		return
+	if enemy.has_method("stun"):
+		enemy.stun(0.5)
+	if enemy.has_method("apply_status"):
+		enemy.apply_status(_BLEED_DATA, self)
+	DamageNumber.spawn_custom(
+		get_tree().current_scene,
+		enemy.global_position,
+		"STAPLED!",
+		Color.YELLOW,
+		1.5,
+		false
+	)
+	if ScreenShakeSystem:
+		ScreenShakeSystem.hit_freeze(50)
+
+
+func _deal_aoe(radius: float, damage: float) -> void:
+	for enemy: Node2D in EnemyQueryCache.get_enemy_nodes_2d():
+		if not is_instance_valid(enemy):
+			continue
+		if global_position.distance_to(enemy.global_position) > radius:
+			continue
+		var hurtbox: Node = enemy.get_node_or_null("Hurtbox")
+		if hurtbox and hurtbox.has_method("receive_hit"):
+			var dir := global_position.direction_to(enemy.global_position)
+			hurtbox.receive_hit(damage, 0.0, dir, self, false)
+
+
+func _die() -> void:
+	_deal_aoe(DEATH_RADIUS, DEATH_DAMAGE)
+	_spawn_death_particles()
+	if EventBus:
+		EventBus.minion_died.emit(global_position, &"tacker_turret")
+	queue_free()
+
+
+func _spawn_death_particles() -> void:
+	var scene_root := get_tree().current_scene
+	if not scene_root:
+		return
+	var p := CPUParticles2D.new()
+	p.emitting = true
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.amount = 30
+	p.lifetime = 0.4
+	p.spread = 180.0
+	p.initial_velocity_min = 80.0
+	p.initial_velocity_max = 220.0
+	p.gravity = Vector2(0.0, 400.0)
+	p.color = Color(0.85, 0.85, 0.95)
+	scene_root.add_child(p)
+	p.global_position = global_position
+	get_tree().create_timer(0.6).timeout.connect(func() -> void:
+		if is_instance_valid(p):
+			p.queue_free())

@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3 uid="uid://tacker_turret_01"]
+
+[ext_resource type="Script" path="res://scripts/weapons/tacker_turret.gd" id="1_script"]
+
+[node name="TackerTurret" type="CharacterBody2D"]
+collision_layer = 2
+collision_mask = 5
+script = ExtResource("1_script")

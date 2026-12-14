@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MMC — Powerup Drop Chance Analyse</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0d0f14;
+    --surface: #151820;
+    --surface2: #1c2030;
+    --border: #2a2f3e;
+    --text: #c8d0e0;
+    --text-dim: #6b7594;
+    --accent: #e84040;
+
+    --common:    #8a9ab8;
+    --uncommon:  #4caf50;
+    --rare:      #2196f3;
+    --epic:      #9c27b0;
+    --legendary: #ff9800;
+    --cursed:    #f44336;
+    --unique:    #e91e63;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 24px 32px;
+  }
+  header h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }
+  header span { color: var(--text-dim); font-size: 13px; }
+
+  main { padding: 32px; display: grid; gap: 32px; max-width: 1400px; margin: 0 auto; }
+
+  section { display: grid; gap: 16px; }
+  section h2 {
+    font-size: 13px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 1px; color: var(--text-dim);
+    padding-bottom: 8px; border-bottom: 1px solid var(--border);
+  }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+  }
+  .card h3 { font-size: 13px; font-weight: 600; margin-bottom: 16px; }
+  .card .subtitle { font-size: 11px; color: var(--text-dim); margin-top: -12px; margin-bottom: 16px; }
+
+  .chart-container { position: relative; }
+  .chart-sm  { height: 220px; }
+  .chart-md  { height: 280px; }
+  .chart-lg  { height: 340px; }
+
+  .tag {
+    display: inline-block; padding: 2px 8px; border-radius: 4px;
+    font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .rarity-common    { background: #8a9ab820; color: var(--common);    border: 1px solid var(--common); }
+  .rarity-uncommon  { background: #4caf5020; color: var(--uncommon);  border: 1px solid var(--uncommon); }
+  .rarity-rare      { background: #2196f320; color: var(--rare);      border: 1px solid var(--rare); }
+  .rarity-epic      { background: #9c27b020; color: var(--epic);      border: 1px solid var(--epic); }
+  .rarity-legendary { background: #ff980020; color: var(--legendary); border: 1px solid var(--legendary); }
+  .rarity-cursed    { background: #f4433620; color: var(--cursed);    border: 1px solid var(--cursed); }
+  .rarity-unique    { background: #e91e6320; color: var(--unique);    border: 1px solid var(--unique); }
+
+  .tag-nerve  { background: #ef444420; color: #ef4444; border: 1px solid #ef444440; }
+  .tag-chrome { background: #60a5fa20; color: #60a5fa; border: 1px solid #60a5fa40; }
+  .tag-flesh  { background: #f97b2220; color: #f97b22; border: 1px solid #f97b2240; }
+  .tag-volt   { background: #facc1520; color: #facc15; border: 1px solid #facc1540; }
+  .tag-glitch { background: #a78bfa20; color: #a78bfa; border: 1px solid #a78bfa40; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { text-align: left; padding: 6px 10px; color: var(--text-dim); font-weight: 600; border-bottom: 1px solid var(--border); }
+  td { padding: 7px 10px; border-bottom: 1px solid #1c2030; vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #ffffff05; }
+
+  .val { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .bar-cell { display: flex; align-items: center; gap: 8px; }
+  .bar-bg { flex: 1; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 3px; }
+
+  .info-box {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+    padding: 12px 16px; font-size: 12px; color: var(--text-dim);
+  }
+  .info-box strong { color: var(--text); }
+  .info-box.ok { border-left-color: #4caf50; }
+  .info-box.warn { border-left-color: #ff9800; }
+
+  .formula {
+    font-family: 'Courier New', monospace; background: var(--surface2);
+    border: 1px solid var(--border); border-radius: 4px;
+    padding: 10px 14px; font-size: 12px; color: #7ec8e3;
+  }
+
+  .luck-control {
+    display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+    background: var(--surface2); border-radius: 6px; border: 1px solid var(--border);
+  }
+  .luck-control label { font-size: 12px; color: var(--text-dim); white-space: nowrap; }
+  .luck-control input[type=range] { flex: 1; accent-color: var(--accent); }
+  .luck-value { font-weight: 700; font-size: 16px; min-width: 28px; text-align: right; }
+
+  /* ── Powerup Cards ─────────────────────────────────────── */
+  .filter-bar {
+    display: flex; gap: 8px; flex-wrap: wrap;
+    padding: 12px 16px; background: var(--surface2);
+    border: 1px solid var(--border); border-radius: 6px;
+  }
+  .filter-btn {
+    padding: 5px 14px; border-radius: 20px; border: 1px solid var(--border);
+    background: transparent; color: var(--text-dim); font-size: 11px;
+    font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .filter-btn:hover { border-color: var(--text-dim); color: var(--text); }
+  .filter-btn.active { color: #fff; }
+  .filter-btn[data-rarity="all"].active    { background: #ffffff20; border-color: var(--text); }
+  .filter-btn[data-rarity="COMMON"].active    { background: var(--common);    border-color: var(--common); }
+  .filter-btn[data-rarity="UNCOMMON"].active  { background: var(--uncommon);  border-color: var(--uncommon); }
+  .filter-btn[data-rarity="RARE"].active      { background: var(--rare);      border-color: var(--rare); }
+  .filter-btn[data-rarity="EPIC"].active      { background: var(--epic);      border-color: var(--epic); }
+  .filter-btn[data-rarity="LEGENDARY"].active { background: var(--legendary); border-color: var(--legendary); }
+  .filter-btn[data-rarity="CURSED"].active    { background: var(--cursed);    border-color: var(--cursed); }
+  .filter-btn[data-rarity="UNIQUE"].active    { background: var(--unique);    border-color: var(--unique); }
+
+  .powerup-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 12px;
+  }
+  .powerup-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px 16px;
+    display: grid; gap: 6px;
+    transition: border-color 0.15s;
+  }
+  .powerup-card:hover { border-color: #3a4060; }
+  .powerup-card.hidden { display: none; }
+  .powerup-card-header {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+  }
+  .powerup-name { font-size: 13px; font-weight: 700; }
+  .powerup-badges { display: flex; gap: 4px; flex-wrap: wrap; }
+  .powerup-effect { font-size: 12px; color: var(--text); }
+  .powerup-flavor { font-size: 11px; color: var(--text-dim); font-style: italic; }
+  .powerup-meta { font-size: 10px; color: var(--text-dim); display: flex; gap: 8px; }
+  .powerup-meta span { background: var(--surface2); padding: 2px 6px; border-radius: 3px; }
+
+  /* ── UNIQUE Erklärung ──────────────────────────────────── */
+  .unique-explain {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+  }
+  .unique-category { margin-bottom: 8px; font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-dim); }
+  .unique-list { list-style: none; display: grid; gap: 6px; }
+  .unique-list li {
+    padding: 8px 12px; background: var(--surface2); border-radius: 5px;
+    border: 1px solid var(--border); font-size: 12px;
+  }
+  .unique-list li strong { color: var(--unique); display: block; margin-bottom: 2px; }
+  .unique-list li span { color: var(--text-dim); }
+
+  .unlock-table-wrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>MMC — Powerup Drop Analyse</h1>
+  <span>upgrade_manager.gd · health_pickup.gd · enemy_base.gd — Stand 2026-05-11</span>
+</header>
+
+<main>
+
+<!-- ════════════════════════════════════════════════════════
+     1. POWERUP-ÜBERSICHT
+════════════════════════════════════════════════════════ -->
+<section>
+  <h2>Powerup-Übersicht — alle Upgrades</h2>
+
+  <div class="filter-bar">
+    <button class="filter-btn active" data-rarity="all">Alle (43)</button>
+    <button class="filter-btn" data-rarity="COMMON">Common (6)</button>
+    <button class="filter-btn" data-rarity="UNCOMMON">Uncommon (8)</button>
+    <button class="filter-btn" data-rarity="RARE">Rare (9)</button>
+    <button class="filter-btn" data-rarity="EPIC">Epic (5)</button>
+    <button class="filter-btn" data-rarity="LEGENDARY">Legendary (4)</button>
+    <button class="filter-btn" data-rarity="CURSED">Cursed (2)</button>
+    <button class="filter-btn" data-rarity="UNIQUE">Unique (14) ★ nie im normalen Pool</button>
+  </div>
+
+  <div class="powerup-grid" id="powerupGrid">
+    <!-- COMMON -->
+    <div class="powerup-card" data-rarity="COMMON">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Koffein-Basis</div>
+        <div class="powerup-badges"><span class="tag rarity-common">Common</span><span class="tag tag-nerve">Nerve</span></div>
+      </div>
+      <div class="powerup-effect">+5% Move Speed.</div>
+      <div class="powerup-flavor">Leicht gedopt. Reicht.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="COMMON">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Rage-Compiler</div>
+        <div class="powerup-badges"><span class="tag rarity-common">Common</span><span class="tag tag-nerve">Nerve</span></div>
+      </div>
+      <div class="powerup-effect">Jeder Kill: +3% Schaden (max +30%). Reset bei neuem Raum.</div>
+      <div class="powerup-flavor">Segmentation Fault: Enemies</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="COMMON">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Bio-Expansion S</div>
+        <div class="powerup-badges"><span class="tag rarity-common">Common</span><span class="tag tag-flesh">Flesh</span></div>
+      </div>
+      <div class="powerup-effect">+5 Max HP.</div>
+      <div class="powerup-flavor">Kleines Upgrade. Trotzdem Fleisch.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="COMMON">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Magnet-Spule S</div>
+        <div class="powerup-badges"><span class="tag rarity-common">Common</span><span class="tag tag-chrome">Chrome</span></div>
+      </div>
+      <div class="powerup-effect">+5% Sammelradius. Kristalle kommen zu dir.</div>
+      <div class="powerup-flavor">Leicht magnetisch. Auch Büroklammern.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="COMMON">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Glücks-Chip S</div>
+        <div class="powerup-badges"><span class="tag rarity-common">Common</span><span class="tag tag-glitch">Glitch</span></div>
+      </div>
+      <div class="powerup-effect">+5% Luck. Seltenere Powerups häufiger.</div>
+      <div class="powerup-flavor">Ein Funken Glück.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="COMMON">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Überstunden-Stimulans S</div>
+        <div class="powerup-badges"><span class="tag rarity-common">Common</span><span class="tag tag-nerve">Nerve</span></div>
+      </div>
+      <div class="powerup-effect">+5% Feuerrate auf alle Waffen.</div>
+      <div class="powerup-flavor">Nur ein bisschen schneller. Ganz harmlos.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+
+    <!-- UNCOMMON -->
+    <div class="powerup-card" data-rarity="RARE">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Discount-Panzerung</div>
+        <div class="powerup-badges"><span class="tag rarity-rare">Rare</span><span class="tag tag-chrome">Chrome</span></div>
+      </div>
+      <div class="powerup-effect">+10% Armor, aber 5% Chance dass sie abfällt.</div>
+      <div class="powerup-flavor">MeatCorp™ Qualität.</div>
+      <div class="powerup-meta"><span>max 5×</span><span>⚠ Malus-Effekt</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="RARE">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Spam-Filter</div>
+        <div class="powerup-badges"><span class="tag rarity-rare">Rare</span><span class="tag tag-volt">Volt</span></div>
+      </div>
+      <div class="powerup-effect">20% Dodge-Chance auf feindliche Projektile.</div>
+      <div class="powerup-flavor">Diese Kugel wurde als Spam markiert.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="RARE">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Subdermal-Patch</div>
+        <div class="powerup-badges"><span class="tag rarity-rare">Rare</span><span class="tag tag-chrome">Chrome</span></div>
+      </div>
+      <div class="powerup-effect">+8% Armor. Sauber eingebaut.</div>
+      <div class="powerup-flavor">Garantiert ohne Nebenwirkungen.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNCOMMON">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Koffein-Implantat</div>
+        <div class="powerup-badges"><span class="tag rarity-uncommon">Uncommon</span><span class="tag tag-nerve">Nerve</span></div>
+      </div>
+      <div class="powerup-effect">+10% Move Speed. -10° Accuracy (Zittern).</div>
+      <div class="powerup-flavor">Zittern ist ein Feature.</div>
+      <div class="powerup-meta"><span>max 5×</span><span>⚠ Malus-Effekt</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNCOMMON">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Präzisions-Chip</div>
+        <div class="powerup-badges"><span class="tag rarity-uncommon">Uncommon</span><span class="tag tag-nerve">Nerve</span></div>
+      </div>
+      <div class="powerup-effect">+10% Crit Chance.</div>
+      <div class="powerup-flavor">Jeder Schuss zählt. Dieser mehr.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNCOMMON">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Bio-Expansion M</div>
+        <div class="powerup-badges"><span class="tag rarity-uncommon">Uncommon</span><span class="tag tag-flesh">Flesh</span></div>
+      </div>
+      <div class="powerup-effect">+10 Max HP.</div>
+      <div class="powerup-flavor">Mehr Fleisch, mehr Widerstand.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNCOMMON">
+      <div class="powerup-card-header">
+        <div class="powerup-name">XP-Booster</div>
+        <div class="powerup-badges"><span class="tag rarity-uncommon">Uncommon</span><span class="tag tag-glitch">Glitch</span></div>
+      </div>
+      <div class="powerup-effect">+25% XP-Gewinn.</div>
+      <div class="powerup-flavor">Lernen durch Töten.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNCOMMON">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Magnet-Spule M</div>
+        <div class="powerup-badges"><span class="tag rarity-uncommon">Uncommon</span><span class="tag tag-chrome">Chrome</span></div>
+      </div>
+      <div class="powerup-effect">+10% Sammelradius. Kristalle fliegen von weitem.</div>
+      <div class="powerup-flavor">Starke Anziehungskraft. Auf Metall.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNCOMMON">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Glücks-Chip M</div>
+        <div class="powerup-badges"><span class="tag rarity-uncommon">Uncommon</span><span class="tag tag-glitch">Glitch</span></div>
+      </div>
+      <div class="powerup-effect">+10% Luck. Seltenere Powerups deutlich häufiger.</div>
+      <div class="powerup-flavor">Das Universum schuldet dir was.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNCOMMON">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Überstunden-Stimulans M</div>
+        <div class="powerup-badges"><span class="tag rarity-uncommon">Uncommon</span><span class="tag tag-nerve">Nerve</span></div>
+      </div>
+      <div class="powerup-effect">+10% Feuerrate auf alle Waffen.</div>
+      <div class="powerup-flavor">Hände zittern. Schüsse auch. Passt.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNCOMMON">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Überdruckventil S</div>
+        <div class="powerup-badges"><span class="tag rarity-uncommon">Uncommon</span><span class="tag tag-chrome">Chrome</span></div>
+      </div>
+      <div class="powerup-effect">+10% Radius auf alle platzierten Zonen.</div>
+      <div class="powerup-flavor">Ein bisschen mehr Reichweite. Vorsicht.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+
+    <!-- RARE -->
+    <div class="powerup-card" data-rarity="RARE">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Magnet-Spule L</div>
+        <div class="powerup-badges"><span class="tag rarity-rare">Rare</span><span class="tag tag-chrome">Chrome</span></div>
+      </div>
+      <div class="powerup-effect">+20% Sammelradius. Kristalle fliegen raumweit.</div>
+      <div class="powerup-flavor">Bitte Herzschrittmacher ablegen.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="RARE">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Glücks-Chip L</div>
+        <div class="powerup-badges"><span class="tag rarity-rare">Rare</span><span class="tag tag-glitch">Glitch</span></div>
+      </div>
+      <div class="powerup-effect">+15% Luck. Legendäre Powerups kein Traum mehr.</div>
+      <div class="powerup-flavor">Vielleicht hast du Schulden beim Universum.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="EPIC">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Bio-Expansion L</div>
+        <div class="powerup-badges"><span class="tag rarity-epic">Epic</span><span class="tag tag-flesh">Flesh</span></div>
+      </div>
+      <div class="powerup-effect">+20 Max HP.</div>
+      <div class="powerup-flavor">Volle Fleischdichte. Premium.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="RARE">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Todesstoss-Modul</div>
+        <div class="powerup-badges"><span class="tag rarity-rare">Rare</span><span class="tag tag-chrome">Chrome</span></div>
+      </div>
+      <div class="powerup-effect">+25% Crit-Schaden.</div>
+      <div class="powerup-flavor">Der Unterschied zwischen Treffer und Ende.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="EPIC">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Panzerbrechend</div>
+        <div class="powerup-badges"><span class="tag rarity-epic">Epic</span><span class="tag tag-nerve">Nerve</span></div>
+      </div>
+      <div class="powerup-effect">Projektile durchdringen +1 Gegner.</div>
+      <div class="powerup-flavor">Danke fürs Stillhalten.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="RARE">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Massekaliber</div>
+        <div class="powerup-badges"><span class="tag rarity-rare">Rare</span><span class="tag tag-chrome">Chrome</span></div>
+      </div>
+      <div class="powerup-effect">Projektile sind +25% größer und haben eine größere Hitbox.</div>
+      <div class="powerup-flavor">Kompensiert durch Größe.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="RARE">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Stack Overflow</div>
+        <div class="powerup-badges"><span class="tag rarity-rare">Rare</span><span class="tag tag-glitch">Glitch</span></div>
+      </div>
+      <div class="powerup-effect">Nach 10 Kills im Raum: 50 AoE-Schaden an alle sichtbaren Gegner.</div>
+      <div class="powerup-flavor">Der Call-Stack hat Gefühle.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="EPIC">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Überstunden-Stimulans L</div>
+        <div class="powerup-badges"><span class="tag rarity-epic">Epic</span><span class="tag tag-nerve">Nerve</span></div>
+      </div>
+      <div class="powerup-effect">+15% Feuerrate auf alle Waffen.</div>
+      <div class="powerup-flavor">Das Herz hat aufgehört zu fragen.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="RARE">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Überdruckventil M</div>
+        <div class="powerup-badges"><span class="tag rarity-rare">Rare</span><span class="tag tag-chrome">Chrome</span></div>
+      </div>
+      <div class="powerup-effect">+15% Radius auf alle platzierten Zonen.</div>
+      <div class="powerup-flavor">Die Zone ist jetzt ein Zimmer.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="EPIC">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Überdruckventil L</div>
+        <div class="powerup-badges"><span class="tag rarity-epic">Epic</span><span class="tag tag-chrome">Chrome</span></div>
+      </div>
+      <div class="powerup-effect">+20% Radius auf alle platzierten Zonen.</div>
+      <div class="powerup-flavor">Sicherheitsabstand? Welcher Sicherheitsabstand.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+
+    <!-- EPIC -->
+    <div class="powerup-card" data-rarity="EPIC">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Biohazard Sucker</div>
+        <div class="powerup-badges"><span class="tag rarity-epic">Epic</span><span class="tag tag-flesh">Flesh</span></div>
+      </div>
+      <div class="powerup-effect">Gegner-Leichen heilen dich um 1 HP wenn du darüberläufst.</div>
+      <div class="powerup-flavor">Waste not, want not.</div>
+      <div class="powerup-meta"><span>max 1×</span><span>⚑ Once-Offer</span></div>
+    </div>
+
+    <!-- LEGENDARY -->
+    <div class="powerup-card" data-rarity="LEGENDARY">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Bio-Extraktor</div>
+        <div class="powerup-badges"><span class="tag rarity-legendary">Legendary</span><span class="tag tag-flesh">Flesh</span></div>
+      </div>
+      <div class="powerup-effect">Jeder Kill heilt 1 HP sofort.</div>
+      <div class="powerup-flavor">Warum wegwerfen, was man braucht?</div>
+      <div class="powerup-meta"><span>max 1×</span><span>⚑ Once-Offer</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="LEGENDARY">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Multishot-Implantat</div>
+        <div class="powerup-badges"><span class="tag rarity-legendary">Legendary</span><span class="tag tag-chrome">Chrome</span></div>
+      </div>
+      <div class="powerup-effect">+1 Projektil pro Schuss (±12° Spread). +1 Minion-Kapazität.</div>
+      <div class="powerup-flavor">Mehr hilft mehr.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="LEGENDARY">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Splittergeschoss</div>
+        <div class="powerup-badges"><span class="tag rarity-legendary">Legendary</span><span class="tag tag-volt">Volt</span></div>
+      </div>
+      <div class="powerup-effect">Projektile splitten beim Aufprall in Richtung nächster Gegner.</div>
+      <div class="powerup-flavor">Kollateralschaden ist auch Schaden.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="LEGENDARY">
+      <div class="powerup-card-header">
+        <div class="powerup-name">404 Not Found</div>
+        <div class="powerup-badges"><span class="tag rarity-legendary">Legendary</span><span class="tag tag-glitch">Glitch</span></div>
+      </div>
+      <div class="powerup-effect">Jeder 4. Treffer: 50% Chance auf 0 Schaden oder 4× Schaden.</div>
+      <div class="powerup-flavor">Error: Damage not found.</div>
+      <div class="powerup-meta"><span>max 5×</span></div>
+    </div>
+
+    <!-- CURSED -->
+    <div class="powerup-card" data-rarity="CURSED" style="border-color:#f4433640">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Glass Cannon Chip</div>
+        <div class="powerup-badges"><span class="tag rarity-cursed">Cursed</span><span class="tag tag-glitch">Glitch</span></div>
+      </div>
+      <div class="powerup-effect">+100% Schaden. Max HP halbiert.</div>
+      <div class="powerup-flavor">Fragil. Tödlich. Keine Kompromisse.</div>
+      <div class="powerup-meta"><span>max 1×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="CURSED" style="border-color:#f4433640">
+      <div class="powerup-card-header">
+        <div class="powerup-name">YOLO Protocol</div>
+        <div class="powerup-badges"><span class="tag rarity-cursed">Cursed</span><span class="tag tag-glitch">Glitch</span></div>
+      </div>
+      <div class="powerup-effect">Erster Treffer pro Gegner: 3× Schaden. Heilung deaktiviert.</div>
+      <div class="powerup-flavor">Keine zweite Chance. Kein Problem.</div>
+      <div class="powerup-meta"><span>max 1×</span></div>
+    </div>
+
+    <!-- UNIQUE -->
+    <div class="powerup-card" data-rarity="UNIQUE" style="border-color:#e91e6340">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Random Access Memory</div>
+        <div class="powerup-badges"><span class="tag rarity-unique">Unique</span><span class="tag tag-glitch">Glitch</span></div>
+      </div>
+      <div class="powerup-effect">Beim Upgrade-Auswahl erscheint ein Extra-Item (+1 Slot).</div>
+      <div class="powerup-flavor">Der Speicher hat mehr als erwartet.</div>
+      <div class="powerup-meta"><span>max 1×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNIQUE" style="border-color:#e91e6340">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Golden Parachute</div>
+        <div class="powerup-badges"><span class="tag rarity-unique">Unique</span><span class="tag tag-chrome">Chrome</span></div>
+      </div>
+      <div class="powerup-effect">Bei Tod: gesamter Scrap → NCPF (1:1 statt Formel).</div>
+      <div class="powerup-flavor">Corporate zieht immer einen Fallschirm.</div>
+      <div class="powerup-meta"><span>max 1×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNIQUE" style="border-color:#e91e6340">
+      <div class="powerup-card-header">
+        <div class="powerup-name">NDA Breach</div>
+        <div class="powerup-badges"><span class="tag rarity-unique">Unique</span><span class="tag tag-glitch">Glitch</span></div>
+      </div>
+      <div class="powerup-effect">Minimap vollständig aufgedeckt. Kein Bereich mehr unbekannt.</div>
+      <div class="powerup-flavor">Nicht autorisiertes Vorauswissen. Sehr effektiv.</div>
+      <div class="powerup-meta"><span>max 1×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNIQUE" style="border-color:#e91e6340">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Rootkit</div>
+        <div class="powerup-badges"><span class="tag rarity-unique">Unique</span><span class="tag tag-volt">Volt</span></div>
+      </div>
+      <div class="powerup-effect">Durch Ping markierte Gegner: 50% des Schadens trifft alle in Reichweite.</div>
+      <div class="powerup-flavor">Fehler 000 kannte immer die Schwachstellen.</div>
+      <div class="powerup-meta"><span>max 1×</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNIQUE" style="border-color:#e91e6340">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Kaffeefass-Exzess</div>
+        <div class="powerup-badges"><span class="tag rarity-unique">Unique</span><span class="tag tag-flesh">Flesh</span></div>
+      </div>
+      <div class="powerup-effect">Bei letalem Treffer: einmalige Wiederbelebung mit 50% HP + Kaffee-AoE.</div>
+      <div class="powerup-flavor">Klaus hätte wirklich rechtzeitig aufhören sollen.</div>
+      <div class="powerup-meta"><span>max 1×</span><span>🧑 Klaus</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNIQUE" style="border-color:#e91e6340">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Schwarzmarkt-Garantie</div>
+        <div class="powerup-badges"><span class="tag rarity-unique">Unique</span><span class="tag tag-chrome">Chrome</span></div>
+      </div>
+      <div class="powerup-effect">DIY-Implantate verlieren den Malus-Anteil. Nur Boni bleiben.</div>
+      <div class="powerup-flavor">Roxys Lieferant kennt einen Lieferanten.</div>
+      <div class="powerup-meta"><span>max 1×</span><span>🧑 Roxy</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNIQUE" style="border-color:#e91e6340">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Akte X-7</div>
+        <div class="powerup-badges"><span class="tag rarity-unique">Unique</span><span class="tag tag-nerve">Nerve</span></div>
+      </div>
+      <div class="powerup-effect">Crit-Kills: 50% Chance auf Redacted-File-Drop (+5 Scrap). Unterstützt Magnet.</div>
+      <div class="powerup-flavor">Klassifiziert. Vernichtet. Wieder gefunden.</div>
+      <div class="powerup-meta"><span>max 1×</span><span>🧑 Carmen</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNIQUE" style="border-color:#e91e6340">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Unpaid Overtime</div>
+        <div class="powerup-badges"><span class="tag rarity-unique">Unique</span><span class="tag tag-glitch">Glitch</span></div>
+      </div>
+      <div class="powerup-effect">+10% Speed alle 10s im Kampfraum (max +100%). Reset bei Raumwechsel.</div>
+      <div class="powerup-flavor">Kosta hat keine Wahl. Kosta hat nie eine gehabt.</div>
+      <div class="powerup-meta"><span>max 1×</span><span>🧑 Kosta</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNIQUE" style="border-color:#e91e6340">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Cyber-Organik</div>
+        <div class="powerup-badges"><span class="tag rarity-unique">Unique</span><span class="tag tag-flesh">Flesh</span></div>
+      </div>
+      <div class="powerup-effect">FLESH+CHROME: Armor regeneriert 1/10s. Überschuss-Lifesteal → temp. Armor.</div>
+      <div class="powerup-flavor">Fleisch und Stahl. Untrennbar.</div>
+      <div class="powerup-meta"><span>max 1×</span><span>🔗 Flesh+Chrome</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNIQUE" style="border-color:#e91e6340">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Neural-Interface</div>
+        <div class="powerup-badges"><span class="tag rarity-unique">Unique</span><span class="tag tag-nerve">Nerve</span></div>
+      </div>
+      <div class="powerup-effect">NERVE+VOLT: Dash erzeugt Chain-Lightning (Schaden = aktueller Move-Speed-Wert).</div>
+      <div class="powerup-flavor">Geschwindigkeit wird Strom. Strom wird Tod.</div>
+      <div class="powerup-meta"><span>max 1×</span><span>🔗 Nerve+Volt</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNIQUE" style="border-color:#e91e6340">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Viral-Code</div>
+        <div class="powerup-badges"><span class="tag rarity-unique">Unique</span><span class="tag tag-glitch">Glitch</span></div>
+      </div>
+      <div class="powerup-effect">GLITCH+FLESH: Status-Effekte springen mit 30% Chance auf nächsten Gegner.</div>
+      <div class="powerup-flavor">Biologische Viren. Digitale Ausbreitung.</div>
+      <div class="powerup-meta"><span>max 1×</span><span>🔗 Glitch+Flesh</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNIQUE" style="border-color:#e91e6340">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Precision-Engineering</div>
+        <div class="powerup-badges"><span class="tag rarity-unique">Unique</span><span class="tag tag-chrome">Chrome</span></div>
+      </div>
+      <div class="powerup-effect">CHROME+NERVE: Kritische Treffer ignorieren Armor vollständig.</div>
+      <div class="powerup-flavor">Kalkuliert. Chirurgisch. Tödlich.</div>
+      <div class="powerup-meta"><span>max 1×</span><span>🔗 Chrome+Nerve</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNIQUE" style="border-color:#e91e6340">
+      <div class="powerup-card-header">
+        <div class="powerup-name">System-Malfunction</div>
+        <div class="powerup-badges"><span class="tag rarity-unique">Unique</span><span class="tag tag-volt">Volt</span></div>
+      </div>
+      <div class="powerup-effect">VOLT+GLITCH: Gegner die unter Overclocked sterben explodieren (50% HP AoE).</div>
+      <div class="powerup-flavor">Kritischer Fehler. Kein Backup vorhanden.</div>
+      <div class="powerup-meta"><span>max 1×</span><span>🔗 Volt+Glitch</span></div>
+    </div>
+    <div class="powerup-card" data-rarity="UNIQUE" style="border-color:#e91e6340">
+      <div class="powerup-card-header">
+        <div class="powerup-name">Hostile Takeover</div>
+        <div class="powerup-badges"><span class="tag rarity-unique">Unique</span><span class="tag tag-chrome">Chrome</span></div>
+      </div>
+      <div class="powerup-effect">Bosse droppen 2× Scrap + garantiertes Legendary. Gegner +15% HP.</div>
+      <div class="powerup-flavor">Wachstum hat einen Preis. Meistens zahlen die anderen.</div>
+      <div class="powerup-meta"><span>max 1×</span><span>⚠ Malus-Effekt</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════
+     2. UNIQUE — WAS IST DAS?
+════════════════════════════════════════════════════════ -->
+<section>
+  <h2>Unique-System — Mechanik</h2>
+
+  <div class="info-box warn">
+    <strong>UNIQUE ≠ seltene Drop-Rarity.</strong> Unique-Upgrades sind vollständig aus dem normalen gewichteten Pool herausgenommen (Gewicht = 0). Sie erscheinen ausschließlich über einen separaten Tag-basierten Unlock-Mechanismus und werden als <em>zusätzliches Item</em> neben den normalen 3 Angebots-Karten eingeblendet.
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>Unlock-Mechanismus</h3>
+      <p style="font-size:12px;color:var(--text-dim);margin-bottom:12px">Nach jedem aufgesammelten Upgrade prüft <code>_check_unique_unlock()</code>:</p>
+      <table>
+        <thead><tr><th>Charakter-Typ</th><th>Formel</th><th>Beispiel</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>Allrounder</strong><br><span style="font-size:11px;color:var(--text-dim)">Klaus (keine preferred_tags)</span></td>
+            <td><code>min(upgrades × 0.014, 20%)</code></td>
+            <td>Nach 8 Upgrades: ~11%, max 20%</td>
+          </tr>
+          <tr>
+            <td><strong>Spezialist</strong><br><span style="font-size:11px;color:var(--text-dim)">alle anderen Chars</span></td>
+            <td><code>lerp(5%, 30%, tag_treue_ratio)</code></td>
+            <td>80% Tag-Treue → ~24% Chance</td>
+          </tr>
+        </tbody>
+      </table>
+      <br>
+      <div class="info-box ok">
+        <strong>Kein Unique in der Queue?</strong> Dann wird keins geprüft. Sobald ein Unique getriggert wird, landet es in der <code>_unique_queue</code> und erscheint beim nächsten Upgrade-Screen als Bonus-Karte. Pro Run kann jedes Unique nur einmal angeboten werden.
+      </div>
+    </div>
+    <div class="card">
+      <h3>Unique-Kategorien</h3>
+      <div class="unique-category">Allgemein (immer verfügbar)</div>
+      <ul class="unique-list">
+        <li><strong>Random Access Memory</strong><span>Extra Upgrade-Slot permanent</span></li>
+        <li><strong>Golden Parachute</strong><span>Tod-Absicherung via Scrap → NCPF</span></li>
+        <li><strong>NDA Breach</strong><span>Vollständige Minimap</span></li>
+        <li><strong>Rootkit</strong><span>Ping-Synergie: AoE-Schadens-Echo</span></li>
+        <li><strong>Hostile Takeover</strong><span>Boss-Bonus + Gegner-Buff (Risiko/Reward)</span></li>
+      </ul>
+      <br>
+      <div class="unique-category">Charakter-spezifisch</div>
+      <ul class="unique-list">
+        <li><strong>Kaffeefass-Exzess</strong><span>Klaus — Einmal-Revive</span></li>
+        <li><strong>Schwarzmarkt-Garantie</strong><span>Roxy — Malus-Removal bei DIY-Implantaten</span></li>
+        <li><strong>Akte X-7</strong><span>Carmen — Crit-Kill Drop</span></li>
+        <li><strong>Unpaid Overtime</strong><span>Kosta — Speed-Ramping im Raum</span></li>
+      </ul>
+      <br>
+      <div class="unique-category">Tag-Capstones (2 Tags erforderlich)</div>
+      <ul class="unique-list">
+        <li><strong>Cyber-Organik</strong><span>Flesh+Chrome → Armor-Regen</span></li>
+        <li><strong>Neural-Interface</strong><span>Nerve+Volt → Dash-Lightning</span></li>
+        <li><strong>Viral-Code</strong><span>Glitch+Flesh → Status-Spread</span></li>
+        <li><strong>Precision-Engineering</strong><span>Chrome+Nerve → Armor-Ignore Crits</span></li>
+        <li><strong>System-Malfunction</strong><span>Volt+Glitch → Explosion on Overclocked-Death</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════
+     3. RARITY-GEWICHTE — interaktiv
+════════════════════════════════════════════════════════ -->
+<section>
+  <h2>Upgrade-Rarity — Gewichtete Auswahl (Common 75% bei Luck 0)</h2>
+
+  <div class="luck-control">
+    <label>Luck-Wert</label>
+    <input type="range" id="luckSlider" min="0" max="80" step="1" value="0">
+    <span class="luck-value" id="luckDisplay">0</span>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>Rarity-Verteilung (Donut)</h3>
+      <p class="subtitle">Wahrscheinlichkeit pro Angebot-Slot</p>
+      <div class="chart-container chart-md"><canvas id="rarityDonut"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Rarity-Gewichte (Roh)</h3>
+      <p class="subtitle">Absolutwerte vor Normalisierung</p>
+      <div class="chart-container chart-md"><canvas id="rarityBar"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Wahrscheinlichkeiten nach Luck-Wert</h3>
+    <table>
+      <thead>
+        <tr><th>Rarity</th><th>Formel (Gewicht)</th><th>Luck 0</th><th>Luck 10</th><th>Luck 20</th><th>Luck 40</th><th>Luck 80</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="tag rarity-common">Common</span></td>
+          <td><code>max(0.1, 8.4 − luck×0.05)</code></td>
+          <td class="val">75.0%</td><td class="val">68.8%</td><td class="val">63.0%</td><td class="val">52.1%</td><td class="val">32.9%</td>
+        </tr>
+        <tr>
+          <td><span class="tag rarity-uncommon">Uncommon</span></td>
+          <td><code>1.4 + luck×0.007</code></td>
+          <td class="val">12.5%</td><td class="val">12.8%</td><td class="val">13.1%</td><td class="val">13.7%</td><td class="val">14.7%</td>
+        </tr>
+        <tr>
+          <td><span class="tag rarity-rare">Rare</span></td>
+          <td><code>0.7 + luck×0.021</code></td>
+          <td class="val">6.25%</td><td class="val">7.9%</td><td class="val">9.5%</td><td class="val">12.5%</td><td class="val">17.8%</td>
+        </tr>
+        <tr>
+          <td><span class="tag rarity-epic">Epic</span></td>
+          <td><code>max(0.35, 0.35 + luck×0.021)</code></td>
+          <td class="val">3.1%</td><td class="val">4.9%</td><td class="val">6.6%</td><td class="val">9.7%</td><td class="val">15.2%</td>
+        </tr>
+        <tr>
+          <td><span class="tag rarity-legendary">Legendary</span></td>
+          <td><code>max(0.175, 0.175 + luck×0.028)</code></td>
+          <td class="val">1.6%</td><td class="val">4.0%</td><td class="val">6.3%</td><td class="val">10.5%</td><td class="val">18.1%</td>
+        </tr>
+        <tr>
+          <td><span class="tag rarity-cursed">Cursed</span></td>
+          <td><code>0.175 (fix)</code></td>
+          <td class="val">1.6%</td><td class="val">1.5%</td><td class="val">1.5%</td><td class="val">1.4%</td><td class="val">1.3%</td>
+        </tr>
+        <tr>
+          <td><span class="tag rarity-unique">Unique</span></td>
+          <td><code>0.0 — nie im Pool</code></td>
+          <td class="val" colspan="5" style="color:var(--text-dim)">Nur via Tag-Unlock-System (s. Abschnitt oben)</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="info-box warn">
+    <strong>Nebenwirkung bei hohem Luck:</strong> Bei Luck=80 schlägt Legendary (18.1%) Rare (17.8%) — da Legendary stärker skaliert (+0.028 vs +0.021 pro Punkt). Common fällt auf 32.9% aber erreicht seinen Minimalwert (0.1) erst theoretisch bei Luck≥166.
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════
+     4. PITY-SYSTEM
+════════════════════════════════════════════════════════ -->
+<section>
+  <h2>Pity-System — Consecutive Common Streak</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>Rarity-Verschiebung nach Common-Streak (Luck=0)</h3>
+      <div class="chart-container chart-lg"><canvas id="pityBar"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Pity-Multiplikatoren</h3>
+      <table>
+        <thead><tr><th>Streak</th><th>Common-Mult</th><th>Rare-Mult</th><th>Common %</th><th>Rare %</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>0–2</td><td class="val">×1.0</td><td class="val">×1.0</td>
+            <td><div class="bar-cell"><div class="bar-bg"><div class="bar-fill" style="width:75%;background:var(--common)"></div></div><span>75.0%</span></div></td>
+            <td><div class="bar-cell"><div class="bar-bg"><div class="bar-fill" style="width:6.25%;background:var(--rare)"></div></div><span>6.3%</span></div></td>
+          </tr>
+          <tr>
+            <td>3</td><td class="val">×0.75</td><td class="val">×1.5</td>
+            <td><div class="bar-cell"><div class="bar-bg"><div class="bar-fill" style="width:66.7%;background:var(--common)"></div></div><span>66.7%</span></div></td>
+            <td><div class="bar-cell"><div class="bar-bg"><div class="bar-fill" style="width:11.1%;background:var(--rare)"></div></div><span>11.1%</span></div></td>
+          </tr>
+          <tr>
+            <td>4</td><td class="val">×0.50</td><td class="val">×2.0</td>
+            <td><div class="bar-cell"><div class="bar-bg"><div class="bar-fill" style="width:54.5%;background:var(--common)"></div></div><span>54.5%</span></div></td>
+            <td><div class="bar-cell"><div class="bar-bg"><div class="bar-fill" style="width:18.2%;background:var(--rare)"></div></div><span>18.2%</span></div></td>
+          </tr>
+          <tr>
+            <td>5+</td><td class="val">×0.25</td><td class="val">×3.0</td>
+            <td><div class="bar-cell"><div class="bar-bg"><div class="bar-fill" style="width:33.3%;background:var(--common)"></div></div><span>33.3%</span></div></td>
+            <td><div class="bar-cell"><div class="bar-bg"><div class="bar-fill" style="width:33.3%;background:var(--rare)"></div></div><span>33.3%</span></div></td>
+          </tr>
+        </tbody>
+      </table>
+      <br>
+      <div class="info-box ok">
+        <strong>Side-Effect der neuen Gewichte:</strong> Bei Streak=5+ sind Common und Rare jetzt exakt gleichauf (je 33.3%). Rare war vorher der dominante Pity-Output — jetzt ist es ein echter Tie.
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════
+     5. HEALTH PICKUP
+════════════════════════════════════════════════════════ -->
+<section>
+  <h2>Health Pickup — Drop Chance</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>Drop-Wahrscheinlichkeit vs. Luck</h3>
+      <p class="subtitle">Jeder Gegner-Tod triggert try_drop()</p>
+      <div class="chart-container chart-md"><canvas id="healthLine"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Implementierung</h3>
+      <div class="formula">const DROP_CHANCE: float = 0.04<br><br>static func try_drop(parent, pos, luck = 0.0):<br>&nbsp;&nbsp;var chance := DROP_CHANCE * (1.0 + luck * 0.03)<br>&nbsp;&nbsp;if randf() > chance:<br>&nbsp;&nbsp;&nbsp;&nbsp;return<br>&nbsp;&nbsp;# spawn HealthPickup</div>
+      <br>
+      <table>
+        <thead><tr><th>Luck</th><th>Chance</th><th>Ø Kills/Drop</th></tr></thead>
+        <tbody>
+          <tr><td>0</td><td class="val">4.0%</td><td class="val">25.0</td></tr>
+          <tr><td>5</td><td class="val">4.6%</td><td class="val">21.7</td></tr>
+          <tr><td>10</td><td class="val">5.2%</td><td class="val">19.2</td></tr>
+          <tr><td>20</td><td class="val">6.4%</td><td class="val">15.6</td></tr>
+          <tr><td>33</td><td class="val">8.0%</td><td class="val">12.5</td></tr>
+          <tr><td>50</td><td class="val">10.0%</td><td class="val">10.0</td></tr>
+          <tr><td>80</td><td class="val">13.6%</td><td class="val">7.4</td></tr>
+        </tbody>
+      </table>
+      <br>
+      <div class="info-box">
+        <strong>Kein Cap implementiert</strong> — chance kann theoretisch &gt;100% werden. Bei realistischen Luck-Werten (0–40) liegt sie bei 4–8.8%.
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════
+     6. POOL-ZUSAMMENSETZUNG
+════════════════════════════════════════════════════════ -->
+<section>
+  <h2>Upgrade-Pool — Zusammensetzung</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>Upgrades nach Rarity (inkl. Unique)</h3>
+      <div class="chart-container chart-md"><canvas id="poolDonut"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Pool-Details</h3>
+      <table>
+        <thead><tr><th>Rarity</th><th>Anzahl</th><th>Im Gewichts-Pool</th><th>Besonderheiten</th></tr></thead>
+        <tbody>
+          <tr><td><span class="tag rarity-common">Common</span></td><td class="val">6</td><td class="val" style="color:var(--uncommon)">Ja</td><td>—</td></tr>
+          <tr><td><span class="tag rarity-uncommon">Uncommon</span></td><td class="val">8</td><td class="val" style="color:var(--uncommon)">Ja</td><td>—</td></tr>
+          <tr><td><span class="tag rarity-rare">Rare</span></td><td class="val">9</td><td class="val" style="color:var(--uncommon)">Ja</td><td>—</td></tr>
+          <tr><td><span class="tag rarity-epic">Epic</span></td><td class="val">5</td><td class="val" style="color:var(--uncommon)">Ja</td><td>Biohazard Sucker: once-offer + max 1×</td></tr>
+          <tr><td><span class="tag rarity-legendary">Legendary</span></td><td class="val">4</td><td class="val" style="color:var(--uncommon)">Ja</td><td>bio_extraktor: once-offer</td></tr>
+          <tr><td><span class="tag rarity-cursed">Cursed</span></td><td class="val">2</td><td class="val" style="color:var(--uncommon)">Ja</td><td>Beide max 1×</td></tr>
+          <tr><td><span class="tag rarity-unique">Unique</span></td><td class="val">14</td><td class="val" style="color:var(--cursed)">Nein</td><td>Separates Tag-Unlock-System</td></tr>
+        </tbody>
+      </table>
+      <br>
+      <div class="info-box ok">
+        <strong>Epic-Pool jetzt 5 Items:</strong> Bio-Expansion L, Panzerbrechend, Überstunden-Stimulans L, Überdruckventil L + Biohazard Sucker. Nur Biohazard Sucker hat max 1× + once-offer — die anderen 4 sind regulär stackbar. Epic-Gewicht bei Luck=40 (~9.7%) ist jetzt sinnvoll gedeckt.
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script>
+const C = {
+  common:'#8a9ab8', uncommon:'#4caf50', rare:'#2196f3',
+  epic:'#9c27b0', legendary:'#ff9800', cursed:'#f44336', unique:'#e91e63'
+};
+const rarityLabels = ['Common','Uncommon','Rare','Epic','Legendary','Cursed'];
+const rarityColors = [C.common,C.uncommon,C.rare,C.epic,C.legendary,C.cursed];
+
+Chart.defaults.color = '#6b7594';
+Chart.defaults.borderColor = '#2a2f3e';
+Chart.defaults.font.family = "'Segoe UI', system-ui, sans-serif";
+
+function calcWeights(luck, streak = 0) {
+  let pc = 1.0, pr = 1.0;
+  if (streak >= 5)      { pc = 0.25; pr = 3.0; }
+  else if (streak >= 4) { pc = 0.50; pr = 2.0; }
+  else if (streak >= 3) { pc = 0.75; pr = 1.5; }
+  const w = [
+    Math.max(0.1, (8.4 - luck * 0.05) * pc),
+    1.4 + luck * 0.007,
+    (0.7 + luck * 0.021) * pr,
+    Math.max(0.35, 0.35 + luck * 0.021),
+    Math.max(0.175, 0.175 + luck * 0.028),
+    0.175,
+  ];
+  const total = w.reduce((a,b) => a+b, 0);
+  return { weights: w, pcts: w.map(v => +((v/total)*100).toFixed(1)) };
+}
+
+// Donut
+const donutCtx = document.getElementById('rarityDonut').getContext('2d');
+const donutChart = new Chart(donutCtx, {
+  type: 'doughnut',
+  data: { labels: rarityLabels, datasets: [{ data: calcWeights(0).pcts, backgroundColor: rarityColors, borderColor:'#151820', borderWidth:3, hoverOffset:8 }] },
+  options: { responsive:true, maintainAspectRatio:false, cutout:'60%',
+    plugins: { legend:{position:'right',labels:{padding:12,boxWidth:12,font:{size:11}}},
+      tooltip:{callbacks:{label:ctx=>` ${ctx.label}: ${ctx.parsed.toFixed(1)}%`}} } }
+});
+
+// Bar
+const rarityBarCtx = document.getElementById('rarityBar').getContext('2d');
+const rarityBarChart = new Chart(rarityBarCtx, {
+  type: 'bar',
+  data: { labels: rarityLabels, datasets: [{ label:'Gewicht', data: calcWeights(0).weights, backgroundColor: rarityColors, borderRadius:4 }] },
+  options: { responsive:true, maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{x:{grid:{display:false}},y:{beginAtZero:true,title:{display:true,text:'Gewicht'}}} }
+});
+
+// Slider
+const slider = document.getElementById('luckSlider');
+const luckDisplay = document.getElementById('luckDisplay');
+slider.addEventListener('input', () => {
+  const luck = +slider.value;
+  luckDisplay.textContent = luck;
+  const {weights,pcts} = calcWeights(luck);
+  donutChart.data.datasets[0].data = pcts;
+  donutChart.update('active');
+  rarityBarChart.data.datasets[0].data = weights;
+  rarityBarChart.update('active');
+});
+
+// Pity
+const pityData = [0,3,4,5].map(s => calcWeights(0,s).pcts);
+new Chart(document.getElementById('pityBar').getContext('2d'), {
+  type:'bar',
+  data: { labels:['Streak 0–2','Streak 3','Streak 4','Streak 5+'],
+    datasets: rarityLabels.map((l,i) => ({label:l, data:pityData.map(d=>d[i]), backgroundColor:rarityColors[i], borderRadius:3})) },
+  options: { responsive:true, maintainAspectRatio:false,
+    plugins:{legend:{position:'bottom',labels:{padding:10,boxWidth:10,font:{size:10}}}},
+    scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,max:100,title:{display:true,text:'Anteil %'}}} }
+});
+
+// Health line
+const luckPts = Array.from({length:81},(_,i)=>i);
+new Chart(document.getElementById('healthLine').getContext('2d'), {
+  type:'line',
+  data: { labels:luckPts, datasets:[{label:'Drop-Chance (%)', data:luckPts.map(l=>+(0.04*(1+l*0.03)*100).toFixed(2)),
+    borderColor:'#e84040', backgroundColor:'#e8404020', fill:true, pointRadius:0, tension:0.1}] },
+  options: { responsive:true, maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{x:{title:{display:true,text:'Luck'},ticks:{maxTicksLimit:9}},y:{title:{display:true,text:'Drop-Chance %'},beginAtZero:true}} }
+});
+
+// Pool Donut
+new Chart(document.getElementById('poolDonut').getContext('2d'), {
+  type:'doughnut',
+  data: { labels:[...rarityLabels,'Unique'],
+    datasets:[{data:[6,8,9,5,4,2,14], backgroundColor:[...rarityColors,C.unique], borderColor:'#151820', borderWidth:3, hoverOffset:8}] },
+  options: { responsive:true, maintainAspectRatio:false, cutout:'55%',
+    plugins:{legend:{position:'right',labels:{padding:12,boxWidth:12,font:{size:11}}},
+      tooltip:{callbacks:{label:ctx=>` ${ctx.label}: ${ctx.parsed} Upgrades`}}} }
+});
+
+// Filter
+const btns = document.querySelectorAll('.filter-btn');
+const cards = document.querySelectorAll('.powerup-card');
+btns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    btns.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const r = btn.dataset.rarity;
+    cards.forEach(c => {
+      c.classList.toggle('hidden', r !== 'all' && c.dataset.rarity !== r);
+    });
+  });
+});
+</script>
+</body>
+</html>

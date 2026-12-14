@@ -1,0 +1,1484 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>MMC — Trash Mob HP Normalization</title>
+<style>
+  body { background: #121212; color: #e0e0e0; font-family: monospace; padding: 24px; }
+  h1 { color: #fff; font-size: 1.4em; margin-bottom: 4px; }
+  .subtitle { color: #888; font-size: 0.85em; margin-bottom: 32px; }
+  .biome-section { margin-bottom: 36px; }
+  .biome-header {
+    font-size: 1.0em; font-weight: bold; padding: 6px 12px;
+    border-radius: 4px 4px 0 0; display: flex; align-items: center; gap: 10px;
+  }
+  .biome-mult { font-size: 0.78em; opacity: 0.7; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.82em; }
+  th { background: #1e1e1e; padding: 5px 10px; text-align: left; border-bottom: 1px solid #333; color: #aaa; }
+  td { padding: 4px 10px; border-bottom: 1px solid #1a1a1a; }
+  tr:hover td { background: #1c1c1c; }
+  .hp-bar-wrap { display: flex; align-items: center; gap: 8px; }
+  .hp-bar { height: 8px; border-radius: 2px; min-width: 2px; }
+  .hp-val { min-width: 36px; text-align: right; }
+  .behavior { font-size: 0.75em; padding: 1px 5px; border-radius: 2px; }
+</style>
+</head>
+<body>
+<h1>MMC — Trash Mob HP Normalisierung</h1>
+<p class="subtitle">Formel: new_hp = base_hp × (1 + (biome−1) × 0.1) &nbsp;|&nbsp; B1×1.0 → B9×1.8</p>
+<div class="biome-section">
+<div class="biome-header" style="background:linear-gradient(90deg,#3a7bd522,transparent);border-left:3px solid #3a7bd5">
+  <span style="color:#3a7bd5">Biom 01 — Büro</span>
+  <span class="biome-mult">×1.0 &nbsp; (13 enemies)</span>
+</div>
+<table>
+<thead><tr>
+  <th>#</th><th>ID</th><th>Name</th><th>Typ</th>
+  <th>HP</th><th>Speed</th><th>DMG</th><th>XP</th>
+</tr></thead>
+<tbody><tr>
+  <td style="color:#555">1</td>
+  <td style="color:#aaa">printer_jam</td>
+  <td>Printer Jam</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:180px;background:#3a7bd588"></div>
+    <span class="hp-val" style="color:#3a7bd5">1600</span>
+  </div></td>
+  <td>0</td>
+  <td>9</td>
+  <td style="color:#888">25</td>
+</tr><tr>
+  <td style="color:#555">2</td>
+  <td style="color:#aaa">compliance_officer</td>
+  <td>Compliance Officer</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:67px;background:#3a7bd588"></div>
+    <span class="hp-val" style="color:#3a7bd5">600</span>
+  </div></td>
+  <td>80</td>
+  <td>14</td>
+  <td style="color:#888">40</td>
+</tr><tr>
+  <td style="color:#555">3</td>
+  <td style="color:#aaa">hr_manager</td>
+  <td>HR Manager</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:67px;background:#3a7bd588"></div>
+    <span class="hp-val" style="color:#3a7bd5">600</span>
+  </div></td>
+  <td>90</td>
+  <td>8</td>
+  <td style="color:#888">40</td>
+</tr><tr>
+  <td style="color:#555">4</td>
+  <td style="color:#aaa">performance_reviewer</td>
+  <td>Performance Reviewer</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:67px;background:#3a7bd588"></div>
+    <span class="hp-val" style="color:#3a7bd5">600</span>
+  </div></td>
+  <td>100</td>
+  <td>10</td>
+  <td style="color:#888">40</td>
+</tr><tr>
+  <td style="color:#555">5</td>
+  <td style="color:#aaa">printer_jam_small</td>
+  <td>Printer Jam</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:45px;background:#3a7bd588"></div>
+    <span class="hp-val" style="color:#3a7bd5">400</span>
+  </div></td>
+  <td>0</td>
+  <td>9</td>
+  <td style="color:#888">25</td>
+</tr><tr>
+  <td style="color:#555">6</td>
+  <td style="color:#aaa">abteilungsleiter</td>
+  <td>Der Abteilungsleiter</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:27px;background:#3a7bd588"></div>
+    <span class="hp-val" style="color:#3a7bd5">240</span>
+  </div></td>
+  <td>200</td>
+  <td>12</td>
+  <td style="color:#888">20</td>
+</tr><tr>
+  <td style="color:#555">7</td>
+  <td style="color:#aaa">firewall</td>
+  <td>Firewall</td>
+  <td><span class="behavior" style="background:#88822;color:#888">TANK_SHIELD</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:8px;background:#3a7bd588"></div>
+    <span class="hp-val" style="color:#3a7bd5">72</span>
+  </div></td>
+  <td>50</td>
+  <td>12</td>
+  <td style="color:#888">12</td>
+</tr><tr>
+  <td style="color:#555">8</td>
+  <td style="color:#aaa">clipboard_karen</td>
+  <td>Clipboard Karen</td>
+  <td><span class="behavior" style="background:#7acf9f22;color:#7acf9f">SUPPORT</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:4px;background:#3a7bd588"></div>
+    <span class="hp-val" style="color:#3a7bd5">44</span>
+  </div></td>
+  <td>100</td>
+  <td>6</td>
+  <td style="color:#888">10</td>
+</tr><tr>
+  <td style="color:#555">9</td>
+  <td style="color:#aaa">corpo_agent</td>
+  <td>Corpo Agent</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:4px;background:#3a7bd588"></div>
+    <span class="hp-val" style="color:#3a7bd5">40</span>
+  </div></td>
+  <td>130</td>
+  <td>9</td>
+  <td style="color:#888">9</td>
+</tr><tr>
+  <td style="color:#555">10</td>
+  <td style="color:#aaa">cubicle_drone</td>
+  <td>Cubicle Drone</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:3px;background:#3a7bd588"></div>
+    <span class="hp-val" style="color:#3a7bd5">30</span>
+  </div></td>
+  <td>120</td>
+  <td>8</td>
+  <td style="color:#888">5</td>
+</tr><tr>
+  <td style="color:#555">11</td>
+  <td style="color:#aaa">spam_bot</td>
+  <td>Spam Bot</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:3px;background:#3a7bd588"></div>
+    <span class="hp-val" style="color:#3a7bd5">30</span>
+  </div></td>
+  <td>90</td>
+  <td>8</td>
+  <td style="color:#888">6</td>
+</tr><tr>
+  <td style="color:#555">12</td>
+  <td style="color:#aaa">corpo_drone</td>
+  <td>Corpo-Drone</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:2px;background:#3a7bd588"></div>
+    <span class="hp-val" style="color:#3a7bd5">20</span>
+  </div></td>
+  <td>165</td>
+  <td>6</td>
+  <td style="color:#888">4</td>
+</tr><tr>
+  <td style="color:#555">13</td>
+  <td style="color:#aaa">patch_tuesday</td>
+  <td>Patch Tuesday</td>
+  <td><span class="behavior" style="background:#88822;color:#888">SUICIDE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:2px;background:#3a7bd588"></div>
+    <span class="hp-val" style="color:#3a7bd5">20</span>
+  </div></td>
+  <td>140</td>
+  <td>32</td>
+  <td style="color:#888">8</td>
+</tr></tbody></table></div>
+<div class="biome-section">
+<div class="biome-header" style="background:linear-gradient(90deg,#00d2ff22,transparent);border-left:3px solid #00d2ff">
+  <span style="color:#00d2ff">Biom 02 — Server-Raum</span>
+  <span class="biome-mult">×1.1 &nbsp; (9 enemies)</span>
+</div>
+<table>
+<thead><tr>
+  <th>#</th><th>ID</th><th>Name</th><th>Typ</th>
+  <th>HP</th><th>Speed</th><th>DMG</th><th>XP</th>
+</tr></thead>
+<tbody><tr>
+  <td style="color:#555">1</td>
+  <td style="color:#aaa">sr_kernel_crasher</td>
+  <td>Kernel-Crasher</td>
+  <td><span class="behavior" style="background:#88822;color:#888">TANK_SHIELD</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:180px;background:#00d2ff88"></div>
+    <span class="hp-val" style="color:#00d2ff">165</span>
+  </div></td>
+  <td>50</td>
+  <td>43</td>
+  <td style="color:#888">15</td>
+</tr><tr>
+  <td style="color:#555">2</td>
+  <td style="color:#aaa">sr_stack_overflow</td>
+  <td>Stack-Overflow</td>
+  <td><span class="behavior" style="background:#88822;color:#888">TANK_SHIELD</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:144px;background:#00d2ff88"></div>
+    <span class="hp-val" style="color:#00d2ff">132</span>
+  </div></td>
+  <td>70</td>
+  <td>31</td>
+  <td style="color:#888">12</td>
+</tr><tr>
+  <td style="color:#555">3</td>
+  <td style="color:#aaa">sr_io_warden</td>
+  <td>I/O-Warden</td>
+  <td><span class="behavior" style="background:#88822;color:#888">TANK_SHIELD</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:108px;background:#00d2ff88"></div>
+    <span class="hp-val" style="color:#00d2ff">99</span>
+  </div></td>
+  <td>60</td>
+  <td>18</td>
+  <td style="color:#888">10</td>
+</tr><tr>
+  <td style="color:#555">4</td>
+  <td style="color:#aaa">sr_garbage_collector</td>
+  <td>Garbage-Collector</td>
+  <td><span class="behavior" style="background:#7acf9f22;color:#7acf9f">SUPPORT</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:78px;background:#00d2ff88"></div>
+    <span class="hp-val" style="color:#00d2ff">72</span>
+  </div></td>
+  <td>90</td>
+  <td>6</td>
+  <td style="color:#888">8</td>
+</tr><tr>
+  <td style="color:#555">5</td>
+  <td style="color:#aaa">sr_bus_pirate</td>
+  <td>Bus-Pirate</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:66px;background:#00d2ff88"></div>
+    <span class="hp-val" style="color:#00d2ff">61</span>
+  </div></td>
+  <td>130</td>
+  <td>10</td>
+  <td style="color:#888">7</td>
+</tr><tr>
+  <td style="color:#555">6</td>
+  <td style="color:#aaa">sr_packet_sniffer</td>
+  <td>Packet-Sniffer</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:60px;background:#00d2ff88"></div>
+    <span class="hp-val" style="color:#00d2ff">55</span>
+  </div></td>
+  <td>100</td>
+  <td>15</td>
+  <td style="color:#888">6</td>
+</tr><tr>
+  <td style="color:#555">7</td>
+  <td style="color:#aaa">sr_bit_siphon</td>
+  <td>Bit-Siphon</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:54px;background:#00d2ff88"></div>
+    <span class="hp-val" style="color:#00d2ff">50</span>
+  </div></td>
+  <td>110</td>
+  <td>12</td>
+  <td style="color:#888">5</td>
+</tr><tr>
+  <td style="color:#555">8</td>
+  <td style="color:#aaa">sr_data_wraith</td>
+  <td>Data-Wraith</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:48px;background:#00d2ff88"></div>
+    <span class="hp-val" style="color:#00d2ff">44</span>
+  </div></td>
+  <td>140</td>
+  <td>22</td>
+  <td style="color:#888">6</td>
+</tr><tr>
+  <td style="color:#555">9</td>
+  <td style="color:#aaa">sr_logic_bomb</td>
+  <td>Logic-Bomb</td>
+  <td><span class="behavior" style="background:#88822;color:#888">SUICIDE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:41px;background:#00d2ff88"></div>
+    <span class="hp-val" style="color:#00d2ff">38</span>
+  </div></td>
+  <td>150</td>
+  <td>56</td>
+  <td style="color:#888">5</td>
+</tr></tbody></table></div>
+<div class="biome-section">
+<div class="biome-header" style="background:linear-gradient(90deg,#f7971e22,transparent);border-left:3px solid #f7971e">
+  <span style="color:#f7971e">Biom 03 — CEO-Etage</span>
+  <span class="biome-mult">×1.2 &nbsp; (17 enemies)</span>
+</div>
+<table>
+<thead><tr>
+  <th>#</th><th>ID</th><th>Name</th><th>Typ</th>
+  <th>HP</th><th>Speed</th><th>DMG</th><th>XP</th>
+</tr></thead>
+<tbody><tr>
+  <td style="color:#555">1</td>
+  <td style="color:#aaa">ceo_boardroom_bouncer</td>
+  <td>Boardroom-Bouncer</td>
+  <td><span class="behavior" style="background:#88822;color:#888">TANK_SHIELD</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:180px;background:#f7971e88"></div>
+    <span class="hp-val" style="color:#f7971e">420</span>
+  </div></td>
+  <td>75</td>
+  <td>30</td>
+  <td style="color:#888">30</td>
+</tr><tr>
+  <td style="color:#555">2</td>
+  <td style="color:#aaa">ceo_kapitalblock</td>
+  <td>Der Kapitalblock</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:164px;background:#f7971e88"></div>
+    <span class="hp-val" style="color:#f7971e">384</span>
+  </div></td>
+  <td>42</td>
+  <td>30</td>
+  <td style="color:#888">35</td>
+</tr><tr>
+  <td style="color:#555">3</td>
+  <td style="color:#aaa">ceo_bodyguard</td>
+  <td>CEO-Bodyguard</td>
+  <td><span class="behavior" style="background:#88822;color:#888">TANK_SHIELD</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:128px;background:#f7971e88"></div>
+    <span class="hp-val" style="color:#f7971e">300</span>
+  </div></td>
+  <td>120</td>
+  <td>40</td>
+  <td style="color:#888">25</td>
+</tr><tr>
+  <td style="color:#555">4</td>
+  <td style="color:#aaa">ceo_golden_handshake</td>
+  <td>Golden-Handshake Bot</td>
+  <td><span class="behavior" style="background:#88822;color:#888">TANK_SHIELD</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:77px;background:#f7971e88"></div>
+    <span class="hp-val" style="color:#f7971e">180</span>
+  </div></td>
+  <td>120</td>
+  <td>20</td>
+  <td style="color:#888">15</td>
+</tr><tr>
+  <td style="color:#555">5</td>
+  <td style="color:#aaa">ceo_portfolio</td>
+  <td>Portfolio-Protector</td>
+  <td><span class="behavior" style="background:#88822;color:#888">TANK_SHIELD</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:72px;background:#f7971e88"></div>
+    <span class="hp-val" style="color:#f7971e">168</span>
+  </div></td>
+  <td>80</td>
+  <td>18</td>
+  <td style="color:#888">14</td>
+</tr><tr>
+  <td style="color:#555">6</td>
+  <td style="color:#aaa">ceo_lobbyist</td>
+  <td>Lobbyist-Laser</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:61px;background:#f7971e88"></div>
+    <span class="hp-val" style="color:#f7971e">144</span>
+  </div></td>
+  <td>95</td>
+  <td>28</td>
+  <td style="color:#888">13</td>
+</tr><tr>
+  <td style="color:#555">7</td>
+  <td style="color:#aaa">ceo_hr_inquisitor</td>
+  <td>HR-Inquisitor</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:48px;background:#f7971e88"></div>
+    <span class="hp-val" style="color:#f7971e">114</span>
+  </div></td>
+  <td>110</td>
+  <td>15</td>
+  <td style="color:#888">11</td>
+</tr><tr>
+  <td style="color:#555">8</td>
+  <td style="color:#aaa">ceo_quarterly_reviewer</td>
+  <td>Quarterly-Reviewer</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:46px;background:#f7971e88"></div>
+    <span class="hp-val" style="color:#f7971e">108</span>
+  </div></td>
+  <td>100</td>
+  <td>8</td>
+  <td style="color:#888">11</td>
+</tr><tr>
+  <td style="color:#555">9</td>
+  <td style="color:#aaa">ceo_exec_assistant</td>
+  <td>Executive-Assistant</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:43px;background:#f7971e88"></div>
+    <span class="hp-val" style="color:#f7971e">102</span>
+  </div></td>
+  <td>130</td>
+  <td>22</td>
+  <td style="color:#888">10</td>
+</tr><tr>
+  <td style="color:#555">10</td>
+  <td style="color:#aaa">ceo_pr_proton</td>
+  <td>PR-Proton</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:43px;background:#f7971e88"></div>
+    <span class="hp-val" style="color:#f7971e">102</span>
+  </div></td>
+  <td>110</td>
+  <td>14</td>
+  <td style="color:#888">10</td>
+</tr><tr>
+  <td style="color:#555">11</td>
+  <td style="color:#aaa">ceo_acquisition_ace</td>
+  <td>Acquisition-Ace</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:41px;background:#f7971e88"></div>
+    <span class="hp-val" style="color:#f7971e">96</span>
+  </div></td>
+  <td>130</td>
+  <td>35</td>
+  <td style="color:#888">10</td>
+</tr><tr>
+  <td style="color:#555">12</td>
+  <td style="color:#aaa">ceo_profit_prophet</td>
+  <td>Profit-Prophet</td>
+  <td><span class="behavior" style="background:#7acf9f22;color:#7acf9f">SUPPORT</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:41px;background:#f7971e88"></div>
+    <span class="hp-val" style="color:#f7971e">96</span>
+  </div></td>
+  <td>100</td>
+  <td>5</td>
+  <td style="color:#888">10</td>
+</tr><tr>
+  <td style="color:#555">13</td>
+  <td style="color:#aaa">ceo_legal_droid</td>
+  <td>Legal-Dept. Droid</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:38px;background:#f7971e88"></div>
+    <span class="hp-val" style="color:#f7971e">90</span>
+  </div></td>
+  <td>115</td>
+  <td>10</td>
+  <td style="color:#888">9</td>
+</tr><tr>
+  <td style="color:#555">14</td>
+  <td style="color:#aaa">ceo_corporate_espion</td>
+  <td>Corporate-Espion</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:36px;background:#f7971e88"></div>
+    <span class="hp-val" style="color:#f7971e">84</span>
+  </div></td>
+  <td>145</td>
+  <td>12</td>
+  <td style="color:#888">9</td>
+</tr><tr>
+  <td style="color:#555">15</td>
+  <td style="color:#aaa">ceo_shareholder</td>
+  <td>Shareholder-Sentinel</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:36px;background:#f7971e88"></div>
+    <span class="hp-val" style="color:#f7971e">84</span>
+  </div></td>
+  <td>100</td>
+  <td>30</td>
+  <td style="color:#888">9</td>
+</tr><tr>
+  <td style="color:#555">16</td>
+  <td style="color:#aaa">ceo_tax_evader</td>
+  <td>Tax-Evader</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:33px;background:#f7971e88"></div>
+    <span class="hp-val" style="color:#f7971e">78</span>
+  </div></td>
+  <td>155</td>
+  <td>18</td>
+  <td style="color:#888">9</td>
+</tr><tr>
+  <td style="color:#555">17</td>
+  <td style="color:#aaa">ceo_luxury_drone</td>
+  <td>Luxury-Drone</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:30px;background:#f7971e88"></div>
+    <span class="hp-val" style="color:#f7971e">72</span>
+  </div></td>
+  <td>180</td>
+  <td>12</td>
+  <td style="color:#888">8</td>
+</tr></tbody></table></div>
+<div class="biome-section">
+<div class="biome-header" style="background:linear-gradient(90deg,#56ab2f22,transparent);border-left:3px solid #56ab2f">
+  <span style="color:#56ab2f">Biom 04 — Kantine</span>
+  <span class="biome-mult">×1.3 &nbsp; (28 enemies)</span>
+</div>
+<table>
+<thead><tr>
+  <th>#</th><th>ID</th><th>Name</th><th>Typ</th>
+  <th>HP</th><th>Speed</th><th>DMG</th><th>XP</th>
+</tr></thead>
+<tbody><tr>
+  <td style="color:#555">1</td>
+  <td style="color:#aaa">kt_chef_automaton</td>
+  <td>Chef-Automaton</td>
+  <td><span class="behavior" style="background:#88822;color:#888">TANK_SHIELD</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:180px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">260</span>
+  </div></td>
+  <td>85</td>
+  <td>25</td>
+  <td style="color:#888">20</td>
+</tr><tr>
+  <td style="color:#555">2</td>
+  <td style="color:#aaa">kt_kitchen_mascot</td>
+  <td>Kitchen-Mascot</td>
+  <td><span class="behavior" style="background:#88822;color:#888">TANK_SHIELD</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:162px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">234</span>
+  </div></td>
+  <td>80</td>
+  <td>30</td>
+  <td style="color:#888">18</td>
+</tr><tr>
+  <td style="color:#555">3</td>
+  <td style="color:#aaa">kantine_reinigungskraft</td>
+  <td>Die Reinigungskraft</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:117px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">169</span>
+  </div></td>
+  <td>85</td>
+  <td>8</td>
+  <td style="color:#888">10</td>
+</tr><tr>
+  <td style="color:#555">4</td>
+  <td style="color:#aaa">kt_vending_vanguard</td>
+  <td>Vending-Vanguard</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:108px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">156</span>
+  </div></td>
+  <td>50</td>
+  <td>18</td>
+  <td style="color:#888">12</td>
+</tr><tr>
+  <td style="color:#555">5</td>
+  <td style="color:#aaa">kantine_koch</td>
+  <td>Der Kantinen-Koch</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:85px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">124</span>
+  </div></td>
+  <td>70</td>
+  <td>12</td>
+  <td style="color:#888">8</td>
+</tr><tr>
+  <td style="color:#555">6</td>
+  <td style="color:#aaa">kt_dumbwaiter_drone</td>
+  <td>Dumbwaiter-Drone</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:72px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">104</span>
+  </div></td>
+  <td>100</td>
+  <td>15</td>
+  <td style="color:#888">10</td>
+</tr><tr>
+  <td style="color:#555">7</td>
+  <td style="color:#aaa">kt_dish_washer</td>
+  <td>Dish-Washer</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:67px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">98</span>
+  </div></td>
+  <td>80</td>
+  <td>8</td>
+  <td style="color:#888">9</td>
+</tr><tr>
+  <td style="color:#555">8</td>
+  <td style="color:#aaa">kt_schild_trooper</td>
+  <td>Schild-Trooper</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:62px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">91</span>
+  </div></td>
+  <td>60</td>
+  <td>11</td>
+  <td style="color:#888">6</td>
+</tr><tr>
+  <td style="color:#555">9</td>
+  <td style="color:#aaa">kt_spoon_striker</td>
+  <td>Spoon-Striker</td>
+  <td><span class="behavior" style="background:#88822;color:#888">TANK_SHIELD</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:58px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">84</span>
+  </div></td>
+  <td>90</td>
+  <td>22</td>
+  <td style="color:#888">9</td>
+</tr><tr>
+  <td style="color:#555">10</td>
+  <td style="color:#aaa">kantine_bewertungs_bot</td>
+  <td>Der Bewertungs-Bot</td>
+  <td><span class="behavior" style="background:#88822;color:#888">TANK_SHIELD</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:54px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">78</span>
+  </div></td>
+  <td>110</td>
+  <td>0</td>
+  <td style="color:#888">6</td>
+</tr><tr>
+  <td style="color:#555">11</td>
+  <td style="color:#aaa">kt_butcher</td>
+  <td>Metzger-Koch</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:54px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">78</span>
+  </div></td>
+  <td>65</td>
+  <td>13</td>
+  <td style="color:#888">6</td>
+</tr><tr>
+  <td style="color:#555">12</td>
+  <td style="color:#aaa">kt_microwave_mimic</td>
+  <td>Microwave-Mimic</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:54px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">78</span>
+  </div></td>
+  <td>110</td>
+  <td>20</td>
+  <td style="color:#888">8</td>
+</tr><tr>
+  <td style="color:#555">13</td>
+  <td style="color:#aaa">kt_meat_grinder</td>
+  <td>Meat-Grinder Mk.I</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:49px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">72</span>
+  </div></td>
+  <td>95</td>
+  <td>12</td>
+  <td style="color:#888">7</td>
+</tr><tr>
+  <td style="color:#555">14</td>
+  <td style="color:#aaa">kt_steam_specter</td>
+  <td>Steam-Vent Specter</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:49px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">72</span>
+  </div></td>
+  <td>150</td>
+  <td>8</td>
+  <td style="color:#888">7</td>
+</tr><tr>
+  <td style="color:#555">15</td>
+  <td style="color:#aaa">kt_condiment_crusader</td>
+  <td>Condiment-Crusader</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:45px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">65</span>
+  </div></td>
+  <td>105</td>
+  <td>5</td>
+  <td style="color:#888">7</td>
+</tr><tr>
+  <td style="color:#555">16</td>
+  <td style="color:#aaa">kt_freezer_ghost</td>
+  <td>Freezer-Ghost</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:45px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">65</span>
+  </div></td>
+  <td>90</td>
+  <td>12</td>
+  <td style="color:#888">7</td>
+</tr><tr>
+  <td style="color:#555">17</td>
+  <td style="color:#aaa">kt_bento_bot</td>
+  <td>Bento-Box Bot</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:40px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">58</span>
+  </div></td>
+  <td>110</td>
+  <td>4</td>
+  <td style="color:#888">6</td>
+</tr><tr>
+  <td style="color:#555">18</td>
+  <td style="color:#aaa">kt_pest_bot</td>
+  <td>Pest-Control Bot</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:40px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">58</span>
+  </div></td>
+  <td>105</td>
+  <td>10</td>
+  <td style="color:#888">6</td>
+</tr><tr>
+  <td style="color:#555">19</td>
+  <td style="color:#aaa">kt_fork_fiend</td>
+  <td>Fork-Fiend</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:36px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">52</span>
+  </div></td>
+  <td>140</td>
+  <td>14</td>
+  <td style="color:#888">6</td>
+</tr><tr>
+  <td style="color:#555">20</td>
+  <td style="color:#aaa">kt_nutrient_enforcer</td>
+  <td>Nutrient-Enforcer</td>
+  <td><span class="behavior" style="background:#7acf9f22;color:#7acf9f">SUPPORT</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:36px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">52</span>
+  </div></td>
+  <td>115</td>
+  <td>6</td>
+  <td style="color:#888">6</td>
+</tr><tr>
+  <td style="color:#555">21</td>
+  <td style="color:#aaa">kt_chainsaw</td>
+  <td>Kettensaegen-Koch</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:31px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">46</span>
+  </div></td>
+  <td>140</td>
+  <td>10</td>
+  <td style="color:#888">6</td>
+</tr><tr>
+  <td style="color:#555">22</td>
+  <td style="color:#aaa">kt_salad_tosser</td>
+  <td>Salad-Tosser</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:31px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">46</span>
+  </div></td>
+  <td>140</td>
+  <td>10</td>
+  <td style="color:#888">5</td>
+</tr><tr>
+  <td style="color:#555">23</td>
+  <td style="color:#aaa">kt_slicer_drone</td>
+  <td>Slicer-Drone</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:31px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">46</span>
+  </div></td>
+  <td>125</td>
+  <td>15</td>
+  <td style="color:#888">5</td>
+</tr><tr>
+  <td style="color:#555">24</td>
+  <td style="color:#aaa">kantine_tablett_traeger</td>
+  <td>Der Tablett-Träger</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:27px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">39</span>
+  </div></td>
+  <td>110</td>
+  <td>5</td>
+  <td style="color:#888">3</td>
+</tr><tr>
+  <td style="color:#555">25</td>
+  <td style="color:#aaa">kt_burnout</td>
+  <td>Burnout-Manager</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:27px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">39</span>
+  </div></td>
+  <td>60</td>
+  <td>7</td>
+  <td style="color:#888">6</td>
+</tr><tr>
+  <td style="color:#555">26</td>
+  <td style="color:#aaa">kt_napkin_nimble</td>
+  <td>Napkin-Nimble</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:27px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">39</span>
+  </div></td>
+  <td>160</td>
+  <td>10</td>
+  <td style="color:#888">5</td>
+</tr><tr>
+  <td style="color:#555">27</td>
+  <td style="color:#aaa">kt_zombie_chef</td>
+  <td>Zombie-Koch</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:24px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">36</span>
+  </div></td>
+  <td>120</td>
+  <td>8</td>
+  <td style="color:#888">6</td>
+</tr><tr>
+  <td style="color:#555">28</td>
+  <td style="color:#aaa">kt_mail_drone</td>
+  <td>Mail-Drohne</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:22px;background:#56ab2f88"></div>
+    <span class="hp-val" style="color:#56ab2f">32</span>
+  </div></td>
+  <td>100</td>
+  <td>6</td>
+  <td style="color:#888">6</td>
+</tr></tbody></table></div>
+<div class="biome-section">
+<div class="biome-header" style="background:linear-gradient(90deg,#e96c4c22,transparent);border-left:3px solid #e96c4c">
+  <span style="color:#e96c4c">Biom 05 — FleshTek Lab</span>
+  <span class="biome-mult">×1.4 &nbsp; (9 enemies)</span>
+</div>
+<table>
+<thead><tr>
+  <th>#</th><th>ID</th><th>Name</th><th>Typ</th>
+  <th>HP</th><th>Speed</th><th>DMG</th><th>XP</th>
+</tr></thead>
+<tbody><tr>
+  <td style="color:#555">1</td>
+  <td style="color:#aaa">ft_biomasse_blob</td>
+  <td>Der Biomasse-Blob</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:180px;background:#e96c4c88"></div>
+    <span class="hp-val" style="color:#e96c4c">308</span>
+  </div></td>
+  <td>90</td>
+  <td>22</td>
+  <td style="color:#888">8</td>
+</tr><tr>
+  <td style="color:#555">2</td>
+  <td style="color:#aaa">ft_autonomer_arm</td>
+  <td>Der Autonome Arm</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:77px;background:#e96c4c88"></div>
+    <span class="hp-val" style="color:#e96c4c">133</span>
+  </div></td>
+  <td>180</td>
+  <td>14</td>
+  <td style="color:#888">12</td>
+</tr><tr>
+  <td style="color:#555">3</td>
+  <td style="color:#aaa">ft_revisions_loop</td>
+  <td>Der Revisions-Loop</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:69px;background:#e96c4c88"></div>
+    <span class="hp-val" style="color:#e96c4c">119</span>
+  </div></td>
+  <td>130</td>
+  <td>6</td>
+  <td style="color:#888">5</td>
+</tr><tr>
+  <td style="color:#555">4</td>
+  <td style="color:#aaa">ft_umstrukturierung_gross</td>
+  <td>Die Umstrukturierung (Groß)</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:65px;background:#e96c4c88"></div>
+    <span class="hp-val" style="color:#e96c4c">112</span>
+  </div></td>
+  <td>70</td>
+  <td>15</td>
+  <td style="color:#888">13</td>
+</tr><tr>
+  <td style="color:#555">5</td>
+  <td style="color:#aaa">ft_projektmanager</td>
+  <td>Der Projektmanager</td>
+  <td><span class="behavior" style="background:#7acf9f22;color:#7acf9f">SUPPORT</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:45px;background:#e96c4c88"></div>
+    <span class="hp-val" style="color:#e96c4c">77</span>
+  </div></td>
+  <td>100</td>
+  <td>0</td>
+  <td style="color:#888">6</td>
+</tr><tr>
+  <td style="color:#555">6</td>
+  <td style="color:#aaa">ft_debugger</td>
+  <td>Der Debugger</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:36px;background:#e96c4c88"></div>
+    <span class="hp-val" style="color:#e96c4c">63</span>
+  </div></td>
+  <td>130</td>
+  <td>12</td>
+  <td style="color:#888">4</td>
+</tr><tr>
+  <td style="color:#555">7</td>
+  <td style="color:#aaa">ft_umstrukturierung_mittel</td>
+  <td>Die Umstrukturierung (Mittel)</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:28px;background:#e96c4c88"></div>
+    <span class="hp-val" style="color:#e96c4c">49</span>
+  </div></td>
+  <td>100</td>
+  <td>10</td>
+  <td style="color:#888">4</td>
+</tr><tr>
+  <td style="color:#555">8</td>
+  <td style="color:#aaa">hopper_zecke</td>
+  <td>Hopper-Zecke</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:20px;background:#e96c4c88"></div>
+    <span class="hp-val" style="color:#e96c4c">35</span>
+  </div></td>
+  <td>175</td>
+  <td>9</td>
+  <td style="color:#888">5</td>
+</tr><tr>
+  <td style="color:#555">9</td>
+  <td style="color:#aaa">ft_umstrukturierung_klein</td>
+  <td>Die Umstrukturierung (Klein)</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:12px;background:#e96c4c88"></div>
+    <span class="hp-val" style="color:#e96c4c">21</span>
+  </div></td>
+  <td>140</td>
+  <td>6</td>
+  <td style="color:#888">2</td>
+</tr></tbody></table></div>
+<div class="biome-section">
+<div class="biome-header" style="background:linear-gradient(90deg,#7f7fd522,transparent);border-left:3px solid #7f7fd5">
+  <span style="color:#7f7fd5">Biom 06 — Recycling</span>
+  <span class="biome-mult">×1.5 &nbsp; (3 enemies)</span>
+</div>
+<table>
+<thead><tr>
+  <th>#</th><th>ID</th><th>Name</th><th>Typ</th>
+  <th>HP</th><th>Speed</th><th>DMG</th><th>XP</th>
+</tr></thead>
+<tbody><tr>
+  <td style="color:#555">1</td>
+  <td style="color:#aaa">pl_flickmacher</td>
+  <td>Der Flickmacher</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:180px;background:#7f7fd588"></div>
+    <span class="hp-val" style="color:#7f7fd5">75</span>
+  </div></td>
+  <td>85</td>
+  <td>6</td>
+  <td style="color:#888">4</td>
+</tr><tr>
+  <td style="color:#555">2</td>
+  <td style="color:#aaa">pl_schrottsammler</td>
+  <td>Der Schrottsammler</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:136px;background:#7f7fd588"></div>
+    <span class="hp-val" style="color:#7f7fd5">57</span>
+  </div></td>
+  <td>110</td>
+  <td>10</td>
+  <td style="color:#888">3</td>
+</tr><tr>
+  <td style="color:#555">3</td>
+  <td style="color:#aaa">pl_ausgestossener</td>
+  <td>Der Ausgestossene</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:100px;background:#7f7fd588"></div>
+    <span class="hp-val" style="color:#7f7fd5">42</span>
+  </div></td>
+  <td>155</td>
+  <td>8</td>
+  <td style="color:#888">2</td>
+</tr></tbody></table></div>
+<div class="biome-section">
+<div class="biome-header" style="background:linear-gradient(90deg,#c471ed22,transparent);border-left:3px solid #c471ed">
+  <span style="color:#c471ed">Biom 07 — FleshTek Outpost</span>
+  <span class="biome-mult">×1.6 &nbsp; (6 enemies)</span>
+</div>
+<table>
+<thead><tr>
+  <th>#</th><th>ID</th><th>Name</th><th>Typ</th>
+  <th>HP</th><th>Speed</th><th>DMG</th><th>XP</th>
+</tr></thead>
+<tbody><tr>
+  <td style="color:#555">1</td>
+  <td style="color:#aaa">ft_o_testsubjekt</td>
+  <td>Das Testsubjekt</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:180px;background:#c471ed88"></div>
+    <span class="hp-val" style="color:#c471ed">608</span>
+  </div></td>
+  <td>50</td>
+  <td>35</td>
+  <td style="color:#888">18</td>
+</tr><tr>
+  <td style="color:#555">2</td>
+  <td style="color:#aaa">ft_o_kortex_glob</td>
+  <td>Der Kortex-Glob</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:142px;background:#c471ed88"></div>
+    <span class="hp-val" style="color:#c471ed">480</span>
+  </div></td>
+  <td>65</td>
+  <td>28</td>
+  <td style="color:#888">14</td>
+</tr><tr>
+  <td style="color:#555">3</td>
+  <td style="color:#aaa">ft_o_forscher</td>
+  <td>Der Forscher</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:61px;background:#c471ed88"></div>
+    <span class="hp-val" style="color:#c471ed">208</span>
+  </div></td>
+  <td>95</td>
+  <td>16</td>
+  <td style="color:#888">10</td>
+</tr><tr>
+  <td style="color:#555">4</td>
+  <td style="color:#aaa">ft_o_synapse_spinne</td>
+  <td>Die Synapse-Spinne</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:45px;background:#c471ed88"></div>
+    <span class="hp-val" style="color:#c471ed">152</span>
+  </div></td>
+  <td>125</td>
+  <td>20</td>
+  <td style="color:#888">9</td>
+</tr><tr>
+  <td style="color:#555">5</td>
+  <td style="color:#aaa">ft_o_bohr_laeufer</td>
+  <td>Der Bohr-Läufer</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:33px;background:#c471ed88"></div>
+    <span class="hp-val" style="color:#c471ed">112</span>
+  </div></td>
+  <td>155</td>
+  <td>22</td>
+  <td style="color:#888">8</td>
+</tr><tr>
+  <td style="color:#555">6</td>
+  <td style="color:#aaa">ft_o_drohne</td>
+  <td>Die Überwachungsdrohne</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:28px;background:#c471ed88"></div>
+    <span class="hp-val" style="color:#c471ed">96</span>
+  </div></td>
+  <td>155</td>
+  <td>14</td>
+  <td style="color:#888">6</td>
+</tr></tbody></table></div>
+<div class="biome-section">
+<div class="biome-header" style="background:linear-gradient(90deg,#f64f5922,transparent);border-left:3px solid #f64f59">
+  <span style="color:#f64f59">Biom 08 — Gym</span>
+  <span class="biome-mult">×1.7 &nbsp; (19 enemies)</span>
+</div>
+<table>
+<thead><tr>
+  <th>#</th><th>ID</th><th>Name</th><th>Typ</th>
+  <th>HP</th><th>Speed</th><th>DMG</th><th>XP</th>
+</tr></thead>
+<tbody><tr>
+  <td style="color:#555">1</td>
+  <td style="color:#aaa">gym_aktionaer</td>
+  <td>Aktionaer</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:180px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">1530</span>
+  </div></td>
+  <td>0</td>
+  <td>0</td>
+  <td style="color:#888">150</td>
+</tr><tr>
+  <td style="color:#555">2</td>
+  <td style="color:#aaa">gym_fitnessinstruktor</td>
+  <td>Der Fitnessinstruktor</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:160px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">1360</span>
+  </div></td>
+  <td>210</td>
+  <td>25</td>
+  <td style="color:#888">200</td>
+</tr><tr>
+  <td style="color:#555">3</td>
+  <td style="color:#aaa">gym_spinning_klasse</td>
+  <td>Die Spinning-Klasse</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:80px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">680</span>
+  </div></td>
+  <td>120</td>
+  <td>45</td>
+  <td style="color:#888">50</td>
+</tr><tr>
+  <td style="color:#555">4</td>
+  <td style="color:#aaa">gym_betriebspruefer</td>
+  <td>Der Betriebspruefer</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:76px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">646</span>
+  </div></td>
+  <td>95</td>
+  <td>0</td>
+  <td style="color:#888">60</td>
+</tr><tr>
+  <td style="color:#555">5</td>
+  <td style="color:#aaa">gy_weight_lifter</td>
+  <td>Der Gewichtheber</td>
+  <td><span class="behavior" style="background:#88822;color:#888">TANK_SHIELD</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:51px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">442</span>
+  </div></td>
+  <td>52</td>
+  <td>52</td>
+  <td style="color:#888">40</td>
+</tr><tr>
+  <td style="color:#555">6</td>
+  <td style="color:#aaa">gym_personal_trainer</td>
+  <td>Der Personal Trainer</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:50px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">425</span>
+  </div></td>
+  <td>140</td>
+  <td>15</td>
+  <td style="color:#888">30</td>
+</tr><tr>
+  <td style="color:#555">7</td>
+  <td style="color:#aaa">gy_dumbbell_tosser</td>
+  <td>Der Hanteln-Werfer</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:44px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">374</span>
+  </div></td>
+  <td>95</td>
+  <td>22</td>
+  <td style="color:#888">28</td>
+</tr><tr>
+  <td style="color:#555">8</td>
+  <td style="color:#aaa">gy_lockerroom_brute</td>
+  <td>Der Umkleide-Bulle</td>
+  <td><span class="behavior" style="background:#88822;color:#888">TANK_SHIELD</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:44px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">374</span>
+  </div></td>
+  <td>68</td>
+  <td>36</td>
+  <td style="color:#888">35</td>
+</tr><tr>
+  <td style="color:#555">9</td>
+  <td style="color:#aaa">gym_kpi_monster</td>
+  <td>Das KPI-Monster</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:40px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">340</span>
+  </div></td>
+  <td>120</td>
+  <td>20</td>
+  <td style="color:#888">45</td>
+</tr><tr>
+  <td style="color:#555">10</td>
+  <td style="color:#aaa">gy_supplement_seller</td>
+  <td>Supplement-Dealer</td>
+  <td><span class="behavior" style="background:#7acf9f22;color:#7acf9f">SUPPORT</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:36px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">306</span>
+  </div></td>
+  <td>88</td>
+  <td>12</td>
+  <td style="color:#888">25</td>
+</tr><tr>
+  <td style="color:#555">11</td>
+  <td style="color:#aaa">gy_crossfit_fanatic</td>
+  <td>CrossFit-Fanatiker</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:32px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">272</span>
+  </div></td>
+  <td>175</td>
+  <td>16</td>
+  <td style="color:#888">22</td>
+</tr><tr>
+  <td style="color:#555">12</td>
+  <td style="color:#aaa">gy_yoga_weirdo</td>
+  <td>Yoga-Irrer</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:30px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">255</span>
+  </div></td>
+  <td>145</td>
+  <td>13</td>
+  <td style="color:#888">22</td>
+</tr><tr>
+  <td style="color:#555">13</td>
+  <td style="color:#aaa">gy_sauna_ghost</td>
+  <td>Der Sauna-Geist</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:28px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">238</span>
+  </div></td>
+  <td>130</td>
+  <td>14</td>
+  <td style="color:#888">20</td>
+</tr><tr>
+  <td style="color:#555">14</td>
+  <td style="color:#aaa">gy_towel_whipper</td>
+  <td>Der Handtuch-Pitscher</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:25px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">221</span>
+  </div></td>
+  <td>108</td>
+  <td>15</td>
+  <td style="color:#888">20</td>
+</tr><tr>
+  <td style="color:#555">15</td>
+  <td style="color:#aaa">gy_reception_drone</td>
+  <td>Empfangs-Drohne</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:24px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">204</span>
+  </div></td>
+  <td>115</td>
+  <td>14</td>
+  <td style="color:#888">18</td>
+</tr><tr>
+  <td style="color:#555">16</td>
+  <td style="color:#aaa">gy_treadmill_victim</td>
+  <td>Das Laufband-Opfer</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:24px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">204</span>
+  </div></td>
+  <td>190</td>
+  <td>12</td>
+  <td style="color:#888">18</td>
+</tr><tr>
+  <td style="color:#555">17</td>
+  <td style="color:#aaa">gym_protein_shaker</td>
+  <td>Der Protein-Shaker</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:24px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">204</span>
+  </div></td>
+  <td>200</td>
+  <td>0</td>
+  <td style="color:#888">15</td>
+</tr><tr>
+  <td style="color:#555">18</td>
+  <td style="color:#aaa">gy_mirror_clone</td>
+  <td>Spiegel-Klon</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:20px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">170</span>
+  </div></td>
+  <td>135</td>
+  <td>10</td>
+  <td style="color:#888">15</td>
+</tr><tr>
+  <td style="color:#555">19</td>
+  <td style="color:#aaa">gy_cardio_zombie</td>
+  <td>Cardio-Zombie</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:18px;background:#f64f5988"></div>
+    <span class="hp-val" style="color:#f64f59">153</span>
+  </div></td>
+  <td>75</td>
+  <td>10</td>
+  <td style="color:#888">12</td>
+</tr></tbody></table></div>
+<div class="biome-section">
+<div class="biome-header" style="background:linear-gradient(90deg,#43cea222,transparent);border-left:3px solid #43cea2">
+  <span style="color:#43cea2">Biom 09 — Die Cloud</span>
+  <span class="biome-mult">×1.8 &nbsp; (9 enemies)</span>
+</div>
+<table>
+<thead><tr>
+  <th>#</th><th>ID</th><th>Name</th><th>Typ</th>
+  <th>HP</th><th>Speed</th><th>DMG</th><th>XP</th>
+</tr></thead>
+<tbody><tr>
+  <td style="color:#555">1</td>
+  <td style="color:#aaa">cl_krypto_miner</td>
+  <td>Krypto-Miner</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:180px;background:#43cea288"></div>
+    <span class="hp-val" style="color:#43cea2">198</span>
+  </div></td>
+  <td>40</td>
+  <td>8</td>
+  <td style="color:#888">18</td>
+</tr><tr>
+  <td style="color:#555">2</td>
+  <td style="color:#aaa">cl_trojaner_huelle</td>
+  <td>Trojaner-Hülle</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:139px;background:#43cea288"></div>
+    <span class="hp-val" style="color:#43cea2">153</span>
+  </div></td>
+  <td>75</td>
+  <td>10</td>
+  <td style="color:#888">15</td>
+</tr><tr>
+  <td style="color:#555">3</td>
+  <td style="color:#aaa">ds_integritaet</td>
+  <td>System-Integritaet</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:114px;background:#43cea288"></div>
+    <span class="hp-val" style="color:#43cea2">126</span>
+  </div></td>
+  <td>65</td>
+  <td>5</td>
+  <td style="color:#888">6</td>
+</tr><tr>
+  <td style="color:#555">4</td>
+  <td style="color:#aaa">cl_ransomware_waechter</td>
+  <td>Ransomware-Wächter</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:106px;background:#43cea288"></div>
+    <span class="hp-val" style="color:#43cea2">117</span>
+  </div></td>
+  <td>90</td>
+  <td>12</td>
+  <td style="color:#888">12</td>
+</tr><tr>
+  <td style="color:#555">5</td>
+  <td style="color:#aaa">ds_korrumpiert</td>
+  <td>Korrumpiertes Protokoll</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:90px;background:#43cea288"></div>
+    <span class="hp-val" style="color:#43cea2">99</span>
+  </div></td>
+  <td>100</td>
+  <td>14</td>
+  <td style="color:#888">4</td>
+</tr><tr>
+  <td style="color:#555">6</td>
+  <td style="color:#aaa">cl_bandbreiten_vampir</td>
+  <td>Bandbreiten-Vampir</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:73px;background:#43cea288"></div>
+    <span class="hp-val" style="color:#43cea2">81</span>
+  </div></td>
+  <td>110</td>
+  <td>5</td>
+  <td style="color:#888">16</td>
+</tr><tr>
+  <td style="color:#555">7</td>
+  <td style="color:#aaa">cl_ping_anomalie</td>
+  <td>Ping-Anomalie</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:49px;background:#43cea288"></div>
+    <span class="hp-val" style="color:#43cea2">54</span>
+  </div></td>
+  <td>160</td>
+  <td>22</td>
+  <td style="color:#888">14</td>
+</tr><tr>
+  <td style="color:#555">8</td>
+  <td style="color:#aaa">ds_datenpaket</td>
+  <td>Datenpaket</td>
+  <td><span class="behavior" style="background:#f7a44b22;color:#f7a44b">RANGED_BURST</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:36px;background:#43cea288"></div>
+    <span class="hp-val" style="color:#43cea2">40</span>
+  </div></td>
+  <td>175</td>
+  <td>9</td>
+  <td style="color:#888">2</td>
+</tr><tr>
+  <td style="color:#555">9</td>
+  <td style="color:#aaa">cl_ddos_kaskade</td>
+  <td>DDoS-Kaskade</td>
+  <td><span class="behavior" style="background:#7acfcf22;color:#7acfcf">PATROL_CHASE</span></td>
+  <td><div class="hp-bar-wrap">
+    <div class="hp-bar" style="width:24px;background:#43cea288"></div>
+    <span class="hp-val" style="color:#43cea2">27</span>
+  </div></td>
+  <td>210</td>
+  <td>18</td>
+  <td style="color:#888">5</td>
+</tr></tbody></table></div>
+</body></html>

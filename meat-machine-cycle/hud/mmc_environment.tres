@@ -1,0 +1,30 @@
+[gd_resource type="Environment" format=3 uid="uid://mmc_env_001"]
+
+[resource]
+background_mode = 0
+background_color = Color(0.0196, 0.0235, 0.047, 1)
+ambient_light_source = 0
+glow_enabled = true
+## Gewichte verschoben Richtung höhere Mip-Stufen → größerer, weicherer Halo.
+## Niedrige Stufen (1–2) liefern den scharfen Kern-Glow → reduziert für mehr Diffusion.
+## Hohe Stufen (5–7) liefern den breiten weichen Schein → stark angehoben.
+glow_levels/1 = 0.15
+glow_levels/2 = 0.35
+glow_levels/3 = 0.55
+glow_levels/4 = 0.7
+glow_levels/5 = 0.55
+glow_levels/6 = 0.35
+glow_levels/7 = 0.2
+## Gesamtintensität gesenkt — der Glow wird breiter/weicher, soll aber leiser leuchten.
+glow_intensity = 0.45
+glow_strength = 0.7
+glow_mix = 0.0
+glow_bloom = 0.0
+glow_blend_mode = 1
+## Threshold leicht angehoben — nur wirklich helle Pixel (HDR-Labels/Bars) bloomen.
+glow_hdr_threshold = 1.4
+glow_hdr_scale = 2.0
+glow_hdr_luminance_cap = 8.0
+## Tone-Adjustment komplett aus — verzerrte sonst Title/Menü-Kontrast.
+## HDR-Glow auf Labels mit modulate > 1.2 funktioniert weiterhin (über glow allein).
+adjustment_enabled = false

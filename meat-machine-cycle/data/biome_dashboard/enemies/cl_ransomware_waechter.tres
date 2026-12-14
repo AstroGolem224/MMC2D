@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3 uid="uid://brnw5vujoci6a"]
+
+[ext_resource type="Script" uid="uid://cpp5fa3a8cyvr" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_4wlg8"]
+
+[resource]
+script = ExtResource("1_4wlg8")
+class_name_ref = &"cl_ransomware_waechter"
+script_path = "res://scripts/enemies/cl_ransomware_waechter.gd"
+scene_path = "res://scenes/enemies/09_cloud/cl_ransomware_waechter.tscn"

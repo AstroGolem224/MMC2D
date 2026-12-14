@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3 uid="uid://bu0clk0gwf8mn"]
+
+[ext_resource type="Script" uid="uid://cpp5fa3a8cyvr" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_ob82y"]
+
+[resource]
+script = ExtResource("1_ob82y")
+class_name_ref = &"korruption_schild"
+script_path = "res://scripts/enemies/korruption_schild.gd"
+scene_path = "res://scenes/enemies/09_cloud/korruption_schild.tscn"

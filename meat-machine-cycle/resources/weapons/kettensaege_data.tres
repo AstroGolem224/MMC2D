@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://kettensaege_data_01"]
+
+[ext_resource type="Script" uid="uid://dr6vxm848e1xb" path="res://resources/weapon_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"kettensaegen_regenschirm"
+weapon_name = "Kettensägen-Regenschirm"
+flavor_text = "Schützt vor Regen. Und allem anderen."
+damage = 20.0
+fire_rate = 1.9
+range_distance = 65.0
+projectile_speed = 0.0
+weapon_type = 2
+attack_type = 3

@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3 uid="uid://co2_feuerloescher_scene_01"]
+
+[ext_resource type="Script" path="res://scripts/weapons/co2_feuerloescher_weapon.gd" id="1_script"]
+[ext_resource type="Resource" path="res://resources/weapons/co2_feuerloescher_data.tres" id="2_data"]
+
+[node name="Co2Feuerloescher" type="Node2D"]
+script = ExtResource("1_script")
+weapon_data = ExtResource("2_data")

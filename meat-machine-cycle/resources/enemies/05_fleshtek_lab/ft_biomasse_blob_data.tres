@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"ft_biomasse_blob"
+display_name = "Der Biomasse-Blob"
+behavior_type = 0
+max_health = 137.6
+damage_on_contact = 22.0
+move_speed = 90.0
+attack_range = 0.0
+attack_cooldown = 0.0
+experience_value = 8
+loot_weight = 1.5
+scene_path = ""
+projectile_scene = null
+description = "CHASE (Tank). Massiver fleischiger Panzer, der die ersten Treffer vollständig schluckt. Schild blockt 2 Treffer bevor der Blob echten HP-Schaden nimmt. Bricht der Schild, wird der Blob betäubt (Stun). Der Schild regeneriert sich nach 8 s von selbst wieder."
+spec_stats = "Entity Bible Base-Werte: 220 HP, 90 px/s Speed, 22 Kontakt-Schaden. Schild: 2 Treffer, Regen-Cooldown 8 s, Stun bei Schild-Bruch. Aktuelle max_health mit Difficulty-Multiplikator x1.4 skaliert."

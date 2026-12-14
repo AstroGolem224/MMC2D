@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="BossMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/boss_metadata.gd" id="1_foe2l"]
+
+[resource]
+script = ExtResource("1_foe2l")
+class_name_ref = &"merger_megalith_boss"
+script_path = "res://scripts/enemies/merger_megalith_boss.gd"
+scene_path = "res://scenes/enemies/03_ceo/merger_megalith_boss.tscn"

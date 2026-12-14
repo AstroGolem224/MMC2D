@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3 uid="uid://ddsdveem5eloh"]
+
+[ext_resource type="Script" uid="uid://cpp5fa3a8cyvr" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_m4w6u"]
+
+[resource]
+script = ExtResource("1_m4w6u")
+class_name_ref = &"ft_o_testsubjekt"
+script_path = "res://scripts/enemies/ft_o_testsubjekt.gd"
+scene_path = "res://scenes/enemies/07_fleshtek_outpost/ft_o_testsubjekt.tscn"

@@ -1,0 +1,18 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+*.bak
+
+# Build output
+/builds/
+/steam_output/
+
+# Editor / OS artifacts
+*.png~
+**/.directory
+
+# Bug-Pull lokale Secrets (service-role-key)
+tools/.env
+
+# graphify knowledge graph (auto-generiert via SessionStart-Hook)
+graphify-out/

@@ -1,0 +1,69 @@
+[gd_scene load_steps=14 format=3 uid="uid://der_chefkoch_boss_scene_01"]
+
+[ext_resource type="Script" path="res://scripts/enemies/der_chefkoch_boss.gd" id="1_boss"]
+[ext_resource type="Script" path="res://scripts/enemies/kantine_chefkoch.gd" id="2_chef"]
+[ext_resource type="Resource" path="res://resources/bosses/04_cafeteria/der_chefkoch_boss_data.tres" id="3_data"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="4_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="5_hurtbox"]
+[ext_resource type="Texture2D" path="res://assets/biomes/04_cafeteria/enemies/bosses/kantine_boss_01.png" id="6_cheftex"]
+[ext_resource type="Texture2D" path="res://assets/biomes/04_cafeteria/enemies/bosses/kantine_boss_cauldron_01.png" id="7_kesseltex"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_chef_body"]
+radius = 18.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_chef_hurt"]
+radius = 20.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_kessel_hurt"]
+radius = 26.0
+
+[node name="DerChefkochBoss" type="Node2D"]
+script = ExtResource("1_boss")
+
+[node name="Chefkoch" type="CharacterBody2D" parent="."]
+position = Vector2(0, 0)
+collision_layer = 4
+collision_mask = 5
+script = ExtResource("2_chef")
+enemy_category = 2
+enemy_data = ExtResource("3_data")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Chefkoch"]
+shape = SubResource("CircleShape2D_chef_body")
+
+[node name="Sprite" type="Sprite2D" parent="Chefkoch"]
+scale = Vector2(0.3302, 0.3302)
+texture = ExtResource("6_cheftex")
+
+[node name="HealthComponent" type="Node" parent="Chefkoch"]
+script = ExtResource("4_health")
+max_hp = 1800.0
+
+[node name="Hurtbox" type="Area2D" parent="Chefkoch"]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("5_hurtbox")
+is_player = false
+
+[node name="HurtboxShape" type="CollisionShape2D" parent="Chefkoch/Hurtbox"]
+shape = SubResource("CircleShape2D_chef_hurt")
+
+[node name="Kessel" type="Node2D" parent="."]
+position = Vector2(110, 40)
+
+[node name="Sprite" type="Sprite2D" parent="Kessel"]
+scale = Vector2(0.12, 0.12)
+texture = ExtResource("7_kesseltex")
+
+[node name="HealthComponent" type="Node" parent="Kessel"]
+script = ExtResource("4_health")
+max_hp = 900.0
+
+[node name="Hurtbox" type="Area2D" parent="Kessel"]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("5_hurtbox")
+is_player = false
+
+[node name="HurtboxShape" type="CollisionShape2D" parent="Kessel/Hurtbox"]
+shape = SubResource("CircleShape2D_kessel_hurt")

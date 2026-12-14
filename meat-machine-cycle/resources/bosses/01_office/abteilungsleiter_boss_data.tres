@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="BossData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/boss_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"abteilungsleiter_boss"
+display_name = "Der Abteilungsleiter (Boss)"
+behavior_type = 0
+max_health = 3000.0
+damage_on_contact = 18.0
+move_speed = 180.0
+attack_range = 90.0
+attack_cooldown = 1.2
+experience_value = 120
+loot_weight = 0.0
+scene_path = "res://scenes/enemies/01_office/abteilungsleiter_boss.tscn"
+projectile_scene = null
+boss_phase = 1
+phase_count = 2
+enrage_hp_threshold = 0.4
+enrage_speed_mult = 1.4
+enrage_damage_mult = 1.8
+special_ability_ids = []
+intro_dialog_id = ""
+death_dialog_id = ""

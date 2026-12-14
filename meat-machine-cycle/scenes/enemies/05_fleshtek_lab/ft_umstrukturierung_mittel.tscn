@@ -1,0 +1,87 @@
+[gd_scene load_steps=14 format=3 uid="uid://ft_umstruktur_mittel_01"]
+
+[ext_resource type="Script" path="res://scripts/enemies/ft_umstrukturierung.gd" id="1_script"]
+[ext_resource type="Resource" path="res://resources/enemies/05_fleshtek_lab/ft_umstrukturierung_mittel_data.tres" id="2_enemy_data"]
+[ext_resource type="Script" path="res://scripts/components/state_machine.gd" id="3_sm"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_idle.gd" id="4_idle"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_chase.gd" id="5_chase"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_dead.gd" id="6_dead"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="7_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="8_hurtbox"]
+[ext_resource type="Texture2D" path="res://assets/biomes/05_fleshtek_lab/enemies/trash/ft_umstrukturierung_g_m_s.png" id="9_sheet"]
+[ext_resource type="Script" path="res://scripts/enemies/enemy_sprite.gd" id="10_sprite"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/05_fleshtek_lab/ft_umstrukturierung_klein.tscn" id="11_spawn"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_attack_melee.gd" id="12_attack"]
+[ext_resource type="Script" path="res://scripts/components/hitbox.gd" id="13_hitbox"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 9.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 11.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hit"]
+radius = 11.0
+
+[node name="FtUmstrukturierungMittel" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_script")
+enemy_category = 0
+enemy_data = ExtResource("2_enemy_data")
+spawn_scene = ExtResource("11_spawn")
+spawn_count = 2
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+scale = Vector2(0.58640, 0.58640)
+modulate = Color(0.4, 1.0, 0.4, 1.0)
+texture = ExtResource("9_sheet")
+hframes = 3
+vframes = 1
+frame = 1
+script = ExtResource("10_sprite")
+
+[node name="StateMachine" type="Node" parent="."]
+script = ExtResource("3_sm")
+
+[node name="Idle" type="Node" parent="StateMachine"]
+script = ExtResource("4_idle")
+detection_range = 280.0
+
+[node name="Chase" type="Node" parent="StateMachine"]
+script = ExtResource("5_chase")
+
+[node name="Attack" type="Node" parent="StateMachine"]
+script = ExtResource("12_attack")
+
+[node name="Dead" type="Node" parent="StateMachine"]
+script = ExtResource("6_dead")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("7_health")
+max_hp = 35.0
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("8_hurtbox")
+is_player = false
+
+[node name="HurtboxShape" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")
+
+[node name="Hitbox" type="Area2D" parent="."]
+collision_layer = 64
+collision_mask = 8
+monitoring = false
+monitorable = false
+script = ExtResource("13_hitbox")
+source_is_player = false
+damage = 10.0
+knockback_force = 80.0
+
+[node name="HitboxShape" type="CollisionShape2D" parent="Hitbox"]
+shape = SubResource("CircleShape2D_hit")

@@ -1,0 +1,15 @@
+{
+	"folders": [
+		{
+			"name": "Meat Machine Cycle (Godot)",
+			"path": "meat-machine-cycle"
+		},
+		{
+			"name": "MMC Repo",
+			"path": "."
+		}
+	],
+	"settings": {
+		"godotTools.editorPath.godot4": "/usr/bin/godot"
+	}
+}

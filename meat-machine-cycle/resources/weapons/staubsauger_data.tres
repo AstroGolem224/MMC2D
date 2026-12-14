@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=3 format=3]
+
+[ext_resource type="Script" uid="uid://dr6vxm848e1xb" path="res://resources/weapon_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/staubsauger_projectile.tscn" id="2_proj"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"staubsauger"
+weapon_name = "Staubsauger"
+flavor_text = "Saugt Gegner in Schrottteile."
+damage = 5.0
+fire_rate = 3.5
+range_distance = 320.0
+projectile_speed = 400.0
+projectile_scene = ExtResource("2_proj")

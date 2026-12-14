@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="CharacterData" load_steps=3 format=3 uid="uid://kosta_data_01"]
+
+[ext_resource type="Script" path="res://scripts/core/character_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/characters/kosta/kosta_profile.png" id="2_portrait"]
+
+[resource]
+script = ExtResource("1_script")
+character_name = "Kosta"
+character_id = "kosta"
+max_health = 85
+movement_speed = 155
+base_damage = 9
+pickup_radius = 60
+crit_chance = 0.1
+crit_multiplier = 1.5
+dodge_chance = 0.02
+armor = 4.0
+portrait_texture = ExtResource("2_portrait")
+passive_damage_mult = 1.0
+passive_luck = 0.15
+passive_xp_mult = 1.25
+description = "Findet immer den besten Kaffee. Und die besten Upgrades."
+flavor_text = "\"Kaffee ist keine Droge, es ist ein KPI. Und ich uebertreffe ihn jeden Morgen.\""
+unlock_requirement = "5 Runs abschließen"
+is_unlocked = false
+scene_path = "res://scenes/characters/kosta.tscn"
+passive_ability_id = "praktikanten_glueck"
+starting_weapon_id = "spreadsheet"
+spritesheet_path = "res://assets/characters/kosta/kosta_der_praktikant_spritesheet15.png"
+card_sprite_path = "res://assets/characters/kosta/kosta_der_praktikant.png"
+sprite_hframes = 4
+sprite_vframes = 4
+sprite_total_frames = 15
+preferred_tags = []

@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_nbwsa"]
+
+[resource]
+script = ExtResource("1_nbwsa")
+class_name_ref = &"ds_datenpaket"
+script_path = "res://scripts/enemies/ds_datenpaket.gd"
+scene_path = "res://scenes/enemies/09_cloud/ds_datenpaket.tscn"

@@ -1,0 +1,83 @@
+[gd_scene load_steps=13 format=3 uid="uid://office_drone"]
+
+[ext_resource type="Script" path="res://scripts/enemies/enemy_base.gd" id="1_script"]
+[ext_resource type="Resource" path="res://resources/enemies/01_office/office_drone_data.tres" id="9_enemy_data"]
+[ext_resource type="Script" path="res://scripts/components/state_machine.gd" id="2_sm"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_idle.gd" id="3_idle"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_chase.gd" id="4_chase"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_attack_melee.gd" id="5_attack"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_dead.gd" id="6_dead"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="7_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="8_hurtbox"]
+[ext_resource type="Script" path="res://scripts/components/hitbox.gd" id="10_hitbox"]
+[ext_resource type="Texture2D" path="res://assets/biomes/01_office/enemies/trash/office_drone/office_drone_walk_4x4_256.png" id="11_sheet"]
+[ext_resource type="Script" path="res://scripts/enemies/office_drone_sprite.gd" id="12_sprite"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 14.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 16.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hit"]
+radius = 16.0
+
+[node name="OfficeDrone" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_script")
+enemy_category = 0
+enemy_data = ExtResource("9_enemy_data")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+scale = Vector2(0.733, 0.733)
+texture = ExtResource("11_sheet")
+hframes = 4
+vframes = 4
+frame = 0
+script = ExtResource("12_sprite")
+
+[node name="StateMachine" type="Node" parent="."]
+script = ExtResource("2_sm")
+
+[node name="Idle" type="Node" parent="StateMachine"]
+script = ExtResource("3_idle")
+detection_range = 200.0
+
+[node name="Chase" type="Node" parent="StateMachine"]
+script = ExtResource("4_chase")
+
+[node name="Attack" type="Node" parent="StateMachine"]
+script = ExtResource("5_attack")
+
+[node name="Dead" type="Node" parent="StateMachine"]
+script = ExtResource("6_dead")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("7_health")
+max_hp = 37.5
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("8_hurtbox")
+is_player = false
+
+[node name="HurtboxShape" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")
+
+[node name="Hitbox" type="Area2D" parent="."]
+collision_layer = 64
+collision_mask = 8
+monitoring = false
+monitorable = false
+script = ExtResource("10_hitbox")
+source_is_player = false
+damage = 8.0
+knockback_force = 80.0
+
+[node name="HitboxShape" type="CollisionShape2D" parent="Hitbox"]
+shape = SubResource("CircleShape2D_hit")

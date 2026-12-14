@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="BossData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/boss_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"server_cloud_boss_p1"
+display_name = "Die Korruption"
+behavior_type = 0
+max_health = 15000.0
+damage_on_contact = 22.0
+move_speed = 48.0
+attack_range = 0.0
+attack_cooldown = 0.0
+experience_value = 0
+loot_weight = 0.0
+scene_path = "res://scenes/enemies/09_cloud/server_cloud_boss_p1.tscn"
+projectile_scene = null
+boss_phase = 1
+phase_count = 1
+enrage_hp_threshold = 0.3
+enrage_speed_mult = 1.5
+enrage_damage_mult = 1.5
+special_ability_ids = []
+intro_dialog_id = ""
+death_dialog_id = ""

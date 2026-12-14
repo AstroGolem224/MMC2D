@@ -1,0 +1,145 @@
+## der_fitnessinstruktor_boss.gd
+## Boss coordinator for Der Fitnessinstruktor.
+## Manages CARDIO / MORPH / STRENGTH phase cycle.
+## Spawns kettlebells, triggers groundwaves. Handles EventBus.boss_died on death.
+class_name DerFitnessinstruktorBoss
+extends Node2D
+
+@onready var _instruktor: GymFitnessinstruktor = $Fitnessinstruktor
+@onready var _boss_sprite: Sprite2D = $Fitnessinstruktor/Sprite
+
+const FRAME_INTERVAL: float = 0.125
+var _anim_timer: float = 0.0
+
+const CARDIO_DURATION: float = 12.0
+const MORPH_DURATION: float = 1.5
+const STRENGTH_DURATION: float = 8.0
+
+const CARDIO_DURATION_FAST: float = 9.0
+const MORPH_DURATION_FAST: float = 1.2
+const STRENGTH_DURATION_FAST: float = 6.0
+
+const KETTLEBELL_SPEED: float = 220.0
+const KETTLEBELL_DAMAGE: float = 22.0
+const KETTLEBELL_COUNT: int = 3
+const GROUNDWAVE_RADIUS: float = 200.0
+const GROUNDWAVE_DAMAGE: float = 60.0
+const GROUNDWAVE_KNOCKBACK: float = 400.0
+
+var _phase_timer: float = 0.0
+var _fast_mode: bool = false  ## Activated at 50% HP
+
+
+func _ready() -> void:
+	_instruktor.fitnessinstruktor_died.connect(_on_instruktor_died)
+	_instruktor.kettlebell_fired.connect(_on_kettlebell_fired)
+	_instruktor.groundwave_triggered.connect(_on_groundwave_triggered)
+	_instruktor.health_component.health_changed.connect(_on_health_changed)
+	if EventBus and _instruktor.health_component:
+		EventBus.boss_spawned.emit(_instruktor, _instruktor.health_component.max_hp, "DER FITNESSINSTRUKTOR")
+	_begin_cardio()
+
+
+func _process(delta: float) -> void:
+	_tick_sprite_anim(delta)
+	if _instruktor.get("_maximalpuls_active"):
+		return  ## Maximalpuls handles itself
+
+	_phase_timer += delta
+	var cardio_t := CARDIO_DURATION_FAST if _fast_mode else CARDIO_DURATION
+	var morph_t := MORPH_DURATION_FAST if _fast_mode else MORPH_DURATION
+	var strength_t := STRENGTH_DURATION_FAST if _fast_mode else STRENGTH_DURATION
+
+	match _instruktor._phase:
+		GymFitnessinstruktor.Phase.CARDIO:
+			if _phase_timer >= cardio_t:
+				_phase_timer = 0.0
+				_begin_morph(GymFitnessinstruktor.Phase.STRENGTH)
+		GymFitnessinstruktor.Phase.MORPH:
+			if _phase_timer >= morph_t:
+				_phase_timer = 0.0
+				_instruktor.set_phase(_instruktor.get("_morph_target"))
+		GymFitnessinstruktor.Phase.STRENGTH:
+			if _phase_timer >= strength_t:
+				_phase_timer = 0.0
+				_begin_morph(GymFitnessinstruktor.Phase.CARDIO)
+
+
+func _begin_cardio() -> void:
+	_instruktor.set_phase(GymFitnessinstruktor.Phase.CARDIO)
+
+
+func _begin_morph(next_phase: GymFitnessinstruktor.Phase) -> void:
+	_instruktor.set("_morph_target", next_phase)
+	_instruktor.set_phase(GymFitnessinstruktor.Phase.MORPH)
+
+
+func _on_kettlebell_fired(target_pos: Vector2) -> void:
+	for i in range(KETTLEBELL_COUNT):
+		var spread := (float(i) - 1.0) * 0.35
+		var base_dir := (_instruktor.global_position.direction_to(target_pos)).rotated(spread)
+		_spawn_kettlebell(base_dir)
+
+
+func _spawn_kettlebell(dir: Vector2) -> void:
+	var kb := Area2D.new()
+	var shape := CircleShape2D.new()
+	shape.radius = 14.0
+	var col := CollisionShape2D.new()
+	col.shape = shape
+	kb.add_child(col)
+	kb.collision_layer = 0
+	kb.collision_mask = 1
+	var vel := dir * KETTLEBELL_SPEED
+	kb.set_meta("velocity", vel)
+	kb.set_meta("damage", KETTLEBELL_DAMAGE * _instruktor.outgoing_damage_multiplier)
+	if not EnemyBase.spawn_into_scene(get_tree(), kb):
+		return
+	kb.global_position = _instruktor.global_position
+	kb.body_entered.connect(func(body: Node) -> void:
+		if body.is_in_group("player"):
+			## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
+			if body.has_method("take_damage"):
+				body.take_damage(kb.get_meta("damage"), kb)
+		kb.queue_free()
+	)
+	## Move kettlebell via script tween
+	var tween := kb.create_tween()
+	tween.tween_property(kb, "global_position",
+		kb.global_position + dir * 800.0, 800.0 / KETTLEBELL_SPEED)
+	tween.tween_callback(kb.queue_free)
+
+
+func _on_groundwave_triggered() -> void:
+	var player := PlayerQueryCache.get_player()
+	if not player:
+		return
+	var dist := _instruktor.global_position.distance_to(player.global_position)
+	if dist <= GROUNDWAVE_RADIUS:
+		## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
+		if player.has_method("take_damage"):
+			player.take_damage(GROUNDWAVE_DAMAGE * _instruktor.outgoing_damage_multiplier, _instruktor)
+		var dir := (player.global_position - _instruktor.global_position).normalized()
+		if player.get("velocity") != null:
+			player.velocity += dir * GROUNDWAVE_KNOCKBACK
+
+
+func _on_health_changed(_old: float, current: float, max_hp: float) -> void:
+	if EventBus:
+		EventBus.boss_hp_changed.emit(current, max_hp)
+	if not _fast_mode and current / max_hp <= 0.5:
+		_fast_mode = true
+
+
+func _on_instruktor_died() -> void:
+	EventBus.boss_died.emit()
+	queue_free()
+
+
+func _tick_sprite_anim(delta: float) -> void:
+	if not is_instance_valid(_boss_sprite):
+		return
+	_anim_timer += delta
+	if _anim_timer >= FRAME_INTERVAL:
+		_anim_timer -= FRAME_INTERVAL
+		_boss_sprite.frame = (_boss_sprite.frame + 1) % (_boss_sprite.hframes * _boss_sprite.vframes)

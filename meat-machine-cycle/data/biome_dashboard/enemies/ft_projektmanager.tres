@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_0htd8"]
+
+[resource]
+script = ExtResource("1_0htd8")
+class_name_ref = &"ft_projektmanager"
+script_path = "res://scripts/enemies/ft_projektmanager.gd"
+scene_path = "res://scenes/enemies/05_fleshtek_lab/ft_projektmanager.tscn"
+combat_type = 3
+size_class = 1
+difficulty_tier = 0
+tags = PackedStringArray("support", "buff-aura", "fleshtek")
+notes = "Buff-Giver der FleshTek-Fraktion. Greift selbst nicht an, sondern boostet Verbündete in 200 px Aura (+25 % Speed, +20 % Damage). Priorisiert eliminieren, sonst skalieren alle anderen Mob-Werte."

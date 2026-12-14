@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="ObjectMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/object_metadata.gd" id="1_7s701"]
+
+[resource]
+script = ExtResource("1_7s701")
+id = &"ft_object_specimen_jar"
+asset_path = "res://assets/biomes/05_fleshtek_lab/tiles/slices/ft_object_specimen_jar.png"
+home_biomes = PackedStringArray("fleshtek")

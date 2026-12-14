@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3 uid="uid://2wf5quy7t7om"]
+
+[ext_resource type="Script" uid="uid://cpp5fa3a8cyvr" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_xgbv0"]
+
+[resource]
+script = ExtResource("1_xgbv0")
+class_name_ref = &"ft_o_kortex_glob"
+script_path = "res://scripts/enemies/ft_o_kortex_glob.gd"
+scene_path = "res://scenes/enemies/07_fleshtek_outpost/ft_o_kortex_glob.tscn"

@@ -1,0 +1,198 @@
+[gd_scene load_steps=7 format=3 uid="uid://pause_menu_ui"]
+
+[ext_resource type="Script" path="res://scripts/ui/pause_menu_controller.gd" id="1_script"]
+[ext_resource type="FontFile" path="res://assets/fonts/genos_regular.ttf" id="2_font"]
+
+[sub_resource type="StyleBoxFlat" id="SB_modal"]
+bg_color = Color(0.047, 0.071, 0.094, 0.96)
+border_color = Color(0.055, 0.91, 0.957, 0.25)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_left = 6
+corner_radius_bottom_right = 6
+content_margin_left = 48.0
+content_margin_right = 48.0
+content_margin_top = 40.0
+content_margin_bottom = 40.0
+
+[sub_resource type="StyleBoxFlat" id="SB_btn"]
+bg_color = Color(0.031, 0.051, 0.075, 0.80)
+border_color = Color(0.055, 0.91, 0.957, 0.20)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_left = 4
+corner_radius_bottom_right = 4
+content_margin_left = 32.0
+content_margin_right = 32.0
+content_margin_top = 10.0
+content_margin_bottom = 10.0
+
+[sub_resource type="StyleBoxFlat" id="SB_btn_hover"]
+bg_color = Color(0.055, 0.91, 0.957, 0.10)
+border_color = Color(0.055, 0.91, 0.957, 0.80)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+shadow_color = Color(0.055, 0.91, 0.957, 0.35)
+shadow_size = 10
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_left = 4
+corner_radius_bottom_right = 4
+content_margin_left = 32.0
+content_margin_right = 32.0
+content_margin_top = 10.0
+content_margin_bottom = 10.0
+
+[sub_resource type="StyleBoxFlat" id="SB_btn_pressed"]
+bg_color = Color(0.055, 0.91, 0.957, 0.18)
+border_color = Color(0.055, 0.91, 0.957, 1.0)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_left = 4
+corner_radius_bottom_right = 4
+content_margin_left = 32.0
+content_margin_right = 32.0
+content_margin_top = 10.0
+content_margin_bottom = 10.0
+
+[node name="PauseMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+process_mode = 3
+script = ExtResource("1_script")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.035, 0.05, 0.78)
+mouse_filter = 0
+
+[node name="Modal" type="PanelContainer" parent="."]
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -210.0
+offset_top = -240.0
+offset_right = 210.0
+offset_bottom = 292.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("SB_modal")
+
+[node name="VBox" type="VBoxContainer" parent="Modal"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Modal/VBox"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 52
+theme_override_colors/font_color = Color(0.055, 0.91, 0.957, 1.0)
+text = "// PAUSE //"
+horizontal_alignment = 1
+
+[node name="Separator" type="HSeparator" parent="Modal/VBox"]
+layout_mode = 2
+modulate = Color(0.055, 0.91, 0.957, 0.3)
+
+[node name="StatsLabel" type="Label" parent="Modal/VBox"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.55, 0.54, 0.51, 1.0)
+text = "ZEIT  00:00     KILLS  0     LEVEL  1"
+horizontal_alignment = 1
+
+[node name="Separator2" type="HSeparator" parent="Modal/VBox"]
+layout_mode = 2
+modulate = Color(0.055, 0.91, 0.957, 0.15)
+
+[node name="ResumeButton" type="Button" parent="Modal/VBox"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 26
+theme_override_colors/font_color = Color(0.878, 0.867, 0.835, 1.0)
+theme_override_colors/font_hover_color = Color(0.055, 0.91, 0.957, 1.0)
+theme_override_colors/font_pressed_color = Color(0.055, 0.91, 0.957, 1.0)
+theme_override_styles/normal = SubResource("SB_btn")
+theme_override_styles/hover = SubResource("SB_btn_hover")
+theme_override_styles/pressed = SubResource("SB_btn_pressed")
+text = "WEITER"
+
+[node name="RestartButton" type="Button" parent="Modal/VBox"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 26
+theme_override_colors/font_color = Color(0.878, 0.867, 0.835, 1.0)
+theme_override_colors/font_hover_color = Color(0.055, 0.91, 0.957, 1.0)
+theme_override_colors/font_pressed_color = Color(0.055, 0.91, 0.957, 1.0)
+theme_override_styles/normal = SubResource("SB_btn")
+theme_override_styles/hover = SubResource("SB_btn_hover")
+theme_override_styles/pressed = SubResource("SB_btn_pressed")
+text = "NEUSTART"
+
+[node name="OptionsButton" type="Button" parent="Modal/VBox"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 26
+theme_override_colors/font_color = Color(0.878, 0.867, 0.835, 1.0)
+theme_override_colors/font_hover_color = Color(0.055, 0.91, 0.957, 1.0)
+theme_override_colors/font_pressed_color = Color(0.055, 0.91, 0.957, 1.0)
+theme_override_styles/normal = SubResource("SB_btn")
+theme_override_styles/hover = SubResource("SB_btn_hover")
+theme_override_styles/pressed = SubResource("SB_btn_pressed")
+text = "OPTIONEN"
+
+[node name="QuitButton" type="Button" parent="Modal/VBox"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 26
+theme_override_colors/font_color = Color(0.878, 0.867, 0.835, 1.0)
+theme_override_colors/font_hover_color = Color(0.055, 0.91, 0.957, 1.0)
+theme_override_colors/font_pressed_color = Color(0.055, 0.91, 0.957, 1.0)
+theme_override_styles/normal = SubResource("SB_btn")
+theme_override_styles/hover = SubResource("SB_btn_hover")
+theme_override_styles/pressed = SubResource("SB_btn_pressed")
+text = "HAUPTMENÜ"
+
+[node name="QuitDesktopButton" type="Button" parent="Modal/VBox"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 26
+theme_override_colors/font_color = Color(0.8, 0.35, 0.35, 1.0)
+theme_override_colors/font_hover_color = Color(1.0, 0.45, 0.45, 1.0)
+theme_override_colors/font_pressed_color = Color(1.0, 0.45, 0.45, 1.0)
+theme_override_styles/normal = SubResource("SB_btn")
+theme_override_styles/hover = SubResource("SB_btn_hover")
+theme_override_styles/pressed = SubResource("SB_btn_pressed")
+text = "BEENDEN"
+
+[connection signal="pressed" from="Modal/VBox/ResumeButton" to="." method="_on_resume_pressed"]
+[connection signal="pressed" from="Modal/VBox/RestartButton" to="." method="_on_restart_pressed"]
+[connection signal="pressed" from="Modal/VBox/OptionsButton" to="." method="_on_options_pressed"]
+[connection signal="pressed" from="Modal/VBox/QuitButton" to="." method="_on_quit_to_menu_pressed"]
+[connection signal="pressed" from="Modal/VBox/QuitDesktopButton" to="." method="_on_quit_game_pressed"]

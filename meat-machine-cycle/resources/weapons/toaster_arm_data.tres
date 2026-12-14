@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://caaol2wsxo1vo"]
+
+[ext_resource type="Script" uid="uid://dr6vxm848e1xb" path="res://resources/weapon_data.gd" id="1_script"]
+[ext_resource type="PackedScene" uid="uid://toast_spreadsheet_pj" path="res://scenes/weapons/toast_spreadsheet.tscn" id="2_proj"]
+[ext_resource type="Resource" path="res://resources/status_effects/toaster_burn_data.tres" id="3_burn"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"toaster_arm"
+weapon_name = "Toaster Arm"
+flavor_text = "Ihr Toaster-Arm-Upgrade wurde genehmigt. Garantie erlischt bei Nutzung als Flammenwerfer. Oder als Toaster."
+damage = 5.0
+fire_rate = 3.0
+range_distance = 400.0
+projectile_speed = 500.0
+projectile_scene = ExtResource("2_proj")
+status_effect = ExtResource("3_burn")
+status_chance = 1.0

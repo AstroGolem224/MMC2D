@@ -1,0 +1,21 @@
+[gd_scene load_steps=3 format=3 uid="uid://locher_sg_proj_01"]
+
+[ext_resource type="Script" path="res://scripts/weapons/locher_shotgun_projectile.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/weapons/sliced_projectiles/p2_matrix_a/wpn_proj_locher.png" id="2_tex"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_1"]
+radius = 5.0
+
+[node name="LocherShotgunProjectile" type="Area2D"]
+collision_layer = 0
+collision_mask = 0
+script = ExtResource("1_script")
+speed = 450.0
+max_distance = 220.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_1")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture = ExtResource("2_tex")
+scale = Vector2(0.0409, 0.0409)

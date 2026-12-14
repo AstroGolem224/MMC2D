@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://ausbildungsleiter_data_01"]
+
+[ext_resource type="Script" path="res://resources/weapon_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"ausbildungsleiter"
+weapon_name = "Der Ausbildungsleiter"
+flavor_text = "Paragraph 12c: Praktikanten sind kein Personal. Verluste werden nicht gemeldet."
+damage = 12.0
+fire_rate = 0.6
+range_distance = 300.0
+weapon_type = 5
+attack_type = 2

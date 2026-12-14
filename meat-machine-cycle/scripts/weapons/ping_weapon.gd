@@ -1,0 +1,87 @@
+class_name PingWeapon
+extends WeaponBase
+## Ping — Ranged + MARKED Status. Null-Synergie: +20% DMG auf markierte Ziele.
+
+const _MARKED_DATA := preload("res://resources/status_effects/marked_status.tres")
+const MARK_BONUS   := 1.20
+const BEAM_MAX_DIST := 700.0
+
+
+func _find_beam_end_distance(direction: Vector2) -> float:
+	var beam_end := BEAM_MAX_DIST
+	var half_angle := deg_to_rad(15.0)
+	for enemy in EnemyQueryCache.get_enemies():
+		if not is_instance_valid(enemy) or not enemy is Node2D:
+			continue
+		var to_e := _owner_body.global_position.direction_to((enemy as Node2D).global_position)
+		var dist := _owner_body.global_position.distance_to((enemy as Node2D).global_position)
+		# SWARM-BUG-70: absf — angle_to ist signiert, sonst matcht die gesamte negative Halbebene.
+		if dist < beam_end and absf(direction.angle_to(to_e)) < half_angle:
+			beam_end = dist
+	return beam_end
+
+func _draw_beam_vfx(direction: Vector2) -> void:
+	if not _owner_body:
+		return
+	
+	var beam_end := _find_beam_end_distance(direction)
+	
+	var vfx := Node2D.new()
+	if not SceneHelper.spawn_into_scene(get_tree(), vfx):
+		return  # R3-STAB-02: Szenenwechsel-sicher
+	vfx.global_position = _owner_body.global_position
+	vfx.z_index = 3
+	var end_pt := direction.normalized() * beam_end
+	vfx.set_meta("ep", end_pt)
+	var peak_alpha := 0.5 * SettingsManager.get_vfx_alpha()
+	vfx.modulate.a = peak_alpha
+	var _draw_beam := func() -> void:
+		var ep: Vector2 = vfx.get_meta("ep", Vector2.RIGHT * 100.0)
+		vfx.draw_line(Vector2.ZERO, ep, Color(0.4, 0.9, 1.0, 0.35), 5.0)
+		vfx.draw_line(Vector2.ZERO, ep, Color(0.6, 1.0, 1.0, 1.0), 1.5)
+	vfx.draw.connect(_draw_beam)
+	vfx.queue_redraw()
+	var tw := vfx.create_tween()
+	tw.tween_property(vfx, "modulate:a", 0.0, 0.10)
+	tw.tween_callback(vfx.queue_free)
+
+
+func _fire_impl(direction: Vector2) -> void:
+	if not weapon_data or not _owner_body:
+		return
+	var st = _owner_body.get("stats")
+	var effective_dmg := weapon_data.damage
+	if st:
+		var result := DamageCalculator.calculate(
+			weapon_data.damage, 1.0, WeaponBase.get_effective_damage_multiplier(st),
+			0.0, st.get_effective_crit_chance(), st.crit_multiplier
+		)
+		effective_dmg = result["damage"]
+	var count: int = 1
+	var pierce: int = 0
+	var split: int = 0
+	if st:
+		count  = st.projectile_count
+		pierce = st.projectile_pierce
+		split  = st.projectile_split
+	_draw_beam_vfx(direction)
+	for i in range(count):
+		var spread_angle: float = 0.0
+		if i > 0:
+			var side := 1 if (i % 2 == 1) else -1
+			spread_angle = side * ((i + 1) >> 1) * deg_to_rad(12.0)
+		var dir := direction.rotated(spread_angle)
+		var proj: Node2D = weapon_data.projectile_scene.instantiate()
+		if not SceneHelper.spawn_into_scene(get_tree(), proj):
+			return  # R3-STAB-02: Szenenwechsel-sicher
+		proj.global_position = global_position
+		# Null-Synergie: pruefen ob Ziel bereits MARKED ist
+		if st and st.passive_ability_id == "datenexfiltration":
+			# Schaden-Bonus wird in _on_hit injiziert ueber is_null_player-Flag
+			if "is_null_player" in proj:
+				proj.set("is_null_player", true)
+		if proj.has_method("launch"):
+			proj.launch(dir, effective_dmg, weapon_data.projectile_speed, pierce, split, weapon_data.projectile_scene)
+		# Status MARKED automatisch setzen (status_effect in weapon_data)
+		if proj.has_method("set_status"):
+			proj.set_status(_MARKED_DATA, 1.0)

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"clipboard_karen"
+display_name = "Clipboard Karen"
+behavior_type = 4
+max_health = 44.0
+damage_on_contact = 6.4
+move_speed = 100.0
+attack_range = 200.0
+attack_cooldown = 3.0
+experience_value = 10
+loot_weight = 0.6
+scene_path = ""
+projectile_scene = null

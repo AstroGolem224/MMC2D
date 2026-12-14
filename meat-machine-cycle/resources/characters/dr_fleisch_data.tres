@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="CharacterData" load_steps=3 format=3 uid="uid://cnq1wvysqmj0m"]
+
+[ext_resource type="Script" path="res://scripts/core/character_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/characters/dr_fleisch/dr_fleisch_profile.png" id="2_portrait"]
+
+[resource]
+script = ExtResource("1_script")
+character_name = "Dr. Fleisch"
+character_id = "dr_fleisch"
+max_health = 110
+movement_speed = 130
+base_damage = 8
+pickup_radius = 55
+crit_chance = 0.05
+crit_multiplier = 1.5
+dodge_chance = 0.0
+armor = 8.0
+portrait_texture = ExtResource("2_portrait")
+passive_damage_mult = 1.0
+passive_luck = 0.0
+passive_xp_mult = 1.0
+description = "War mal Chirurg. Jetzt upgradet er sich selbst."
+flavor_text = "\"Die Anamnese lautet: Ich bin der Patient. Die Prognose: befriedigend. OP-Bericht folgt.\""
+unlock_requirement = "Sammle 20 einzigartige Upgrades"
+is_unlocked = false
+scene_path = "res://scenes/characters/dr_fleisch.tscn"
+passive_ability_id = "organisch"
+starting_weapon_id = "biohazard_spitter"
+spritesheet_path = "res://assets/characters/dr_fleisch/dr_fleisch_spritesheet15.png"
+card_sprite_path = "res://assets/characters/dr_fleisch/dr_fleisch.png"
+sprite_hframes = 4
+sprite_vframes = 4
+sprite_total_frames = 15
+preferred_tags = []

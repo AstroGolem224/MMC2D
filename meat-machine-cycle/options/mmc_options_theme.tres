@@ -1,0 +1,123 @@
+[gd_resource type="Theme" load_steps=10 format=3 uid="uid://mmc_opts_theme_001"]
+
+; ════════════════════════════════════════════════════════════════════
+; MMC OPTIONS THEME — Re-uses HUD-Fonts aus res://hud/fonts/
+; ════════════════════════════════════════════════════════════════════
+
+[ext_resource type="FontFile" path="res://hud/fonts/Orbitron-Bold.ttf" id="font_orbitron"]
+[ext_resource type="FontFile" path="res://hud/fonts/ShareTechMono-Regular.ttf" id="font_mono"]
+[ext_resource type="FontFile" path="res://hud/fonts/Rajdhani-SemiBold.ttf" id="font_rajdhani"]
+
+[sub_resource type="StyleBoxFlat" id="sb_panel"]
+bg_color = Color(0.04, 0.055, 0.11, 0.82)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.152, 0.898, 1, 0.55)
+shadow_color = Color(0.152, 0.898, 1, 0.2)
+shadow_size = 18
+content_margin_left = 20.0
+content_margin_right = 20.0
+content_margin_top = 16.0
+content_margin_bottom = 16.0
+
+[sub_resource type="StyleBoxFlat" id="sb_btn_normal"]
+bg_color = Color(0.04, 0.055, 0.11, 0.6)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.152, 0.898, 1, 0.3)
+content_margin_left = 14.0
+content_margin_right = 14.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="sb_btn_hover"]
+bg_color = Color(0.08, 0.13, 0.18, 0.9)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.152, 0.898, 1, 0.8)
+shadow_color = Color(0.152, 0.898, 1, 0.5)
+shadow_size = 8
+content_margin_left = 14.0
+content_margin_right = 14.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="sb_btn_pressed"]
+bg_color = Color(0.25, 0.04, 0.18, 0.95)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.168, 0.839, 1)
+shadow_color = Color(1, 0.168, 0.839, 0.6)
+shadow_size = 10
+content_margin_left = 14.0
+content_margin_right = 14.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="sb_slider_bg"]
+bg_color = Color(0, 0.078, 0.118, 0.9)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.152, 0.898, 1, 0.3)
+
+[sub_resource type="StyleBoxFlat" id="sb_slider_grab"]
+bg_color = Color(1, 0.168, 0.839, 1)
+shadow_color = Color(1, 0.168, 0.839, 0.7)
+shadow_size = 8
+
+[sub_resource type="StyleBoxFlat" id="sb_input"]
+bg_color = Color(0, 0.078, 0.118, 0.8)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.152, 0.898, 1, 0.45)
+content_margin_left = 12.0
+content_margin_right = 12.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+
+[resource]
+default_font = ExtResource("font_orbitron")
+default_font_size = 36
+
+Label/colors/font_color = Color(0.916, 0.965, 1, 1)
+Label/fonts/font = ExtResource("font_orbitron")
+Label/font_sizes/font_size = 36
+
+PanelContainer/styles/panel = SubResource("sb_panel")
+
+Button/styles/normal = SubResource("sb_btn_normal")
+Button/styles/hover = SubResource("sb_btn_hover")
+Button/styles/pressed = SubResource("sb_btn_pressed")
+Button/colors/font_color = Color(0.43, 0.48, 0.6, 1)
+Button/colors/font_hover_color = Color(0.152, 0.898, 1, 1)
+Button/colors/font_pressed_color = Color(1, 1, 1, 1)
+Button/fonts/font = ExtResource("font_orbitron")
+Button/font_sizes/font_size = 36
+
+CheckButton/colors/font_color = Color(0.916, 0.965, 1, 1)
+
+OptionButton/styles/normal = SubResource("sb_input")
+OptionButton/colors/font_color = Color(0.916, 0.965, 1, 1)
+OptionButton/fonts/font = ExtResource("font_mono")
+OptionButton/font_sizes/font_size = 32
+
+LineEdit/styles/normal = SubResource("sb_input")
+LineEdit/colors/font_color = Color(0.916, 0.965, 1, 1)
+LineEdit/fonts/font = ExtResource("font_mono")
+LineEdit/font_sizes/font_size = 32
+
+HSlider/styles/slider = SubResource("sb_slider_bg")
+HSlider/styles/grabber_area = SubResource("sb_slider_grab")
+HSlider/styles/grabber_area_highlight = SubResource("sb_slider_grab")

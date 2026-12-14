@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=3 uid="uid://intern_minion_01"]
+
+[ext_resource type="Script" path="res://scripts/weapons/intern_minion.gd" id="1_script"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 12.0
+
+[node name="InternMinion" type="CharacterBody2D" groups=["ally", "intern_minion"]]
+collision_layer = 2
+collision_mask = 5
+script = ExtResource("1_script")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")

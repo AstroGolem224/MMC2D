@@ -1,0 +1,36 @@
+[gd_scene load_steps=6 format=3 uid="uid://korruption_schild_01"]
+
+[ext_resource type="Script" path="res://scripts/enemies/korruption_schild.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="3_hurtbox"]
+[ext_resource type="Texture2D" path="res://assets/biomes/09_cloud/enemies/trash/cl_trash_corrupted_protocol_3x3_256.png" id="4_tex"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 22.0
+
+[node name="KorruptionSchild" type="CharacterBody2D"]
+collision_layer = 0
+collision_mask = 0
+script = ExtResource("1_script")
+enemy_category = 2
+
+[node name="Sprite" type="Sprite2D" parent="."]
+scale = Vector2(0.22, 0.22)
+modulate = Color(0.55, 0.9, 1.0, 0.95)
+texture = ExtResource("4_tex")
+hframes = 3
+vframes = 3
+frame = 0
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("2_health")
+max_hp = 220.0
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("3_hurtbox")
+is_player = false
+
+[node name="HurtboxShape" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")

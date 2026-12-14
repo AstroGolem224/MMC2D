@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://locher_data_01"]
+
+[ext_resource type="Script" uid="uid://dr6vxm848e1xb" path="res://resources/weapon_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"der_locher"
+weapon_name = "Der Locher"
+flavor_text = "Locher durch alles. Auch durch Mitarbeiter."
+damage = 24.0
+fire_rate = 1.4
+range_distance = 50.0
+projectile_speed = 0.0
+weapon_type = 2
+armor_pierce = 5.0
+attack_type = 3

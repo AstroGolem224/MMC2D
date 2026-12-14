@@ -1,0 +1,183 @@
+class_name AllyDrone
+extends CharacterBody2D
+
+const MOVE_SPEED_BASE: float = 160.0
+const MOVE_SPEED_PER_LEVEL: float = 2.0
+const CONTACT_COOLDOWN: float = 0.5
+const LIFETIME: float = 15.0
+
+## Schaden: +5% pro Level auf den Basis-Schaden
+const DAMAGE_MULT_PER_LEVEL: float = 0.05
+
+## Level 20: Ranged-Modus
+const RANGED_LEVEL: int = 20
+const SHOOT_INTERVAL: float = 2.0
+const SHOOT_RANGE: float = 450.0
+const SHOOT_SPEED: float = 380.0
+const RANGED_KEEP_DIST: float = 280.0
+
+const _SPRITE_TEX := preload("res://assets/characters/ingrid/ingrid_drones2.png")
+const _PROJ_SCENE := preload("res://scenes/weapons/projectile.tscn")
+
+var damage: float = 9.0
+var _level: int = 1
+var _move_speed: float = MOVE_SPEED_BASE
+var _ranged_mode: bool = false
+var _owner_player: Node2D
+var _lifetime: float = LIFETIME
+var _contact_cd: float = 0.0
+var _shoot_timer: float = 0.0
+var _target: Node2D
+var _hitbox: Area2D
+var _sprite: Sprite2D
+var _retarget_timer: float = 0.0
+const RETARGET_INTERVAL: float = 0.3
+## Leash: Drohne entfernt sich nie weiter als LEASH_RADIUS vom Summoner
+const LEASH_RADIUS: float = 700.0
+
+
+func setup(player: Node2D, dmg: float, level: int = 1) -> void:
+	_owner_player = player
+	_level = level
+	damage = dmg * (1.0 + level * DAMAGE_MULT_PER_LEVEL)
+	_move_speed = MOVE_SPEED_BASE + level * MOVE_SPEED_PER_LEVEL
+	_ranged_mode = level >= RANGED_LEVEL
+
+
+func _ready() -> void:
+	add_to_group("ally")
+	add_to_group("ally_drone")
+	_build_visuals()
+	_build_hitbox()
+
+
+func _build_visuals() -> void:
+	_sprite = Sprite2D.new()
+	_sprite.texture = _SPRITE_TEX
+	_sprite.hframes = 1
+	_sprite.vframes = 1
+	## Größe wächst leicht mit Level (bis +20% bei Level 20)
+	var size_scale := 1.0 + _level * 0.01
+	_sprite.scale = Vector2(0.1056, 0.1056) * size_scale
+	## Farbe: grüner/heller mit jedem Level; ab Level 20 leuchtendes Cyan
+	if _level >= RANGED_LEVEL:
+		_sprite.modulate = Color(0.2, 1.0, 1.0)
+	else:
+		var t := float(_level) / float(RANGED_LEVEL)
+		_sprite.modulate = Color(0.4 - t * 0.2, 1.0, 0.5 + t * 0.5)
+	add_child(_sprite)
+
+
+func _build_hitbox() -> void:
+	_hitbox = Area2D.new()
+	_hitbox.collision_layer = 0
+	_hitbox.collision_mask = 16
+	_hitbox.monitoring = true
+	var col := CollisionShape2D.new()
+	var circle := CircleShape2D.new()
+	circle.radius = 22.0
+	col.shape = circle
+	_hitbox.add_child(col)
+	add_child(_hitbox)
+
+
+func _process(delta: float) -> void:
+	_lifetime -= delta
+	if _lifetime <= 0.0:
+		_die()
+		return
+	_contact_cd = maxf(0.0, _contact_cd - delta)
+	_retarget_timer += delta
+	if _retarget_timer >= RETARGET_INTERVAL:
+		_retarget_timer = 0.0
+		_update_target()
+	if _ranged_mode:
+		_shoot_timer += delta
+		if _shoot_timer >= SHOOT_INTERVAL:
+			_shoot_timer = 0.0
+			_try_shoot()
+
+
+func _physics_process(_delta: float) -> void:
+	if _target and is_instance_valid(_target):
+		var dist := global_position.distance_to(_target.global_position)
+		if _ranged_mode and dist < RANGED_KEEP_DIST:
+			## Halte Abstand im Ranged-Modus
+			velocity = global_position.direction_to(_target.global_position) * -_move_speed * 0.6
+		else:
+			velocity = global_position.direction_to(_target.global_position) * _move_speed
+	else:
+		velocity = Vector2.ZERO
+	move_and_slide()
+	_clamp_to_leash()
+	if not _ranged_mode and _contact_cd <= 0.0:
+		_check_contact()
+
+
+## Harte Positions-Klammer: nie weiter als LEASH_RADIUS vom Spieler entfernt.
+func _clamp_to_leash() -> void:
+	var owner: Node2D = _owner_player if (_owner_player and is_instance_valid(_owner_player)) else null
+	if not owner:
+		owner = PlayerQueryCache.get_player()
+		if not owner:
+			return
+	var from_owner := global_position - owner.global_position
+	if from_owner.length() > LEASH_RADIUS:
+		global_position = owner.global_position + from_owner.normalized() * LEASH_RADIUS
+
+
+func _update_target() -> void:
+	var enemies := EnemyQueryCache.get_enemies()
+	var closest: Node2D = null
+	var closest_dist := INF
+	for e: Node in enemies:
+		if not is_instance_valid(e) or not e is Node2D:
+			continue
+		var d := global_position.distance_to((e as Node2D).global_position)
+		if d < closest_dist:
+			closest_dist = d
+			closest = e as Node2D
+	_target = closest
+
+
+func _check_contact() -> void:
+	for area in _hitbox.get_overlapping_areas():
+		if not (area is Hurtbox):
+			continue
+		var enemy := area.get_parent()
+		if not is_instance_valid(enemy):
+			continue
+		var dir := ((enemy as Node2D).global_position - global_position).normalized()
+		(area as Hurtbox).receive_hit(damage, 80.0, dir, self)
+		_contact_cd = CONTACT_COOLDOWN
+		break
+
+
+func _try_shoot() -> void:
+	if not _target or not is_instance_valid(_target):
+		return
+	if global_position.distance_to(_target.global_position) > SHOOT_RANGE:
+		return
+	var scene_root := get_tree().current_scene
+	if not scene_root:
+		return
+	var proj := _PROJ_SCENE.instantiate()
+	scene_root.add_child(proj)
+	proj.global_position = global_position
+	var dir := global_position.direction_to(_target.global_position)
+	if proj.has_method("launch"):
+		proj.launch(dir, damage * 0.8, SHOOT_SPEED)
+	## Farbe: Cyan passend zur Drohne
+	var color_node := proj.get_node_or_null("Sprite")
+	if color_node is ColorRect:
+		(color_node as ColorRect).color = Color(0.2, 1.0, 1.0)
+
+
+func _die() -> void:
+	if _owner_player and is_instance_valid(_owner_player):
+		var hc := _owner_player.get_node_or_null("HealthComponent") as HealthComponent
+		if hc:
+			hc.heal(1.0)
+	if EventBus:
+		EventBus.minion_died.emit(global_position, &"ally_drone")
+	queue_free()

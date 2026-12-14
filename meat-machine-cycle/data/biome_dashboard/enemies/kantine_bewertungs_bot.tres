@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_dfhom"]
+
+[resource]
+script = ExtResource("1_dfhom")
+class_name_ref = &"kantine_bewertungs_bot"
+script_path = "res://scripts/enemies/kantine_bewertungs_bot.gd"
+scene_path = "res://scenes/enemies/04_cafeteria/kantine_bewertungs_bot.tscn"

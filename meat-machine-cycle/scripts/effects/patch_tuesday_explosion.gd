@@ -1,0 +1,33 @@
+extends Sprite2D
+## Standalone Overload-Explosion-VFX für Patch Tuesday.
+##
+## Spielt das 4x4 Spritesheet einmalig bei 18 FPS, dann queue_free.
+## Wird vom patch_tuesday_sprite.gd beim Tod des Enemys an dessen Position gespawnt.
+
+const FPS: float = 18.0
+const COLS: int = 4
+const ROWS: int = 4
+const TOTAL_FRAMES: int = 16
+
+var _frame_timer: float = 0.0
+
+
+func _ready() -> void:
+	hframes = COLS
+	vframes = ROWS
+	frame = 0
+	z_as_relative = false
+	z_index = 1000
+
+
+func _process(delta: float) -> void:
+	_frame_timer += delta
+	var frame_dur: float = 1.0 / FPS
+	if _frame_timer < frame_dur:
+		return
+	_frame_timer -= frame_dur
+	var next_frame: int = frame + 1
+	if next_frame >= TOTAL_FRAMES:
+		queue_free()
+		return
+	frame = next_frame

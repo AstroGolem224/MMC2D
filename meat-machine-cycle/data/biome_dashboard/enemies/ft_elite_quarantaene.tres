@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_meta"]
+
+[resource]
+script = ExtResource("1_meta")
+class_name_ref = &"ft_elite_quarantaene"
+script_path = "res://scripts/enemies/ft_elite_quarantaene.gd"
+scene_path = "res://scenes/enemies/07_fleshtek_outpost/ft_elite_quarantaene.tscn"
+combat_type = 0
+size_class = 2
+difficulty_tier = 2
+tags = PackedStringArray("elite", "tank", "hazard", "melee", "fleshtek")
+notes = "Walking Biohazard: hinterlässt beim Laufen eine Säurespur (BiohazardPuddle). Tod: toxische Nova + große Säure-Pfütze mit garantiertem HUGE-XP-Gem in der Mitte — Risk/Reward fürs Betreten der Zone."

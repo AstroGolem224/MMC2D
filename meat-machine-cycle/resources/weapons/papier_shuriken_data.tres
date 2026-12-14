@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=4 format=3 uid="uid://papier_shuriken_data_01"]
+
+[ext_resource type="Script" uid="uid://dr6vxm848e1xb" path="res://resources/weapon_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/shuriken_projectile.tscn" id="2_proj"]
+[ext_resource type="Resource" path="res://resources/status_effects/slowed_status.tres" id="3_status"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"papier_shuriken"
+weapon_name = "Papier-Shuriken Set"
+flavor_text = "Wenn die Gehaltsverhandlung scheitert, kommen die Papiere ans Fliegen."
+damage = 18.0
+fire_rate = 1.1
+range_distance = 250.0
+projectile_speed = 360.0
+projectile_scene = ExtResource("2_proj")
+weapon_type = 1
+status_effect = ExtResource("3_status")
+status_chance = 0.3
+armor_pierce = 0.0

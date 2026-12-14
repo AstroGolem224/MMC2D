@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"gy_mirror_clone"
+display_name = "Spiegel-Klon"
+behavior_type = 0
+max_health = 24.2
+damage_on_contact = 10.0
+move_speed = 94.5
+attack_range = 80.0
+attack_cooldown = 1.0
+experience_value = 15
+loot_weight = 1.3
+scene_path = "res://scenes/enemies/08_gym/gy_mirror_clone.tscn"
+projectile_scene = null

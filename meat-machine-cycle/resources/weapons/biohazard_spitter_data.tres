@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://biohazard_spitter_01"]
+
+[ext_resource type="Script" path="res://resources/weapon_data.gd" id="1_script"]
+[ext_resource type="PackedScene" uid="uid://biohazard_proj_01" path="res://scenes/weapons/biohazard_projectile.tscn" id="2_proj"]
+[ext_resource type="Resource" path="res://resources/status_effects/toxic_biohazard.tres" id="3_status"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"biohazard_spitter"
+weapon_name = "Biohazard Spitter"
+flavor_text = "Offiziell verboten. Hinterlässt keine Spuren, nur Kadaver."
+damage = 7.0
+fire_rate = 2.0
+range_distance = 260.0
+projectile_speed = 280.0
+projectile_scene = ExtResource("2_proj")
+status_effect = ExtResource("3_status")
+status_chance = 0.65

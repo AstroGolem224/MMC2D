@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3 uid="uid://c0bc44v8yjhnh"]
+
+[ext_resource type="Script" uid="uid://cpp5fa3a8cyvr" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_55rus"]
+
+[resource]
+script = ExtResource("1_55rus")
+class_name_ref = &"pl_daten_maertyrer"
+script_path = "res://scripts/enemies/pl_daten_maertyrer.gd"
+scene_path = "res://scenes/enemies/06_recycling/pl_daten_maertyrer.tscn"

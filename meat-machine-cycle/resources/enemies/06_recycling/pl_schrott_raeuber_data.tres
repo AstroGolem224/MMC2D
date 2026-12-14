@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"pl_schrott_raeuber"
+display_name = "Der Schrott-Räuber"
+behavior_type = 0
+max_health = 31.2
+damage_on_contact = 0.0
+move_speed = 130.0
+attack_range = 0.0
+attack_cooldown = 0.0
+experience_value = 15
+loot_weight = 0.5
+scene_path = "res://scenes/enemies/06_recycling/pl_schrott_raeuber.tscn"
+projectile_scene = null
+description = "Looter. Greift nicht an! Stiehlt Scrap vom Boden. Bei Kill: massive Scrap-Piñata-Explosion."

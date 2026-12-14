@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://taschenmesser_data_01"]
+
+[ext_resource type="Script" uid="uid://dr6vxm848e1xb" path="res://resources/weapon_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"improvisiertes_taschenmesser"
+weapon_name = "Improvisiertes Taschenmesser"
+flavor_text = "Gefunden im Pausenraum. Scharf genug."
+damage = 16.0
+fire_rate = 2.0
+range_distance = 50.0
+projectile_speed = 0.0
+weapon_type = 2
+attack_type = 3

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3 uid="uid://kantine_reinigungskraft_data_01"]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"kantine_reinigungskraft"
+display_name = "Die Reinigungskraft"
+behavior_type = 0
+max_health = 74.8
+damage_on_contact = 8.0
+move_speed = 85.0
+attack_range = 0.0
+attack_cooldown = 0.5
+experience_value = 10
+loot_weight = 1.5
+is_elite = true
+scene_path = ""
+projectile_scene = null

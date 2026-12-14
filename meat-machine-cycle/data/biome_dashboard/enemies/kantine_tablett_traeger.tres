@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_o7mva"]
+
+[resource]
+script = ExtResource("1_o7mva")
+class_name_ref = &"kantine_tablett_traeger"
+script_path = "res://scripts/enemies/kantine_tablett_traeger.gd"
+scene_path = "res://scenes/enemies/04_cafeteria/kantine_tablett_traeger.tscn"

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"gy_cardio_zombie"
+display_name = "Cardio-Zombie"
+behavior_type = 0
+max_health = 22.5
+damage_on_contact = 10.0
+move_speed = 39.2
+attack_range = 80.0
+attack_cooldown = 1.2
+experience_value = 12
+loot_weight = 1.5
+scene_path = "res://scenes/enemies/08_gym/gy_cardio_zombie.tscn"
+projectile_scene = null

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://mainframe_stab_data_01"]
+
+[ext_resource type="Script" path="res://resources/weapon_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"mainframe_stab"
+weapon_name = "Mainframe-Stab"
+flavor_text = "Verbindung zu Server C-17: Verloren. Akten-Dämonen: Autorisiert."
+damage = 14.0
+fire_rate = 0.7
+range_distance = 300.0
+weapon_type = 5
+attack_type = 3

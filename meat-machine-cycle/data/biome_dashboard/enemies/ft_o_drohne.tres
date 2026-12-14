@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3 uid="uid://bjy4w5pua8ow0"]
+
+[ext_resource type="Script" uid="uid://cpp5fa3a8cyvr" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_xkgbt"]
+
+[resource]
+script = ExtResource("1_xkgbt")
+class_name_ref = &"ft_o_drohne"
+script_path = "res://scripts/enemies/ft_o_drohne.gd"
+scene_path = "res://scenes/enemies/07_fleshtek_outpost/ft_o_drohne.tscn"

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_dog8e"]
+
+[resource]
+script = ExtResource("1_dog8e")
+class_name_ref = &"ft_biomasse_blob"
+script_path = "res://scripts/enemies/ft_biomasse_blob.gd"
+scene_path = "res://scenes/enemies/05_fleshtek_lab/ft_biomasse_blob.tscn"
+combat_type = 0
+size_class = 2
+difficulty_tier = 1
+tags = PackedStringArray("tank", "shield", "melee", "fleshtek")
+notes = "Tank-Brocken mit 2-Hit-Schild: blockt zwei Treffer komplett, danach Stun bei Schild-Bruch. Schild regeneriert nach 8 s. Schlucker für die ersten Treffer eines Engagements."

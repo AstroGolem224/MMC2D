@@ -1,0 +1,10 @@
+[gd_scene format=3 uid="uid://4hktrcforlmb"]
+
+[ext_resource type="Script" uid="uid://dabrj8q6elbeu" path="res://scripts/ui/biome_select_controller.gd" id="1_script"]
+
+[node name="BiomeSelect" type="Control" unique_id=1371356294]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1_script")

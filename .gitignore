@@ -1,0 +1,50 @@
+# Large binary backup assets (removed from history via filter-repo)
+backup/
+
+# Archivierte Original-Spritesheets (Backups leben jetzt außerhalb des Repos)
+old_archived/
+
+# Godot export artifacts (multi-hundred-MB binaries)
+builds/
+
+# Claude / local-only settings (must never be pushed)
+**/.claude/settings.local.json
+
+# Local AI-agent directories (never tracked)
+.superpowers/
+.worktrees/
+.archive/
+.codex/
+.gemini/
+.jules/
+.Jules/
+.kimi/
+.umbra/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Secrets — NIEMALS committen (service-role-keys etc.); greift in jedem Verzeichnis
+.env
+**/.env
+# Koop-Netz-Config (Supabase URL + anon-Key) — client-public, aber Repo-Hygiene/Rotation
+coop_net_config.cfg
+**/coop_net_config.cfg
+# Bugreport-Backend-Config (Supabase URL + anon-Key) — gleiche Begruendung
+bug_backend.cfg
+**/bug_backend.cfg
+
+# Versehentlich entstandene Datei (21 MB PostScript, kein Projekt-Asset)
+/importlib
+
+# Lokale Audit-/Verifikations-Logs (Scratch, nicht versionieren)
+/.audit/
+
+# ComfyUI-Dev-Tooling — lebt außerhalb des Repos (Github/-Ebene), gehört nicht ins Spiel-Repo
+/_comfy_walk/
+
+# Generierte Bestiarium-Seiten (regenerierbar via tools/gen_biome_bestiary.py --all)
+docs/*_enemies.html
+docs/index.html
+docs/MMC_Bestiarium.html

@@ -1,0 +1,30 @@
+# --- Added by PRISM 2026-03-06 ---
+# Pixel Art Settings
+[rendering]
+textures/canvas_textures/fix_alpha_border=false
+
+# Projektweite Import-Einstellungen
+[importer_defaults]
+texture_2d/format/alpha/fix_alpha_border=false
+texture_2d/format/filter/mode=0 # Nearest
+texture_2d/compress/mode=2 # Lossless
+
+# Movement Speed -30%
+[project_settings]
+"physics/common/default_linear_damp"=3.0
+"physics/common/default_angular_damp"=2.0
+
+# Title Track Music (suche nach *.Title Track.mp3)
+[audio]
+buses/bus_1/name="Master"
+buses/bus_1/solo=false
+buses/bus_1/mute=false
+buses/bus_1/bypass_fx=false
+buses/bus_1/volume_db=-6
+buses/bus_2/name="Music" # Neue Bus für Musik
+buses/bus_2/send="bus://Master"
+buses/bus_2/volume_db=-6
+buses/bus_2/effect_enabled_0=false
+buses/bus_3/name="SFX" # SFX bleibt
+buses/bus_3/send="bus://Master"
+buses/bus_3/volume_db=0

@@ -1,0 +1,11 @@
+## sample_boss.gd
+## Sample Boss — fixture for BossDocParser tests.
+## A two-line description explaining what this boss does in theory.
+##
+## Phase 1 (>50% HP): Chase + fireball every 2s.
+##                    Plus a telegraphed lunge at close range.
+## Phase 2 (50-25% HP): Summons adds, speeds up.
+## Phase 3 (<25% HP): Enrage, radial burst.
+extends Node
+
+const SPEED_P1: float = 100.0

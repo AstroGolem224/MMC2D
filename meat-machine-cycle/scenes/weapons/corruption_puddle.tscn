@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=3 uid="uid://corruption_puddle_01"]
+
+[ext_resource type="Script" path="res://scripts/weapons/corruption_puddle.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://dfucsr1c6ex4g" path="res://assets/weapons/zones/tkff_glitchzone.png" id="2_tex"]
+
+[node name="CorruptionPuddle" type="Area2D"]
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("1_script")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture = ExtResource("2_tex")

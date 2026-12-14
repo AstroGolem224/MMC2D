@@ -1,0 +1,29 @@
+## pl_mahnschreiben_swarm_spawner.gd
+## Spawnt 4 Mahnschreiben aufgefächert: gleichmäßig über den Vollkreis verteilte
+## Winkel-Sektoren (+ Jitter) statt reinem Disc-Sampling — verhindert, dass alle
+## auf einem Fleck starten. Setzt global_position VOR dem deferred add_child —
+## so sieht _ready() der Kinder bereits die korrekte Position.
+## Gibt sich selbst frei.
+
+class_name PlMahnschreibenSwarmSpawner
+extends Node2D
+
+const SWARM_COUNT: int = 4
+const SPAWN_RADIUS_MIN: float = 60.0
+const SPAWN_RADIUS_MAX: float = 150.0
+const MAHN_SCENE := preload("res://scenes/enemies/06_recycling/pl_mahnschreiben.tscn")
+
+
+func _ready() -> void:
+	var parent := get_parent()
+	if not parent:
+		queue_free()
+		return
+	var base_angle := randf() * TAU
+	for i in SWARM_COUNT:
+		var enemy := MAHN_SCENE.instantiate()
+		var angle := base_angle + TAU * float(i) / SWARM_COUNT + randf_range(-0.35, 0.35)
+		var radius := randf_range(SPAWN_RADIUS_MIN, SPAWN_RADIUS_MAX)
+		enemy.global_position = global_position + Vector2(cos(angle), sin(angle)) * radius
+		parent.call_deferred("add_child", enemy)
+	queue_free()

@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3 uid="uid://co2vu68jrvjn0"]
+
+[ext_resource type="Script" uid="uid://cpp5fa3a8cyvr" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_m6jj4"]
+
+[resource]
+script = ExtResource("1_m6jj4")
+class_name_ref = &"cl_krypto_miner"
+script_path = "res://scripts/enemies/cl_krypto_miner.gd"
+scene_path = "res://scenes/enemies/09_cloud/cl_krypto_miner.tscn"

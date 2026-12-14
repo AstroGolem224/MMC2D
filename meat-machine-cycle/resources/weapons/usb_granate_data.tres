@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://usb_granate_data_01"]
+
+[ext_resource type="Script" uid="uid://dr6vxm848e1xb" path="res://resources/weapon_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/usb_granate_projectile.tscn" id="2_proj"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"usb_granate"
+weapon_name = "USB-Stick Granate"
+flavor_text = "Enthält Viren. Nicht zum Datentransfer geeignet."
+damage = 20.0
+fire_rate = 0.6
+range_distance = 260.0
+projectile_speed = 220.0
+weapon_type = 0
+projectile_scene = ExtResource("2_proj")
+attack_type = 1

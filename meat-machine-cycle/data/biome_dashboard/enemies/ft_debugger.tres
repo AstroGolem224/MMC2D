@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_8hahv"]
+
+[resource]
+script = ExtResource("1_8hahv")
+class_name_ref = &"ft_debugger"
+script_path = "res://scripts/enemies/ft_debugger.gd"
+scene_path = "res://scenes/enemies/05_fleshtek_lab/ft_debugger.tscn"
+combat_type = 1
+size_class = 0
+difficulty_tier = 1
+tags = PackedStringArray("ranged", "homing", "revive", "fleshtek")
+notes = "Fliegender Homing-Shooter mit Reboot-Mechanik: erster Tod wird um 1.5 s verzögert, danach Revive bei 50 % HP — erst der zweite Kill ist endgültig. Zielt bevorzugt auf Spieler mit vielen Upgrades."

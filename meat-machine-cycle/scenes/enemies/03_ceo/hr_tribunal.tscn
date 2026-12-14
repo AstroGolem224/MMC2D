@@ -1,0 +1,19 @@
+[gd_scene load_steps=5 format=3 uid="uid://hr_tribunal_boss_01"]
+
+[ext_resource type="Script" path="res://scripts/enemies/hr_tribunal_boss.gd" id="1_boss"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/01_office/hr_manager.tscn" id="2_mgr"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/01_office/compliance_officer.tscn" id="3_co"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/01_office/performance_reviewer.tscn" id="4_pr"]
+
+[node name="HrTribunal" type="Node2D"]
+scale = Vector2(1.4, 1.4)
+script = ExtResource("1_boss")
+
+[node name="HRManager" parent="." instance=ExtResource("2_mgr")]
+position = Vector2(-95, 0)
+
+[node name="ComplianceOfficer" parent="." instance=ExtResource("3_co")]
+position = Vector2(0, 60)
+
+[node name="PerformanceReviewer" parent="." instance=ExtResource("4_pr")]
+position = Vector2(95, 0)

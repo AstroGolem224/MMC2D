@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_vg2pf"]
+
+[resource]
+script = ExtResource("1_vg2pf")
+class_name_ref = &"gy_cardio_zombie"
+script_path = "res://scripts/enemies/gy_cardio_zombie.gd"
+scene_path = "res://scenes/enemies/08_gym/gy_cardio_zombie.tscn"

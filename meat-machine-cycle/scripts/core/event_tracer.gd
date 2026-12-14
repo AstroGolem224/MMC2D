@@ -1,0 +1,89 @@
+## EventTracer — GD-REV P4.2 / GD-006.
+## Debug/QA-only Ringbuffer-Trace aller EventBus-Emissionen (Signalname, Zeit, Run-ID).
+## Macht Kausalitätsketten nachvollziehbar (z.B. Raumwahl → Arena-Wechsel) und exportiert
+## sie für Bug-Reports. Im Release-Build (kein Debug, kein "qa"-Feature) wird NICHTS verbunden
+## → kein Laufzeit-Overhead. Verbindet sich arity-basiert (Muster aus bug_reporter.gd).
+## Autoload-Name: EventTracer.
+extends Node
+
+const MAX_TRACE_EVENTS: int = 256
+const EXPORT_PATH: String = "user://bug_reports/event_trace.jsonl"
+
+var _enabled: bool = false
+var _trace: Array = []
+
+
+func _ready() -> void:
+	_enabled = _compute_enabled()
+	if _enabled and EventBus:
+		_connect_all()
+
+
+## Tracing aktiv in Debug-Builds oder QA-Builds (Feature-Tag "qa").
+func _compute_enabled() -> bool:
+	return OS.is_debug_build() or OS.has_feature("qa")
+
+
+func is_tracing() -> bool:
+	return _enabled
+
+
+func set_tracing(value: bool) -> void:
+	_enabled = value
+
+
+func _connect_all() -> void:
+	for sig_dict in EventBus.get_signal_list():
+		var sig_name: String = sig_dict["name"]
+		if sig_name.begins_with("_") or sig_name in ["script_changed", "property_list_changed"]:
+			continue
+		var arity: int = (sig_dict.get("args", []) as Array).size()
+		match arity:
+			0: EventBus.connect(sig_name, _rec0.bind(sig_name))
+			1: EventBus.connect(sig_name, _rec1.bind(sig_name))
+			2: EventBus.connect(sig_name, _rec2.bind(sig_name))
+			3: EventBus.connect(sig_name, _rec3.bind(sig_name))
+			_: EventBus.connect(sig_name, _recn.bind(sig_name))
+
+
+func _rec0(n: String) -> void: _record(n, null)
+func _rec1(_a, n: String) -> void: _record(n, null)
+func _rec2(_a, _b, n: String) -> void: _record(n, null)
+func _rec3(_a, _b, _c, n: String) -> void: _record(n, null)
+func _recn(n: String) -> void: _record(n, null)
+
+
+func _record(signal_name: String, _args: Variant) -> void:
+	if not _enabled:
+		return
+	_trace.append({
+		"signal": signal_name,
+		"ts": Time.get_ticks_msec(),
+		"run_id": RunManager.run_id if RunManager else -1,
+	})
+	# Ringbuffer: harte Obergrenze, älteste Einträge fallen raus.
+	if _trace.size() > MAX_TRACE_EVENTS:
+		_trace.pop_front()
+
+
+func get_trace() -> Array:
+	return _trace
+
+
+func clear_trace() -> void:
+	_trace.clear()
+
+
+## Schreibt den aktuellen Trace als begrenztes JSONL (für Bug-Reports). true bei Erfolg.
+func export_trace(path: String = EXPORT_PATH) -> bool:
+	var dir := path.get_base_dir()
+	if dir != "":
+		DirAccess.make_dir_recursive_absolute(dir)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		push_warning("[EventTracer] Konnte Trace nicht schreiben: %s" % path)
+		return false
+	for e in _trace:
+		f.store_line(JSON.stringify(e))
+	f.close()
+	return true

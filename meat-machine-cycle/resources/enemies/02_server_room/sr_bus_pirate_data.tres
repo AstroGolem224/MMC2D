@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"sr_bus_pirate"
+display_name = "Bus-Pirate"
+behavior_type = 0
+max_health = 34.8
+damage_on_contact = 8.0
+move_speed = 130.0
+attack_range = 45.0
+attack_cooldown = 0.7
+experience_value = 7
+loot_weight = 1.0
+scene_path = ""
+projectile_scene = null

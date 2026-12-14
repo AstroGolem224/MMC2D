@@ -1,0 +1,118 @@
+[gd_scene load_steps=4 format=3 uid="uid://event_room_mmc_01"]
+
+[ext_resource type="Script" path="res://scripts/rooms/event_room_controller.gd" id="1_script"]
+[ext_resource type="FontFile" path="res://assets/fonts/silkscreen_regular.ttf" id="2_font"]
+[ext_resource type="Texture2D" path="res://assets/ui/formular_options_background.png" id="3_bg"]
+
+[node name="EventRoom" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="Background" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("3_bg")
+stretch_mode = 6
+
+[node name="CenterContainer" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CenterContainer"]
+layout_mode = 2
+custom_minimum_size = Vector2(640, 0)
+theme_override_constants/separation = 20
+
+[node name="TitleLabel" type="Label" parent="CenterContainer/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 36
+theme_override_colors/font_color = Color(0.388, 1.0, 0.949, 1.0)
+text = "FORMULAR 27B/6"
+horizontal_alignment = 1
+
+[node name="FlavorLabel" type="Label" parent="CenterContainer/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.388, 1.0, 0.949, 1.0)
+text = "\"Ohne ausgefuelltes Formular darf ich Sie nicht durchlassen.\nParagraph 3, Unterpunkt 7b.\""
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="QuestionLabel" type="Label" parent="CenterContainer/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.388, 1.0, 0.949, 1.0)
+text = "Frage 1/3:"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="AnswerContainer" type="VBoxContainer" parent="CenterContainer/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BtnA" type="Button" parent="CenterContainer/VBoxContainer/AnswerContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.388, 1.0, 0.949, 1.0)
+text = "A)"
+autowrap_mode = 3
+
+[node name="BtnB" type="Button" parent="CenterContainer/VBoxContainer/AnswerContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.388, 1.0, 0.949, 1.0)
+text = "B)"
+autowrap_mode = 3
+
+[node name="BtnC" type="Button" parent="CenterContainer/VBoxContainer/AnswerContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.388, 1.0, 0.949, 1.0)
+text = "C)"
+autowrap_mode = 3
+
+[node name="ResultLabel" type="Label" parent="CenterContainer/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.388, 1.0, 0.949, 1.0)
+text = ""
+horizontal_alignment = 1
+autowrap_mode = 3
+visible = false
+
+[node name="WeiterButton" type="Button" parent="CenterContainer/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.388, 1.0, 0.949, 1.0)
+text = "WEITER ZUM EINSATZ"
+visible = false

@@ -1,0 +1,9 @@
+enemy_id,sprite_path
+kt_dish_washer,assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_3_grid_04.png
+kantine_koch,assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_3_grid_08.png
+kt_butcher,assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_3_grid_08.png
+kt_spoon_striker,assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_3_grid_08.png
+kt_microwave_mimic,assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_3_grid_09.png
+kt_meat_grinder,assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_3_grid_09.png
+kt_slicer_drone,assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_2_grid_08.png
+kt_pest_bot,assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_2_grid_08.png

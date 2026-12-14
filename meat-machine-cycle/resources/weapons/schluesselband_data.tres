@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://schluesselband_data_01"]
+
+[ext_resource type="Script" uid="uid://dr6vxm848e1xb" path="res://resources/weapon_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"schluesselband_des_ruins"
+weapon_name = "Schlüsselband des Ruins"
+flavor_text = "Schlüsselbund für 47 Türen. Alle falsch."
+damage = 10.0
+fire_rate = 0.0
+range_distance = 0.0
+projectile_speed = 0.0
+weapon_type = 5
+attack_type = 3

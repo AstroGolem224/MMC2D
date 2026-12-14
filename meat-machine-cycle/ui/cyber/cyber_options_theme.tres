@@ -1,0 +1,186 @@
+[gd_resource type="Theme" format=3 uid="uid://vmorjatumsu0"]
+
+[ext_resource type="FontFile" uid="uid://uhjlprflqwxe" path="res://hud/fonts/ShareTechMono-Regular.ttf" id="font_mono"]
+[ext_resource type="FontFile" uid="uid://de3mthcbynqcg" path="res://hud/fonts/Rajdhani-SemiBold.ttf" id="font_rajdhani"]
+
+[sub_resource type="StyleBoxFlat" id="sb_btn_normal"]
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+bg_color = Color(0.012, 0.027, 0.047, 0.88)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0, 0.851, 1, 0.22)
+
+[sub_resource type="StyleBoxFlat" id="sb_btn_focus"]
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+draw_center = false
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.102, 0.784, 0.85)
+
+[sub_resource type="StyleBoxFlat" id="sb_btn_hover"]
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+bg_color = Color(0.024, 0.063, 0.094, 0.95)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0, 0.851, 1, 0.58)
+
+[sub_resource type="StyleBoxFlat" id="sb_btn_pressed"]
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+bg_color = Color(0.071, 0.031, 0.09, 0.95)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.102, 0.784, 0.75)
+
+[sub_resource type="StyleBoxFlat" id="sb_scroll_grab"]
+bg_color = Color(0, 0.851, 1, 0.35)
+
+[sub_resource type="StyleBoxFlat" id="sb_scroll_bg"]
+bg_color = Color(0.008, 0.016, 0.031, 0.6)
+
+[sub_resource type="StyleBoxFlat" id="sb_separator"]
+content_margin_top = 1.0
+content_margin_bottom = 0.0
+bg_color = Color(0, 0.851, 1, 0.22)
+
+[sub_resource type="StyleBoxFlat" id="sb_input_focus"]
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+draw_center = false
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.102, 0.784, 0.85)
+
+[sub_resource type="StyleBoxFlat" id="sb_input_normal"]
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+bg_color = Color(0.024, 0.063, 0.094, 0.95)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0, 0.851, 1, 0.32)
+
+[sub_resource type="StyleBoxFlat" id="sb_input_hover"]
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+bg_color = Color(0.024, 0.063, 0.094, 0.95)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0, 0.851, 1, 0.58)
+
+[sub_resource type="StyleBoxFlat" id="sb_panel"]
+content_margin_left = 14.0
+content_margin_top = 12.0
+content_margin_right = 14.0
+content_margin_bottom = 12.0
+bg_color = Color(0.012, 0.027, 0.047, 0.97)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0, 0.851, 1, 0.32)
+
+[sub_resource type="StyleBoxFlat" id="sb_popup_hover"]
+content_margin_left = 8.0
+content_margin_top = 3.0
+content_margin_right = 8.0
+content_margin_bottom = 3.0
+bg_color = Color(0.071, 0.031, 0.09, 0.92)
+border_width_left = 1
+border_color = Color(1, 0.102, 0.784, 0.85)
+
+[sub_resource type="StyleBoxFlat" id="sb_popup_panel"]
+content_margin_left = 4.0
+content_margin_top = 4.0
+content_margin_right = 4.0
+content_margin_bottom = 4.0
+bg_color = Color(0.008, 0.016, 0.031, 0.98)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0, 0.851, 1, 0.58)
+
+[resource]
+default_font = ExtResource("font_rajdhani")
+default_font_size = 32
+Button/colors/font_color = Color(0.435, 0.545, 0.584, 1)
+Button/colors/font_focus_color = Color(1, 0.102, 0.784, 1)
+Button/colors/font_hover_color = Color(0, 0.851, 1, 1)
+Button/colors/font_pressed_color = Color(1, 0.102, 0.784, 1)
+Button/font_sizes/font_size = 30
+Button/fonts/font = ExtResource("font_rajdhani")
+Button/styles/disabled = SubResource("sb_btn_normal")
+Button/styles/focus = SubResource("sb_btn_focus")
+Button/styles/hover = SubResource("sb_btn_hover")
+Button/styles/normal = SubResource("sb_btn_normal")
+Button/styles/pressed = SubResource("sb_btn_pressed")
+HScrollBar/styles/grabber = SubResource("sb_scroll_grab")
+HScrollBar/styles/grabber_highlight = SubResource("sb_scroll_grab")
+HScrollBar/styles/grabber_pressed = SubResource("sb_scroll_grab")
+HScrollBar/styles/scroll = SubResource("sb_scroll_bg")
+HSeparator/styles/separator = SubResource("sb_separator")
+Label/colors/font_color = Color(0.824, 0.933, 0.961, 1)
+Label/colors/font_shadow_color = Color(0, 0, 0, 0)
+Label/constants/outline_size = 0
+Label/constants/shadow_outline_size = 0
+Label/font_sizes/font_size = 32
+Label/fonts/font = ExtResource("font_rajdhani")
+LineEdit/colors/caret_color = Color(1, 0.102, 0.784, 1)
+LineEdit/colors/font_color = Color(0.824, 0.933, 0.961, 1)
+LineEdit/font_sizes/font_size = 26
+LineEdit/fonts/font = ExtResource("font_mono")
+LineEdit/styles/focus = SubResource("sb_input_focus")
+LineEdit/styles/normal = SubResource("sb_input_normal")
+OptionButton/colors/font_color = Color(0.824, 0.933, 0.961, 1)
+OptionButton/colors/font_hover_color = Color(0, 0.851, 1, 1)
+OptionButton/colors/font_pressed_color = Color(1, 0.102, 0.784, 1)
+OptionButton/font_sizes/font_size = 26
+OptionButton/fonts/font = ExtResource("font_mono")
+OptionButton/styles/focus = SubResource("sb_input_focus")
+OptionButton/styles/hover = SubResource("sb_input_hover")
+OptionButton/styles/normal = SubResource("sb_input_normal")
+OptionButton/styles/pressed = SubResource("sb_input_hover")
+PanelContainer/styles/panel = SubResource("sb_panel")
+PopupMenu/colors/font_color = Color(0.824, 0.933, 0.961, 1)
+PopupMenu/colors/font_hover_color = Color(1, 0.102, 0.784, 1)
+PopupMenu/font_sizes/font_size = 26
+PopupMenu/fonts/font = ExtResource("font_mono")
+PopupMenu/styles/hover = SubResource("sb_popup_hover")
+PopupMenu/styles/panel = SubResource("sb_popup_panel")
+ScrollContainer/styles/panel = SubResource("sb_scroll_bg")
+VScrollBar/styles/grabber = SubResource("sb_scroll_grab")
+VScrollBar/styles/grabber_highlight = SubResource("sb_scroll_grab")
+VScrollBar/styles/grabber_pressed = SubResource("sb_scroll_grab")
+VScrollBar/styles/scroll = SubResource("sb_scroll_bg")
+VSeparator/styles/separator = SubResource("sb_separator")

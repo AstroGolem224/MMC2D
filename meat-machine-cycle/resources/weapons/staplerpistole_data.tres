@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://staplerpistole_data_01"]
+
+[ext_resource type="Script" uid="uid://dr6vxm848e1xb" path="res://resources/weapon_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/staplerpistole_projectile.tscn" id="2_proj"]
+[ext_resource type="Resource" path="res://resources/status_effects/bleed_data.tres" id="3_status"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"staplerpistole"
+weapon_name = "Staplerpistole"
+flavor_text = "Ordentlich heften. Jede Klammer ein Schmerz."
+damage = 4.0
+fire_rate = 4.5
+range_distance = 300.0
+projectile_speed = 580.0
+weapon_type = 0
+projectile_scene = ExtResource("2_proj")
+status_effect = ExtResource("3_status")
+status_chance = 1.0

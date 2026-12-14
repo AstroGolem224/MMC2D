@@ -1,0 +1,79 @@
+## kantine_tablett_traeger.gd
+## Harmloser NPC. Wandert zufaellig. Kollision mit Spieler -> 8 Tabletts streuen aus.
+## Jedes Tablett: 10 Schaden, 200px Reichweite, 0.55s Flugzeit.
+## Kein eigener Angriff — reine Umgebungs-Gefahr.
+
+class_name KantineTabletTraeger
+extends EnemyBase
+
+const WANDER_SPEED: float = 110.0
+const WANDER_INTERVAL: float = 2.5
+const TRAY_DAMAGE: float = 10.0
+const TRAY_RANGE: float = 200.0
+const TRAY_TRAVEL_TIME: float = 0.55
+const TRAY_RADIUS: float = 16.0
+const SCATTER_COOLDOWN: float = 3.0
+
+var _wander_dir: Vector2 = Vector2.RIGHT
+var _wander_timer: float = 0.0
+var _scatter_cooldown: float = 0.0
+
+@onready var _contact_area: Area2D = $ContactArea
+
+
+func _ready() -> void:
+	super._ready()
+	_wander_dir = Vector2(randf_range(-1, 1), randf_range(-1, 1)).normalized()
+	_wander_timer = randf_range(0.5, WANDER_INTERVAL)
+	if _contact_area:
+		_contact_area.body_entered.connect(_on_contact_body)
+
+
+func _physics_process(delta: float) -> void:
+	super._physics_process(delta)
+	if _scatter_cooldown > 0.0:
+		_scatter_cooldown -= delta
+	_wander_timer -= delta
+	if _wander_timer <= 0.0:
+		_wander_timer = randf_range(1.5, WANDER_INTERVAL)
+		_wander_dir = Vector2(randf_range(-1, 1), randf_range(-1, 1)).normalized()
+	velocity = _wander_dir * WANDER_SPEED * move_speed_multiplier
+	move_and_slide()
+
+
+func _on_contact_body(body: Node) -> void:
+	if body.is_in_group("player") and _scatter_cooldown <= 0.0:
+		_scatter_cooldown = SCATTER_COOLDOWN
+		call_deferred("_scatter_trays")
+
+
+func _scatter_trays() -> void:
+	if not get_parent() or not is_instance_valid(self):
+		return
+	for i in 8:
+		var angle := i * TAU / 8.0 + randf_range(-0.25, 0.25)
+		var dir := Vector2(cos(angle), sin(angle))
+		var tray := Area2D.new()
+		var col := CollisionShape2D.new()
+		var shape := CircleShape2D.new()
+		shape.radius = TRAY_RADIUS
+		col.shape = shape
+		tray.add_child(col)
+		tray.collision_layer = 0
+		tray.collision_mask = 1
+		tray.monitoring = true
+		tray.global_position = global_position
+		var _hit_used := [false]
+		tray.body_entered.connect(func(body: Node) -> void:
+			if _hit_used[0] or not body.is_in_group("player"):
+				return
+			_hit_used[0] = true
+			## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
+			if body.has_method("take_damage"):
+				body.take_damage(TRAY_DAMAGE, self)
+		)
+		get_parent().add_child(tray)
+		var tween := get_tree().create_tween()
+		var end_pos := global_position + dir * TRAY_RANGE
+		tween.tween_property(tray, "global_position", end_pos, TRAY_TRAVEL_TIME)
+		tween.tween_callback(tray.queue_free)

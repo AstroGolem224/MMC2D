@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_ne3eh"]
+
+[resource]
+script = ExtResource("1_ne3eh")
+class_name_ref = &"fleischwolf_ki"
+script_path = "res://scripts/enemies/fleischwolf_ki.gd"
+scene_path = "res://scenes/enemies/shared/fleischwolf_ki.tscn"

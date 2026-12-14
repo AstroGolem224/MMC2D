@@ -1,0 +1,57 @@
+[gd_scene load_steps=10 format=3 uid="uid://printer_elite_01"]
+
+[ext_resource type="Script" path="res://scripts/enemies/enemy_base.gd" id="1_script"]
+[ext_resource type="Resource" path="res://resources/enemies/01_office/printer_elite_data.tres" id="2_enemy_data"]
+[ext_resource type="Script" path="res://scripts/components/state_machine.gd" id="3_sm"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_idle.gd" id="4_idle"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_attack_stationary.gd" id="5_attack"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_dead.gd" id="6_dead"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="7_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="8_hurtbox"]
+[ext_resource type="Texture2D" path="res://assets/biomes/01_office/enemies/bosses/printer_jam/printer_jam_mini_boss.png" id="9_sheet"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(30, 30)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_hurt"]
+size = Vector2(34, 34)
+
+[node name="PrinterJam" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 5
+script = ExtResource("1_script")
+enemy_category = 1
+enemy_data = ExtResource("2_enemy_data")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_body")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+scale = Vector2(0.4692, 0.4692)
+texture = ExtResource("9_sheet")
+
+[node name="StateMachine" type="Node" parent="."]
+script = ExtResource("3_sm")
+
+[node name="Idle" type="Node" parent="StateMachine"]
+script = ExtResource("4_idle")
+detection_range = 500.0
+
+[node name="Chase" type="Node" parent="StateMachine"]
+script = ExtResource("5_attack")
+
+[node name="Dead" type="Node" parent="StateMachine"]
+script = ExtResource("6_dead")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("7_health")
+max_hp = 400.0
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("8_hurtbox")
+is_player = false
+
+[node name="HurtboxShape" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("RectangleShape2D_hurt")

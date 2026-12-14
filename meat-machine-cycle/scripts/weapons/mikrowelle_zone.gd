@@ -1,0 +1,100 @@
+## Mikrowellen-Zone: Strahlungs-AOE mit DoT + Burning-Status + Abschluss-Explosion.
+## Slow (50%) auf Gegner in der Zone via area_entered/area_exited.
+## Erweitert AOEZoneBase. Wird von MikrowelleWeapon instanziiert.
+class_name MikrowelleZone
+extends AOEZoneBase
+
+const EXPLOSION_DMG: float = 36.0
+const SLOW_FACTOR: float = 0.5
+const _BURNING    := preload("res://resources/status_effects/burning_data.tres")
+const _TEXTURE    := preload("res://assets/weapons/microwave_v2.png")
+const _RAD_TEX    := preload("res://assets/weapons/microwave_radiation_v2.png")
+const _DEATH_VFX  := preload("res://scenes/vfx/death_explosion.tscn")
+const _FADE_SHADER := preload("res://assets/shaders/microwave_zone_fade.gdshader")
+
+var _radiation_sprite: Sprite2D = null
+var _slowed_enemies: Array[Node] = []
+
+
+func _ready() -> void:
+	super._ready()
+	area_entered.connect(_on_area_entered)
+	area_exited.connect(_on_area_exited)
+	# Mikrowellen-Gerät-Sprite (Charakter-Visual, oben)
+	var sprite := Sprite2D.new()
+	sprite.texture = _TEXTURE
+	sprite.scale = Vector2(0.293, 0.293)  # microwave_v2 128x89 -> ~37px breit (wie zuvor)
+	sprite.z_index = 2
+	add_child(sprite)
+	# Strahlungs-AOE Sprite (knapp über Tiles, unter allen anderen Sprites)
+	_radiation_sprite = Sprite2D.new()
+	_radiation_sprite.texture = _RAD_TEX
+	_radiation_sprite.z_as_relative = false
+	_radiation_sprite.z_index = -4095
+	# Radialer Alpha-Verlauf: Mitte transparenter als Rand.
+	var rad_mat := ShaderMaterial.new()
+	rad_mat.shader = _FADE_SHADER
+	_radiation_sprite.material = rad_mat
+	add_child(_radiation_sprite)
+
+
+func configure(p_dps: float, p_size_scale: float = 1.0) -> void:
+	super.setup(p_dps, 88.0, 4.0, p_size_scale, _BURNING)
+	# radius ist jetzt gesetzt — Sprite auf AOE-Durchmesser skalieren
+	if _radiation_sprite:
+		var diam := radius * 2.0
+		_radiation_sprite.scale = Vector2.ONE * (diam / 384.0)  # microwave_radiation_v2 = 384px
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	if _radiation_sprite and is_instance_valid(_radiation_sprite):
+		var t := absf(sin(_elapsed * 2.0))  # langsameres Pulsieren (war 6.0)
+		# +25% transparenter (0.21..0.49 -> 0.16..0.37); radialer Verlauf via Shader
+		_radiation_sprite.modulate.a = lerpf(0.16, 0.37, t)
+		_radiation_sprite.rotation += delta * 0.45
+
+
+func _on_area_entered(area: Area2D) -> void:
+	if not (area is Hurtbox) or (area as Hurtbox).is_player:
+		return
+	var enemy := (area as Hurtbox).get_parent()
+	if enemy is EnemyBase and enemy not in _slowed_enemies:
+		# SWARM-BUG-53: multiplikativ statt Absolut-Write — kollidiert sonst mit
+		# der SLOWED-Delta-Buchhaltung des StatusEffectComponent.
+		_slowed_enemies.append(enemy)
+		(enemy as EnemyBase).move_speed_multiplier = maxf(
+				StatusEffectComponent.MIN_SPEED_MULTIPLIER,
+				(enemy as EnemyBase).move_speed_multiplier * SLOW_FACTOR)
+
+
+func _on_area_exited(area: Area2D) -> void:
+	if not (area is Hurtbox) or (area as Hurtbox).is_player:
+		return
+	_restore_speed((area as Hurtbox).get_parent())
+
+
+## SWARM-BUG-53: nimmt genau den eigenen Slow-Faktor wieder raus (einmalig pro
+## Gegner, geclampt auf 1.0) statt move_speed_multiplier hart zu überschreiben.
+func _restore_speed(enemy: Node) -> void:
+	var was_slowed := _slowed_enemies.has(enemy)
+	_slowed_enemies.erase(enemy)
+	if was_slowed and is_instance_valid(enemy) and enemy is EnemyBase:
+		(enemy as EnemyBase).move_speed_multiplier = minf(1.0,
+				(enemy as EnemyBase).move_speed_multiplier / SLOW_FACTOR)
+
+
+func _on_expire() -> void:
+	for enemy in _slowed_enemies.duplicate():
+		_restore_speed(enemy)
+	for area in get_overlapping_areas():
+		if not (area is Hurtbox) or (area as Hurtbox).is_player:
+			continue
+		(area as Hurtbox).receive_hit(EXPLOSION_DMG, 60.0, Vector2.ZERO, self)
+	var vfx := _DEATH_VFX.instantiate()
+	vfx.global_position = global_position
+	# R3-STAB-01: Szenenwechsel-sicher (current_scene kann 1 Frame null sein).
+	if not SceneHelper.spawn_into_scene(get_tree(), vfx):
+		return
+
+

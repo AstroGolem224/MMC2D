@@ -1,0 +1,43 @@
+[gd_scene load_steps=7 format=3 uid="uid://mainframe_cluster_boss_01"]
+
+[ext_resource type="Script" path="res://scripts/enemies/mainframe_cluster_boss.gd" id="1_script"]
+[ext_resource type="Resource" path="res://resources/bosses/02_server_room/mainframe_cluster_boss_data.tres" id="2_data"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="3_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="4_hurtbox"]
+[ext_resource type="Texture2D" path="res://assets/biomes/02_server_room/enemies/bosses/mainframe_cluster/mainframe_boss1.png" id="5_tex"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(52, 52)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_hurt"]
+size = Vector2(60, 60)
+
+[node name="MainframeClusterBoss" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 5
+script = ExtResource("1_script")
+enemy_category = 1
+enemy_data = ExtResource("2_data")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_body")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+scale = Vector2(1.75565, 1.75941)
+texture = ExtResource("5_tex")
+
+hframes = 4
+vframes = 2
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("3_health")
+max_hp = 12600.0
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("4_hurtbox")
+is_player = false
+
+[node name="HurtboxShape" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("RectangleShape2D_hurt")

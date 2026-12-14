@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://ping_data_01"]
+
+[ext_resource type="Script" uid="uid://dr6vxm848e1xb" path="res://resources/weapon_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/ping_projectile.tscn" id="3_proj"]
+[ext_resource type="Resource" path="res://resources/status_effects/marked_status.tres" id="4_status"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"ping"
+weapon_name = "Ping"
+flavor_text = "Markiert Ziele für spätere Bearbeitung."
+damage = 4.0
+fire_rate = 4.0
+range_distance = 400.0
+projectile_speed = 600.0
+weapon_type = 0
+projectile_scene = ExtResource("3_proj")
+status_effect = ExtResource("4_status")
+status_chance = 1.0

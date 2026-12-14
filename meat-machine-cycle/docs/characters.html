@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MMC — Charakterübersicht</title>
+<style>
+  :root {
+    --bg:       #0a0c10;
+    --surface:  #111520;
+    --border:   #1e2a3a;
+    --accent:   #00d4ff;
+    --accent2:  #ff3c6e;
+    --text:     #c8d8e8;
+    --muted:    #556677;
+    --locked:   #2a1a1a;
+    --locked-border: #5a2020;
+    --unlocked: #0d1a10;
+    --unlocked-border: #1e4a22;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Share Tech Mono', 'Courier New', monospace;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  header {
+    padding: 2rem 2rem 1rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: baseline;
+    gap: 1.5rem;
+  }
+  header h1 {
+    font-size: 1.8rem;
+    letter-spacing: .15em;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  header p { color: var(--muted); font-size: .85rem; }
+  .section-title {
+    padding: 1.5rem 2rem .5rem;
+    font-size: .7rem;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 1rem;
+  }
+  /* ── CARDS ─────────────────────────────────────────────── */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(480px, 1fr));
+    gap: 1px;
+    background: var(--border);
+    border-top: 1px solid var(--border);
+  }
+  .card {
+    background: var(--surface);
+    padding: 1.25rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: .75rem;
+  }
+  .card.locked   { background: var(--locked);   }
+  .card.unlocked { background: var(--unlocked); }
+
+  .card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+  .char-name {
+    font-size: 1.1rem;
+    letter-spacing: .1em;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  .card.locked .char-name { color: #884444; }
+  .lock-badge {
+    font-size: .65rem;
+    letter-spacing: .1em;
+    padding: .2rem .5rem;
+    border-radius: 2px;
+    white-space: nowrap;
+  }
+  .lock-badge.open   { background: #0d2a12; color: #4ae06a; border: 1px solid #1e5a26; }
+  .lock-badge.locked { background: #2a0d0d; color: #cc4444; border: 1px solid var(--locked-border); }
+  .flavor {
+    font-size: .8rem;
+    color: var(--muted);
+    font-style: italic;
+    padding-left: .5rem;
+    border-left: 2px solid var(--border);
+  }
+  /* ── STATS ROW ──────────────────────────────────────────── */
+  .stats-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem .8rem;
+  }
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 52px;
+  }
+  .stat-label {
+    font-size: .6rem;
+    letter-spacing: .12em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .stat-value {
+    font-size: .95rem;
+    color: #e0eeff;
+    font-weight: bold;
+  }
+  .stat-value.hi { color: #4ae06a; }
+  .stat-value.lo { color: #cc6644; }
+  /* ── PASSIVE ────────────────────────────────────────────── */
+  .passive-block {
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: .6rem .8rem;
+    background: rgba(0,212,255,.03);
+  }
+  .passive-name {
+    font-size: .75rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: .25rem;
+  }
+  .card.locked .passive-name { color: #774433; }
+  .passive-desc { font-size: .82rem; color: var(--text); }
+  /* ── WEAPON ─────────────────────────────────────────────── */
+  .weapon-block {
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: .6rem .8rem;
+    background: rgba(255,60,110,.03);
+  }
+  .weapon-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: .3rem;
+    gap: .5rem;
+    flex-wrap: wrap;
+  }
+  .weapon-name {
+    font-size: .75rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--accent2);
+  }
+  .weapon-type-badge {
+    font-size: .6rem;
+    letter-spacing: .08em;
+    padding: .15rem .4rem;
+    border-radius: 2px;
+    text-transform: uppercase;
+  }
+  .type-ranged  { background: #0d1e30; color: #44aaff; border: 1px solid #1a3a55; }
+  .type-melee   { background: #2a1a0a; color: #ff8844; border: 1px solid #5a3010; }
+  .type-aoe     { background: #1a0d2a; color: #cc44ff; border: 1px solid #4a1a6a; }
+  .type-utility { background: #0d2010; color: #44cc66; border: 1px solid #1a4a25; }
+  .weapon-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .3rem .8rem;
+    font-size: .8rem;
+    color: var(--text);
+  }
+  .weapon-stats span { color: var(--muted); }
+  .weapon-stats b    { color: #e0eeff; }
+  .status-tag {
+    display: inline-block;
+    font-size: .62rem;
+    letter-spacing: .08em;
+    padding: .1rem .35rem;
+    border-radius: 2px;
+    text-transform: uppercase;
+    background: #1a0d20;
+    color: #dd66ff;
+    border: 1px solid #5a1a7a;
+    margin-left: .3rem;
+  }
+  /* ── UNLOCK ─────────────────────────────────────────────── */
+  .unlock-hint {
+    font-size: .72rem;
+    color: #884422;
+    letter-spacing: .05em;
+  }
+  .unlock-hint::before { content: '🔒 '; }
+  /* ── TABLES ─────────────────────────────────────────────── */
+  .table-section { padding: 0 2rem 2rem; overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: .82rem;
+  }
+  th {
+    background: #0d1320;
+    color: var(--muted);
+    font-size: .65rem;
+    letter-spacing: .15em;
+    text-transform: uppercase;
+    padding: .5rem .75rem;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  td {
+    padding: .45rem .75rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  tr:hover td { background: rgba(0,212,255,.04); }
+  .td-name { color: var(--accent); letter-spacing: .05em; font-weight: bold; }
+  .td-locked { color: #884444; }
+  .td-hi { color: #4ae06a; }
+  .td-lo { color: #cc6644; }
+  .td-muted { color: var(--muted); font-size: .75rem; }
+  footer {
+    padding: 1.5rem 2rem;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: .72rem;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Meat Machine Cycle</h1>
+  <p>Charakterübersicht — Stand 2026-05-11</p>
+</header>
+
+<!-- ══════════════════════════════════════════════════════════
+     SECTION: BASE STATS TABLE
+     ══════════════════════════════════════════════════════════ -->
+<div class="section-title">Base Stats</div>
+<div class="table-section">
+<table>
+  <thead>
+    <tr>
+      <th>Charakter</th>
+      <th>HP</th>
+      <th>Speed</th>
+      <th>DMG</th>
+      <th>Crit%</th>
+      <th>Crit×</th>
+      <th>Armor</th>
+      <th>Dodge%</th>
+      <th>Unlock</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td class="td-name">Klaus</td>
+      <td>100</td><td>105</td><td>10</td>
+      <td>10%</td><td>1.5×</td><td>5.0</td><td>5%</td>
+      <td class="td-hi">Starter</td>
+    </tr>
+    <tr>
+      <td class="td-name">Maxim</td>
+      <td>85</td><td>380</td><td>8</td>
+      <td>10%</td><td>1.5×</td><td>3.0</td><td>5%</td>
+      <td class="td-muted">—</td>
+    </tr>
+    <tr>
+      <td class="td-name">Robert</td>
+      <td>110</td><td>220</td><td>9</td>
+      <td>5%</td><td>1.5×</td><td>8.0</td><td>0%</td>
+      <td class="td-muted">—</td>
+    </tr>
+    <tr>
+      <td class="td-name">ALBUNE</td>
+      <td>75</td><td>240</td><td>10</td>
+      <td>8%</td><td>1.5×</td><td>2.0</td><td>0%</td>
+      <td class="td-muted">—</td>
+    </tr>
+    <tr>
+      <td class="td-locked">Carmen</td>
+      <td>55</td><td class="td-hi">350</td><td class="td-hi">16</td>
+      <td class="td-hi">25%</td><td class="td-hi">3.0×</td><td class="td-lo">0.0</td><td>8%</td>
+      <td class="td-muted">CEO-Floor abschließen</td>
+    </tr>
+    <tr>
+      <td class="td-locked">Unit-404</td>
+      <td class="td-lo">60</td><td>340</td><td>14</td>
+      <td>20%</td><td>2.5×</td><td class="td-lo">0.0</td><td class="td-hi">12%</td>
+      <td class="td-muted">3 Bosse besiegen</td>
+    </tr>
+    <tr>
+      <td class="td-locked">Dr. Fleisch</td>
+      <td class="td-hi">140</td><td>250</td><td>8</td>
+      <td>5%</td><td>1.5×</td><td class="td-hi">12.0</td><td>0%</td>
+      <td class="td-muted">20 einzigartige Upgrades</td>
+    </tr>
+    <tr>
+      <td class="td-locked">Ingrid</td>
+      <td class="td-lo">70</td><td>310</td><td class="td-lo">6</td>
+      <td>8%</td><td>1.5×</td><td>3.0</td><td>0%</td>
+      <td class="td-muted">50 Kills mit Allies</td>
+    </tr>
+    <tr>
+      <td class="td-locked">Kosta</td>
+      <td>80</td><td>290</td><td>8</td>
+      <td>10%</td><td>1.5×</td><td>4.0</td><td>0%</td>
+      <td class="td-muted">5 Runs abschließen</td>
+    </tr>
+    <tr>
+      <td class="td-locked">Sabine</td>
+      <td>95</td><td>260</td><td>7</td>
+      <td>10%</td><td>1.5×</td><td>3.0</td><td>5%</td>
+      <td class="td-muted">5 Bosse besiegen</td>
+    </tr>
+    <tr>
+      <td class="td-locked">Jürgen</td>
+      <td>120</td><td>240</td><td>10</td>
+      <td>5%</td><td>1.5×</td><td>7.0</td><td>2%</td>
+      <td class="td-muted">15 Event-Räume</td>
+    </tr>
+    <tr>
+      <td class="td-locked">Roxy</td>
+      <td class="td-lo">80</td><td class="td-lo">120</td><td>12</td>
+      <td>10%</td><td>1.5×</td><td>5.0</td><td>5%</td>
+      <td class="td-muted">—</td>
+    </tr>
+    <tr>
+      <td class="td-locked">Null</td>
+      <td class="td-lo">75</td><td>300</td><td>9</td>
+      <td>10%</td><td>1.5×</td><td class="td-lo">0.0</td><td>5%</td>
+      <td class="td-muted">Mit allen anderen gewinnen</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     SECTION: CHARACTER CARDS
+     ══════════════════════════════════════════════════════════ -->
+<div class="section-title">Charaktere — Detail</div>
+<div class="grid">
+
+  <!-- KLAUS -->
+  <div class="card unlocked">
+    <div class="card-header">
+      <div class="char-name">Klaus</div>
+      <span class="lock-badge open">STARTER</span>
+    </div>
+    <div class="flavor">"Jeden Morgen: 5 Formulare, 2 Kaffee, 1 unbezahlte Überstunde. Ich nenn das Routine."</div>
+    <div class="stats-row">
+      <div class="stat"><div class="stat-label">HP</div><div class="stat-value">100</div></div>
+      <div class="stat"><div class="stat-label">Speed</div><div class="stat-value lo">105</div></div>
+      <div class="stat"><div class="stat-label">DMG</div><div class="stat-value">10</div></div>
+      <div class="stat"><div class="stat-label">Crit%</div><div class="stat-value">10%</div></div>
+      <div class="stat"><div class="stat-label">Crit×</div><div class="stat-value">1.5×</div></div>
+      <div class="stat"><div class="stat-label">Armor</div><div class="stat-value">5.0</div></div>
+      <div class="stat"><div class="stat-label">Dodge</div><div class="stat-value">5%</div></div>
+    </div>
+    <div class="passive-block">
+      <div class="passive-name">Beamten-Mentalität</div>
+      <div class="passive-desc">Kein Dash. Nach <b>5s Stillstand</b>: +20% Armor &amp; +10% DMG. Bricht bei Bewegung oder Treffer sofort ab.</div>
+    </div>
+    <div class="weapon-block">
+      <div class="weapon-header">
+        <div class="weapon-name">Toaster Arm</div>
+        <span class="weapon-type-badge type-ranged">Projektil</span>
+      </div>
+      <div class="weapon-stats">
+        <span>DMG</span><b>4</b>
+        <span>Feuerrate</span><b>3.0/s</b>
+        <span>Reichweite</span><b>400</b>
+        <span>Proj.Speed</span><b>500</b>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAXIM -->
+  <div class="card">
+    <div class="card-header">
+      <div class="char-name">Maxim</div>
+      <span class="lock-badge locked">GESPERRT</span>
+    </div>
+    <div class="flavor">"Klausel 4a: Der Arbeitnehmer ist von Fortbewegung zu Fuß entbunden. Verstoß = Haftungsklage."</div>
+    <div class="stats-row">
+      <div class="stat"><div class="stat-label">HP</div><div class="stat-value">85</div></div>
+      <div class="stat"><div class="stat-label">Speed</div><div class="stat-value hi">380</div></div>
+      <div class="stat"><div class="stat-label">DMG</div><div class="stat-value">8</div></div>
+      <div class="stat"><div class="stat-label">Crit%</div><div class="stat-value">10%</div></div>
+      <div class="stat"><div class="stat-label">Crit×</div><div class="stat-value">1.5×</div></div>
+      <div class="stat"><div class="stat-label">Armor</div><div class="stat-value">3.0</div></div>
+      <div class="stat"><div class="stat-label">Dodge</div><div class="stat-value">5%</div></div>
+    </div>
+    <div class="passive-block">
+      <div class="passive-name">Unterlassungserklärung</div>
+      <div class="passive-desc">Bei Treffer: Angreifer erhält <b>SLOWED + SILENCED (3s)</b>. Maxim: +120 Speed-Boost, schwingt über <b>1.5s</b> aus (Stuhl-Drift).</div>
+    </div>
+    <div class="weapon-block">
+      <div class="weapon-header">
+        <div class="weapon-name">Die Fallakte</div>
+        <span class="weapon-type-badge type-utility">Utility</span>
+      </div>
+      <div class="weapon-stats">
+        <span>DMG</span><b>9</b>
+        <span>Feuerrate</span><b>0.2/s</b>
+        <span>Reichweite</span><b>250</b>
+      </div>
+    </div>
+  </div>
+
+  <!-- ROBERT -->
+  <div class="card">
+    <div class="card-header">
+      <div class="char-name">Robert</div>
+      <span class="lock-badge locked">GESPERRT</span>
+    </div>
+    <div class="flavor">"20 Jahre Rufbereitschaft. Unbezahlt. Ich hasse diese mutierten Angestellten."</div>
+    <div class="stats-row">
+      <div class="stat"><div class="stat-label">HP</div><div class="stat-value hi">110</div></div>
+      <div class="stat"><div class="stat-label">Speed</div><div class="stat-value">220</div></div>
+      <div class="stat"><div class="stat-label">DMG</div><div class="stat-value">9</div></div>
+      <div class="stat"><div class="stat-label">Crit%</div><div class="stat-value lo">5%</div></div>
+      <div class="stat"><div class="stat-label">Crit×</div><div class="stat-value">1.5×</div></div>
+      <div class="stat"><div class="stat-label">Armor</div><div class="stat-value hi">8.0</div></div>
+      <div class="stat"><div class="stat-label">Dodge</div><div class="stat-value lo">0%</div></div>
+    </div>
+    <div class="passive-block">
+      <div class="passive-name">Notfall-Bremse</div>
+      <div class="passive-desc"><b>1× pro Raum</b>: wenn HP &lt; <b>25%</b> → <b>50 AoE-DMG</b> + <b>SLOWED (4s)</b> auf alle Gegner in <b>250px</b>.</div>
+    </div>
+    <div class="weapon-block">
+      <div class="weapon-header">
+        <div class="weapon-name">Industrial Grease Gun</div>
+        <span class="weapon-type-badge type-ranged">Projektil</span>
+      </div>
+      <div class="weapon-stats">
+        <span>DMG</span><b>9</b>
+        <span>Feuerrate</span><b>1.2/s</b>
+        <span>Reichweite</span><b>350</b>
+        <span>Proj.Speed</span><b>380</b>
+      </div>
+    </div>
+  </div>
+
+  <!-- ALBUNE -->
+  <div class="card">
+    <div class="card-header">
+      <div class="char-name">ALBUNE</div>
+      <span class="lock-badge locked">GESPERRT</span>
+    </div>
+    <div class="flavor">"Alle Vorgänge werden dokumentiert. Alle Abweichungen werden eliminiert."</div>
+    <div class="stats-row">
+      <div class="stat"><div class="stat-label">HP</div><div class="stat-value">75</div></div>
+      <div class="stat"><div class="stat-label">Speed</div><div class="stat-value">240</div></div>
+      <div class="stat"><div class="stat-label">DMG</div><div class="stat-value">10</div></div>
+      <div class="stat"><div class="stat-label">Crit%</div><div class="stat-value">8%</div></div>
+      <div class="stat"><div class="stat-label">Crit×</div><div class="stat-value">1.5×</div></div>
+      <div class="stat"><div class="stat-label">Armor</div><div class="stat-value lo">2.0</div></div>
+      <div class="stat"><div class="stat-label">Dodge</div><div class="stat-value lo">0%</div></div>
+    </div>
+    <div class="passive-block">
+      <div class="passive-name">Blutrote Bürokratie</div>
+      <div class="passive-desc"><b>+1 Minion-Slot</b>. Bei Minion-Tod: <b>50 AoE-DMG</b> + <b>CORRUPTED (4s)</b> auf alle in <b>200px</b>.</div>
+    </div>
+    <div class="weapon-block">
+      <div class="weapon-header">
+        <div class="weapon-name">Mainframe-Stab</div>
+        <span class="weapon-type-badge type-utility">Utility</span>
+      </div>
+      <div class="weapon-stats">
+        <span>DMG</span><b>10</b>
+        <span>Feuerrate</span><b>0.2/s</b>
+        <span>Reichweite</span><b>300</b>
+      </div>
+    </div>
+  </div>
+
+  <!-- CARMEN -->
+  <div class="card locked">
+    <div class="card-header">
+      <div class="char-name">Carmen</div>
+      <span class="lock-badge locked">GESPERRT</span>
+    </div>
+    <div class="flavor">"[DIESER SATZ IST ALS STRENG GEHEIM EINGESTUFT]"</div>
+    <div class="stats-row">
+      <div class="stat"><div class="stat-label">HP</div><div class="stat-value lo">55</div></div>
+      <div class="stat"><div class="stat-label">Speed</div><div class="stat-value hi">350</div></div>
+      <div class="stat"><div class="stat-label">DMG</div><div class="stat-value hi">16</div></div>
+      <div class="stat"><div class="stat-label">Crit%</div><div class="stat-value hi">25%</div></div>
+      <div class="stat"><div class="stat-label">Crit×</div><div class="stat-value hi">3.0×</div></div>
+      <div class="stat"><div class="stat-label">Armor</div><div class="stat-value lo">0.0</div></div>
+      <div class="stat"><div class="stat-label">Dodge</div><div class="stat-value">8%</div></div>
+    </div>
+    <div class="passive-block">
+      <div class="passive-name">Classified Intel</div>
+      <div class="passive-desc">Nach <b>2s Stillstand</b>: Stealth + <b>+20% Speed</b>. Bricht bei Waffenfeuer ab.</div>
+    </div>
+    <div class="weapon-block">
+      <div class="weapon-header">
+        <div class="weapon-name">Redacted File</div>
+        <span class="weapon-type-badge type-ranged">Projektil</span>
+      </div>
+      <div class="weapon-stats">
+        <span>DMG</span><b>14</b>
+        <span>Feuerrate</span><b>1.8/s</b>
+        <span>Reichweite</span><b>280</b>
+        <span>Proj.Speed</span><b>500</b>
+        <span class="status-tag">SILENCED 100%</span>
+      </div>
+    </div>
+    <div class="unlock-hint">CEO-Floor abschließen (Penthouse-Etage — Biom 03)</div>
+  </div>
+
+  <!-- UNIT-404 -->
+  <div class="card locked">
+    <div class="card-header">
+      <div class="char-name">Unit-404</div>
+      <span class="lock-badge locked">GESPERRT</span>
+    </div>
+    <div class="flavor">"FEHLER: Barista-Modul nicht gefunden. Kampf-Protokoll aktiviert. Kaffee-Bestellung ausstehend."</div>
+    <div class="stats-row">
+      <div class="stat"><div class="stat-label">HP</div><div class="stat-value lo">60</div></div>
+      <div class="stat"><div class="stat-label">Speed</div><div class="stat-value hi">340</div></div>
+      <div class="stat"><div class="stat-label">DMG</div><div class="stat-value hi">14</div></div>
+      <div class="stat"><div class="stat-label">Crit%</div><div class="stat-value hi">20%</div></div>
+      <div class="stat"><div class="stat-label">Crit×</div><div class="stat-value hi">2.5×</div></div>
+      <div class="stat"><div class="stat-label">Armor</div><div class="stat-value lo">0.0</div></div>
+      <div class="stat"><div class="stat-label">Dodge</div><div class="stat-value hi">12%</div></div>
+    </div>
+    <div class="passive-block">
+      <div class="passive-name">404 Error</div>
+      <div class="passive-desc">Jede <b>4. Attacke</b>: DMG <b>×3</b> + <b>Stun (0.5s)</b> auf Ziel.</div>
+    </div>
+    <div class="weapon-block">
+      <div class="weapon-header">
+        <div class="weapon-name">Die Mikrowelle</div>
+        <span class="weapon-type-badge type-aoe">Fläche (AoE)</span>
+      </div>
+      <div class="weapon-stats">
+        <span>DMG</span><b>12</b>
+        <span>Feuerrate</span><b>0.18/s</b>
+        <span>Reichweite</span><b>300</b>
+      </div>
+    </div>
+    <div class="unlock-hint">3 Bosse besiegen</div>
+  </div>
+
+  <!-- DR. FLEISCH -->
+  <div class="card locked">
+    <div class="card-header">
+      <div class="char-name">Dr. Fleisch</div>
+      <span class="lock-badge locked">GESPERRT</span>
+    </div>
+    <div class="flavor">"Die Anamnese lautet: Ich bin der Patient. Die Prognose: befriedigend. OP-Bericht folgt."</div>
+    <div class="stats-row">
+      <div class="stat"><div class="stat-label">HP</div><div class="stat-value hi">140</div></div>
+      <div class="stat"><div class="stat-label">Speed</div><div class="stat-value">250</div></div>
+      <div class="stat"><div class="stat-label">DMG</div><div class="stat-value lo">8</div></div>
+      <div class="stat"><div class="stat-label">Crit%</div><div class="stat-value lo">5%</div></div>
+      <div class="stat"><div class="stat-label">Crit×</div><div class="stat-value">1.5×</div></div>
+      <div class="stat"><div class="stat-label">Armor</div><div class="stat-value hi">12.0</div></div>
+      <div class="stat"><div class="stat-label">Dodge</div><div class="stat-value lo">0%</div></div>
+    </div>
+    <div class="passive-block">
+      <div class="passive-name">Organisch</div>
+      <div class="passive-desc"><b>+1 HP/s</b> Regen. Bei Treffer: <b>+5% DMG</b> für 5s (max <b>5 Stacks</b>). Bei Kill: <b>+1% MaxHP</b> heilen.</div>
+    </div>
+    <div class="weapon-block">
+      <div class="weapon-header">
+        <div class="weapon-name">Biohazard Spitter</div>
+        <span class="weapon-type-badge type-ranged">Projektil</span>
+      </div>
+      <div class="weapon-stats">
+        <span>DMG</span><b>5</b>
+        <span>Feuerrate</span><b>1.4/s</b>
+        <span>Reichweite</span><b>260</b>
+        <span>Proj.Speed</span><b>280</b>
+        <span class="status-tag">TOXIC 65%</span>
+      </div>
+    </div>
+    <div class="unlock-hint">20 einzigartige Upgrades sammeln</div>
+  </div>
+
+  <!-- INGRID -->
+  <div class="card locked">
+    <div class="card-header">
+      <div class="char-name">Ingrid</div>
+      <span class="lock-badge locked">GESPERRT</span>
+    </div>
+    <div class="flavor">"Ich hab das an meine Drohnen delegiert. Die haben's an andere Drohnen delegiert. Ergebnis folgt."</div>
+    <div class="stats-row">
+      <div class="stat"><div class="stat-label">HP</div><div class="stat-value lo">70</div></div>
+      <div class="stat"><div class="stat-label">Speed</div><div class="stat-value">310</div></div>
+      <div class="stat"><div class="stat-label">DMG</div><div class="stat-value lo">6</div></div>
+      <div class="stat"><div class="stat-label">Crit%</div><div class="stat-value">8%</div></div>
+      <div class="stat"><div class="stat-label">Crit×</div><div class="stat-value">1.5×</div></div>
+      <div class="stat"><div class="stat-label">Armor</div><div class="stat-value">3.0</div></div>
+      <div class="stat"><div class="stat-label">Dodge</div><div class="stat-value lo">0%</div></div>
+    </div>
+    <div class="passive-block">
+      <div class="passive-name">Delegation</div>
+      <div class="passive-desc">Eigen-DMG fix <b>−30%</b>. Pro Ally-Kill: <b>+4% DMG</b> für 5s (max <b>6 Stacks</b>). Ab <b>3 Stacks</b>: Ally-Kill heilt <b>1 HP</b>.</div>
+    </div>
+    <div class="weapon-block">
+      <div class="weapon-header">
+        <div class="weapon-name">Meeting-Protokoll</div>
+        <span class="weapon-type-badge type-utility">Utility</span>
+      </div>
+      <div class="weapon-stats">
+        <span>DMG</span><b>6</b>
+        <span>Feuerrate</span><b>0.25/s</b>
+        <span>Reichweite</span><b>250</b>
+      </div>
+    </div>
+    <div class="unlock-hint">50 Gegner mit Allies besiegen</div>
+  </div>
+
+  <!-- KOSTA -->
+  <div class="card locked">
+    <div class="card-header">
+      <div class="char-name">Kosta</div>
+      <span class="lock-badge locked">GESPERRT</span>
+    </div>
+    <div class="flavor">"Kaffee ist keine Droge, es ist ein KPI. Und ich übertreffe ihn jeden Morgen."</div>
+    <div class="stats-row">
+      <div class="stat"><div class="stat-label">HP</div><div class="stat-value">80</div></div>
+      <div class="stat"><div class="stat-label">Speed</div><div class="stat-value">290</div></div>
+      <div class="stat"><div class="stat-label">DMG</div><div class="stat-value">8</div></div>
+      <div class="stat"><div class="stat-label">Crit%</div><div class="stat-value">10%</div></div>
+      <div class="stat"><div class="stat-label">Crit×</div><div class="stat-value">1.5×</div></div>
+      <div class="stat"><div class="stat-label">Armor</div><div class="stat-value">4.0</div></div>
+      <div class="stat"><div class="stat-label">Dodge</div><div class="stat-value lo">0%</div></div>
+    </div>
+    <div class="passive-block">
+      <div class="passive-name">Praktikanten-Glück</div>
+      <div class="passive-desc">Bei Level-Up: permanent zufällig <b>+2% Crit / +5 Speed / +1% DMG / +2 MaxHP</b>. Bei Boss-Phasenübergang: <b>Stealth 1.2s</b>. Passiv: <b>+15% Luck, +25% XP</b>.</div>
+    </div>
+    <div class="weapon-block">
+      <div class="weapon-header">
+        <div class="weapon-name">Schwebende Tabellenkalkulation</div>
+        <span class="weapon-type-badge type-utility">Utility</span>
+      </div>
+      <div class="weapon-stats">
+        <span>DMG</span><b>12</b>
+        <span>Feuerrate</span><b>0.2/s</b>
+        <span>Reichweite</span><b>200</b>
+      </div>
+    </div>
+    <div class="unlock-hint">5 Runs abschließen</div>
+  </div>
+
+  <!-- SABINE -->
+  <div class="card locked">
+    <div class="card-header">
+      <div class="char-name">Sabine</div>
+      <span class="lock-badge locked">GESPERRT</span>
+    </div>
+    <div class="flavor">"Antrag auf Genehmigung zur Einleitung eines Genehmigungsverfahrens. Zweifach. Mit Stempel."</div>
+    <div class="stats-row">
+      <div class="stat"><div class="stat-label">HP</div><div class="stat-value">95</div></div>
+      <div class="stat"><div class="stat-label">Speed</div><div class="stat-value">260</div></div>
+      <div class="stat"><div class="stat-label">DMG</div><div class="stat-value lo">7</div></div>
+      <div class="stat"><div class="stat-label">Crit%</div><div class="stat-value">10%</div></div>
+      <div class="stat"><div class="stat-label">Crit×</div><div class="stat-value">1.5×</div></div>
+      <div class="stat"><div class="stat-label">Armor</div><div class="stat-value">3.0</div></div>
+      <div class="stat"><div class="stat-label">Dodge</div><div class="stat-value">5%</div></div>
+    </div>
+    <div class="passive-block">
+      <div class="passive-name">Regulatorisch</div>
+      <div class="passive-desc">Aura <b>120px</b>: alle Gegner dauerhaft <b>SLOWED</b>. Jeder <b>5. Hit</b>: zusätzlich <b>SLOWED + WEAKENED (3s)</b> auf Ziel.</div>
+    </div>
+    <div class="weapon-block">
+      <div class="weapon-header">
+        <div class="weapon-name">Der Locher</div>
+        <span class="weapon-type-badge type-melee">Nahkampf</span>
+      </div>
+      <div class="weapon-stats">
+        <span>DMG</span><b>22</b>
+        <span>Feuerrate</span><b>1.3/s</b>
+        <span>Reichweite</span><b>50</b>
+        <span>Armor Pierce</span><b>5</b>
+      </div>
+    </div>
+    <div class="unlock-hint">5 Bosse besiegen</div>
+  </div>
+
+  <!-- JÜRGEN -->
+  <div class="card locked">
+    <div class="card-header">
+      <div class="char-name">Jürgen</div>
+      <span class="lock-badge locked">GESPERRT</span>
+    </div>
+    <div class="flavor">"Etage 3, Lüftungsschacht 7B ist eine Falle. Nicht von mir. Ich hab aber nichts gesagt."</div>
+    <div class="stats-row">
+      <div class="stat"><div class="stat-label">HP</div><div class="stat-value hi">120</div></div>
+      <div class="stat"><div class="stat-label">Speed</div><div class="stat-value">240</div></div>
+      <div class="stat"><div class="stat-label">DMG</div><div class="stat-value">10</div></div>
+      <div class="stat"><div class="stat-label">Crit%</div><div class="stat-value lo">5%</div></div>
+      <div class="stat"><div class="stat-label">Crit×</div><div class="stat-value">1.5×</div></div>
+      <div class="stat"><div class="stat-label">Armor</div><div class="stat-value hi">7.0</div></div>
+      <div class="stat"><div class="stat-label">Dodge</div><div class="stat-value">2%</div></div>
+    </div>
+    <div class="passive-block">
+      <div class="passive-name">Gebäudemanagement</div>
+      <div class="passive-desc">Alle <b>8s</b>: Falle spawnen (max <b>3/Raum</b>), <b>15 DMG + SLOWED</b> bei erstem Kontakt. Reset bei Raumwechsel.</div>
+    </div>
+    <div class="weapon-block">
+      <div class="weapon-header">
+        <div class="weapon-name">Der Wischmopp</div>
+        <span class="weapon-type-badge type-melee">Nahkampf</span>
+      </div>
+      <div class="weapon-stats">
+        <span>DMG</span><b>12</b>
+        <span>Feuerrate</span><b>1.8/s</b>
+        <span>Reichweite</span><b>90</b>
+      </div>
+    </div>
+    <div class="unlock-hint">15 Event-Räume abschließen</div>
+  </div>
+
+  <!-- ROXY -->
+  <div class="card locked">
+    <div class="card-header">
+      <div class="char-name">Roxy</div>
+      <span class="lock-badge locked">GESPERRT</span>
+    </div>
+    <div class="flavor">"Das Implantat hat beim dritten Einbau aufgehört zu bluten. Ich nenn das Fortschritt."</div>
+    <div class="stats-row">
+      <div class="stat"><div class="stat-label">HP</div><div class="stat-value">80</div></div>
+      <div class="stat"><div class="stat-label">Speed</div><div class="stat-value lo">120</div></div>
+      <div class="stat"><div class="stat-label">DMG</div><div class="stat-value">12</div></div>
+      <div class="stat"><div class="stat-label">Crit%</div><div class="stat-value">10%</div></div>
+      <div class="stat"><div class="stat-label">Crit×</div><div class="stat-value">1.5×</div></div>
+      <div class="stat"><div class="stat-label">Armor</div><div class="stat-value">5.0</div></div>
+      <div class="stat"><div class="stat-label">Dodge</div><div class="stat-value">5%</div></div>
+    </div>
+    <div class="passive-block">
+      <div class="passive-name">DIY-Implantate</div>
+      <div class="passive-desc">Wenn HP &lt; <b>40%</b>: <b>+30% Speed</b> + <b>+10% Crit</b>. Bricht wieder ab wenn HP ≥ 40%.</div>
+    </div>
+    <div class="weapon-block">
+      <div class="weapon-header">
+        <div class="weapon-name">Staubsauger</div>
+        <span class="weapon-type-badge type-ranged">Projektil</span>
+      </div>
+      <div class="weapon-stats">
+        <span>DMG</span><b>6</b>
+        <span>Feuerrate</span><b>4.5/s</b>
+        <span>Reichweite</span><b>320</b>
+        <span>Proj.Speed</span><b>400</b>
+      </div>
+    </div>
+  </div>
+
+  <!-- NULL -->
+  <div class="card locked">
+    <div class="card-header">
+      <div class="char-name">Null</div>
+      <span class="lock-badge locked">GESPERRT</span>
+    </div>
+    <div class="flavor">"01001000 01000001 01001100 01001100 01001111 00111111"</div>
+    <div class="stats-row">
+      <div class="stat"><div class="stat-label">HP</div><div class="stat-value lo">75</div></div>
+      <div class="stat"><div class="stat-label">Speed</div><div class="stat-value">300</div></div>
+      <div class="stat"><div class="stat-label">DMG</div><div class="stat-value">9</div></div>
+      <div class="stat"><div class="stat-label">Crit%</div><div class="stat-value">10%</div></div>
+      <div class="stat"><div class="stat-label">Crit×</div><div class="stat-value">1.5×</div></div>
+      <div class="stat"><div class="stat-label">Armor</div><div class="stat-value lo">0.0</div></div>
+      <div class="stat"><div class="stat-label">Dodge</div><div class="stat-value">5%</div></div>
+    </div>
+    <div class="passive-block">
+      <div class="passive-name">Datenexfiltration</div>
+      <div class="passive-desc"><b>+20% DMG</b> gegen <b>MARKED</b>-Gegner (Synergie mit Ping-Waffe).</div>
+    </div>
+    <div class="weapon-block">
+      <div class="weapon-header">
+        <div class="weapon-name">Ping</div>
+        <span class="weapon-type-badge type-ranged">Projektil</span>
+      </div>
+      <div class="weapon-stats">
+        <span>DMG</span><b>4</b>
+        <span>Feuerrate</span><b>4.0/s</b>
+        <span>Reichweite</span><b>400</b>
+        <span>Proj.Speed</span><b>600</b>
+        <span class="status-tag">MARKED 100%</span>
+      </div>
+    </div>
+    <div class="unlock-hint">Mit allen anderen Charakteren gewinnen</div>
+  </div>
+
+</div><!-- /grid -->
+
+<footer>
+  Meat Machine Cycle — Characterdaten direkt aus .tres-Ressourcen und Passive-Skripten extrahiert.
+  Stand: 2026-05-11 · Penthouse-Etage = Biom 03 (arena_index 2) · Feuerrate in Angriffen/Sekunde.
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="BiomeData" load_steps=8 format=3 uid="uid://ufseclgjq7iy"]
+
+[ext_resource type="Script" uid="uid://bnodj84b4cmob" path="res://addons/biome_dashboard/data/resources/biome_data.gd" id="1_75wob"]
+[ext_resource type="AudioStream" uid="uid://dc5ej54gxu3qk" path="res://assets/music/biomes/04_cafeteria/mmc_ost_kantine_03_cookyourownfood.mp3" id="2_track1"]
+[ext_resource type="AudioStream" uid="uid://fr3tikvvc4ea" path="res://assets/music/biomes/04_cafeteria/mmc_ost_kantine_03_no_tip_male.mp3" id="3_track2"]
+[ext_resource type="AudioStream" uid="uid://cbi1rg86m8qhv" path="res://assets/music/biomes/04_cafeteria/mmc_ost_kantine_04_idratherstarve.mp3" id="4_track3"]
+[ext_resource type="AudioStream" uid="uid://6jrm5v6erqyl" path="res://assets/music/biomes/04_cafeteria/mmc_ost_kantine_06_cafeteria.mp3" id="5_track4"]
+[ext_resource type="AudioStream" uid="uid://b6giceixvd61f" path="res://assets/music/biomes/04_cafeteria/mmc_ost_kantine_08.mp3" id="6_track5"]
+[ext_resource type="AudioStream" uid="uid://bnevhewktnq3b" path="res://assets/music/biomes/04_cafeteria/mmc_ost_kantine_dystopian_cafeteria.mp3" id="7_track6"]
+
+[resource]
+script = ExtResource("1_75wob")
+id = &"kantine"
+display_name = "Kantine"
+display_order = 4
+tier = "medium"
+description = "MMC Biom 04 — Die Firmenkantine. Food-themed Hazards."
+arena_main_script = "res://scripts/rooms/kantine_arena_main.gd"
+arena_tracks = Array[AudioStream]([ExtResource("2_track1"), ExtResource("3_track2"), ExtResource("4_track3"), ExtResource("5_track4"), ExtResource("6_track5"), ExtResource("7_track6")])

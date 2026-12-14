@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://co2_feuerloescher_01"]
+
+[ext_resource type="Script" uid="uid://dr6vxm848e1xb" path="res://resources/weapon_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"co2_feuerloescher"
+weapon_name = "CO2-Feuerlöscher"
+flavor_text = "Pflichtausrüstung. Auch gegen HR-Mitarbeiter."
+damage = 12.0
+fire_rate = 1.2
+range_distance = 180.0
+projectile_speed = 0.0
+weapon_type = 4
+attack_type = 1

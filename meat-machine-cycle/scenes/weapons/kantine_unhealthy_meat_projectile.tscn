@@ -1,0 +1,20 @@
+[gd_scene load_steps=4 format=3 uid="uid://kantine_unhealthy_proj_01"]
+
+[ext_resource type="Script" path="res://scripts/weapons/projectile.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/weapons/wpn_proj_mudball.png" id="2_tex"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D"]
+radius = 5.0
+
+[node name="KantineUnhealthyMeatProjectile" type="Area2D"]
+collision_layer = 64
+collision_mask = 8
+script = ExtResource("1_script")
+is_player_projectile = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture = ExtResource("2_tex")
+scale = Vector2(0.12, 0.12)

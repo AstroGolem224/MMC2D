@@ -1,0 +1,64 @@
+[gd_scene load_steps=12 format=3 uid="uid://pl_schrott_raeuber_01"]
+
+[ext_resource type="Script" path="res://scripts/enemies/pl_schrott_raeuber.gd" id="1_script"]
+[ext_resource type="Resource" path="res://resources/enemies/06_recycling/pl_schrott_raeuber_data.tres" id="2_enemy_data"]
+[ext_resource type="Script" path="res://scripts/components/state_machine.gd" id="3_sm"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_idle.gd" id="4_idle"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_looter.gd" id="5_loot"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_dead.gd" id="6_dead"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="7_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="8_hurtbox"]
+[ext_resource type="Texture2D" path="res://assets/biomes/06_recycling/enemies/trash/pl_schrott_raeuber_3x3_256.png" id="9_sheet"]
+[ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="90_spranim"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 11.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 13.0
+
+[node name="PlSchrottRaeuber" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_script")
+enemy_category = 0
+enemy_data = ExtResource("2_enemy_data")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+scale = Vector2(0.2932, 0.2932)
+texture = ExtResource("9_sheet")
+hframes = 3
+vframes = 3
+frame = 0
+script = ExtResource("90_spranim")
+default_flip_h = false
+loop_fps = 8.0
+pause_when_idle = true
+
+[node name="StateMachine" type="Node" parent="."]
+script = ExtResource("3_sm")
+initial_state = NodePath("Chase")
+
+[node name="Idle" type="Node" parent="StateMachine"]
+script = ExtResource("4_idle")
+
+[node name="Chase" type="Node" parent="StateMachine"]
+script = ExtResource("5_loot")
+
+[node name="Dead" type="Node" parent="StateMachine"]
+script = ExtResource("6_dead")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("7_health")
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 8
+collision_mask = 2
+script = ExtResource("8_hurtbox")
+is_player = false
+
+[node name="HurtboxShape" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")

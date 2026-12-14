@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="BossMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/boss_metadata.gd" id="1_77g0p"]
+
+[resource]
+script = ExtResource("1_77g0p")
+class_name_ref = &"gewichtheber_boss"
+script_path = "res://scripts/enemies/gewichtheber_boss.gd"
+scene_path = "res://scenes/enemies/08_gym/gewichtheber_boss.tscn"

@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_581ps"]
+
+[resource]
+script = ExtResource("1_581ps")
+class_name_ref = &"gym_protein_shaker"
+script_path = "res://scripts/enemies/gym_protein_shaker.gd"
+scene_path = "res://scenes/enemies/08_gym/gym_protein_shaker.tscn"

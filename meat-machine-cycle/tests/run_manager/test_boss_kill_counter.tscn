@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/run_manager/test_boss_kill_counter.gd" id="1"]
+
+[node name="TestBossKillCounter" type="Node"]
+script = ExtResource("1")

@@ -1,0 +1,16 @@
+## Sample arena-main for scraper tests. Not loaded at runtime.
+extends Node
+
+const WAVE_DURATION: float = 180.0
+const MAX_ENEMIES: int = 45
+const SPAWN_DISTANCE_MIN: float = 380.0
+const SPAWN_DISTANCE_MAX: float = 560.0
+
+const ENEMY_SCENES: Dictionary = {
+    "hr_manager":         preload("res://scenes/enemies/01_ceo/hr_manager.tscn"),
+    "compliance_officer": preload("res://scenes/enemies/01_ceo/compliance_officer.tscn"),
+}
+
+const _CEO_BOSS_SCENE: PackedScene = preload("res://scenes/enemies/01_ceo/ceo_mech.tscn")
+const _SPINNING_SCENE: PackedScene = preload("res://scenes/enemies/some/spinner.tscn")
+const _MEMBER_A_SCENE: PackedScene = preload("res://scenes/enemies/some/member_a.tscn")

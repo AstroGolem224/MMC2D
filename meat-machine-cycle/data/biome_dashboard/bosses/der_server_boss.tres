@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="BossMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/boss_metadata.gd" id="1_oufje"]
+
+[resource]
+script = ExtResource("1_oufje")
+class_name_ref = &"der_server_boss"
+script_path = "res://scripts/enemies/der_server_boss.gd"
+scene_path = "res://scenes/enemies/shared/der_server_boss.tscn"

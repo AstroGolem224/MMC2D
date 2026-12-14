@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="ObjectMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/object_metadata.gd" id="1_iiwfs"]
+
+[resource]
+script = ExtResource("1_iiwfs")
+id = &"CEO_Enemies1_grid_09_Spritesheet6x6_old"
+asset_path = "res://assets/sliced_assets/CEO-Floor/sliced/CEO_Enemies1_grid_09_Spritesheet6x6_old.png"
+home_biomes = PackedStringArray("ceo")

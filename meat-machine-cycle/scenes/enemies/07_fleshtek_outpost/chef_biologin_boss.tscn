@@ -1,0 +1,44 @@
+[gd_scene load_steps=6 format=3 uid="uid://chef_biologin_boss_01"]
+
+[ext_resource type="Script" path="res://scripts/enemies/chef_biologin_boss.gd" id="1_script"]
+[ext_resource type="Resource" path="res://resources/bosses/07_fleshtek_outpost/chef_biologin_boss_data.tres" id="2_data"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="3_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="4_hurtbox"]
+[ext_resource type="Texture2D" path="res://assets/biomes/07_fleshtek_outpost/enemies/bosses/chef_biologin/chief_biologist_boss2.png" id="5_tex"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 45.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 54.0
+
+[node name="ChefBiologinBoss" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 5
+script = ExtResource("1_script")
+enemy_category = 1
+enemy_data = ExtResource("2_data")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+scale = Vector2(1.32, 1.32)
+texture = ExtResource("5_tex")
+
+hframes = 4
+vframes = 4
+frame = 0
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("3_health")
+max_hp = 4800.0
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("4_hurtbox")
+is_player = false
+
+[node name="HurtboxShape" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")

@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="BossMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/boss_metadata.gd" id="1_kggt3"]
+
+[resource]
+script = ExtResource("1_kggt3")
+class_name_ref = &"reorg_committee_boss"
+script_path = "res://scripts/enemies/reorg_committee_boss.gd"
+scene_path = "res://scenes/enemies/03_ceo/reorg_committee_boss.tscn"

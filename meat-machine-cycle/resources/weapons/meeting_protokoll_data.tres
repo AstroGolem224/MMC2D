@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://meeting_protokoll_data_01"]
+
+[ext_resource type="Script" path="res://resources/weapon_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"meeting_protokoll"
+weapon_name = "Meeting-Protokoll"
+flavor_text = "Paragraph 4.2.1c: Aufgaben MÜSSEN delegiert werden. Drohnen zählen als Mitarbeiter."
+damage = 10.0
+fire_rate = 0.55
+range_distance = 250.0
+weapon_type = 5
+attack_type = 2

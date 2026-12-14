@@ -1,0 +1,49 @@
+[gd_scene load_steps=7 format=3 uid="uid://der_betriebsrat_boss_01"]
+
+[ext_resource type="Script" path="res://scripts/enemies/der_betriebsrat_boss.gd" id="1_script"]
+[ext_resource type="Resource" path="res://resources/bosses/05_fleshtek_lab/der_betriebsrat_boss_data.tres" id="2_data"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="3_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="4_hurtbox"]
+[ext_resource type="Texture2D" uid="uid://ciqjdl8pvtgdq" path="res://assets/biomes/05_fleshtek_lab/enemies/bosses/der_betriebsrat/der_betriebsrat_boss_3x3_256.png" id="5_tex"]
+[ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="6_sprite"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 28.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 34.0
+
+[node name="DerBetriebsratBoss" type="CharacterBody2D"]
+scale = Vector2(1.3, 1.3)
+collision_layer = 4
+collision_mask = 5
+script = ExtResource("1_script")
+enemy_category = 1
+enemy_data = ExtResource("2_data")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+scale = Vector2(0.8797, 0.8797)
+texture = ExtResource("5_tex")
+hframes = 3
+vframes = 3
+frame = 0
+script = ExtResource("6_sprite")
+default_flip_h = false
+loop_fps = 8.0
+pause_when_idle = false
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("3_health")
+max_hp = 3600.0
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("4_hurtbox")
+is_player = false
+
+[node name="HurtboxShape" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")

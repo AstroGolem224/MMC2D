@@ -1,0 +1,43 @@
+[gd_scene load_steps=6 format=3 uid="uid://board_member_construct_boss_01"]
+
+[ext_resource type="Script" path="res://scripts/enemies/board_member_construct_boss.gd" id="1_script"]
+[ext_resource type="Resource" path="res://resources/bosses/03_ceo/board_member_construct_boss_data.tres" id="2_data"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="3_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="4_hurtbox"]
+[ext_resource type="Texture2D" path="res://assets/biomes/03_ceo/enemies/bosses/ceo_boss_board_member_construct_3x3_256.png" id="5_tex"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 32.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 38.0
+
+[node name="BoardMemberConstructBoss" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 5
+script = ExtResource("1_script")
+enemy_category = 1
+enemy_data = ExtResource("2_data")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+scale = Vector2(0.88, 0.88)
+texture = ExtResource("5_tex")
+
+hframes = 3
+vframes = 3
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("3_health")
+max_hp = 4800.0
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("4_hurtbox")
+is_player = false
+
+[node name="HurtboxShape" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")

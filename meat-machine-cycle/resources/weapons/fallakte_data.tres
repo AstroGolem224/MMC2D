@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://fallakte_data_01"]
+
+[ext_resource type="Script" path="res://resources/weapon_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"fallakte"
+weapon_name = "Die Fallakte"
+flavor_text = "Drei Meter Schadensersatzklage, komprimiert auf DIN A4. Rechtskraeftig bei Beruehrung."
+damage = 16.0
+fire_rate = 0.7
+range_distance = 250.0
+weapon_type = 5
+attack_type = 2

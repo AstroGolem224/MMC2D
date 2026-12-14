@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="BossData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://resources/boss_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/printer_jam_projectile.tscn" id="2_proj"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"printer_jam_boss"
+display_name = "Printer Jam (Boss)"
+behavior_type = 1
+max_health = 4500.0
+damage_on_contact = 9.6
+move_speed = 0.0
+attack_range = 420.0
+attack_cooldown = 2.0
+experience_value = 150
+loot_weight = 0.0
+burst_count = 2
+projectile_speed = 300.0
+scene_path = "res://scenes/enemies/01_office/printer_jam_boss.tscn"
+projectile_scene = ExtResource("2_proj")
+boss_phase = 1
+phase_count = 2
+enrage_hp_threshold = 0.5
+enrage_speed_mult = 1.0
+enrage_damage_mult = 1.5
+special_ability_ids = []
+intro_dialog_id = ""
+death_dialog_id = ""

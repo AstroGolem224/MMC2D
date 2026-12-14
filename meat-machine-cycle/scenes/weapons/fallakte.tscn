@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3 uid="uid://fallakte_weapon_01"]
+
+[ext_resource type="Script" path="res://scripts/weapons/fallakte_weapon.gd" id="1_script"]
+[ext_resource type="Resource" path="res://resources/weapons/fallakte_data.tres" id="2_data"]
+
+[node name="Fallakte" type="Node2D"]
+script = ExtResource("1_script")
+weapon_data = ExtResource("2_data")
+auto_aim = false

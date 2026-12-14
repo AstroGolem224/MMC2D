@@ -1,0 +1,1845 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MMC — Gegner & Bosse Übersicht</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0d0f14;
+    --surface: #161a23;
+    --surface2: #1e2330;
+    --border: #2a3044;
+    --text: #e8eaf6;
+    --text-dim: #8892b0;
+    --accent: #e53935;
+    --font: 'Segoe UI', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; }
+
+  header {
+    background: linear-gradient(135deg, #0d0f14 0%, #1a0a0a 100%);
+    border-bottom: 2px solid var(--accent);
+    padding: 32px 40px 24px;
+  }
+  header h1 { font-size: 2.2rem; font-weight: 800; letter-spacing: 2px; }
+  header h1 span { color: var(--accent); }
+  header p { color: var(--text-dim); margin-top: 6px; font-size: 0.9rem; }
+
+  .stats-bar {
+    display: flex; gap: 24px; flex-wrap: wrap;
+    padding: 16px 40px; background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  .stat-chip {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 18px;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .stat-chip .val { font-size: 1.6rem; font-weight: 700; color: var(--accent); }
+  .stat-chip .lbl { font-size: 0.75rem; color: var(--text-dim); text-transform: uppercase; }
+
+  .charts-section {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    padding: 24px 40px;
+  }
+  @media (max-width: 900px) { .charts-section { grid-template-columns: 1fr; } }
+  .chart-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px;
+  }
+  .chart-card h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px;
+    color: var(--text-dim); margin-bottom: 16px; }
+  .chart-card canvas { max-height: 280px; }
+  .chart-card.wide { grid-column: 1 / -1; }
+  .chart-card.wide canvas { max-height: 220px; }
+
+  .section { padding: 0 40px 40px; }
+  .section h2 {
+    font-size: 1.3rem; font-weight: 700; padding: 24px 0 16px;
+    border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .section h2 .count {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 20px; padding: 2px 12px;
+    font-size: 0.85rem; color: var(--text-dim);
+  }
+
+  .filters {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px;
+    align-items: center;
+  }
+  .filters label { color: var(--text-dim); font-size: 0.8rem; margin-right: 4px; }
+  .filter-btn {
+    background: transparent; border: 1px solid var(--border); border-radius: 20px;
+    padding: 4px 14px; font-size: 0.8rem; cursor: pointer; color: var(--text-dim);
+    transition: all 0.15s;
+  }
+  .filter-btn:hover, .filter-btn.active {
+    opacity: 1 !important;
+  }
+  .filter-btn.all {
+    border-color: var(--accent) !important; color: var(--accent) !important;
+  }
+
+  .table-wrap { overflow-x: auto; border-radius: 10px; border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; }
+  thead { background: var(--surface2); position: sticky; top: 0; z-index: 2; }
+  th {
+    padding: 10px 12px; text-align: left; font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.5px;
+    color: var(--text-dim); white-space: nowrap;
+    border-bottom: 1px solid var(--border);
+  }
+  th.num { text-align: right; }
+  td {
+    padding: 10px 12px; border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--surface2); }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; font-family: monospace; }
+  .hp-boss { color: #ef9a9a; font-weight: 700; }
+
+  .sprite-cell { width: 72px; padding: 4px 8px; }
+  .enemy-sprite {
+    width: 64px; height: 64px; object-fit: cover;
+    image-rendering: pixelated;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+  }
+  .no-sprite {
+    width: 64px; height: 64px; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.4rem; color: var(--text-dim);
+  }
+
+  .biome-badge {
+    display: inline-block; border-radius: 4px; padding: 2px 8px;
+    font-size: 0.72rem; white-space: nowrap; font-weight: 600;
+  }
+  .behavior-tag {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 4px; padding: 2px 8px; font-size: 0.8rem; white-space: nowrap;
+  }
+
+  code { font-size: 0.75rem; color: var(--text-dim); }
+
+  .phases {
+    list-style: none; padding: 0; margin: 0;
+    display: flex; flex-direction: column; gap: 4px;
+    min-width: 300px;
+  }
+  .phases li {
+    font-size: 0.78rem; color: var(--text-dim);
+    padding: 4px 8px; background: var(--surface2);
+    border-left: 2px solid var(--accent);
+    border-radius: 0 4px 4px 0;
+  }
+  .phases li:nth-child(2) { border-left-color: #f5c518; }
+  .phases li:nth-child(3) { border-left-color: #ef5350; }
+  .phases li:nth-child(4) { border-left-color: #ab47bc; }
+
+  tr.hidden { display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>MEAT MACHINE CYCLE — <span>Gegner & Bosse</span></h1>
+  <p>Generiert aus data/enemies.csv + data/bosses.csv · 110 Gegner · 25 Bosse · <code>python tools/generate_enemy_overview.py</code></p>
+</header>
+
+<div class="stats-bar">
+  <div class="stat-chip"><span class="val">110</span><span class="lbl">Normale Gegner</span></div>
+  <div class="stat-chip"><span class="val">25</span><span class="lbl">Bosse</span></div>
+  <div class="stat-chip"><span class="val">135</span><span class="lbl">Gesamt</span></div>
+  <div class="stat-chip"><span class="val">10</span><span class="lbl">Biome</span></div>
+  <div class="stat-chip"><span class="val">347</span><span class="lbl">Ø HP Gegner</span></div>
+  <div class="stat-chip"><span class="val">9589</span><span class="lbl">Ø HP Bosse</span></div>
+  <div class="stat-chip"><span class="val">22500</span><span class="lbl">Max HP (Boss)</span></div>
+</div>
+
+<div class="charts-section">
+  <div class="chart-card"><h3>Gegner pro Biom</h3><canvas id="chart-biome"></canvas></div>
+  <div class="chart-card"><h3>Normal-Gegner: Verhalten</h3><canvas id="chart-behavior"></canvas></div>
+  <div class="chart-card"><h3>HP-Verteilung (Normale Gegner)</h3><canvas id="chart-hp-dist"></canvas></div>
+  <div class="chart-card wide"><h3>Boss HP Vergleich</h3><canvas id="chart-boss-hp"></canvas></div>
+</div>
+
+<div class="section" id="section-enemies">
+  <h2>⚔️ Normale Gegner <span class="count">110</span></h2>
+  <div class="filters" id="filters-enemies"><label>Biom:</label><button class="filter-btn all active" data-biome="all" onclick="filterTable('enemies','all')">Alle</button><button class="filter-btn" data-biome="01_office" style="border-color:#4a90d9;color:#4a90d9" onclick="filterTable('enemies','01_office')">01 — Office</button><button class="filter-btn" data-biome="02_server_room" style="border-color:#00bcd4;color:#00bcd4" onclick="filterTable('enemies','02_server_room')">02 — Server-Schlauch</button><button class="filter-btn" data-biome="03_ceo" style="border-color:#f5c518;color:#f5c518" onclick="filterTable('enemies','03_ceo')">03 — CEO Penthouse</button><button class="filter-btn" data-biome="04_cafeteria" style="border-color:#ff7043;color:#ff7043" onclick="filterTable('enemies','04_cafeteria')">04 — Kantine</button><button class="filter-btn" data-biome="05_fleshtek_lab" style="border-color:#66bb6a;color:#66bb6a" onclick="filterTable('enemies','05_fleshtek_lab')">05 — FleshTek Lab</button><button class="filter-btn" data-biome="06_recycling" style="border-color:#90a4ae;color:#90a4ae" onclick="filterTable('enemies','06_recycling')">06 — Recycling</button><button class="filter-btn" data-biome="07_fleshtek_outpost" style="border-color:#8d6e63;color:#8d6e63" onclick="filterTable('enemies','07_fleshtek_outpost')">07 — Outpost</button><button class="filter-btn" data-biome="08_gym" style="border-color:#ab47bc;color:#ab47bc" onclick="filterTable('enemies','08_gym')">08 — Gym</button><button class="filter-btn" data-biome="09_cloud" style="border-color:#29b6f6;color:#29b6f6" onclick="filterTable('enemies','09_cloud')">09 — Cloud</button><button class="filter-btn" data-biome="shared" style="border-color:#78909c;color:#78909c" onclick="filterTable('enemies','shared')">Shared</button></div>
+  <div class="table-wrap">
+    <table id="table-enemies">
+      <thead><tr>
+        <th>Sprite</th><th>Name / ID</th><th>Biom</th>
+        <th class="num">HP</th><th class="num">DMG</th><th class="num">Speed</th>
+        <th class="num">Range</th><th class="num">CD</th><th class="num">XP</th><th>Angriff</th>
+      </tr></thead>
+      <tbody>
+    <tr data-biome="01_office">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/trash/clipboard_karen/cliboard_karen_spritesheet.png" alt="Clipboard Karen" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Clipboard Karen</strong><br><code>clipboard_karen</code></td>
+      <td><span class="biome-badge" style="background:#4a90d922;border:1px solid #4a90d9;color:#4a90d9">01 — Office</span></td>
+      <td class="num">44</td>
+      <td class="num">6.4</td>
+      <td class="num">100</td>
+      <td class="num">200</td>
+      <td class="num">3s</td>
+      <td class="num">10</td>
+      <td><span class="behavior-tag">💊 Support</span></td>
+    </tr>
+    <tr data-biome="01_office">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/enemies/trash/hr_council_2/hr_council_2_spritesheet6x6.png" alt="Compliance Officer" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Compliance Officer</strong><br><code>compliance_officer</code></td>
+      <td><span class="biome-badge" style="background:#4a90d922;border:1px solid #4a90d9;color:#4a90d9">01 — Office</span></td>
+      <td class="num">600</td>
+      <td class="num">14</td>
+      <td class="num">80</td>
+      <td class="num">70</td>
+      <td class="num">1.2s</td>
+      <td class="num">40</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="01_office">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/trash/corpo_agent/corpo_agent_spritesheet.png" alt="Corpo Agent" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Corpo Agent</strong><br><code>corpo_agent</code></td>
+      <td><span class="biome-badge" style="background:#4a90d922;border:1px solid #4a90d9;color:#4a90d9">01 — Office</span></td>
+      <td class="num">40</td>
+      <td class="num">9.6</td>
+      <td class="num">130</td>
+      <td class="num">200</td>
+      <td class="num">0.8s</td>
+      <td class="num">9</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="01_office">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/trash/corpo_drone/corpo_drone_spritesheet6x6.png" alt="Corpo-Drone" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Corpo-Drone</strong><br><code>corpo_drone</code></td>
+      <td><span class="biome-badge" style="background:#4a90d922;border:1px solid #4a90d9;color:#4a90d9">01 — Office</span></td>
+      <td class="num">20</td>
+      <td class="num">6</td>
+      <td class="num">165</td>
+      <td class="num">80</td>
+      <td class="num">1s</td>
+      <td class="num">4</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="01_office">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/trash/cubicle_drone/cubicle_drone_melee_rusher_spritesheet6x6.png" alt="Cubicle Drone" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Cubicle Drone</strong><br><code>cubicle_drone</code></td>
+      <td><span class="biome-badge" style="background:#4a90d922;border:1px solid #4a90d9;color:#4a90d9">01 — Office</span></td>
+      <td class="num">30</td>
+      <td class="num">8</td>
+      <td class="num">120</td>
+      <td class="num">80</td>
+      <td class="num">0.8s</td>
+      <td class="num">5</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="01_office">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/bosses/abteilungsleiter/der_abteilungsleiter_mini_boss_spritesheet6x6.png" alt="Der Abteilungsleiter" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Abteilungsleiter</strong><br><code>abteilungsleiter</code></td>
+      <td><span class="biome-badge" style="background:#4a90d922;border:1px solid #4a90d9;color:#4a90d9">01 — Office</span></td>
+      <td class="num">240</td>
+      <td class="num">15</td>
+      <td class="num">200</td>
+      <td class="num">90</td>
+      <td class="num">1.2s</td>
+      <td class="num">20</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="01_office">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/trash/firewall/firewall_spritesheet6x6.png" alt="Firewall" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Firewall</strong><br><code>firewall</code></td>
+      <td><span class="biome-badge" style="background:#4a90d922;border:1px solid #4a90d9;color:#4a90d9">01 — Office</span></td>
+      <td class="num">72</td>
+      <td class="num">15</td>
+      <td class="num">50</td>
+      <td class="num">60</td>
+      <td class="num">2s</td>
+      <td class="num">12</td>
+      <td><span class="behavior-tag">🛡️ Tank</span></td>
+    </tr>
+    <tr data-biome="01_office">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/enemies/trash/hr_council_1/hr_council_1_spritesheet6x6.png" alt="HR Manager" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>HR Manager</strong><br><code>hr_manager</code></td>
+      <td><span class="biome-badge" style="background:#4a90d922;border:1px solid #4a90d9;color:#4a90d9">01 — Office</span></td>
+      <td class="num">600</td>
+      <td class="num">8</td>
+      <td class="num">90</td>
+      <td class="num">400</td>
+      <td class="num">2s</td>
+      <td class="num">40</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="01_office">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/trash/office_drone/office_drone_walk_4x4_256.png" alt="Office Drone" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Office Drone</strong><br><code>office_drone</code></td>
+      <td><span class="biome-badge" style="background:#4a90d922;border:1px solid #4a90d9;color:#4a90d9">01 — Office</span></td>
+      <td class="num">30</td>
+      <td class="num">8</td>
+      <td class="num">120</td>
+      <td class="num">80</td>
+      <td class="num">0.8s</td>
+      <td class="num">5</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="01_office">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/trash/patch_tuesday/patch_tuesday_suicide_runner_spritesheet.png" alt="Patch Tuesday" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Patch Tuesday</strong><br><code>patch_tuesday</code></td>
+      <td><span class="biome-badge" style="background:#4a90d922;border:1px solid #4a90d9;color:#4a90d9">01 — Office</span></td>
+      <td class="num">25</td>
+      <td class="num">32</td>
+      <td class="num">140</td>
+      <td class="num">30</td>
+      <td class="num">0.3s</td>
+      <td class="num">8</td>
+      <td><span class="behavior-tag">💥 Suizid</span></td>
+    </tr>
+    <tr data-biome="01_office">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/enemies/trash/hr_council_3/hr_council_3_spritesheet6x6.png" alt="Performance Reviewer" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Performance Reviewer</strong><br><code>performance_reviewer</code></td>
+      <td><span class="biome-badge" style="background:#4a90d922;border:1px solid #4a90d9;color:#4a90d9">01 — Office</span></td>
+      <td class="num">600</td>
+      <td class="num">10</td>
+      <td class="num">100</td>
+      <td class="num">220</td>
+      <td class="num">1s</td>
+      <td class="num">40</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="01_office">
+      <td class="sprite-cell"></td>
+      <td><strong>Printer Jam (Elite)</strong><br><code>printer_elite</code></td>
+      <td><span class="biome-badge" style="background:#4a90d922;border:1px solid #4a90d9;color:#4a90d9">01 — Office</span></td>
+      <td class="num">400</td>
+      <td class="num">9.6</td>
+      <td class="num">0</td>
+      <td class="num">420</td>
+      <td class="num">2s</td>
+      <td class="num">25</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="01_office">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/bosses/printer_jam/boss1_spritesheet_2nd_stage.png" alt="Printer Jam Boss" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Printer Jam Boss</strong><br><code>printer_jam_boss</code></td>
+      <td><span class="biome-badge" style="background:#4a90d922;border:1px solid #4a90d9;color:#4a90d9">01 — Office</span></td>
+      <td class="num">2800</td>
+      <td class="num">18</td>
+      <td class="num">0</td>
+      <td class="num">520</td>
+      <td class="num">1.2s</td>
+      <td class="num">120</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="01_office">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/trash/spam_bot/spambot_spritesheet.png" alt="Spam Bot" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Spam Bot</strong><br><code>spam_bot</code></td>
+      <td><span class="biome-badge" style="background:#4a90d922;border:1px solid #4a90d9;color:#4a90d9">01 — Office</span></td>
+      <td class="num">30</td>
+      <td class="num">8</td>
+      <td class="num">90</td>
+      <td class="num">250</td>
+      <td class="num">1.5s</td>
+      <td class="num">6</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="02_server_room">
+      <td class="sprite-cell"><img src="../assets/biomes/02_server_room/enemies/trash/enemies1_grid_01.png" alt="Bit-Siphon" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Bit-Siphon</strong><br><code>sr_bit_siphon</code></td>
+      <td><span class="biome-badge" style="background:#00bcd422;border:1px solid #00bcd4;color:#00bcd4">02 — Server-Schlauch</span></td>
+      <td class="num">28</td>
+      <td class="num">12.5</td>
+      <td class="num">110</td>
+      <td class="num">280</td>
+      <td class="num">1.5s</td>
+      <td class="num">5</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="02_server_room">
+      <td class="sprite-cell"><img src="../assets/biomes/02_server_room/enemies/trash/enemies1_grid_06.png" alt="Bus-Pirate" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Bus-Pirate</strong><br><code>sr_bus_pirate</code></td>
+      <td><span class="biome-badge" style="background:#00bcd422;border:1px solid #00bcd4;color:#00bcd4">02 — Server-Schlauch</span></td>
+      <td class="num">34</td>
+      <td class="num">8</td>
+      <td class="num">130</td>
+      <td class="num">45</td>
+      <td class="num">0.7s</td>
+      <td class="num">7</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="02_server_room">
+      <td class="sprite-cell"><img src="../assets/biomes/02_server_room/enemies/trash/enemies1_grid_03.png" alt="Data-Wraith" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Data-Wraith</strong><br><code>sr_data_wraith</code></td>
+      <td><span class="biome-badge" style="background:#00bcd422;border:1px solid #00bcd4;color:#00bcd4">02 — Server-Schlauch</span></td>
+      <td class="num">25</td>
+      <td class="num">18</td>
+      <td class="num">140</td>
+      <td class="num">45</td>
+      <td class="num">0.9s</td>
+      <td class="num">6</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="02_server_room">
+      <td class="sprite-cell"><img src="../assets/biomes/02_server_room/enemies/trash/enemies1_grid_08.png" alt="Garbage-Collector" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Garbage-Collector</strong><br><code>sr_garbage_collector</code></td>
+      <td><span class="biome-badge" style="background:#00bcd422;border:1px solid #00bcd4;color:#00bcd4">02 — Server-Schlauch</span></td>
+      <td class="num">41</td>
+      <td class="num">6.25</td>
+      <td class="num">90</td>
+      <td class="num">200</td>
+      <td class="num">3s</td>
+      <td class="num">8</td>
+      <td><span class="behavior-tag">💊 Support</span></td>
+    </tr>
+    <tr data-biome="02_server_room">
+      <td class="sprite-cell"><img src="../assets/biomes/02_server_room/enemies/trash/enemies1_grid_05.png" alt="I/O-Warden" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>I/O-Warden</strong><br><code>sr_io_warden</code></td>
+      <td><span class="biome-badge" style="background:#00bcd422;border:1px solid #00bcd4;color:#00bcd4">02 — Server-Schlauch</span></td>
+      <td class="num">56</td>
+      <td class="num">15</td>
+      <td class="num">60</td>
+      <td class="num">50</td>
+      <td class="num">1.5s</td>
+      <td class="num">10</td>
+      <td><span class="behavior-tag">🛡️ Tank</span></td>
+    </tr>
+    <tr data-biome="02_server_room">
+      <td class="sprite-cell"><img src="../assets/biomes/02_server_room/enemies/trash/enemies1_grid_09.png" alt="Kernel-Crasher" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Kernel-Crasher</strong><br><code>sr_kernel_crasher</code></td>
+      <td><span class="biome-badge" style="background:#00bcd422;border:1px solid #00bcd4;color:#00bcd4">02 — Server-Schlauch</span></td>
+      <td class="num">94</td>
+      <td class="num">35</td>
+      <td class="num">50</td>
+      <td class="num">55</td>
+      <td class="num">2s</td>
+      <td class="num">15</td>
+      <td><span class="behavior-tag">🛡️ Tank</span></td>
+    </tr>
+    <tr data-biome="02_server_room">
+      <td class="sprite-cell"><img src="../assets/biomes/02_server_room/enemies/trash/enemies1_grid_02.png" alt="Logic-Bomb" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Logic-Bomb</strong><br><code>sr_logic_bomb</code></td>
+      <td><span class="biome-badge" style="background:#00bcd422;border:1px solid #00bcd4;color:#00bcd4">02 — Server-Schlauch</span></td>
+      <td class="num">21</td>
+      <td class="num">56.25</td>
+      <td class="num">150</td>
+      <td class="num">40</td>
+      <td class="num">1s</td>
+      <td class="num">5</td>
+      <td><span class="behavior-tag">💥 Suizid</span></td>
+    </tr>
+    <tr data-biome="02_server_room">
+      <td class="sprite-cell"><img src="../assets/biomes/02_server_room/enemies/trash/enemies1_grid_04.png" alt="Packet-Sniffer" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Packet-Sniffer</strong><br><code>sr_packet_sniffer</code></td>
+      <td><span class="biome-badge" style="background:#00bcd422;border:1px solid #00bcd4;color:#00bcd4">02 — Server-Schlauch</span></td>
+      <td class="num">31</td>
+      <td class="num">15</td>
+      <td class="num">100</td>
+      <td class="num">280</td>
+      <td class="num">1.8s</td>
+      <td class="num">6</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="02_server_room">
+      <td class="sprite-cell"><img src="../assets/biomes/02_server_room/enemies/trash/enemies1_grid_07.png" alt="Stack-Overflow" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Stack-Overflow</strong><br><code>sr_stack_overflow</code></td>
+      <td><span class="biome-badge" style="background:#00bcd422;border:1px solid #00bcd4;color:#00bcd4">02 — Server-Schlauch</span></td>
+      <td class="num">75</td>
+      <td class="num">25</td>
+      <td class="num">70</td>
+      <td class="num">55</td>
+      <td class="num">1.8s</td>
+      <td class="num">12</td>
+      <td><span class="behavior-tag">🛡️ Tank</span></td>
+    </tr>
+    <tr data-biome="03_ceo">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/tiles/slices/ceo_enemies2_grid_09.png" alt="Boardroom-Bouncer" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Boardroom-Bouncer</strong><br><code>ceo_boardroom_bouncer</code></td>
+      <td><span class="biome-badge" style="background:#f5c51822;border:1px solid #f5c518;color:#f5c518">03 — CEO Penthouse</span></td>
+      <td class="num">112</td>
+      <td class="num">30</td>
+      <td class="num">75</td>
+      <td class="num">60</td>
+      <td class="num">1.8s</td>
+      <td class="num">30</td>
+      <td><span class="behavior-tag">🛡️ Tank</span></td>
+    </tr>
+    <tr data-biome="03_ceo">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/tiles/slices/ceo_enemies1_grid_06.png" alt="CEO-Bodyguard" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>CEO-Bodyguard</strong><br><code>ceo_bodyguard</code></td>
+      <td><span class="biome-badge" style="background:#f5c51822;border:1px solid #f5c518;color:#f5c518">03 — CEO Penthouse</span></td>
+      <td class="num">80</td>
+      <td class="num">40</td>
+      <td class="num">120</td>
+      <td class="num">55</td>
+      <td class="num">1.3s</td>
+      <td class="num">35</td>
+      <td><span class="behavior-tag">🛡️ Tank</span></td>
+    </tr>
+    <tr data-biome="03_ceo">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/tiles/slices/ceo_enemies2_grid_08.png" alt="Corporate-Espion" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Corporate-Espion</strong><br><code>ceo_corporate_espion</code></td>
+      <td><span class="biome-badge" style="background:#f5c51822;border:1px solid #f5c518;color:#f5c518">03 — CEO Penthouse</span></td>
+      <td class="num">22</td>
+      <td class="num">12</td>
+      <td class="num">145</td>
+      <td class="num">45</td>
+      <td class="num">0.9s</td>
+      <td class="num">9</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="03_ceo">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/tiles/slices/ceo_enemies2_grid_06.png" alt="Der Kapitalblock" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Kapitalblock</strong><br><code>ceo_kapitalblock</code></td>
+      <td><span class="biome-badge" style="background:#f5c51822;border:1px solid #f5c518;color:#f5c518">03 — CEO Penthouse</span></td>
+      <td class="num">103</td>
+      <td class="num">30</td>
+      <td class="num">42</td>
+      <td class="num">360</td>
+      <td class="num">1.8s</td>
+      <td class="num">35</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="03_ceo">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/tiles/slices/ceo_enemies1_grid_01.png" alt="Executive-Assistant" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Executive-Assistant</strong><br><code>ceo_exec_assistant</code></td>
+      <td><span class="biome-badge" style="background:#f5c51822;border:1px solid #f5c518;color:#f5c518">03 — CEO Penthouse</span></td>
+      <td class="num">27</td>
+      <td class="num">22</td>
+      <td class="num">130</td>
+      <td class="num">290</td>
+      <td class="num">1.3s</td>
+      <td class="num">10</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="03_ceo">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/tiles/slices/ceo_enemies1_grid_04.png" alt="HR-Inquisitor" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>HR-Inquisitor</strong><br><code>ceo_hr_inquisitor</code></td>
+      <td><span class="biome-badge" style="background:#f5c51822;border:1px solid #f5c518;color:#f5c518">03 — CEO Penthouse</span></td>
+      <td class="num">30</td>
+      <td class="num">15</td>
+      <td class="num">110</td>
+      <td class="num">50</td>
+      <td class="num">1s</td>
+      <td class="num">11</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="03_ceo">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/tiles/slices/ceo_enemies2_grid_02.png" alt="Lobbyist-Laser" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Lobbyist-Laser</strong><br><code>ceo_lobbyist</code></td>
+      <td><span class="biome-badge" style="background:#f5c51822;border:1px solid #f5c518;color:#f5c518">03 — CEO Penthouse</span></td>
+      <td class="num">38</td>
+      <td class="num">28</td>
+      <td class="num">95</td>
+      <td class="num">320</td>
+      <td class="num">2s</td>
+      <td class="num">13</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="03_ceo">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/tiles/slices/ceo_enemies1_grid_05.png" alt="Luxury-Drone" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Luxury-Drone</strong><br><code>ceo_luxury_drone</code></td>
+      <td><span class="biome-badge" style="background:#f5c51822;border:1px solid #f5c518;color:#f5c518">03 — CEO Penthouse</span></td>
+      <td class="num">19</td>
+      <td class="num">12</td>
+      <td class="num">180</td>
+      <td class="num">290</td>
+      <td class="num">1s</td>
+      <td class="num">8</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="03_ceo">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/tiles/slices/ceo_enemies1_grid_02.png" alt="Portfolio-Protector" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Portfolio-Protector</strong><br><code>ceo_portfolio</code></td>
+      <td><span class="biome-badge" style="background:#f5c51822;border:1px solid #f5c518;color:#f5c518">03 — CEO Penthouse</span></td>
+      <td class="num">45</td>
+      <td class="num">18</td>
+      <td class="num">80</td>
+      <td class="num">55</td>
+      <td class="num">1.5s</td>
+      <td class="num">14</td>
+      <td><span class="behavior-tag">🛡️ Tank</span></td>
+    </tr>
+    <tr data-biome="03_ceo">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/tiles/slices/ceo_enemies1_grid_07.png" alt="Profit-Prophet" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Profit-Prophet</strong><br><code>ceo_profit_prophet</code></td>
+      <td><span class="biome-badge" style="background:#f5c51822;border:1px solid #f5c518;color:#f5c518">03 — CEO Penthouse</span></td>
+      <td class="num">25</td>
+      <td class="num">5</td>
+      <td class="num">100</td>
+      <td class="num">220</td>
+      <td class="num">3s</td>
+      <td class="num">10</td>
+      <td><span class="behavior-tag">💊 Support</span></td>
+    </tr>
+    <tr data-biome="03_ceo">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/tiles/slices/ceo_enemies1_grid_03.png" alt="Shareholder-Sentinel" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Shareholder-Sentinel</strong><br><code>ceo_shareholder</code></td>
+      <td><span class="biome-badge" style="background:#f5c51822;border:1px solid #f5c518;color:#f5c518">03 — CEO Penthouse</span></td>
+      <td class="num">22</td>
+      <td class="num">30</td>
+      <td class="num">100</td>
+      <td class="num">300</td>
+      <td class="num">2s</td>
+      <td class="num">9</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="03_ceo">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/tiles/slices/ceo_enemies2_grid_05.png" alt="Tax-Evader" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Tax-Evader</strong><br><code>ceo_tax_evader</code></td>
+      <td><span class="biome-badge" style="background:#f5c51822;border:1px solid #f5c518;color:#f5c518">03 — CEO Penthouse</span></td>
+      <td class="num">69</td>
+      <td class="num">18</td>
+      <td class="num">155</td>
+      <td class="num">45</td>
+      <td class="num">0.8s</td>
+      <td class="num">35</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="04_cafeteria">
+      <td class="sprite-cell"><img src="../assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_2_grid_05.png" alt="Chef-Automaton" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Chef-Automaton</strong><br><code>kt_chef_automaton</code></td>
+      <td><span class="biome-badge" style="background:#ff704322;border:1px solid #ff7043;color:#ff7043">04 — Kantine</span></td>
+      <td class="num">115</td>
+      <td class="num">25</td>
+      <td class="num">85</td>
+      <td class="num">55</td>
+      <td class="num">1.5s</td>
+      <td class="num">20</td>
+      <td><span class="behavior-tag">🛡️ Tank</span></td>
+    </tr>
+    <tr data-biome="04_cafeteria">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/trash/spam_bot/spambot_spritesheet.png" alt="Der Bewertungs-Bot" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Bewertungs-Bot</strong><br><code>kantine_bewertungs_bot</code></td>
+      <td><span class="biome-badge" style="background:#ff704322;border:1px solid #ff7043;color:#ff7043">04 — Kantine</span></td>
+      <td class="num">34</td>
+      <td class="num">0</td>
+      <td class="num">110</td>
+      <td class="num">200</td>
+      <td class="num">1.5s</td>
+      <td class="num">6</td>
+      <td><span class="behavior-tag">🛡️ Tank</span></td>
+    </tr>
+    <tr data-biome="04_cafeteria">
+      <td class="sprite-cell"><img src="../assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_3_grid_08.png" alt="Der Kantinen-Koch" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Kantinen-Koch</strong><br><code>kantine_koch</code></td>
+      <td><span class="biome-badge" style="background:#ff704322;border:1px solid #ff7043;color:#ff7043">04 — Kantine</span></td>
+      <td class="num">54</td>
+      <td class="num">12</td>
+      <td class="num">70</td>
+      <td class="num">500</td>
+      <td class="num">3.5s</td>
+      <td class="num">8</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="04_cafeteria">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/trash/spam_bot/spambot_spritesheet.png" alt="Der Tablett-Träger" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Tablett-Träger</strong><br><code>kantine_tablett_traeger</code></td>
+      <td><span class="biome-badge" style="background:#ff704322;border:1px solid #ff7043;color:#ff7043">04 — Kantine</span></td>
+      <td class="num">13</td>
+      <td class="num">5</td>
+      <td class="num">110</td>
+      <td class="num">0</td>
+      <td class="num">3s</td>
+      <td class="num">5</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="04_cafeteria">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/trash/spam_bot/spambot_spritesheet.png" alt="Die Reinigungskraft" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Die Reinigungskraft</strong><br><code>kantine_reinigungskraft</code></td>
+      <td><span class="biome-badge" style="background:#ff704322;border:1px solid #ff7043;color:#ff7043">04 — Kantine</span></td>
+      <td class="num">74</td>
+      <td class="num">8</td>
+      <td class="num">85</td>
+      <td class="num">0</td>
+      <td class="num">0.5s</td>
+      <td class="num">10</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="04_cafeteria">
+      <td class="sprite-cell"><img src="../assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_3_grid_04.png" alt="Dish-Washer" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Dish-Washer</strong><br><code>kt_dish_washer</code></td>
+      <td><span class="biome-badge" style="background:#ff704322;border:1px solid #ff7043;color:#ff7043">04 — Kantine</span></td>
+      <td class="num">43</td>
+      <td class="num">8</td>
+      <td class="num">80</td>
+      <td class="num">45</td>
+      <td class="num">1.2s</td>
+      <td class="num">9</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="04_cafeteria">
+      <td class="sprite-cell"><img src="../assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_3_grid_09.png" alt="Meat-Grinder Mk.I" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Meat-Grinder Mk.I</strong><br><code>kt_meat_grinder</code></td>
+      <td><span class="biome-badge" style="background:#ff704322;border:1px solid #ff7043;color:#ff7043">04 — Kantine</span></td>
+      <td class="num">31</td>
+      <td class="num">12</td>
+      <td class="num">95</td>
+      <td class="num">45</td>
+      <td class="num">1s</td>
+      <td class="num">7</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="04_cafeteria">
+      <td class="sprite-cell"><img src="../assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_3_grid_08.png" alt="Metzger-Koch" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Metzger-Koch</strong><br><code>kt_butcher</code></td>
+      <td><span class="biome-badge" style="background:#ff704322;border:1px solid #ff7043;color:#ff7043">04 — Kantine</span></td>
+      <td class="num">34</td>
+      <td class="num">13</td>
+      <td class="num">65</td>
+      <td class="num">50</td>
+      <td class="num">1s</td>
+      <td class="num">6</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="04_cafeteria">
+      <td class="sprite-cell"><img src="../assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_3_grid_09.png" alt="Microwave-Mimic" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Microwave-Mimic</strong><br><code>kt_microwave_mimic</code></td>
+      <td><span class="biome-badge" style="background:#ff704322;border:1px solid #ff7043;color:#ff7043">04 — Kantine</span></td>
+      <td class="num">34</td>
+      <td class="num">20</td>
+      <td class="num">110</td>
+      <td class="num">30</td>
+      <td class="num">1.2s</td>
+      <td class="num">8</td>
+      <td><span class="behavior-tag">💥 Suizid</span></td>
+    </tr>
+    <tr data-biome="04_cafeteria">
+      <td class="sprite-cell"><img src="../assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_2_grid_08.png" alt="Pest-Control Bot" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Pest-Control Bot</strong><br><code>kt_pest_bot</code></td>
+      <td><span class="biome-badge" style="background:#ff704322;border:1px solid #ff7043;color:#ff7043">04 — Kantine</span></td>
+      <td class="num">25</td>
+      <td class="num">10</td>
+      <td class="num">105</td>
+      <td class="num">260</td>
+      <td class="num">1.5s</td>
+      <td class="num">6</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="04_cafeteria">
+      <td class="sprite-cell"><img src="../assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_2_grid_08.png" alt="Slicer-Drone" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Slicer-Drone</strong><br><code>kt_slicer_drone</code></td>
+      <td><span class="biome-badge" style="background:#ff704322;border:1px solid #ff7043;color:#ff7043">04 — Kantine</span></td>
+      <td class="num">20</td>
+      <td class="num">15</td>
+      <td class="num">125</td>
+      <td class="num">260</td>
+      <td class="num">1.3s</td>
+      <td class="num">5</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="04_cafeteria">
+      <td class="sprite-cell"><img src="../assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_3_grid_08.png" alt="Spoon-Striker" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Spoon-Striker</strong><br><code>kt_spoon_striker</code></td>
+      <td><span class="biome-badge" style="background:#ff704322;border:1px solid #ff7043;color:#ff7043">04 — Kantine</span></td>
+      <td class="num">37</td>
+      <td class="num">22</td>
+      <td class="num">90</td>
+      <td class="num">50</td>
+      <td class="num">1.5s</td>
+      <td class="num">9</td>
+      <td><span class="behavior-tag">🛡️ Tank</span></td>
+    </tr>
+    <tr data-biome="05_fleshtek_lab">
+      <td class="sprite-cell"><img src="../assets/biomes/05_fleshtek_lab/enemies/trash/ft_autonomer_arm.png" alt="Der Autonome Arm" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Autonome Arm</strong><br><code>ft_autonomer_arm</code></td>
+      <td><span class="biome-badge" style="background:#66bb6a22;border:1px solid #66bb6a;color:#66bb6a">05 — FleshTek Lab</span></td>
+      <td class="num">59</td>
+      <td class="num">14</td>
+      <td class="num">180</td>
+      <td class="num">260</td>
+      <td class="num">1.4s</td>
+      <td class="num">12</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="05_fleshtek_lab">
+      <td class="sprite-cell"><img src="../assets/biomes/05_fleshtek_lab/enemies/trash/ft_biomasse_blob.png" alt="Der Biomasse-Blob" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Biomasse-Blob</strong><br><code>ft_biomasse_blob</code></td>
+      <td><span class="biome-badge" style="background:#66bb6a22;border:1px solid #66bb6a;color:#66bb6a">05 — FleshTek Lab</span></td>
+      <td class="num">137</td>
+      <td class="num">22</td>
+      <td class="num">90</td>
+      <td class="num">0</td>
+      <td class="num">0s</td>
+      <td class="num">8</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="05_fleshtek_lab">
+      <td class="sprite-cell"><img src="../assets/biomes/05_fleshtek_lab/enemies/trash/ft_debugger.png" alt="Der Debugger" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Debugger</strong><br><code>ft_debugger</code></td>
+      <td><span class="biome-badge" style="background:#66bb6a22;border:1px solid #66bb6a;color:#66bb6a">05 — FleshTek Lab</span></td>
+      <td class="num">28</td>
+      <td class="num">12</td>
+      <td class="num">130</td>
+      <td class="num">300</td>
+      <td class="num">2.2s</td>
+      <td class="num">4</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="05_fleshtek_lab">
+      <td class="sprite-cell"><img src="../assets/biomes/05_fleshtek_lab/enemies/trash/ft_projektmanager.png" alt="Der Projektmanager" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Projektmanager</strong><br><code>ft_projektmanager</code></td>
+      <td><span class="biome-badge" style="background:#66bb6a22;border:1px solid #66bb6a;color:#66bb6a">05 — FleshTek Lab</span></td>
+      <td class="num">34</td>
+      <td class="num">0</td>
+      <td class="num">100</td>
+      <td class="num">200</td>
+      <td class="num">3s</td>
+      <td class="num">6</td>
+      <td><span class="behavior-tag">💊 Support</span></td>
+    </tr>
+    <tr data-biome="05_fleshtek_lab">
+      <td class="sprite-cell"><img src="../assets/biomes/05_fleshtek_lab/enemies/trash/ft_revisions_loop.png" alt="Der Revisions-Loop" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Revisions-Loop</strong><br><code>ft_revisions_loop</code></td>
+      <td><span class="biome-badge" style="background:#66bb6a22;border:1px solid #66bb6a;color:#66bb6a">05 — FleshTek Lab</span></td>
+      <td class="num">53</td>
+      <td class="num">6</td>
+      <td class="num">130</td>
+      <td class="num">350</td>
+      <td class="num">0s</td>
+      <td class="num">5</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="05_fleshtek_lab">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/trash/corpo_drone/corpo_drone_spritesheet6x6.png" alt="Die Umstrukturierung (Groß)" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Die Umstrukturierung (Groß)</strong><br><code>ft_umstrukturierung_gross</code></td>
+      <td><span class="biome-badge" style="background:#66bb6a22;border:1px solid #66bb6a;color:#66bb6a">05 — FleshTek Lab</span></td>
+      <td class="num">50</td>
+      <td class="num">15</td>
+      <td class="num">70</td>
+      <td class="num">50</td>
+      <td class="num">1s</td>
+      <td class="num">13</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="05_fleshtek_lab">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/trash/corpo_drone/corpo_drone_spritesheet6x6.png" alt="Die Umstrukturierung (Klein)" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Die Umstrukturierung (Klein)</strong><br><code>ft_umstrukturierung_klein</code></td>
+      <td><span class="biome-badge" style="background:#66bb6a22;border:1px solid #66bb6a;color:#66bb6a">05 — FleshTek Lab</span></td>
+      <td class="num">9</td>
+      <td class="num">6</td>
+      <td class="num">140</td>
+      <td class="num">42</td>
+      <td class="num">0.8s</td>
+      <td class="num">2</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="05_fleshtek_lab">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/trash/corpo_drone/corpo_drone_spritesheet6x6.png" alt="Die Umstrukturierung (Mittel)" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Die Umstrukturierung (Mittel)</strong><br><code>ft_umstrukturierung_mittel</code></td>
+      <td><span class="biome-badge" style="background:#66bb6a22;border:1px solid #66bb6a;color:#66bb6a">05 — FleshTek Lab</span></td>
+      <td class="num">21</td>
+      <td class="num">10</td>
+      <td class="num">100</td>
+      <td class="num">50</td>
+      <td class="num">1s</td>
+      <td class="num">4</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="05_fleshtek_lab">
+      <td class="sprite-cell"><img src="../assets/biomes/05_fleshtek_lab/enemies/trash/hopper_zecke/hopper_zecke.png" alt="Hopper-Zecke" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Hopper-Zecke</strong><br><code>hopper_zecke</code></td>
+      <td><span class="biome-badge" style="background:#66bb6a22;border:1px solid #66bb6a;color:#66bb6a">05 — FleshTek Lab</span></td>
+      <td class="num">15</td>
+      <td class="num">9</td>
+      <td class="num">175</td>
+      <td class="num">80</td>
+      <td class="num">1s</td>
+      <td class="num">5</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"><img src="../assets/biomes/06_recycling/enemies/trash/pl_mahnschreiben.png" alt="Das Rote Mahnschreiben" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Das Rote Mahnschreiben</strong><br><code>pl_mahnschreiben</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num">5</td>
+      <td class="num">3</td>
+      <td class="num">140</td>
+      <td class="num">30</td>
+      <td class="num">0.5s</td>
+      <td class="num">2</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"><img src="../assets/biomes/06_recycling/enemies/trash/pl_akten_zombie.png" alt="Der Akten-Zombie" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Akten-Zombie</strong><br><code>pl_akten_zombie</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num">26</td>
+      <td class="num">8</td>
+      <td class="num">110</td>
+      <td class="num">40</td>
+      <td class="num">1s</td>
+      <td class="num">4</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"><img src="../assets/biomes/06_recycling/enemies/elites/pl_altlast_manager_3x3_256.png" alt="Der Altlast-Manager" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Altlast-Manager</strong><br><code>pl_altlast_manager</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num">222</td>
+      <td class="num">15</td>
+      <td class="num">75</td>
+      <td class="num">200</td>
+      <td class="num">3s</td>
+      <td class="num">35</td>
+      <td><span class="behavior-tag">💊 Support</span></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"><img src="../assets/biomes/06_recycling/enemies/trash/pl_ausgestossener.png" alt="Der Ausgestossene" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Ausgestossene</strong><br><code>pl_ausgestossener</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num">18</td>
+      <td class="num">8</td>
+      <td class="num">155</td>
+      <td class="num">40</td>
+      <td class="num">1.5s</td>
+      <td class="num">2</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"><img src="../assets/biomes/06_recycling/enemies/elites/pl_daten_maertyrer_3x3_256.png" alt="Der Daten-Märtyrer" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Daten-Märtyrer</strong><br><code>pl_daten_maertyrer</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num">650</td>
+      <td class="num">30</td>
+      <td class="num">60</td>
+      <td class="num">90</td>
+      <td class="num">2.5s</td>
+      <td class="num">40</td>
+      <td><span class="behavior-tag">🛡️ Tank</span></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"><img src="../assets/biomes/06_recycling/enemies/trash/pl_ergonomie_reiter.png" alt="Der Ergonomie-Reiter" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Ergonomie-Reiter</strong><br><code>pl_ergonomie_reiter</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num">44</td>
+      <td class="num">12</td>
+      <td class="num">90</td>
+      <td class="num">60</td>
+      <td class="num">3.5s</td>
+      <td class="num">8</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"><img src="../assets/biomes/06_recycling/enemies/trash/pl_festplatten_spucker.png" alt="Der Festplatten-Spucker" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Festplatten-Spucker</strong><br><code>pl_festplatten_spucker</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num">35</td>
+      <td class="num">7</td>
+      <td class="num">60</td>
+      <td class="num">320</td>
+      <td class="num">2.5s</td>
+      <td class="num">6</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"><img src="../assets/biomes/06_recycling/enemies/trash/pl_flickmacher.png" alt="Der Flickmacher" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Flickmacher</strong><br><code>pl_flickmacher</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num">33</td>
+      <td class="num">6</td>
+      <td class="num">85</td>
+      <td class="num">40</td>
+      <td class="num">99s</td>
+      <td class="num">4</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"><img src="../assets/biomes/06_recycling/enemies/trash/pl_schrott_raeuber.png" alt="Der Schrott-Räuber" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Schrott-Räuber</strong><br><code>pl_schrott_raeuber</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num">31</td>
+      <td class="num">0</td>
+      <td class="num">130</td>
+      <td class="num">0</td>
+      <td class="num">0s</td>
+      <td class="num">15</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"><img src="../assets/biomes/06_recycling/enemies/trash/pl_schrottsammler.png" alt="Der Schrottsammler" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Schrottsammler</strong><br><code>pl_schrottsammler</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num">25</td>
+      <td class="num">10</td>
+      <td class="num">110</td>
+      <td class="num">280</td>
+      <td class="num">2s</td>
+      <td class="num">3</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"><img src="../assets/biomes/06_recycling/enemies/elites/pl_schrottpresse_3x3_256.png" alt="Die Schrottpresse" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Die Schrottpresse</strong><br><code>pl_schrottpresse</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num">244</td>
+      <td class="num">25</td>
+      <td class="num">95</td>
+      <td class="num">70</td>
+      <td class="num">2s</td>
+      <td class="num">40</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"><img src="../assets/biomes/06_recycling/enemies/trash/pl_toner_anomalie.png" alt="Die Toner-Anomalie" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Die Toner-Anomalie</strong><br><code>pl_toner_anomalie</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num">48</td>
+      <td class="num">4</td>
+      <td class="num">35</td>
+      <td class="num">40</td>
+      <td class="num">1.5s</td>
+      <td class="num">8</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"></td>
+      <td><strong>Kündigungs-Konfetti</strong><br><code>pl_kuendigungs_konfetti</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num">11</td>
+      <td class="num">8</td>
+      <td class="num">110</td>
+      <td class="num">40</td>
+      <td class="num">1s</td>
+      <td class="num">6</td>
+      <td><span class="behavior-tag">💥 Suizid</span></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"></td>
+      <td><strong>Magnet-Kran</strong><br><code>pl_magnet_kran</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num">35</td>
+      <td class="num">12</td>
+      <td class="num">60</td>
+      <td class="num">120</td>
+      <td class="num">2s</td>
+      <td class="num">10</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"></td>
+      <td><strong>Rost-Ritter</strong><br><code>pl_rost_ritter</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num">53</td>
+      <td class="num">15</td>
+      <td class="num">50</td>
+      <td class="num">50</td>
+      <td class="num">1.3s</td>
+      <td class="num">12</td>
+      <td><span class="behavior-tag">🛡️ Tank</span></td>
+    </tr>
+    <tr data-biome="07_fleshtek_outpost">
+      <td class="sprite-cell"><img src="../assets/biomes/07_fleshtek_outpost/enemies/trash/ft_o_testsubjekt.png" alt="Das Testsubjekt" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Das Testsubjekt</strong><br><code>ft_o_testsubjekt</code></td>
+      <td><span class="biome-badge" style="background:#8d6e6322;border:1px solid #8d6e63;color:#8d6e63">07 — Outpost</span></td>
+      <td class="num">608</td>
+      <td class="num">35</td>
+      <td class="num">50</td>
+      <td class="num">0</td>
+      <td class="num">0s</td>
+      <td class="num">18</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="07_fleshtek_outpost">
+      <td class="sprite-cell"><img src="../assets/biomes/07_fleshtek_outpost/enemies/trash/ft_o_bohr_laeufer.png" alt="Der Bohr-Läufer" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Bohr-Läufer</strong><br><code>ft_o_bohr_laeufer</code></td>
+      <td><span class="biome-badge" style="background:#8d6e6322;border:1px solid #8d6e63;color:#8d6e63">07 — Outpost</span></td>
+      <td class="num">25</td>
+      <td class="num">22</td>
+      <td class="num">155</td>
+      <td class="num">50</td>
+      <td class="num">0.8s</td>
+      <td class="num">8</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="07_fleshtek_outpost">
+      <td class="sprite-cell"><img src="../assets/biomes/07_fleshtek_outpost/enemies/trash/ft_o_forscher.png" alt="Der Forscher" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Forscher</strong><br><code>ft_o_forscher</code></td>
+      <td><span class="biome-badge" style="background:#8d6e6322;border:1px solid #8d6e63;color:#8d6e63">07 — Outpost</span></td>
+      <td class="num">47</td>
+      <td class="num">16</td>
+      <td class="num">95</td>
+      <td class="num">280</td>
+      <td class="num">2s</td>
+      <td class="num">10</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="07_fleshtek_outpost">
+      <td class="sprite-cell"><img src="../assets/biomes/07_fleshtek_outpost/enemies/trash/ft_o_kortex_glob.png" alt="Der Kortex-Glob" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Kortex-Glob</strong><br><code>ft_o_kortex_glob</code></td>
+      <td><span class="biome-badge" style="background:#8d6e6322;border:1px solid #8d6e63;color:#8d6e63">07 — Outpost</span></td>
+      <td class="num">108</td>
+      <td class="num">28</td>
+      <td class="num">65</td>
+      <td class="num">0</td>
+      <td class="num">0s</td>
+      <td class="num">14</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="07_fleshtek_outpost">
+      <td class="sprite-cell"><img src="../assets/biomes/07_fleshtek_outpost/enemies/trash/ft_o_synapse_spinne.png" alt="Die Synapse-Spinne" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Die Synapse-Spinne</strong><br><code>ft_o_synapse_spinne</code></td>
+      <td><span class="biome-badge" style="background:#8d6e6322;border:1px solid #8d6e63;color:#8d6e63">07 — Outpost</span></td>
+      <td class="num">34</td>
+      <td class="num">20</td>
+      <td class="num">125</td>
+      <td class="num">65</td>
+      <td class="num">1.2s</td>
+      <td class="num">9</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="07_fleshtek_outpost">
+      <td class="sprite-cell"><img src="../assets/biomes/07_fleshtek_outpost/enemies/trash/ft_o_drohne.png" alt="Die Überwachungsdrohne" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Die Überwachungsdrohne</strong><br><code>ft_o_drohne</code></td>
+      <td><span class="biome-badge" style="background:#8d6e6322;border:1px solid #8d6e63;color:#8d6e63">07 — Outpost</span></td>
+      <td class="num">21</td>
+      <td class="num">14</td>
+      <td class="num">155</td>
+      <td class="num">340</td>
+      <td class="num">1.8s</td>
+      <td class="num">6</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"></td>
+      <td><strong>Aktionaer</strong><br><code>gym_aktionaer</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">251</td>
+      <td class="num">0</td>
+      <td class="num">0</td>
+      <td class="num">0</td>
+      <td class="num">15s</td>
+      <td class="num">150</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/enemies/trash/gy_cardio_zombie.png" alt="Cardio-Zombie" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Cardio-Zombie</strong><br><code>gy_cardio_zombie</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">22</td>
+      <td class="num">10</td>
+      <td class="num">39</td>
+      <td class="num">80</td>
+      <td class="num">1.2s</td>
+      <td class="num">12</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/enemies/trash/gy_crossfit_fanatic.png" alt="CrossFit-Fanatiker" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>CrossFit-Fanatiker</strong><br><code>gy_crossfit_fanatic</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">34</td>
+      <td class="num">16</td>
+      <td class="num">91</td>
+      <td class="num">80</td>
+      <td class="num">0.9s</td>
+      <td class="num">22</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/tiles/slices/gym_kpi_monster.png" alt="Das KPI-Monster" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Das KPI-Monster</strong><br><code>gym_kpi_monster</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">56</td>
+      <td class="num">20</td>
+      <td class="num">63</td>
+      <td class="num">0</td>
+      <td class="num">0s</td>
+      <td class="num">45</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/enemies/trash/gy_treadmill_victim.png" alt="Das Laufband-Opfer" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Das Laufband-Opfer</strong><br><code>gy_treadmill_victim</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">27</td>
+      <td class="num">12</td>
+      <td class="num">133</td>
+      <td class="num">80</td>
+      <td class="num">1s</td>
+      <td class="num">18</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/tiles/slices/gym_betriebspruefer.png" alt="Der Betriebspruefer" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Betriebspruefer</strong><br><code>gym_betriebspruefer</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">107</td>
+      <td class="num">24</td>
+      <td class="num">66</td>
+      <td class="num">60</td>
+      <td class="num">1.8s</td>
+      <td class="num">60</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"></td>
+      <td><strong>Der Fitnessinstruktor</strong><br><code>gym_fitnessinstruktor</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">251</td>
+      <td class="num">25</td>
+      <td class="num">147</td>
+      <td class="num">200</td>
+      <td class="num">2.5s</td>
+      <td class="num">200</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/enemies/trash/gy_weight_lifter.png" alt="Der Gewichtheber" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Gewichtheber</strong><br><code>gy_weight_lifter</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">51</td>
+      <td class="num">52</td>
+      <td class="num">27</td>
+      <td class="num">80</td>
+      <td class="num">2s</td>
+      <td class="num">40</td>
+      <td><span class="behavior-tag">🛡️ Tank</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/enemies/trash/gy_towel_whipper.png" alt="Der Handtuch-Pitscher" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Handtuch-Pitscher</strong><br><code>gy_towel_whipper</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">29</td>
+      <td class="num">15</td>
+      <td class="num">56</td>
+      <td class="num">240</td>
+      <td class="num">3s</td>
+      <td class="num">20</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/enemies/trash/gy_dumbbell_tosser.png" alt="Der Hanteln-Werfer" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Hanteln-Werfer</strong><br><code>gy_dumbbell_tosser</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">44</td>
+      <td class="num">22</td>
+      <td class="num">66</td>
+      <td class="num">260</td>
+      <td class="num">2.5s</td>
+      <td class="num">28</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/enemies/trash/gym_personal_trainer.png" alt="Der Personal Trainer" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Personal Trainer</strong><br><code>gym_personal_trainer</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">74</td>
+      <td class="num">15</td>
+      <td class="num">98</td>
+      <td class="num">180</td>
+      <td class="num">4s</td>
+      <td class="num">30</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/enemies/trash/gym_protein_shaker.png" alt="Der Protein-Shaker" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Protein-Shaker</strong><br><code>gym_protein_shaker</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">27</td>
+      <td class="num">0</td>
+      <td class="num">105</td>
+      <td class="num">0</td>
+      <td class="num">0s</td>
+      <td class="num">15</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/enemies/trash/gy_sauna_ghost.png" alt="Der Sauna-Geist" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Sauna-Geist</strong><br><code>gy_sauna_ghost</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">30</td>
+      <td class="num">14</td>
+      <td class="num">91</td>
+      <td class="num">80</td>
+      <td class="num">1s</td>
+      <td class="num">20</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/enemies/trash/gy_lockerroom_brute.png" alt="Der Umkleide-Bulle" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Umkleide-Bulle</strong><br><code>gy_lockerroom_brute</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">44</td>
+      <td class="num">20</td>
+      <td class="num">47</td>
+      <td class="num">80</td>
+      <td class="num">1.5s</td>
+      <td class="num">35</td>
+      <td><span class="behavior-tag">🛡️ Tank</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/tiles/slices/gym_spinning_klasse.png" alt="Die Spinning-Klasse" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Die Spinning-Klasse</strong><br><code>gym_spinning_klasse</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">75</td>
+      <td class="num">45</td>
+      <td class="num">63</td>
+      <td class="num">32</td>
+      <td class="num">1s</td>
+      <td class="num">50</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/enemies/trash/gy_reception_drone.png" alt="Empfangs-Drohne" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Empfangs-Drohne</strong><br><code>gy_reception_drone</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">27</td>
+      <td class="num">14</td>
+      <td class="num">60</td>
+      <td class="num">300</td>
+      <td class="num">2.2s</td>
+      <td class="num">18</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/enemies/bosses/gewichtheber/weight_lifter_boss3a.png" alt="Gewichtheber" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Gewichtheber</strong><br><code>gewichtheber_boss</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">1300</td>
+      <td class="num">28</td>
+      <td class="num">38</td>
+      <td class="num">80</td>
+      <td class="num">3s</td>
+      <td class="num">200</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/tiles/slices/gy_mirror_clone.png" alt="Spiegel-Klon" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Spiegel-Klon</strong><br><code>gy_mirror_clone</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">24</td>
+      <td class="num">10</td>
+      <td class="num">94</td>
+      <td class="num">80</td>
+      <td class="num">1s</td>
+      <td class="num">15</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/enemies/trash/gy_supplement_seller.png" alt="Supplement-Dealer" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Supplement-Dealer</strong><br><code>gy_supplement_seller</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">37</td>
+      <td class="num">12</td>
+      <td class="num">61</td>
+      <td class="num">80</td>
+      <td class="num">1.5s</td>
+      <td class="num">25</td>
+      <td><span class="behavior-tag">💊 Support</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/enemies/trash/gy_yoga_weirdo.png" alt="Yoga-Irrer" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Yoga-Irrer</strong><br><code>gy_yoga_weirdo</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num">32</td>
+      <td class="num">13</td>
+      <td class="num">76</td>
+      <td class="num">80</td>
+      <td class="num">1.1s</td>
+      <td class="num">22</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="09_cloud">
+      <td class="sprite-cell"><img src="../assets/biomes/09_cloud/enemies/trash/cl_bandbreiten_vampir.png" alt="Bandbreiten-Vampir" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Bandbreiten-Vampir</strong><br><code>cl_bandbreiten_vampir</code></td>
+      <td><span class="biome-badge" style="background:#29b6f622;border:1px solid #29b6f6;color:#29b6f6">09 — Cloud</span></td>
+      <td class="num">28</td>
+      <td class="num">5</td>
+      <td class="num">110</td>
+      <td class="num">250</td>
+      <td class="num">2s</td>
+      <td class="num">16</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="09_cloud">
+      <td class="sprite-cell"><img src="../assets/biomes/09_cloud/enemies/trash/cl_ddos_kaskade.png" alt="DDoS-Kaskade" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>DDoS-Kaskade</strong><br><code>cl_ddos_kaskade</code></td>
+      <td><span class="biome-badge" style="background:#29b6f622;border:1px solid #29b6f6;color:#29b6f6">09 — Cloud</span></td>
+      <td class="num">9</td>
+      <td class="num">18</td>
+      <td class="num">210</td>
+      <td class="num">40</td>
+      <td class="num">99s</td>
+      <td class="num">5</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="09_cloud">
+      <td class="sprite-cell"><img src="../assets/biomes/09_cloud/enemies/der_server_boss_p3.png" alt="Das Void-Protokoll" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Das Void-Protokoll</strong><br><code>server_cloud_boss_p3</code></td>
+      <td><span class="biome-badge" style="background:#29b6f622;border:1px solid #29b6f6;color:#29b6f6">09 — Cloud</span></td>
+      <td class="num">7500</td>
+      <td class="num">30</td>
+      <td class="num">30</td>
+      <td class="num">0</td>
+      <td class="num">0s</td>
+      <td class="num">0</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="09_cloud">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/trash/spam_bot/spambot_spritesheet.png" alt="Datenpaket" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Datenpaket</strong><br><code>ds_datenpaket</code></td>
+      <td><span class="biome-badge" style="background:#29b6f622;border:1px solid #29b6f6;color:#29b6f6">09 — Cloud</span></td>
+      <td class="num">13</td>
+      <td class="num">9</td>
+      <td class="num">175</td>
+      <td class="num">350</td>
+      <td class="num">1.8s</td>
+      <td class="num">2</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+    </tr>
+    <tr data-biome="09_cloud">
+      <td class="sprite-cell"><img src="../assets/biomes/09_cloud/enemies/der_server_boss_p1.png" alt="Die Korruption" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Die Korruption</strong><br><code>server_cloud_boss_p1</code></td>
+      <td><span class="biome-badge" style="background:#29b6f622;border:1px solid #29b6f6;color:#29b6f6">09 — Cloud</span></td>
+      <td class="num">5000</td>
+      <td class="num">22</td>
+      <td class="num">48</td>
+      <td class="num">0</td>
+      <td class="num">0s</td>
+      <td class="num">0</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="09_cloud">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/trash/cubicle_drone/cubicle_drone_melee_rusher_spritesheet6x6.png" alt="Korrumpiertes Protokoll" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Korrumpiertes Protokoll</strong><br><code>ds_korrumpiert</code></td>
+      <td><span class="biome-badge" style="background:#29b6f622;border:1px solid #29b6f6;color:#29b6f6">09 — Cloud</span></td>
+      <td class="num">34</td>
+      <td class="num">14</td>
+      <td class="num">100</td>
+      <td class="num">40</td>
+      <td class="num">1.5s</td>
+      <td class="num">4</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="09_cloud">
+      <td class="sprite-cell"><img src="../assets/biomes/09_cloud/enemies/trash/cl_krypto_miner.png" alt="Krypto-Miner" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Krypto-Miner</strong><br><code>cl_krypto_miner</code></td>
+      <td><span class="biome-badge" style="background:#29b6f622;border:1px solid #29b6f6;color:#29b6f6">09 — Cloud</span></td>
+      <td class="num">68</td>
+      <td class="num">8</td>
+      <td class="num">40</td>
+      <td class="num">40</td>
+      <td class="num">99s</td>
+      <td class="num">18</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="09_cloud">
+      <td class="sprite-cell"><img src="../assets/biomes/09_cloud/enemies/trash/cl_ping_anomalie.png" alt="Ping-Anomalie" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Ping-Anomalie</strong><br><code>cl_ping_anomalie</code></td>
+      <td><span class="biome-badge" style="background:#29b6f622;border:1px solid #29b6f6;color:#29b6f6">09 — Cloud</span></td>
+      <td class="num">18</td>
+      <td class="num">22</td>
+      <td class="num">160</td>
+      <td class="num">40</td>
+      <td class="num">1.2s</td>
+      <td class="num">14</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="09_cloud">
+      <td class="sprite-cell"><img src="../assets/biomes/09_cloud/enemies/trash/cl_ransomware_waechter.png" alt="Ransomware-Wächter" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Ransomware-Wächter</strong><br><code>cl_ransomware_waechter</code></td>
+      <td><span class="biome-badge" style="background:#29b6f622;border:1px solid #29b6f6;color:#29b6f6">09 — Cloud</span></td>
+      <td class="num">40</td>
+      <td class="num">12</td>
+      <td class="num">90</td>
+      <td class="num">40</td>
+      <td class="num">1.5s</td>
+      <td class="num">12</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="09_cloud">
+      <td class="sprite-cell"><img src="../assets/biomes/09_cloud/enemies/trash/ds_integritaet.png" alt="System-Integritaet" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>System-Integritaet</strong><br><code>ds_integritaet</code></td>
+      <td><span class="biome-badge" style="background:#29b6f622;border:1px solid #29b6f6;color:#29b6f6">09 — Cloud</span></td>
+      <td class="num">43</td>
+      <td class="num">5</td>
+      <td class="num">65</td>
+      <td class="num">40</td>
+      <td class="num">99s</td>
+      <td class="num">6</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="09_cloud">
+      <td class="sprite-cell"><img src="../assets/biomes/09_cloud/enemies/trash/cl_trojaner_huelle.png" alt="Trojaner-Hülle" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Trojaner-Hülle</strong><br><code>cl_trojaner_huelle</code></td>
+      <td><span class="biome-badge" style="background:#29b6f622;border:1px solid #29b6f6;color:#29b6f6">09 — Cloud</span></td>
+      <td class="num">53</td>
+      <td class="num">10</td>
+      <td class="num">75</td>
+      <td class="num">40</td>
+      <td class="num">99s</td>
+      <td class="num">15</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="shared">
+      <td class="sprite-cell"><img src="../assets/biomes/02_server_room/enemies/trash/enemies1_grid_04.png" alt="Der Server" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Server</strong><br><code>der_server</code></td>
+      <td><span class="biome-badge" style="background:#78909c22;border:1px solid #78909c;color:#78909c">Shared</span></td>
+      <td class="num">8000</td>
+      <td class="num">20</td>
+      <td class="num">80</td>
+      <td class="num">350</td>
+      <td class="num">2s</td>
+      <td class="num">100</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+    <tr data-biome="shared">
+      <td class="sprite-cell"><img src="../assets/biomes/06_recycling/enemies/bosses/fleischwolf_ki/fleischwolf_ki_boss1.png" alt="Fleischwolf-KI" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Fleischwolf-KI</strong><br><code>fleischwolf_ki</code></td>
+      <td><span class="biome-badge" style="background:#78909c22;border:1px solid #78909c;color:#78909c">Shared</span></td>
+      <td class="num">5000</td>
+      <td class="num">18</td>
+      <td class="num">130</td>
+      <td class="num">100</td>
+      <td class="num">1.2s</td>
+      <td class="num">38</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+    </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="section" id="section-bosses">
+  <h2>💀 Bosse <span class="count">25</span></h2>
+  <div class="filters" id="filters-bosses"><label>Biom:</label><button class="filter-btn all active" data-biome="all" onclick="filterTable('bosses','all')">Alle</button><button class="filter-btn" data-biome="01_office" style="border-color:#4a90d9;color:#4a90d9" onclick="filterTable('bosses','01_office')">01 — Office</button><button class="filter-btn" data-biome="02_server_room" style="border-color:#00bcd4;color:#00bcd4" onclick="filterTable('bosses','02_server_room')">02 — Server-Schlauch</button><button class="filter-btn" data-biome="03_ceo" style="border-color:#f5c518;color:#f5c518" onclick="filterTable('bosses','03_ceo')">03 — CEO Penthouse</button><button class="filter-btn" data-biome="04_cafeteria" style="border-color:#ff7043;color:#ff7043" onclick="filterTable('bosses','04_cafeteria')">04 — Kantine</button><button class="filter-btn" data-biome="05_fleshtek_lab" style="border-color:#66bb6a;color:#66bb6a" onclick="filterTable('bosses','05_fleshtek_lab')">05 — FleshTek Lab</button><button class="filter-btn" data-biome="06_recycling" style="border-color:#90a4ae;color:#90a4ae" onclick="filterTable('bosses','06_recycling')">06 — Recycling</button><button class="filter-btn" data-biome="07_fleshtek_outpost" style="border-color:#8d6e63;color:#8d6e63" onclick="filterTable('bosses','07_fleshtek_outpost')">07 — Outpost</button><button class="filter-btn" data-biome="08_gym" style="border-color:#ab47bc;color:#ab47bc" onclick="filterTable('bosses','08_gym')">08 — Gym</button><button class="filter-btn" data-biome="09_cloud" style="border-color:#29b6f6;color:#29b6f6" onclick="filterTable('bosses','09_cloud')">09 — Cloud</button><button class="filter-btn" data-biome="shared" style="border-color:#78909c;color:#78909c" onclick="filterTable('bosses','shared')">Shared</button></div>
+  <div class="table-wrap">
+    <table id="table-bosses">
+      <thead><tr>
+        <th>Sprite</th><th>Name / ID</th><th>Biom</th>
+        <th class="num">HP</th><th class="num">DMG</th><th class="num">Speed</th>
+        <th class="num">Range</th><th class="num">CD</th><th>Angriff</th><th>Phasen / Mechaniken</th>
+      </tr></thead>
+      <tbody>
+    <tr data-biome="01_office">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/bosses/ceo_mech/ceo_mech_walk_v3.png" alt="CEO-Mech" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>CEO-Mech</strong><br><code>ceo_mech_boss</code></td>
+      <td><span class="biome-badge" style="background:#4a90d922;border:1px solid #4a90d9;color:#4a90d9">01 — Office</span></td>
+      <td class="num hp-boss">3429</td>
+      <td class="num">18</td>
+      <td class="num">160</td>
+      <td class="num">60</td>
+      <td class="num">1.5s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><span style="color:var(--text-dim)">1 Phase(n) · enrage @0.3</span></td>
+    </tr>
+    <tr data-biome="01_office">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/bosses/abteilungsleiter/department_head_boss2.png" alt="Der Abteilungsleiter (Boss)" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Abteilungsleiter (Boss)</strong><br><code>abteilungsleiter_boss</code></td>
+      <td><span class="biome-badge" style="background:#4a90d922;border:1px solid #4a90d9;color:#4a90d9">01 — Office</span></td>
+      <td class="num hp-boss">3000</td>
+      <td class="num">18</td>
+      <td class="num">180</td>
+      <td class="num">90</td>
+      <td class="num">1.2s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><span style="color:var(--text-dim)">2 Phase(n) · enrage @0.4</span></td>
+    </tr>
+    <tr data-biome="01_office">
+      <td class="sprite-cell"><img src="../assets/biomes/01_office/enemies/bosses/printer_jam/boss1_spritesheet_2nd_stage.png" alt="Printer Jam (Boss)" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Printer Jam (Boss)</strong><br><code>printer_jam_boss</code></td>
+      <td><span class="biome-badge" style="background:#4a90d922;border:1px solid #4a90d9;color:#4a90d9">01 — Office</span></td>
+      <td class="num hp-boss">4500</td>
+      <td class="num">9.6</td>
+      <td class="num">0</td>
+      <td class="num">420</td>
+      <td class="num">2s</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+      <td><span style="color:var(--text-dim)">2 Phase(n) · enrage @0.5</span></td>
+    </tr>
+    <tr data-biome="02_server_room">
+      <td class="sprite-cell"><img src="../assets/biomes/02_server_room/enemies/bosses/mainframe_cluster/mainframe_volt.png" alt="Datenspeicher-Rack" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Datenspeicher-Rack</strong><br><code>sr_rack_speicher</code></td>
+      <td><span class="biome-badge" style="background:#00bcd422;border:1px solid #00bcd4;color:#00bcd4">02 — Server-Schlauch</span></td>
+      <td class="num hp-boss">6000</td>
+      <td class="num">22.5</td>
+      <td class="num">0</td>
+      <td class="num">420</td>
+      <td class="num">3.5s</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+      <td><ul class="phases"><li>Server-Rack Triplex: 3 Racks gleichzeitig (Datenspeicher / Prozessor / Kühlsystem)</li><li>Datenspeicher-Rack: Stationär, 8-er Spread-Salvo (3.5s), Datensicherung: 3s Invuln + 12-Ring</li><li>Enrage: Bei Tod eines Racks → Geschwister-Racks enragen (erhöhter Schaden/Tempo)</li></ul></td>
+    </tr>
+    <tr data-biome="02_server_room">
+      <td class="sprite-cell"><img src="../assets/biomes/02_server_room/enemies/bosses/mainframe_cluster/mainframe_cryo.png" alt="Kühlsystem-Rack" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Kühlsystem-Rack</strong><br><code>sr_rack_kuehlsystem</code></td>
+      <td><span class="biome-badge" style="background:#00bcd422;border:1px solid #00bcd4;color:#00bcd4">02 — Server-Schlauch</span></td>
+      <td class="num hp-boss">6000</td>
+      <td class="num">15</td>
+      <td class="num">0</td>
+      <td class="num">480</td>
+      <td class="num">4.5s</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+      <td><ul class="phases"><li>Server-Rack Triplex: 3 Racks gleichzeitig (Datenspeicher / Prozessor / Kühlsystem)</li><li>Kühlsystem-Rack: Stationär, 8-Ring (4.5s), Escape-Teleport bei <40%, Kühlausfall → Minion-Spawn</li><li>Enrage: Bei Tod eines Racks → Geschwister-Racks enragen (erhöhter Schaden/Tempo)</li></ul></td>
+    </tr>
+    <tr data-biome="02_server_room">
+      <td class="sprite-cell"><img src="../assets/biomes/02_server_room/enemies/bosses/mainframe_cluster/mainframe_citadel.png" alt="Prozessor-Rack" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Prozessor-Rack</strong><br><code>sr_rack_prozessor</code></td>
+      <td><span class="biome-badge" style="background:#00bcd422;border:1px solid #00bcd4;color:#00bcd4">02 — Server-Schlauch</span></td>
+      <td class="num hp-boss">6000</td>
+      <td class="num">17.5</td>
+      <td class="num">30</td>
+      <td class="num">340</td>
+      <td class="num">1.8s</td>
+      <td><span class="behavior-tag">🎯 Projektil</span></td>
+      <td><ul class="phases"><li>Server-Rack Triplex: 3 Racks gleichzeitig (Datenspeicher / Prozessor / Kühlsystem)</li><li>Prozessor-Rack: Slow-Chase (30 px/s), Triple-Burst (1.8s), Übertaktung: 3× 5-Salvo in Folge</li><li>Enrage: Bei Tod eines Racks → Geschwister-Racks enragen (erhöhter Schaden/Tempo)</li></ul></td>
+    </tr>
+    <tr data-biome="03_ceo">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/enemies/bosses/board_member_construct/board_member_construct_boss2.png" alt="Board-Member Construct" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Board-Member Construct</strong><br><code>board_member_construct_boss</code></td>
+      <td><span class="biome-badge" style="background:#f5c51822;border:1px solid #f5c518;color:#f5c518">03 — CEO Penthouse</span></td>
+      <td class="num hp-boss">4800</td>
+      <td class="num">28</td>
+      <td class="num">80</td>
+      <td class="num">360</td>
+      <td class="num">2s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><ul class="phases"><li>P1 (>50%): 6-way Golden Bullet-Hell Spread, 2.0s CD</li><li>P2 (<50%): DIVIDE — spawnt einen Klon bei 50% HP, beide feuern 4-way Spread (1.2s)</li></ul></td>
+    </tr>
+    <tr data-biome="03_ceo">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/enemies/bosses/merger_megalith/merger_megalith_boss1.png" alt="Merger-Megalith" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Merger-Megalith</strong><br><code>merger_megalith_boss</code></td>
+      <td><span class="biome-badge" style="background:#f5c51822;border:1px solid #f5c518;color:#f5c518">03 — CEO Penthouse</span></td>
+      <td class="num hp-boss">18000</td>
+      <td class="num">60</td>
+      <td class="num">55</td>
+      <td class="num">160</td>
+      <td class="num">4s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><ul class="phases"><li>P1 (>60%): Langsamer Charge + Absorption — heilt durch Gegner-Absorption</li><li>P2 (60–25%): Shockwave-Ring (3s), schnelleres Bewegen + Charge</li><li>P3 (<25%): Kontinuierlicher Charge, Shockwave (1.5s), Absorption bei jedem Kill</li></ul></td>
+    </tr>
+    <tr data-biome="03_ceo">
+      <td class="sprite-cell"><img src="../assets/biomes/03_ceo/enemies/bosses/reorg_committee/reorg_committee_boss3.png" alt="Reorg-Committee" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Reorg-Committee</strong><br><code>reorg_committee_boss</code></td>
+      <td><span class="biome-badge" style="background:#f5c51822;border:1px solid #f5c518;color:#f5c518">03 — CEO Penthouse</span></td>
+      <td class="num hp-boss">5400</td>
+      <td class="num">22</td>
+      <td class="num">85</td>
+      <td class="num">320</td>
+      <td class="num">0.8s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><ul class="phases"><li>Rollenzyklen: TANK (40% DR, Charge 2s) → HEALER (heilt 2%/s, 8s, 6-way Spread on entry) → DPS (3-Shot Burst 0.8s)</li><li>P2 (<50%): Zyklus verkürzt (6s/Rolle), alle Fähigkeiten verstärkt</li><li>P3 (<20%): DPS-Rolle feuert 360° Rotating Ring statt Burst</li></ul></td>
+    </tr>
+    <tr data-biome="04_cafeteria">
+      <td class="sprite-cell"><img src="../assets/biomes/04_cafeteria/enemies/trash/kantine_enemies_3_grid_01.png" alt="Das Suppentopf-Ungetüm" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Das Suppentopf-Ungetüm</strong><br><code>kantine_suppentopf_boss</code></td>
+      <td><span class="biome-badge" style="background:#ff704322;border:1px solid #ff7043;color:#ff7043">04 — Kantine</span></td>
+      <td class="num hp-boss">8000</td>
+      <td class="num">22</td>
+      <td class="num">55</td>
+      <td class="num">320</td>
+      <td class="num">4.5s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><ul class="phases"><li>P1: Projektil-Spread (9 DMG), Melee-Slam (18 DMG, AoE R100)</li><li>P2: Meat-Grinder-Spawns, intensiverer Projektil-Angriff (13 DMG)</li><li>P3: Rapid Spread (16 DMG) + Carpet-Bombing-Pattern</li></ul></td>
+    </tr>
+    <tr data-biome="04_cafeteria">
+      <td class="sprite-cell"></td>
+      <td><strong>Der Chefkoch</strong><br><code>der_chefkoch_boss</code></td>
+      <td><span class="biome-badge" style="background:#ff704322;border:1px solid #ff7043;color:#ff7043">04 — Kantine</span></td>
+      <td class="num hp-boss">10000</td>
+      <td class="num">35</td>
+      <td class="num">80</td>
+      <td class="num">0</td>
+      <td class="num">45s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><span style="color:var(--text-dim)">1 Phase(n) · enrage @0.3</span></td>
+    </tr>
+    <tr data-biome="05_fleshtek_lab">
+      <td class="sprite-cell"><img src="../assets/biomes/05_fleshtek_lab/enemies/bosses/agile_transformation/agile_transformation_boss3.png" alt="Agile Transformation" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Agile Transformation</strong><br><code>agile_transformation_boss</code></td>
+      <td><span class="biome-badge" style="background:#66bb6a22;border:1px solid #66bb6a;color:#66bb6a">05 — FleshTek Lab</span></td>
+      <td class="num hp-boss">12000</td>
+      <td class="num">20</td>
+      <td class="num">90</td>
+      <td class="num">380</td>
+      <td class="num">1.2s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><ul class="phases"><li>P1 (>50%): Teleport (3s), 4-way Spread (2.0s)</li><li>P2 (50–20%): Teleport (1.8s), 8-way Spread (1.2s), Armor-Stacks bis 30%</li><li>P3 (<20%): Teleport (0.8s) + Afterimage-Ring, 12-way Spread (0.8s)</li></ul></td>
+    </tr>
+    <tr data-biome="05_fleshtek_lab">
+      <td class="sprite-cell"><img src="../assets/biomes/05_fleshtek_lab/enemies/bosses/chief_wellbeing_officer/cwo_boss2.png" alt="Chief Wellbeing Officer" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Chief Wellbeing Officer</strong><br><code>chief_wellbeing_officer_boss</code></td>
+      <td><span class="biome-badge" style="background:#66bb6a22;border:1px solid #66bb6a;color:#66bb6a">05 — FleshTek Lab</span></td>
+      <td class="num hp-boss">10200</td>
+      <td class="num">18</td>
+      <td class="num">75</td>
+      <td class="num">400</td>
+      <td class="num">2.5s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><ul class="phases"><li>P1 (>60%): Giftige Pools (4s), Melee Chase</li><li>P2 (60–25%): Toxic Pool + Projektil-Spread (2.5s), heilt 1%/s pro aktiven Pool</li><li>P3 (<25%): Rapid Toxic Spread (1.5s), alle Pools pulsieren, kontinuierliche Regen</li></ul></td>
+    </tr>
+    <tr data-biome="05_fleshtek_lab">
+      <td class="sprite-cell"><img src="../assets/biomes/05_fleshtek_lab/enemies/bosses/der_betriebsrat/der_betriebsrat_boss1.png" alt="Der Betriebsrat" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Betriebsrat</strong><br><code>der_betriebsrat_boss</code></td>
+      <td><span class="biome-badge" style="background:#66bb6a22;border:1px solid #66bb6a;color:#66bb6a">05 — FleshTek Lab</span></td>
+      <td class="num hp-boss">7500</td>
+      <td class="num">16</td>
+      <td class="num">70</td>
+      <td class="num">400</td>
+      <td class="num">2.5s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><ul class="phases"><li>P1 (>50%): Melee Chase, 'Antrag'-Projektil-Ring (8 Richtungen, 4s CD)</li><li>P2 (≤50%): Schnellere Verfolgung, Ring (12 Projektile, 2.5s) + 3-fach Spread direkt auf Spieler</li></ul></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"><img src="../assets/biomes/06_recycling/enemies/bosses/pl_aktenvernichter/aktenvernichter_boss3.png" alt="Der Aktenvernichter" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Aktenvernichter</strong><br><code>pl_aktenvernichter_boss</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num hp-boss">11135</td>
+      <td class="num">20</td>
+      <td class="num">85</td>
+      <td class="num">150</td>
+      <td class="num">1.5s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><ul class="phases"><li>Boss 2. Shred-Burst-Attacken. Phase 2 (50% HP): Konfetti-Sturm (18x 6 Dmg) &amp; Flickmacher-Adds.</li></ul></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"><img src="../assets/biomes/06_recycling/enemies/bosses/pl_schrottgolem/schrottgolem_boss2.png" alt="Der Schrottgolem" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Schrottgolem</strong><br><code>pl_schrottgolem_boss</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num hp-boss">7500</td>
+      <td class="num">25</td>
+      <td class="num">55</td>
+      <td class="num">120</td>
+      <td class="num">2s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><ul class="phases"><li>Boss 1. Zieht mit Scrap-Magnetismus Loot an (heilt ihn). Spawnt bei Tod 3 Schrottsammler.</li></ul></td>
+    </tr>
+    <tr data-biome="06_recycling">
+      <td class="sprite-cell"><img src="../assets/biomes/06_recycling/enemies/bosses/fleischwolf_ki/fleischwolf_ki_boss1.png" alt="Fleischwolf-KI" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Fleischwolf-KI</strong><br><code>fleischwolf_ki_boss</code></td>
+      <td><span class="biome-badge" style="background:#90a4ae22;border:1px solid #90a4ae;color:#90a4ae">06 — Recycling</span></td>
+      <td class="num hp-boss">12000</td>
+      <td class="num">18</td>
+      <td class="num">130</td>
+      <td class="num">100</td>
+      <td class="num">1.2s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><ul class="phases"><li>Shared Endboss. Kopiert Spieler-Upgrades. Bei 5% HP erzwingt sie die Wahl: &#x27;Kündigen&#x27; oder &#x27;Übernehmen&#x27;.</li></ul></td>
+    </tr>
+    <tr data-biome="07_fleshtek_outpost">
+      <td class="sprite-cell"><img src="../assets/biomes/07_fleshtek_outpost/enemies/bosses/chef_biologin/chief_biologist_boss2.png" alt="Chef-Biologin" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Chef-Biologin</strong><br><code>chef_biologin_boss</code></td>
+      <td><span class="biome-badge" style="background:#8d6e6322;border:1px solid #8d6e63;color:#8d6e63">07 — Outpost</span></td>
+      <td class="num hp-boss">9750</td>
+      <td class="num">20</td>
+      <td class="num">65</td>
+      <td class="num">360</td>
+      <td class="num">3s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><ul class="phases"><li>P1 (>60%): Blob-Spawn (6s, 1 Blob), Tentakel-Sweep (5-shot arc, 3s)</li><li>P2 (60–25%): Blob (4s, 2 Blobs), Sweep (2s), schnellere Bewegung</li><li>P3 (<25%): Blob (2.5s, 3 Blobs), Rapid Sweep (1.2s) + Tracking Shots</li></ul></td>
+    </tr>
+    <tr data-biome="07_fleshtek_outpost">
+      <td class="sprite-cell"><img src="../assets/biomes/07_fleshtek_outpost/enemies/bosses/inkubator/incubator_boss3.png" alt="Der Inkubator" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Inkubator</strong><br><code>inkubator_boss</code></td>
+      <td><span class="biome-badge" style="background:#8d6e6322;border:1px solid #8d6e63;color:#8d6e63">07 — Outpost</span></td>
+      <td class="num hp-boss">12000</td>
+      <td class="num">24</td>
+      <td class="num">0</td>
+      <td class="num">320</td>
+      <td class="num">3s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><ul class="phases"><li>P1 (>60%): 3 Blobs (5s), 3-way Spread (3s) — stationär</li><li>P2 (60–25%): 4 Blobs + 1 Arm (3s), 6-way Spread (2s)</li><li>P3 (<25%): 5 Blobs + 2 Arme (2s), Rotating 8-way Burst (1s)</li></ul></td>
+    </tr>
+    <tr data-biome="07_fleshtek_outpost">
+      <td class="sprite-cell"><img src="../assets/biomes/07_fleshtek_outpost/enemies/bosses/rnd_prototyp/rnd_prototyp_boss1.png" alt="R&amp;D-Prototyp" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>R&amp;D-Prototyp</strong><br><code>rnd_prototyp_boss</code></td>
+      <td><span class="biome-badge" style="background:#8d6e6322;border:1px solid #8d6e63;color:#8d6e63">07 — Outpost</span></td>
+      <td class="num hp-boss">7500</td>
+      <td class="num">16</td>
+      <td class="num">140</td>
+      <td class="num">320</td>
+      <td class="num">1.2s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><ul class="phases"><li>P1 (>60%): Schnelle Jagd (Speed 140), Trail-Pool (1.2s)</li><li>P2 (60–25%): Overclock-Bursts (Speed 280, 0.4s alle 2.5s), Trail (0.6s), 4-way Spread bei Overclock</li><li>P3 (<25%): Permanentes Overclock, Trail (0.3s), 6-way Spread (1s)</li></ul></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/enemies/bosses/der_fitnessinstruktor/fitness_instructor_boss1.png" alt="Der Fitnessinstruktor" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Der Fitnessinstruktor</strong><br><code>der_fitnessinstruktor_boss</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num hp-boss">10000</td>
+      <td class="num">40</td>
+      <td class="num">75</td>
+      <td class="num">80</td>
+      <td class="num">3s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><span style="color:var(--text-dim)">1 Phase(n) · enrage @0.3</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/enemies/bosses/die_ago/spinning_class_boss2.png" alt="Die A.G.O." class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Die A.G.O.</strong><br><code>die_ago_boss</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num hp-boss">12500</td>
+      <td class="num">30</td>
+      <td class="num">60</td>
+      <td class="num">80</td>
+      <td class="num">3s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><span style="color:var(--text-dim)">1 Phase(n) · enrage @0.3</span></td>
+    </tr>
+    <tr data-biome="08_gym">
+      <td class="sprite-cell"><img src="../assets/biomes/08_gym/enemies/bosses/gewichtheber/weight_lifter_boss3a.png" alt="Gewichtheber" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Gewichtheber</strong><br><code>gewichtheber_boss</code></td>
+      <td><span class="biome-badge" style="background:#ab47bc22;border:1px solid #ab47bc;color:#ab47bc">08 — Gym</span></td>
+      <td class="num hp-boss">15000</td>
+      <td class="num">35</td>
+      <td class="num">55</td>
+      <td class="num">80</td>
+      <td class="num">3s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><ul class="phases"><li>P1 (>60%): Langsame Jagd (55), Kettlebell-Slam (3.0s, 2 Shockwaves)</li><li>P2 (60–25%): Speed 90, Doppel-Slam (2.0s, 4 Shockwaves)</li><li>P3 (<25%): Speed 130, 3-Slam-Chain (1.5s, 6 Shockwaves)</li></ul></td>
+    </tr>
+    <tr data-biome="09_cloud">
+      <td class="sprite-cell"><img src="../assets/biomes/09_cloud/enemies/der_server_boss_p3.png" alt="Das Void-Protokoll" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Das Void-Protokoll</strong><br><code>server_cloud_boss_p3</code></td>
+      <td><span class="biome-badge" style="background:#29b6f622;border:1px solid #29b6f6;color:#29b6f6">09 — Cloud</span></td>
+      <td class="num hp-boss">22500</td>
+      <td class="num">30</td>
+      <td class="num">30</td>
+      <td class="num">0</td>
+      <td class="num">0s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><span style="color:var(--text-dim)">1 Phase(n) · enrage @0.3</span></td>
+    </tr>
+    <tr data-biome="09_cloud">
+      <td class="sprite-cell"><img src="../assets/biomes/09_cloud/enemies/der_server_boss_p1.png" alt="Die Korruption" class="enemy-sprite" loading="lazy" onerror="this.style.display='none'"></td>
+      <td><strong>Die Korruption</strong><br><code>server_cloud_boss_p1</code></td>
+      <td><span class="biome-badge" style="background:#29b6f622;border:1px solid #29b6f6;color:#29b6f6">09 — Cloud</span></td>
+      <td class="num hp-boss">15000</td>
+      <td class="num">22</td>
+      <td class="num">48</td>
+      <td class="num">0</td>
+      <td class="num">0s</td>
+      <td><span class="behavior-tag">⚔️ Melee</span></td>
+      <td><ul class="phases"><li>Phase 1: Firewall-Beams (8s), Daten-Bomben, Korrumpiert/Integritäts-Minions</li><li>Phase 3: Erweiterte Angriffsmuster nach Phasenübergang</li></ul></td>
+    </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+Chart.defaults.borderColor = '#2a3044';
+Chart.defaults.font.family = "'Segoe UI', system-ui, sans-serif";
+new Chart(document.getElementById('chart-biome'),{type:'bar',data:{labels:["01 — Office", "02 — Server-Schlauch", "03 — CEO Penthouse", "04 — Kantine", "05 — FleshTek Lab", "06 — Recycling", "07 — Outpost", "08 — Gym", "09 — Cloud", "Shared"],datasets:[{label:'Gegner',data:[14, 9, 12, 12, 9, 15, 6, 20, 11, 2],backgroundColor:["#4a90d999", "#00bcd499", "#f5c51899", "#ff704399", "#66bb6a99", "#90a4ae99", "#8d6e6399", "#ab47bc99", "#29b6f699", "#78909c99"],borderColor:["#4a90d9", "#00bcd4", "#f5c518", "#ff7043", "#66bb6a", "#90a4ae", "#8d6e63", "#ab47bc", "#29b6f6", "#78909c"],borderWidth:1,borderRadius:4}]},options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{display:false}},scales:{x:{ticks:{font:{size:10},maxRotation:45}},y:{beginAtZero:true}}}});
+new Chart(document.getElementById('chart-behavior'),{type:'doughnut',data:{labels:["Support", "Ranged Burst", "Melee Chase", "Tank/Shield", "Suicide"],datasets:[{data:[6, 26, 60, 14, 4],backgroundColor:['#4a90d9cc','#ff7043cc','#90a4aecc','#f5c518cc','#66bb6acc'],borderColor:['#4a90d9','#ff7043','#90a4ae','#f5c518','#66bb6a'],borderWidth:1}]},options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{position:'right',labels:{font:{size:11}}}}}});
+new Chart(document.getElementById('chart-hp-dist'),{type:'bar',data:{labels:["1–50", "51–100", "101–200", "201–500", "501–1000", "1001–2000", "2000+"],datasets:[{label:'Gegner',data:[70, 17, 6, 6, 5, 1, 5],backgroundColor:'#4a90d999',borderColor:'#4a90d9',borderWidth:1,borderRadius:4}]},options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{display:false}},scales:{x:{title:{display:true,text:'HP Bereich'}},y:{beginAtZero:true,title:{display:true,text:'Anzahl'}}}}});
+new Chart(document.getElementById('chart-boss-hp'),{type:'bar',data:{labels:["Das Void-Protokoll", "Merger-Megalith", "Gewichtheber", "Die Korruption", "Die A.G.O.", "Agile Transformation", "Fleischwolf-KI", "Der Inkubator", "Der Aktenvernichter", "Chief Wellbeing Officer", "Der Chefkoch", "Der Fitnessinstruktor", "Chef-Biologin", "Das Suppentopf-Ungetüm", "Der Betriebsrat", "Der Schrottgolem", "R&D-Prototyp", "Kühlsystem-Rack", "Prozessor-Rack", "Datenspeicher-Rack", "Reorg-Committee", "Board-Member Construct", "Printer Jam (Boss)", "CEO-Mech", "Der Abteilungsleiter (Boss)"],datasets:[{label:'Max HP',data:[22500.0, 18000.0, 15000.0, 15000.0, 12500.0, 12000.0, 12000.0, 12000.0, 11135.0, 10200.0, 10000.0, 10000.0, 9750.0, 8000.0, 7500.0, 7500.0, 7500.0, 6000.0, 6000.0, 6000.0, 5400.0, 4800.0, 4500.0, 3429.0, 3000.0],backgroundColor:'#e5393599',borderColor:'#e53935',borderWidth:1,borderRadius:4}]},options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{display:false}},scales:{x:{ticks:{font:{size:10},maxRotation:55}},y:{beginAtZero:true}}}});
+function filterTable(tableId,biome){
+  const table=document.getElementById('table-'+tableId);
+  table.querySelectorAll('tbody tr').forEach(row=>{
+    row.classList.toggle('hidden', !(biome==='all'||row.dataset.biome===biome));
+  });
+  document.getElementById('filters-'+tableId).querySelectorAll('.filter-btn').forEach(btn=>{
+    btn.classList.toggle('active', btn.dataset.biome===biome);
+  });
+}
+</script>
+</body>
+</html>

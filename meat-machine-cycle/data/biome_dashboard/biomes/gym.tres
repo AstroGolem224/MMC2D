@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="BiomeData" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/biome_data.gd" id="1_bt8yi"]
+[ext_resource type="AudioStream" uid="uid://dsffguqober6t" path="res://assets/music/biomes/08_gym/mmc_ost_gym_01_lets_pretend.mp3" id="2_track1"]
+[ext_resource type="AudioStream" uid="uid://bqupthflqaqa2" path="res://assets/music/biomes/08_gym/mmc_ost_gym_02_meat_corp_wellness.mp3" id="3_track2"]
+[ext_resource type="AudioStream" uid="uid://vlwu84oe5lhu" path="res://assets/music/biomes/08_gym/mmc_ost_gym_03_perfect_lighting.mp3" id="4_track3"]
+[ext_resource type="AudioStream" uid="uid://bejgteo8qh1fm" path="res://assets/music/biomes/08_gym/mmc_ost_gym_04_heavy_chrome_empty_soul.mp3" id="5_track4"]
+[ext_resource type="AudioStream" uid="uid://dauueig4put6u" path="res://assets/music/biomes/08_gym/mmc_ost_gym_04_ring_light_despair.mp3" id="6_track5"]
+[ext_resource type="AudioStream" uid="uid://prllbraykj62" path="res://assets/music/biomes/08_gym/mmc_ost_gym_04_shattered_mirror.mp3" id="7_track6"]
+
+[resource]
+script = ExtResource("1_bt8yi")
+id = &"gym"
+display_name = "Fitnessstudio"
+display_order = 8
+tier = "hard"
+description = "MMC Biom 08 — Firmenfitnessstudio. Performance culture."
+arena_main_script = "res://scripts/rooms/gym_arena_main.gd"
+arena_tracks = Array[AudioStream]([ExtResource("2_track1"), ExtResource("3_track2"), ExtResource("4_track3"), ExtResource("5_track4"), ExtResource("6_track5"), ExtResource("7_track6")])

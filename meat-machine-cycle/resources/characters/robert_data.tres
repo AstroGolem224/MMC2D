@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="CharacterData" load_steps=3 format=3 uid="uid://robert_data_01"]
+
+[ext_resource type="Script" path="res://scripts/core/character_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/characters/robert/robert_portrait.png" id="2_portrait"]
+
+[resource]
+script = ExtResource("1_script")
+character_name = "Robert"
+character_id = "robert"
+max_health = 105
+movement_speed = 105
+base_damage = 9
+pickup_radius = 50
+crit_chance = 0.07
+crit_multiplier = 1.5
+dodge_chance = 0.0
+armor = 6.0
+portrait_texture = ExtResource("2_portrait")
+passive_damage_mult = 1.0
+passive_luck = 0.0
+passive_xp_mult = 1.0
+description = "Aufzugstechniker. Wird nicht gerufen wenn ein Aufzug klemmt, sondern wenn der Schacht knietief in Biomasse steht."
+flavor_text = "\"20 Jahre Rufbereitschaft. Unbezahlt. Ich hasse diese mutierten Angestellten.\""
+unlock_requirement = ""
+is_unlocked = false
+scene_path = "res://scenes/characters/robert.tscn"
+passive_ability_id = "notfall_bremse"
+starting_weapon_id = "grease_gun"
+spritesheet_path = "res://assets/characters/robert/repairman_robert_spritesheet_2x3+2.png"
+card_sprite_path = "res://assets/characters/robert/robert.png"
+sprite_hframes = 3
+sprite_vframes = 3
+sprite_total_frames = 8
+preferred_tags = [1, 4]

@@ -1,0 +1,44 @@
+class_name SuicideBehavior
+extends Node
+## Patch Tuesday: Rennt auf Spieler zu, explodiert bei Kontakt oder nach Zeit.
+
+var enemy: CharacterBody2D
+var target: Node2D
+var move_speed: float = 120.0
+var explosion_radius: float = 60.0
+var explosion_damage: float = 25.0
+var explosion_scene: PackedScene  # Optional: AOE-Effekt
+
+func setup(enemy_body: CharacterBody2D, data: EnemyData) -> void:
+	enemy = enemy_body
+	if data:
+		move_speed = data.move_speed
+
+func set_target(t: Node2D) -> void:
+	target = t
+
+func _physics_process(_delta: float) -> void:
+	if not is_instance_valid(enemy):
+		return
+	if not target or not is_instance_valid(target):
+		enemy.velocity = Vector2.ZERO
+		return
+	var to_target := target.global_position - enemy.global_position
+	enemy.velocity = to_target.normalized() * move_speed
+
+func trigger_explosion() -> void:
+	if not is_instance_valid(enemy):
+		return
+	var space := enemy.get_world_2d().direct_space_state
+	var query := PhysicsShapeQueryParameters2D.new()
+	var circle := CircleShape2D.new()
+	circle.radius = explosion_radius
+	query.shape = circle
+	query.transform = Transform2D(0.0, enemy.global_position)
+	var results: Array = space.intersect_shape(query)
+	for r: Dictionary in results:
+		var collider: Node = r.collider
+		if collider.is_in_group("player") and collider.has_method("take_damage"):
+			collider.take_damage(explosion_damage, enemy)
+	# Optional: Explosion-VFX instanziieren
+	enemy.queue_free()

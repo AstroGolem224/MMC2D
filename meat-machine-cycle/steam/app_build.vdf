@@ -1,0 +1,76 @@
+"AppBuild"
+{
+    // Meat Machine Cycle — SteamPipe App Build Config
+    // Platzhalter ersetzen:
+    //   XXXXXXX  → Steam App ID (Steamworks Dashboard → App Admin)
+    //   YYYYYYY  → Windows Depot ID (App ID + 1, z.B. 3XXXXXX1)
+    //   ZZZZZZZ  → Linux  Depot ID (App ID + 2, z.B. 3XXXXXX2)
+
+    // PLATZHALTER — es existiert noch kein Steamworks-Eintrag.
+    // Vor dem ersten Upload durch die echte App ID ersetzen.
+    "AppID"         "XXXXXXX"
+    "Desc"          "Meat Machine Cycle Build"
+    "BuildOutput"   "../steam_output/"
+    "SetLive"       "staging"
+
+    // Depots mappen ausschliesslich die auszuliefernden Dateien.
+    // Kein "../builds/<os>/*" mit Recursive "1": builds/ ist das lokale Archiv
+    // aller Versionsstaende (~36 GB) und wuerde komplett hochgeladen.
+    // Die unversionierten Namen unten sind die Depot-Namen und muessen stabil
+    // bleiben (Steam-Launch-Konfiguration). steam/build_local.sh exportiert die
+    // versionierte Datei (MeatMachineCycle_v<X.Y>[_codename]) und verlinkt sie
+    // hart auf genau diese Namen — sie sind damit immer der zuletzt gebaute
+    // Stand. Upload nur ueber build_local.sh --upload starten, nicht steamcmd
+    // direkt: das Skript prueft vorher Version, Platzhalter und Koop-Config.
+    // coop_net_config.cfg wird nicht gemappt — die Datei steckt via
+    // export_presets.cfg (include_filter) bereits im PCK.
+    "Depots"
+    {
+        // Windows Depot — PLATZHALTER, vor dem ersten Upload fuellen (App ID + 1).
+        "YYYYYYY"
+        {
+            "FileMapping"
+            {
+                "LocalPath"     "../builds/windows/MeatMachineCycle.exe"
+                "DepotPath"     "."
+                "Recursive"     "0"
+            }
+            "FileMapping"
+            {
+                "LocalPath"     "../builds/windows/libwebrtc_native.windows.template_release.x86_64.dll"
+                "DepotPath"     "."
+                "Recursive"     "0"
+            }
+            "FileMapping"
+            {
+                "LocalPath"     "../builds/windows/LICENSES.md"
+                "DepotPath"     "."
+                "Recursive"     "0"
+            }
+            "FileExclusion"     "*.pdb"
+        }
+
+        // Linux Depot — PLATZHALTER, vor dem ersten Upload fuellen (App ID + 2).
+        "ZZZZZZZ"
+        {
+            "FileMapping"
+            {
+                "LocalPath"     "../builds/linux/MeatMachineCycle.x86_64"
+                "DepotPath"     "."
+                "Recursive"     "0"
+            }
+            "FileMapping"
+            {
+                "LocalPath"     "../builds/linux/libwebrtc_native.linux.template_release.x86_64.so"
+                "DepotPath"     "."
+                "Recursive"     "0"
+            }
+            "FileMapping"
+            {
+                "LocalPath"     "../builds/linux/LICENSES.md"
+                "DepotPath"     "."
+                "Recursive"     "0"
+            }
+        }
+    }
+}

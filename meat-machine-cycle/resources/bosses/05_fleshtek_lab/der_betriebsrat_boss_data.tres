@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="BossData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/boss_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"der_betriebsrat_boss"
+display_name = "Der Betriebsrat"
+behavior_type = 0
+max_health = 7500.0
+damage_on_contact = 16.0
+move_speed = 70.0
+attack_range = 400.0
+attack_cooldown = 2.5
+experience_value = 160
+loot_weight = 0.0
+scene_path = "res://scenes/enemies/05_fleshtek_lab/der_betriebsrat_boss.tscn"
+projectile_scene = null
+boss_phase = 1
+phase_count = 1
+enrage_hp_threshold = 0.3
+enrage_speed_mult = 1.5
+enrage_damage_mult = 1.5
+special_ability_ids = []
+intro_dialog_id = ""
+death_dialog_id = ""
+description = "BOSS-Encounter. Der Kampf besteht aus 5 Betriebsrat-Mitgliedern (jeweils 120 HP, 110 px/s Speed). Stirbt ein Mitglied, startet ein 15 s Revive-Timer, nach dem es mit 40 % HP wiederbelebt wird. Alle 20 s rufen sie eine 'Tagesordnung' aus, was den Kampfablauf kurz unterbricht. Sobald 3 oder mehr Mitglieder gleichzeitig tot sind, fusionieren die Überlebenden zur Phase 3 — 'Die Einheitsfront' (Betriebsrat-Fusion)."
+spec_stats = "Entity Bible (pro Mitglied): 120 HP, 110 px/s Speed. Encounter: 5 Mitglieder. Revive-Timer 15 s, Revive-HP 40 %. Tagesordnung-Intervall 20 s. Fusions-Trigger: ≥3 Mitglieder gleichzeitig tot → Phase 3 'Einheitsfront'. Aktuelle max_health (7500) ist der aggregierte Boss-HP-Pool und mit Difficulty-Multiplikator skaliert."

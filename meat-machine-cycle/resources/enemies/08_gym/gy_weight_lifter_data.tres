@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"gy_weight_lifter"
+display_name = "Der Gewichtheber"
+behavior_type = 2
+max_health = 51.4
+damage_on_contact = 52.0
+move_speed = 27.3
+attack_range = 80.0
+attack_cooldown = 2.0
+experience_value = 40
+loot_weight = 1.6
+scene_path = "res://scenes/enemies/08_gym/gy_weight_lifter.tscn"
+projectile_scene = null

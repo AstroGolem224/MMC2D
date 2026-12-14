@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"pl_schrottpresse"
+display_name = "Die Schrottpresse"
+behavior_type = 0
+max_health = 244.7
+damage_on_contact = 25.0
+move_speed = 95.0
+attack_range = 70.0
+attack_cooldown = 2.0
+experience_value = 40
+loot_weight = 2.0
+is_elite = true
+scene_path = "res://scenes/enemies/06_recycling/pl_schrottpresse.tscn"
+projectile_scene = null
+description = "Elite Chaser (Neu). Pull & Crush: massiver Gorilla-Cyborg aus hydraulischen Pressen. Vakuum-Sog zieht den Spieler heran, dann vernichtender Schlag mit Knockback. (Mechanik noch nicht implementiert)"

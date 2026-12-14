@@ -1,0 +1,70 @@
+class_name StateMachine
+extends Node
+## Node-basierte State Machine. Verwaltet State-Transitions und delegiert Input/Update.
+##
+## Abhaengigkeiten: Owner muss CharacterBody2D sein; Children muessen State sein.
+## Verwendung: Als Child des Charakters; initial_state im Inspector oder erstes Child.
+
+@export var initial_state: State = null
+
+var state: State = null
+var _initialized: bool = false
+
+
+func _ready() -> void:
+	var char_body: CharacterBody2D = owner as CharacterBody2D
+	# Alle State-Children bekommen Referenz und verbinden ihr finished-Signal
+	for child in get_children():
+		if child is State:
+			child.finished.connect(_transition_to)
+			child.character = char_body
+	state = initial_state if initial_state else get_child(0) as State
+	# Deferred, damit _ready aller Children abgeschlossen ist
+	call_deferred("_initialize_state")
+
+
+func _initialize_state() -> void:
+	if state and not _initialized:
+		_initialized = true
+		state.enter("")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _is_remote_coop():
+		return
+	if state and _initialized:
+		state.handle_input(event)
+
+
+func _process(delta: float) -> void:
+	if _is_remote_coop():
+		return
+	if state and _initialized:
+		state.update(delta)
+
+
+func _physics_process(delta: float) -> void:
+	if _is_remote_coop():
+		return
+	if state and _initialized:
+		state.physics_update(delta)
+
+
+## True, wenn dieser Spieler im Koop einem anderen Peer gehört → keine lokale
+## State-Simulation. Im SP immer false (owner ist der Player-CharacterBody2D).
+func _is_remote_coop() -> bool:
+	return CoopManager.is_coop() and owner != null and not owner.is_multiplayer_authority()
+
+
+func transition_to(target_state_path: String, data: Dictionary = {}) -> void:
+	_transition_to(target_state_path, data)
+
+
+func _transition_to(target_state_path: String, data: Dictionary = {}) -> void:
+	if not has_node(target_state_path):
+		return  # State nicht vorhanden — im aktuellen State bleiben
+	var previous_name := state.name
+	state.exit()
+	state = get_node(target_state_path)
+	# data ermoeglicht Uebergaben (z.B. Hurt: direction, force) ohne globale Variablen
+	state.enter(previous_name, data)

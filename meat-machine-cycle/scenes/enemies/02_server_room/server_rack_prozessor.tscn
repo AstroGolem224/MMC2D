@@ -1,0 +1,66 @@
+[gd_scene load_steps=10 format=3 uid="uid://server_rack_prozessor_mmc"]
+
+[ext_resource type="Script" path="res://scripts/enemies/server_rack_boss.gd" id="1_script"]
+[ext_resource type="Resource" path="res://resources/bosses/02_server_room/sr_rack_prozessor_data.tres" id="2_data"]
+[ext_resource type="Script" path="res://scripts/components/state_machine.gd" id="3_sm"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_idle.gd" id="4_idle"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_chase.gd" id="5_chase"]
+[ext_resource type="Script" path="res://scripts/enemies/states/enemy_dead.gd" id="6_dead"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="7_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="8_hurtbox"]
+[ext_resource type="Texture2D" uid="uid://bmhe0xhg1x8u4" path="res://assets/biomes/02_server_room/enemies/bosses/mainframe_cluster/sr_boss_redundanzserver_4x4_15frames_spritesheet.png" id="9_tex"]
+[ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="10_hover"]
+
+[sub_resource type="RectangleShape2D" id="RS_body"]
+size = Vector2(70, 90)
+
+[sub_resource type="CircleShape2D" id="CS_hurt"]
+radius = 55.0
+
+[node name="MainframeCitadel" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 5
+script = ExtResource("1_script")
+enemy_category = 2
+enemy_data = ExtResource("2_data")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RS_body")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+scale = Vector2(1.1474, 1.1474)
+texture = ExtResource("9_tex")
+hframes = 4
+vframes = 4
+frame = 0
+script = ExtResource("10_hover")
+default_flip_h = false
+loop_fps = 8.0
+pause_when_idle = false
+total_frames = 15
+
+[node name="StateMachine" type="Node" parent="."]
+script = ExtResource("3_sm")
+
+[node name="Idle" type="Node" parent="StateMachine"]
+script = ExtResource("4_idle")
+detection_range = 600.0
+
+[node name="Chase" type="Node" parent="StateMachine"]
+script = ExtResource("5_chase")
+
+[node name="Dead" type="Node" parent="StateMachine"]
+script = ExtResource("6_dead")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("7_health")
+max_hp = 4800.0
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("8_hurtbox")
+is_player = false
+
+[node name="HurtboxShape" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CS_hurt")

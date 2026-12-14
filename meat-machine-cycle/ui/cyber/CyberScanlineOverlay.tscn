@@ -1,0 +1,24 @@
+[gd_scene load_steps=3 format=3 uid="uid://cyber_scanline_overlay_01"]
+
+[ext_resource type="Shader" path="res://ui/cyber/shaders/crt_scanlines.gdshader" id="1_crt"]
+
+[sub_resource type="ShaderMaterial" id="mat_crt"]
+shader = ExtResource("1_crt")
+shader_parameter/scanline_strength = 0.1
+shader_parameter/scanline_count = 720.0
+shader_parameter/noise_strength = 0.03
+shader_parameter/vignette_strength = 0.45
+shader_parameter/flicker_strength = 0.012
+shader_parameter/overlay_opacity = 0.9
+shader_parameter/tint = Vector3(0.02, 0.05, 0.07)
+
+[node name="CyberScanlineOverlay" type="CanvasLayer"]
+layer = 99
+
+[node name="Scanlines" type="ColorRect" parent="."]
+material = SubResource("mat_crt")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(1, 1, 1, 1)

@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="ObjectMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/object_metadata.gd" id="1_i32go"]
+
+[resource]
+script = ExtResource("1_i32go")
+id = &"cloud_object_server_node"
+asset_path = "res://assets/biomes/09_cloud/tiles/slices/cloud_object_server_node.png"
+home_biomes = PackedStringArray("cloud")

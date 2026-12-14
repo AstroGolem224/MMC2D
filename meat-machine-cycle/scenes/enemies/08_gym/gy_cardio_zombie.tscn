@@ -1,0 +1,40 @@
+[gd_scene format=3 uid="uid://caba0c134383"]
+
+[ext_resource type="Script" path="res://scripts/enemies/gy_cardio_zombie.gd" id="1_gycardiozomb"]
+[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/trash/gy_cardio_zombie.png" id="2_gycardiozomb"]
+[ext_resource type="Resource" path="res://resources/enemies/08_gym/gy_cardio_zombie_data.tres" id="3_gycardiozomb"]
+
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="hc_script"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="hb_script"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 13.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 15.0
+
+[node name="GyCardioZombie" type="CharacterBody2D"]
+script = ExtResource("1_gycardiozomb")
+enemy_data = ExtResource("3_gycardiozomb")
+enemy_category = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+texture = ExtResource("2_gycardiozomb")
+scale = Vector2(0.0974, 0.0974)
+modulate = Color(0.7, 0.85, 0.7, 1.0)
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("hb_script")
+is_player = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("hc_script")
+max_hp = 90.0

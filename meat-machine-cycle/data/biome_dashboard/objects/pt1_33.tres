@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="ObjectMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/object_metadata.gd" id="1_0qfkw"]
+
+[resource]
+script = ExtResource("1_0qfkw")
+id = &"pt1_33"
+asset_path = "res://assets/biomes/06_recycling/tiles/slices/pt1_33.png"
+home_biomes = PackedStringArray("recycling")

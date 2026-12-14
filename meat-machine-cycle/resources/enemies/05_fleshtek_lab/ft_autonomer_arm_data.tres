@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=3 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/en2_proj_cyber_finger.tscn" id="2_proj"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"ft_autonomer_arm"
+display_name = "Der Autonome Arm"
+behavior_type = 1
+max_health = 59.4
+damage_on_contact = 14.0
+move_speed = 180.0
+attack_range = 260.0
+attack_cooldown = 1.4
+experience_value = 12
+loot_weight = 0.8
+scene_path = ""
+projectile_speed = 240.0
+projectile_scene = ExtResource("2_proj")
+description = "CHASE / Melee-Rusher. Abgetrennter kybernetischer Implantat-Arm, der rasant über den Boden kriecht und auch nach dem Tod seines ursprünglichen 'Körpers' weiterkämpft. Glass-Cannon-Design: hohe Bewegungsgeschwindigkeit, niedrige HP."
+spec_stats = "Entity Bible (final): 18 HP, 230 px/s Speed, 14 Kontakt-Schaden — Glass Cannon. Ältere Design-Dokumente führten ihn mit 95 HP; aktueller Code-Stand: 133 HP / 180 px/s / 14 dmg / 260 px Range (deutlich vom Spec abweichend — Balancing-Entscheidung)."

@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="ObjectMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/object_metadata.gd" id="1_q2by7"]
+
+[resource]
+script = ExtResource("1_q2by7")
+id = &"sprite-max-px-36_Spritesheet6x6"
+asset_path = "res://assets/biomes/03_ceo/tiles/slices/sprite_max_px_36_spritesheet6x6.png"
+home_biomes = PackedStringArray("ceo")

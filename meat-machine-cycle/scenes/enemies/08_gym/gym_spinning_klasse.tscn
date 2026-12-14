@@ -1,0 +1,70 @@
+[gd_scene format=3 uid="uid://gymspinkl001"]
+
+[ext_resource type="Script" path="res://scripts/enemies/gym_spinning_klasse.gd" id="1_gsk"]
+[ext_resource type="Resource" path="res://resources/enemies/08_gym/gym_spinning_klasse_data.tres" id="2_gsk"]
+
+[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/tiles/slices/gym_spinning_klasse.png" id="tex_sprite"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="hc_script"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="hb_gsk"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 8.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 95.0
+
+[node name="GymSpinningKlasse" type="CharacterBody2D"]
+script = ExtResource("1_gsk")
+enemy_data = ExtResource("2_gsk")
+enemy_category = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Bike0" type="Node2D" parent="."]
+position = Vector2(85.0, 0.0)
+
+[node name="Sprite2D" type="Sprite2D" parent="Bike0"]
+texture = ExtResource("tex_sprite")
+scale = Vector2(0.14, 0.14)
+
+[node name="Bike1" type="Node2D" parent="."]
+position = Vector2(26.3, 80.9)
+
+[node name="Sprite2D" type="Sprite2D" parent="Bike1"]
+texture = ExtResource("tex_sprite")
+scale = Vector2(0.14, 0.14)
+
+[node name="Bike2" type="Node2D" parent="."]
+position = Vector2(-68.9, 50.0)
+
+[node name="Sprite2D" type="Sprite2D" parent="Bike2"]
+texture = ExtResource("tex_sprite")
+scale = Vector2(0.14, 0.14)
+
+[node name="Bike3" type="Node2D" parent="."]
+position = Vector2(-68.9, -50.0)
+
+[node name="Sprite2D" type="Sprite2D" parent="Bike3"]
+texture = ExtResource("tex_sprite")
+scale = Vector2(0.14, 0.14)
+
+[node name="Bike4" type="Node2D" parent="."]
+position = Vector2(26.3, -80.9)
+
+[node name="Sprite2D" type="Sprite2D" parent="Bike4"]
+texture = ExtResource("tex_sprite")
+scale = Vector2(0.14, 0.14)
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("hb_gsk")
+is_player = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("hc_script")
+max_hp = 400.0

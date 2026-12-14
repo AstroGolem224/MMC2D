@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"fleischwolf_ki"
+display_name = "Fleischwolf-KI"
+behavior_type = 0
+max_health = 5000.0
+damage_on_contact = 18.0
+move_speed = 130.0
+attack_range = 100.0
+attack_cooldown = 1.2
+experience_value = 38
+loot_weight = 0.5
+scene_path = ""
+projectile_scene = null
+description = "Shared Endboss. Kopiert Spieler-Upgrades. Bei 5% HP erzwingt sie die Wahl: 'Kündigen' oder 'Übernehmen'."

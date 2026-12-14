@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://c37tsp3q3v5aa"]
+
+[ext_resource type="Script" path="res://scripts/enemies/gym_perf_zone.gd" id="1_perfzone"]
+
+[node name="GymPerfZone" type="Area2D"]
+script = ExtResource("1_perfzone")

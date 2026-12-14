@@ -1,0 +1,52 @@
+[gd_scene load_steps=3 format=3 uid="uid://upgrade_selection_01"]
+
+[ext_resource type="Script" path="res://scripts/ui/upgrade_selection_controller.gd" id="1_script"]
+[ext_resource type="FontFile" path="res://assets/fonts/genos_regular.ttf" id="2_geo"]
+
+[node name="UpgradeSelection" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+process_mode = 3
+script = ExtResource("1_script")
+
+[node name="Overlay" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.45)
+
+[node name="CenterContainer" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="OuterVBox" type="VBoxContainer" parent="CenterContainer"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="TitleLabel" type="Label" parent="CenterContainer/OuterVBox"]
+layout_mode = 2
+text = "AUGMENTATION"
+horizontal_alignment = 1
+
+[node name="SubLabel" type="Label" parent="CenterContainer/OuterVBox"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_geo")
+theme_override_font_sizes/font_size = 36
+text = "Wähle deine Erweiterung"
+horizontal_alignment = 1
+
+[node name="CardsHBox" type="HBoxContainer" parent="CenterContainer/OuterVBox"]
+layout_mode = 2
+theme_override_constants/separation = 20
+size_flags_horizontal = 3

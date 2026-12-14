@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="BossMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/boss_metadata.gd" id="1_5rif6"]
+
+[resource]
+script = ExtResource("1_5rif6")
+class_name_ref = &"chef_biologin_boss"
+script_path = "res://scripts/enemies/chef_biologin_boss.gd"
+scene_path = "res://scenes/enemies/05_fleshtek_lab/chef_biologin_boss.tscn"

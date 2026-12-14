@@ -1,0 +1,39 @@
+class_name UniqueAkteX7
+extends UpgradeEffectBase
+## Akte X-7 (UNIQUE, Carmen-exklusiv): Crit-Kills haben 50% Chance auf Redacted-File-Drop.
+##
+## Implementierung: on_enemy_killed-Callback via UpgradeManager (kein direkter EventBus-Connect).
+## 50% Wuerfeln pro Kill. Spawn ueber Pickup-System.
+
+const DROP_CHANCE: float = 0.5
+const _PICKUP_SCENE := preload("res://scenes/pickups/redacted_file.tscn")
+
+
+func _on_effect_applied() -> void:
+	pass
+
+
+func _on_stack_added() -> void:
+	pass
+
+
+func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
+	if not is_instance_valid(enemy):
+		return
+	if not enemy.get("last_hit_was_crit"):
+		return
+	if randf() > DROP_CHANCE:
+		return
+	if not enemy is Node2D:
+		return
+	# Spawn Redacted-File-Pickup an der Gegner-Position (deferred — kein Physics-Flush)
+	var pickup_scene := _PICKUP_SCENE
+	if not pickup_scene:
+		return
+	var pickup := pickup_scene.instantiate()
+	pickup.global_position = (enemy as Node2D).global_position
+	enemy.get_tree().current_scene.call_deferred("add_child", pickup)
+
+
+func cleanup() -> void:
+	pass

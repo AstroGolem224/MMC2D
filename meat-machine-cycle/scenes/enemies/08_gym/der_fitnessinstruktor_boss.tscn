@@ -1,0 +1,51 @@
+[gd_scene format=3 uid="uid://c37jwref8l5aa"]
+
+[ext_resource type="Script" path="res://scripts/enemies/der_fitnessinstruktor_boss.gd" id="1_fib"]
+[ext_resource type="Script" path="res://scripts/enemies/gym_fitnessinstruktor.gd" id="2_fib"]
+[ext_resource type="Resource" path="res://resources/enemies/08_gym/gym_fitnessinstruktor_data.tres" id="3_fib"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="hc_fib"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="hb_fib"]
+
+[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/bosses/gy_boss_fitness_instructor_4x4_256.png" id="tex_boss"]
+[ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="90_spranim"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 24.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 30.0
+
+[node name="DerFitnessinstruktorBoss" type="Node2D"]
+script = ExtResource("1_fib")
+
+[node name="Fitnessinstruktor" type="CharacterBody2D" parent="."]
+script = ExtResource("2_fib")
+enemy_data = ExtResource("3_fib")
+enemy_category = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Fitnessinstruktor"]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Sprite" type="Sprite2D" parent="Fitnessinstruktor"]
+texture = ExtResource("tex_boss")
+scale = Vector2(1.3196, 1.3196)
+hframes = 4
+vframes = 4
+frame = 0
+script = ExtResource("90_spranim")
+default_flip_h = false
+loop_fps = 8.0
+pause_when_idle = false
+
+[node name="Hurtbox" type="Area2D" parent="Fitnessinstruktor"]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("hb_fib")
+is_player = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Fitnessinstruktor/Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")
+
+[node name="HealthComponent" type="Node" parent="Fitnessinstruktor"]
+script = ExtResource("hc_fib")
+max_hp = 1200.0

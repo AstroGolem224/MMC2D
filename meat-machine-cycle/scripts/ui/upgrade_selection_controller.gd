@@ -1,0 +1,561 @@
+## Upgrade-Auswahl nach Raum-Clear: 1 aus 3, Spiel pausiert bis zur Auswahl.
+## PROCESS_MODE_ALWAYS, damit UI bei get_tree().paused = true noch reagiert.
+## Phase-4-Refaktor: Karten werden via PowerupCard.instantiate() + CardView erzeugt.
+extends Control
+
+signal upgrade_chosen(upgrade_data: UpgradeData)
+
+const FROSTED_GLASS_SHADER := preload("res://assets/shaders/frosted_glass.gdshader")
+const ORBITRON_FONT := preload("res://assets/fonts/orbitron_bold.woff2")
+const DOKDO_FONT := preload("res://assets/fonts/dokdo_regular.ttf")
+const JETBRAINS_FONT := preload("res://assets/fonts/jetbrainsmono_regular.woff2")
+const SILKSCREEN_FONT := preload("res://assets/fonts/silkscreen_regular.ttf")
+
+const POWERUP_CARD_SCENE: PackedScene = preload("res://scenes/ui/cards/powerup_card.tscn")
+
+const MAX_CARDS: int = 4
+
+@onready var _overlay: ColorRect = $Overlay
+@onready var _title: Label = $CenterContainer/OuterVBox/TitleLabel
+@onready var _sub: Label = $CenterContainer/OuterVBox/SubLabel
+@onready var _cards_hbox: HBoxContainer = $CenterContainer/OuterVBox/CardsHBox
+
+var _choices: Array[UpgradeData] = []
+var _card_roots: Array[Control] = []
+var _card_tweens: Array = []
+var _weapon_choices: Array[Resource] = []
+var _mode: String = "upgrade"
+## Angebots-Warteschlange: mehrere Level-Ups in einem Frame (z.B. Boss-XP-Sprung
+## ueber eine %5-Grenze) feuern synchron mehrere *_offered-Signale. Ohne Queue
+## ueberschreibt das spaetere Angebot das fruehere → das Waffen-Angebot (Level %5)
+## verschwand hinter dem direkt folgenden Upgrade-Angebot. Eintraege: {kind, payload}.
+var _pending_offers: Array[Dictionary] = []
+var _recycle_btn: Button = null
+var _focused_index: int = -1
+var _input_enabled: bool = false
+var _hint_label: Label = null
+
+## M4-D.4: Koop-Verdrahtung — lokaler Spieler dieses Peers.
+var _coop_local_player: Node = null
+
+## RENDER-305: Frosted-Glass-Material wird einmalig gecacht und nur bei
+## aktivem Postprocess am Overlay verwendet (siehe _apply_overlay_effect).
+var _frosted_material: ShaderMaterial = null
+
+## Flat-Tint-Farbe des Overlays (Low-End-Fallback ohne Shader).
+## Wird auch als tint-Uniform des Shaders gespiegelt, damit der Look identisch bleibt.
+const OVERLAY_TINT := Color(0.031, 0.051, 0.075, 0.88)
+
+
+func _ready() -> void:
+	visible = false
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	if _cards_hbox:
+		_cards_hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_cards_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	_apply_overlay_effect()
+	_style_header()
+	if EventBus:
+		EventBus.upgrade_choice_offered.connect(_on_choices_offered)
+		EventBus.weapon_choice_offered.connect(_on_weapons_offered)
+	## M4-D.4: Im Koop zusaetzlich den lokalen Spieler finden + an dessen
+	## coop_upgrade_offered haengen. Deferred, weil die Arena-Player erst in
+	## WaveArenaMain._ready() gespawnt werden (nach diesem _ready()).
+	if CoopManager.is_coop():
+		call_deferred("_coop_connect_local_player")
+	_build_cards()
+	_build_input_hints()
+	_build_recycle_button()
+	get_viewport().size_changed.connect(_fit_cards_to_viewport)
+	_fit_cards_to_viewport()
+
+
+## STAB-101: EventBus (Autoload) ueberlebt diesen szenengebundenen Controller — Connections
+## beim Szenenwechsel trennen. (size_changed haengt am Viewport, der mit der Szene stirbt — bleibt.)
+func _exit_tree() -> void:
+	_pending_offers.clear()
+	if EventBus:
+		if EventBus.upgrade_choice_offered.is_connected(_on_choices_offered):
+			EventBus.upgrade_choice_offered.disconnect(_on_choices_offered)
+		if EventBus.weapon_choice_offered.is_connected(_on_weapons_offered):
+			EventBus.weapon_choice_offered.disconnect(_on_weapons_offered)
+	## M4-D.4: Koop-Verbindung loesen.
+	if _coop_local_player and is_instance_valid(_coop_local_player):
+		if _coop_local_player.has_signal("coop_upgrade_offered") and \
+				_coop_local_player.coop_upgrade_offered.is_connected(_on_coop_upgrade_offered):
+			_coop_local_player.coop_upgrade_offered.disconnect(_on_coop_upgrade_offered)
+
+
+## M4-D.4: Deferred — laeuft am Frame-Ende, nach dem vollstaendigen _ready()-Cascade
+## der Arena (inkl. Player-Spawn). Sucht den lokalen Spieler dieses Peers + verbindet
+## sein coop_upgrade_offered-Signal.
+func _coop_connect_local_player() -> void:
+	for p in get_tree().get_nodes_in_group("player"):
+		if p.has_method("_is_my_coop_player") and p._is_my_coop_player():
+			_coop_local_player = p
+			break
+	if _coop_local_player and _coop_local_player.has_signal("coop_upgrade_offered"):
+		if not _coop_local_player.coop_upgrade_offered.is_connected(_on_coop_upgrade_offered):
+			_coop_local_player.coop_upgrade_offered.connect(_on_coop_upgrade_offered)
+
+
+## M4-D.4: Koop-Level-Up-Angebot empfangen. upgrade_ids (StringNames als Strings) →
+## UpgradeData via Registry-Pool → normaler _on_choices_offered-Flow.
+func _on_coop_upgrade_offered(upgrade_ids: PackedStringArray) -> void:
+	var choices: Array[Resource] = []
+	for id in upgrade_ids:
+		var ud := _coop_lookup_upgrade(id)
+		if ud:
+			choices.append(ud)
+	if not choices.is_empty():
+		_on_choices_offered(choices)
+
+
+## M4-D.4: id -> UpgradeData direkt via UpgradeRegistry (GC-02: Pool-Cache liegt
+## zentral als static var in der Registry, kein eigener Cache-Mechanismus mehr).
+func _coop_lookup_upgrade(id: String) -> UpgradeData:
+	for ud in UpgradeRegistry.build_standard_pool():
+		if String(ud.upgrade_id) == id:
+			return ud
+	for ud in UpgradeRegistry.build_unique_pool():
+		if String(ud.upgrade_id) == id:
+			return ud
+	return null
+
+
+## M4-B: Koop pausiert NICHT global (sonst frieren alle Spieler ein, wenn einer levelt).
+## Im SP exakt wie bisher (get_tree().paused). Das Overlay hat ohnehin PROCESS_MODE_ALWAYS.
+func _set_tree_paused(p: bool) -> void:
+	if not CoopManager.is_coop():
+		get_tree().paused = p
+
+
+## Roten Magenta-Haze im globalen CRT-Overlay aus-/einschalten.
+## Während der Upgrade-/Weapon-Auswahl wirkt der Haze gegen den dunklen
+## Overlay-Hintergrund als störender roter Schimmer.
+func _set_crt_haze(enabled: bool) -> void:
+	var fx := get_node_or_null("/root/MMCFxOverlay")
+	if fx and fx.has_method("set_crt_haze_enabled"):
+		fx.set_crt_haze_enabled(enabled)
+
+
+## Skaliert den Kartenstrip runter, wenn das Viewport zu schmal für 4 Karten ist.
+## 4×399 + 3×20 = 1656 benötigt — darunter wird skaliert.
+func _fit_cards_to_viewport() -> void:
+	if not _cards_hbox:
+		return
+	var vp_w := float(get_viewport().get_visible_rect().size.x)
+	const REQUIRED := 1656.0
+	const HORIZONTAL_MARGIN := 64.0   # Puffer für Rand + Center-Container
+	var available := vp_w - HORIZONTAL_MARGIN
+	var scale_factor := 1.0
+	if available < REQUIRED:
+		scale_factor = maxf(0.6, available / REQUIRED)
+	_cards_hbox.scale = Vector2(scale_factor, scale_factor)
+	_cards_hbox.pivot_offset = _cards_hbox.size * 0.5
+
+
+## RENDER-305: Setzt den Overlay-Effekt hinter dem Upgrade-/Weapon-Screen.
+## High/Medium (Postprocess an): Frosted-Glass-Shader blurt das Gameplay dahinter.
+## Low (Postprocess aus): byte-identischer Flat-Tint wie zuvor, kein Material,
+## kein SCREEN_TEXTURE-/BackBuffer-Kostenpunkt.
+func _apply_overlay_effect() -> void:
+	var heavy := SettingsManager and SettingsManager.get_postprocess_enabled()
+	if heavy:
+		_overlay.material = _get_frosted_material()
+		# Der Shader liefert das fertige RGB (Blur + Tint) und multipliziert mit COLOR.a.
+		# Daher muss die ColorRect voll opak gezeichnet werden (alpha = 1.0), sonst
+		# wird der Blur weggeblendet. Die Tönung steckt komplett im Shader-Uniform.
+		_overlay.color = Color(1.0, 1.0, 1.0, 1.0)
+	else:
+		# Low-End-Pfad: exakt das alte Verhalten — Flat-Tint, kein Shader.
+		_overlay.material = null
+		_overlay.color = OVERLAY_TINT
+
+
+## Lazily erzeugtes, wiederverwendetes ShaderMaterial (nicht pro Show neu allozieren).
+func _get_frosted_material() -> ShaderMaterial:
+	if _frosted_material == null:
+		_frosted_material = ShaderMaterial.new()
+		_frosted_material.shader = FROSTED_GLASS_SHADER
+		_frosted_material.set_shader_parameter("blur_radius", 3.0)
+		# Tönung an den alten Flat-Tint angleichen, damit der Look identisch bleibt.
+		_frosted_material.set_shader_parameter("tint", OVERLAY_TINT)
+	return _frosted_material
+
+
+func _style_header() -> void:
+	_title.add_theme_font_override("font", DOKDO_FONT)
+	_title.add_theme_font_size_override("font_size", 50)
+	_title.add_theme_color_override("font_color", Color(0.051, 0.910, 0.961, 1.0))
+	_title.position.y = -140
+	_sub.add_theme_font_override("font", JETBRAINS_FONT)
+	_sub.add_theme_font_size_override("font_size", 13)
+	_sub.add_theme_color_override("font_color", Color(0.541, 0.522, 0.471, 1.0))
+
+
+func _build_cards() -> void:
+	_card_tweens.resize(MAX_CARDS)
+	for i in range(MAX_CARDS):
+		var card := _make_card(i)
+		_card_roots.append(card)
+		_cards_hbox.add_child(card)
+
+
+## Erzeugt den Shell-Container für einen Karten-Slot.
+## Die eigentliche Karten-UI kommt per _populate_card / _populate_weapon_card
+## als PowerupCard-Instanz rein.
+func _make_card(index: int) -> Control:
+	var card := Control.new()
+	card.custom_minimum_size = Vector2(399, 482)
+	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+	var idx := index
+	card.mouse_entered.connect(func() -> void: _on_card_hover(idx, true))
+	card.mouse_exited.connect(func() -> void: _on_card_hover(idx, false))
+	card.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+				_on_choice_clicked(idx)
+	)
+
+	return card
+
+
+func _on_choices_offered(choices: Array[Resource]) -> void:
+	# Bereits ein Angebot offen → einreihen statt ueberschreiben (siehe _pending_offers).
+	if visible:
+		_pending_offers.append({"kind": "upgrade", "payload": choices})
+		return
+	_mode = "upgrade"
+	if _recycle_btn:
+		_recycle_btn.visible = false
+	_choices.clear()
+	for c: Resource in choices:
+		if c is UpgradeData:
+			_choices.append(c as UpgradeData)
+
+	if _choices.is_empty():
+		_advance_room()
+		return
+
+	# Mehr Choices als Karten-Slots (RAM-Extra-Slot + Unique-Queue): auf sichtbare
+	# Slots cappen, sonst entsteht eine unsichtbare, per Gamepad waehlbare Karte.
+	# Uniques aus dem Overflow vorher in den sichtbaren Bereich tauschen.
+	var max_slots := _card_roots.size()
+	if _choices.size() > max_slots:
+		for i in range(max_slots, _choices.size()):
+			if _choices[i].rarity == UpgradeData.Rarity.UNIQUE:
+				for j in range(max_slots):
+					if _choices[j].rarity != UpgradeData.Rarity.UNIQUE:
+						var tmp := _choices[j]
+						_choices[j] = _choices[i]
+						_choices[i] = tmp
+						break
+		_choices.resize(max_slots)
+
+	# Pruefe ob ein UNIQUE in der Auswahl ist
+	var has_unique := false
+	for c in _choices:
+		if c.rarity == UpgradeData.Rarity.UNIQUE:
+			has_unique = true
+			break
+
+	for i in range(_card_roots.size()):
+		if i < _choices.size():
+			_populate_card(i, _choices[i])
+			var card_i := _card_roots[i]
+			card_i.visible = true
+			var base_alpha := 1.0
+			if has_unique and _choices[i].rarity != UpgradeData.Rarity.UNIQUE:
+				base_alpha = 0.4
+			card_i.modulate = Color(1.0, 1.0, 1.0, base_alpha)
+			card_i.set_meta(&"_base_alpha", base_alpha)
+		else:
+			var unused := _card_roots[i]
+			unused.visible = false
+			unused.modulate = Color.WHITE
+			unused.scale = Vector2.ONE
+
+	_apply_overlay_effect()  # RENDER-305: Postprocess-Setting kann sich zur Laufzeit geändert haben.
+	_focused_index = -1  # Stale-Fokus vom letzten Screen verwerfen (sonst Blind-Pick via ui_accept).
+	visible = true
+	_set_tree_paused(true)
+	_input_enabled = false
+	_set_crt_haze(false)
+	_update_input_hints()
+	_entrance_done()
+	if GamepadManager and GamepadManager.using_gamepad():
+		_set_focus(0)
+
+
+func _populate_card(index: int, data: UpgradeData) -> void:
+	var card := _card_roots[index]
+	card.set_meta("upgrade_id", data.upgrade_id)
+
+	# Alte PowerupCard-Instanz entfernen
+	for child in card.get_children():
+		child.queue_free()
+
+	var powerup_card := POWERUP_CARD_SCENE.instantiate() as PowerupCard
+	card.add_child(powerup_card)
+	powerup_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	powerup_card.setup(CardView.from_upgrade(data))
+
+	_reset_card_transform(card)
+
+
+func _animate_entry() -> void:
+	_entrance_done()
+
+
+## Kurzes Input-Delay: im Kampf gehaltenes Space (= Dash) / Klick darf nicht in den
+## frisch geoeffneten Screen durchschlagen. process_always=true, da der Tree pausiert ist.
+func _entrance_done() -> void:
+	await get_tree().create_timer(0.15, true).timeout
+	if not is_instance_valid(self) or not visible:
+		return
+	_input_enabled = true
+
+
+func _on_card_hover(index: int, is_hovering: bool) -> void:
+	if index >= _card_roots.size():
+		return
+	var card := _card_roots[index]
+	card.pivot_offset = card.custom_minimum_size / 2.0
+	var target_scale := Vector2(1.035, 1.035) if is_hovering else Vector2.ONE
+	if index < _card_tweens.size() and _card_tweens[index] and is_instance_valid(_card_tweens[index]):
+		(_card_tweens[index] as Tween).kill()
+	var tween := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_card_tweens[index] = tween
+	tween.tween_property(card, "scale", target_scale, 0.12)
+
+
+func _on_choice_clicked(index: int) -> void:
+	if not _input_enabled:
+		return
+	if _mode == "weapon":
+		if index < 0 or index >= _weapon_choices.size():
+			return
+		if EventBus:
+			EventBus.weapon_chosen.emit(_weapon_choices[index])
+		visible = false
+		_set_tree_paused(false)
+		_set_crt_haze(true)
+		_advance_room()
+		_process_next_offer()
+		return
+	if index < 0 or index >= _choices.size():
+		return
+	var chosen := _choices[index]
+	## M4-D.4: Im Koop Wahl an den lokalen Spieler schicken (→ Host via RPC → apply_chosen).
+	## SP-Pfad (is_coop false) unveraendert.
+	if CoopManager.is_coop() and _coop_local_player and _coop_local_player.has_method("coop_pick_upgrade"):
+		_coop_local_player.coop_pick_upgrade(String(chosen.upgrade_id))
+		## M5-Politur: gewähltes Mod sofort ins lokale HUD-Powerup-Panel (im Koop feuert kein
+		## globales upgrade_collected — die Wahl liegt hier vor, also optimistisch direkt anzeigen).
+		var hud := get_tree().get_first_node_in_group("mmc_hud")
+		if hud and hud.has_method("notify_coop_upgrade"):
+			hud.notify_coop_upgrade(chosen)
+	else:
+		upgrade_chosen.emit(chosen)
+		if EventBus:
+			EventBus.upgrade_collected.emit(chosen)
+	visible = false
+	_set_tree_paused(false)
+	_set_crt_haze(true)
+	## M4-D.4: Im Koop kein _advance_room() — das ist SP-Room-Clear-Logik.
+	if not CoopManager.is_coop():
+		_advance_room()
+	_process_next_offer()
+
+
+func _build_input_hints() -> void:
+	_hint_label = Label.new()
+	_hint_label.add_theme_font_override("font", JETBRAINS_FONT)
+	_hint_label.add_theme_font_size_override("font_size", 13)
+	_hint_label.add_theme_color_override("font_color", Color(0.541, 0.522, 0.471, 0.75))
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var outer_vbox := $CenterContainer/OuterVBox
+	outer_vbox.add_child(_hint_label)
+	_update_input_hints()
+
+
+func _update_input_hints() -> void:
+	if not _hint_label:
+		return
+	if GamepadManager and GamepadManager.using_gamepad():
+		_hint_label.text = Loc.t("UPGRADE_HINT_GAMEPAD")
+	else:
+		_hint_label.text = Loc.t("UPGRADE_HINT_KB")
+
+
+func _build_recycle_button() -> void:
+	_recycle_btn = Button.new()
+	_recycle_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_recycle_btn.text = Loc.t("UPGRADE_RECYCLE")
+	_recycle_btn.add_theme_font_size_override("font_size", 16)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.05, 0.25, 0.05, 0.9)
+	style.border_color = Color("#44FF88")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(6)
+	style.content_margin_left = 20.0
+	style.content_margin_right = 20.0
+	style.content_margin_top = 10.0
+	style.content_margin_bottom = 10.0
+	_recycle_btn.add_theme_stylebox_override("normal", style)
+	_recycle_btn.add_theme_color_override("font_color", Color("#44FF88"))
+	_recycle_btn.visible = false
+	_recycle_btn.pressed.connect(_on_recycle_pressed)
+	var outer_vbox := $CenterContainer/OuterVBox
+	outer_vbox.add_child(_recycle_btn)
+
+
+## Returns the StringName IDs of weapons the player currently holds.
+## Uses group lookup so it works from any scene context.
+func _get_player_weapon_ids() -> Array[StringName]:
+	var player := get_tree().get_first_node_in_group("player")
+	if not player:
+		return []
+	var wm := player.get_node_or_null("WeaponManager") as WeaponManager
+	if not wm:
+		return []
+	return wm.get_weapon_ids()
+
+
+func _on_weapons_offered(weapons: Array[Resource]) -> void:
+	# Bereits ein Angebot offen → einreihen statt ueberschreiben (siehe _pending_offers).
+	if visible:
+		_pending_offers.append({"kind": "weapon", "payload": weapons})
+		return
+	_mode = "weapon"
+	_weapon_choices.clear()
+	var owned := _get_player_weapon_ids()
+	for w in weapons:
+		if w is WeaponData:
+			var wd := w as WeaponData
+			if wd.weapon_id in owned:
+				continue  # already owned – skip silently
+			_weapon_choices.append(w)
+
+	# Alle angebotenen Waffen bereits owned → Fallback auf normale Powerups.
+	if _weapon_choices.is_empty():
+		if EventBus:
+			EventBus.weapon_choice_recycled.emit()
+		return
+
+	for i in range(_card_roots.size()):
+		if i < _weapon_choices.size() and _weapon_choices[i] is WeaponData:
+			_populate_weapon_card(i, _weapon_choices[i] as WeaponData)
+			var cw := _card_roots[i]
+			cw.visible = true
+			cw.modulate = Color.WHITE
+			cw.set_meta(&"_base_alpha", 1.0)
+		else:
+			var unused_w := _card_roots[i]
+			unused_w.visible = false
+			unused_w.modulate = Color.WHITE
+			unused_w.scale = Vector2.ONE
+
+	if _recycle_btn:
+		_recycle_btn.visible = true
+	_apply_overlay_effect()  # RENDER-305: Postprocess-Setting kann sich zur Laufzeit geändert haben.
+	_focused_index = -1  # Stale-Fokus vom letzten Screen verwerfen (sonst Blind-Pick via ui_accept).
+	visible = true
+	_set_tree_paused(true)
+	_input_enabled = false
+	_set_crt_haze(false)
+	_animate_entry()
+	if GamepadManager and GamepadManager.using_gamepad():
+		_set_focus(0)
+
+
+func _populate_weapon_card(index: int, wd: WeaponData) -> void:
+	var card := _card_roots[index]
+	card.set_meta("upgrade_id", &"")
+
+	# Alte PowerupCard-Instanz entfernen
+	for child in card.get_children():
+		child.queue_free()
+
+	var powerup_card := POWERUP_CARD_SCENE.instantiate() as PowerupCard
+	card.add_child(powerup_card)
+	powerup_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	powerup_card.setup(CardView.from_weapon(wd))
+
+	_reset_card_transform(card)
+
+
+func _on_recycle_pressed() -> void:
+	if not _input_enabled:
+		return
+	visible = false
+	_set_tree_paused(false)
+	_set_crt_haze(true)
+	if EventBus:
+		EventBus.weapon_choice_recycled.emit()
+	_process_next_offer()
+
+
+func _advance_room() -> void:
+	if EventBus:
+		EventBus.advance_room_requested.emit()
+
+
+## Naechstes eingereihtes Angebot anzeigen, sobald das aktuelle aufgeloest ist.
+## No-op wenn ein Angebot offen ist (visible) oder die Queue leer ist.
+func _process_next_offer() -> void:
+	if visible or _pending_offers.is_empty():
+		return
+	var next: Dictionary = _pending_offers.pop_front()
+	if next.get("kind", "") == "weapon":
+		_on_weapons_offered(next["payload"])
+	else:
+		_on_choices_offered(next["payload"])
+
+
+## Gamepad Navigation
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	var count := _choices.size() if _mode == "upgrade" else _weapon_choices.size()
+	if count == 0:
+		return
+	if event.is_action_pressed(&"ui_left"):
+		_set_focus((_focused_index - 1 + count) % count)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"ui_right"):
+		_set_focus((_focused_index + 1) % count)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"ui_accept"):
+		if _focused_index >= 0:
+			_on_choice_clicked(_focused_index)
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"ui_cancel"):
+		if _recycle_btn and _recycle_btn.visible:
+			_on_recycle_pressed()
+			get_viewport().set_input_as_handled()
+
+
+func _set_focus(index: int) -> void:
+	_focused_index = index
+	var count := _choices.size() if _mode == "upgrade" else _weapon_choices.size()
+	for i in range(mini(count, _card_roots.size())):
+		var card := _card_roots[i]
+		card.pivot_offset = card.custom_minimum_size / 2.0
+		if i < _card_tweens.size() and _card_tweens[i] and is_instance_valid(_card_tweens[i]):
+			(_card_tweens[i] as Tween).kill()
+		var scale_tgt := Vector2(1.035, 1.035) if i == _focused_index else Vector2.ONE
+		var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_card_tweens[i] = tw
+		tw.tween_property(card, "scale", scale_tgt, 0.12)
+
+
+func _reset_card_transform(card: Control) -> void:
+	card.pivot_offset = card.custom_minimum_size / 2.0
+	card.scale = Vector2.ONE

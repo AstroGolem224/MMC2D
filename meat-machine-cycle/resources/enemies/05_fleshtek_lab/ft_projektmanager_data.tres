@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://cm5rqsro73jvu" path="res://resources/enemy_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+enemy_id = &"ft_projektmanager"
+display_name = "Der Projektmanager"
+behavior_type = 4
+max_health = 34.4
+damage_on_contact = 0.0
+move_speed = 100.0
+attack_range = 200.0
+attack_cooldown = 3.0
+experience_value = 6
+loot_weight = 1.5
+scene_path = ""
+projectile_scene = null
+description = "SUPPORT (Buff-Giver). Greift den Spieler niemals selbst an, sondern optimiert seine Kollegen. Erzeugt eine 200 px große Aura; alle Verbündeten innerhalb dieses Radius erhalten +25 % Movement Speed und +20 % austeilenden Schaden."
+spec_stats = "Entity Bible Base-Werte: 55 HP, 100 px/s Speed, 0 Schaden, Aura 200 px (+25 % Speed / +20 % Damage für Verbündete). Aktueller Code-Wert (max_health) ist mit Difficulty-Multiplikator x1.4 skaliert."

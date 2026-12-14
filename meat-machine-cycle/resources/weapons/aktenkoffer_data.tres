@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://aktenkoffer_data_01"]
+
+[ext_resource type="Script" path="res://resources/weapon_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+weapon_id = &"aktenkoffer"
+weapon_name = "Aktenkoffer des Schmerzes"
+flavor_text = "Inhalt: Quartalsbericht Q3, Schmerzensschreie (getrocknet), 47 Papier-Shuriken."
+damage = 17.0
+fire_rate = 2.0
+range_distance = 50.0
+weapon_type = 2
+attack_type = 3

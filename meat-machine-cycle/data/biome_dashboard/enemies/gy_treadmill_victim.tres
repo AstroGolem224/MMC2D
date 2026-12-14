@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_tyu5u"]
+
+[resource]
+script = ExtResource("1_tyu5u")
+class_name_ref = &"gy_treadmill_victim"
+script_path = "res://scripts/enemies/gy_treadmill_victim.gd"
+scene_path = "res://scenes/enemies/08_gym/gy_treadmill_victim.tscn"

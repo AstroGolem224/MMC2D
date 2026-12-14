@@ -1,0 +1,551 @@
+class_name ServerCloudBossP3
+extends EnemyBase
+
+signal phase_changed(phase: int)
+
+const _PROJ_SCENE := preload("res://scenes/weapons/en1_proj_voidcube.tscn")
+const _DS_KORRUMPIERT := preload("res://scenes/enemies/09_cloud/ds_korrumpiert.tscn")
+const _DS_INTEGRITAET := preload("res://scenes/enemies/09_cloud/ds_integritaet.tscn")
+const _DS_DATENPAKET := preload("res://scenes/enemies/09_cloud/ds_datenpaket.tscn")
+const _GROUND_SMOKE := preload("res://scenes/vfx/ground_smoke.tscn")
+
+const HP: float = 7500.0
+const MOVE_SPEED_BASE: float = 30.0
+
+const CASCADE_COOLDOWN_P1 := 2.8
+const CASCADE_COOLDOWN_P2 := 1.8
+const BEAM_COOLDOWN_P1 := 7.5
+const BEAM_COOLDOWN_P2 := 4.5
+const BLACK_HOLE_COOLDOWN_P1 := 12.0
+const BLACK_HOLE_COOLDOWN_P2 := 7.0
+const MINION_COOLDOWN_P1 := 10.0
+const MINION_COOLDOWN_P2 := 6.0
+const COLLAPSE_COOLDOWN := 18.0
+
+var current_phase: int = 1
+
+var _cascade_timer: float = 0.0
+var _beam_timer: float = 0.0
+var _black_hole_timer: float = 0.0
+var _minion_timer: float = 0.0
+var _collapse_timer: float = 0.0
+
+var _is_beaming: bool = false
+var _is_black_hole: bool = false
+var _is_collapsing: bool = false
+
+var _active_beams: Array[Line2D] = []
+var _pulse_tween: Tween = null
+## Squash & Stretch des Sprites waehrend das Schwarze Loch aktiv ist.
+var _squash_tween: Tween = null
+var _sprite_base_scale: Vector2 = Vector2.ONE
+## Weiss-Aufladung des Bosskerns waehrend Reality Collapse.
+var _core_charge_tween: Tween = null
+## Reality-Collapse-Slow (stacking-sicher: einmal anwenden / einmal zuruecknehmen).
+var _collapse_slowed: bool = false
+## Collapse-Zone als Member, damit sie beim Boss-Tod mitten im Collapse freigegeben wird
+## (sonst Waisen-Node in der Szene, wenn die Coroutine vorzeitig abbricht).
+var _collapse_area: Area2D = null
+
+
+func _ready() -> void:
+	super._ready()
+	add_to_group("boss")
+	enemy_data.move_speed = MOVE_SPEED_BASE
+	modulate = Color(0.8, 0.05, 0.2, 1.0)
+
+	_start_pulse_tween(Color(0.8, 0.05, 0.2, 1.0), Color(0.2, 0.0, 0.05, 1.0))
+
+	await get_tree().process_frame
+
+	var hc := get_node_or_null("HealthComponent") as HealthComponent
+	if hc and EventBus:
+		EventBus.boss_spawned.emit(self, hc.max_hp, "DAS VOID-PROTOKOLL")
+
+
+func _start_pulse_tween(color_a: Color, color_b: Color) -> void:
+	if _pulse_tween and _pulse_tween.is_valid():
+		_pulse_tween.kill()
+	_pulse_tween = create_tween().set_loops()
+	_pulse_tween.tween_property(self, "modulate", color_b, 1.2).set_ease(Tween.EASE_IN_OUT)
+	_pulse_tween.tween_property(self, "modulate", color_a, 1.2).set_ease(Tween.EASE_IN_OUT)
+
+
+func _process(delta: float) -> void:
+	_cascade_timer += delta
+	var cascade_cd := CASCADE_COOLDOWN_P1 if current_phase == 1 else CASCADE_COOLDOWN_P2
+	if _cascade_timer >= cascade_cd:
+		_cascade_timer = 0.0
+		_fire_void_cascade()
+
+	if not _is_beaming:
+		_beam_timer += delta
+		var beam_cd := BEAM_COOLDOWN_P1 if current_phase == 1 else BEAM_COOLDOWN_P2
+		if _beam_timer >= beam_cd:
+			_beam_timer = 0.0
+			_trigger_void_beam()
+
+	if not _is_black_hole:
+		_black_hole_timer += delta
+		var black_hole_cd := BLACK_HOLE_COOLDOWN_P1 if current_phase == 1 else BLACK_HOLE_COOLDOWN_P2
+		if _black_hole_timer >= black_hole_cd:
+			_black_hole_timer = 0.0
+			_trigger_black_hole()
+
+	_minion_timer += delta
+	var minion_cd := MINION_COOLDOWN_P1 if current_phase == 1 else MINION_COOLDOWN_P2
+	if _minion_timer >= minion_cd:
+		_minion_timer = 0.0
+		_summon_void_minions()
+
+	if current_phase == 2 and not _is_collapsing:
+		_collapse_timer += delta
+		if _collapse_timer >= COLLAPSE_COOLDOWN:
+			_collapse_timer = 0.0
+			_trigger_reality_collapse()
+
+
+func _fire_void_cascade() -> void:
+	if not is_instance_valid(target):
+		return
+	var count := 20
+	for i in count:
+		var angle := TAU * i / float(count)
+		var dir := Vector2(cos(angle), sin(angle))
+		var proj := _PROJ_SCENE.instantiate()
+		if not EnemyBase.spawn_into_scene(get_tree(), proj):
+			return
+		proj.global_position = global_position
+		var proj_sprite := proj.get_node_or_null("Sprite2D")
+		if proj_sprite:
+			proj_sprite.modulate = Color(0.9, 0.05, 0.15)
+		proj.launch(dir, 14.0, 80.0)
+
+
+func _trigger_void_beam() -> void:
+	if _is_beaming:
+		return
+	_is_beaming = true
+	_do_void_beam_coroutine()
+
+
+func _do_void_beam_coroutine() -> void:
+	if not is_instance_valid(target):
+		_is_beaming = false
+		return
+
+	const LASER_LENGTH := 500.0
+	const TELEGRAPH_TIME := 1.5
+	const ACTIVE_TIME := 1.2
+
+	var start_angle := get_direction_to_player().angle()
+
+	var telegraph := Line2D.new()
+	telegraph.width = 4.0
+	telegraph.default_color = Color(1.0, 0.5, 0.0, 0.7)
+	telegraph.points = PackedVector2Array([Vector2.ZERO, Vector2(LASER_LENGTH, 0.0)])
+	telegraph.rotation = start_angle
+	add_child(telegraph)
+	_active_beams.append(telegraph)
+
+	var tw_tel := create_tween()
+	tw_tel.tween_property(telegraph, "rotation",
+		start_angle + TAU, TELEGRAPH_TIME)
+
+	await tw_tel.finished
+	if not is_instance_valid(self):
+		return
+
+	_active_beams.erase(telegraph)
+	telegraph.queue_free()
+
+	var beam := Line2D.new()
+	beam.width = 20.0
+	beam.default_color = Color(1.0, 0.05, 0.05, 0.95)
+	beam.points = PackedVector2Array([Vector2.ZERO, Vector2(LASER_LENGTH, 0.0)])
+	beam.rotation = start_angle + TAU
+	add_child(beam)
+	_active_beams.append(beam)
+
+	var tw_beam := create_tween()
+	tw_beam.tween_property(beam, "rotation",
+		start_angle + TAU + TAU, ACTIVE_TIME)
+
+	# PERF-12: throttle damage check to 10 Hz (~12 checks) instead of every frame (~72).
+	# Beam rotation is Tween-driven and stays smooth; only damage detection is coarsened.
+	const DMG_INTERVAL := 0.1
+	var elapsed := 0.0
+	var dmg_cooldown := 0.0
+	while elapsed < ACTIVE_TIME:
+		var dt := get_process_delta_time()
+		elapsed += dt
+		dmg_cooldown -= dt
+		if dmg_cooldown <= 0.0 and is_instance_valid(target) and is_instance_valid(beam):
+			dmg_cooldown = DMG_INTERVAL
+			var beam_dir := Vector2(cos(beam.global_rotation), sin(beam.global_rotation))
+			var to_player := target.global_position - global_position
+			var dot := beam_dir.dot(to_player.normalized())
+			var dist := to_player.length()
+			if dot > 0.97 and dist < LASER_LENGTH:
+				_damage_player(35.0)
+		await get_tree().process_frame
+
+	_active_beams.erase(beam)
+	if is_instance_valid(beam):
+		beam.queue_free()
+
+	_is_beaming = false
+
+
+func _trigger_black_hole() -> void:
+	_is_black_hole = true
+	_do_black_hole_coroutine()
+
+
+## Kosmisches Schwarzes Loch: zieht den Spieler unaufhaltsam ins Zentrum (PULL) und macht
+## Kernschaden. Begleitet vom Squash&Stretch des Sprites (Gravitationskraft mechanisch).
+func _do_black_hole_coroutine() -> void:
+	var root := get_tree().current_scene
+	if not root:
+		_is_black_hole = false
+		return
+
+	_show_boss_quote("GRAVITATIONS-SINGULARITÄT")
+
+	## Vortex-Visual: dunkle, gegenlaeufig rotierende Ringe am Boss-Zentrum.
+	var vortex := Node2D.new()
+	vortex.z_as_relative = false
+	vortex.z_index = 40
+	add_child(vortex)
+	var rings: Array[Line2D] = []
+	for r in 3:
+		var ring := Line2D.new()
+		ring.width = 4.0 - float(r) * 0.8
+		ring.default_color = Color(0.4, 0.0, 0.5, 0.7 - float(r) * 0.15)
+		ring.closed = true
+		var ring_pts := PackedVector2Array()
+		var ring_radius := 40.0 + float(r) * 45.0
+		for i in 28:
+			var a := TAU * i / 28.0
+			ring_pts.append(Vector2(cos(a), sin(a)) * ring_radius)
+		ring.points = ring_pts
+		vortex.add_child(ring)
+		rings.append(ring)
+
+	_start_squash_stretch()
+
+	const DURATION := 4.0
+	const PULL_SPEED := 115.0  # px/s — "unaufhaltsam", mit eigener move_speed teils kompensierbar
+	const CORE_RADIUS := 65.0
+	const DMG_INTERVAL := 0.5
+
+	var elapsed := 0.0
+	var dmg_acc := 0.0
+	while elapsed < DURATION:
+		var dt := get_process_delta_time()
+		elapsed += dt
+		for ri in rings.size():
+			if is_instance_valid(rings[ri]):
+				rings[ri].rotation += dt * (1.5 if ri % 2 == 0 else -1.5)
+		if is_instance_valid(target):
+			var to_center := global_position - target.global_position
+			var dist := to_center.length()
+			if dist > 4.0:
+				target.global_position += to_center.normalized() * PULL_SPEED * dt
+			dmg_acc += dt
+			if dmg_acc >= DMG_INTERVAL:
+				dmg_acc -= DMG_INTERVAL
+				if dist <= CORE_RADIUS:
+					_damage_player(30.0)
+		await get_tree().process_frame
+
+	_stop_squash_stretch()
+	if is_instance_valid(vortex):
+		var tw := vortex.create_tween()
+		tw.tween_property(vortex, "modulate:a", 0.0, 0.3)
+		tw.tween_callback(vortex.queue_free)
+
+	_is_black_hole = false
+
+
+## Squash & Stretch: Sprite zyklisch auf X +15% / Y -15% und zurueck. Skaliert NUR den
+## Sprite-Node (nicht self → die Hitbox bliebe sonst mit-skaliert).
+func _start_squash_stretch() -> void:
+	if not sprite or not (sprite is Node2D):
+		return
+	var sp := sprite as Node2D
+	_sprite_base_scale = sp.scale
+	if _squash_tween and _squash_tween.is_valid():
+		_squash_tween.kill()
+	var stretched := Vector2(_sprite_base_scale.x * 1.15, _sprite_base_scale.y * 0.85)
+	_squash_tween = create_tween().set_loops()
+	_squash_tween.tween_property(sp, "scale", stretched, 0.35).set_trans(Tween.TRANS_SINE)
+	_squash_tween.tween_property(sp, "scale", _sprite_base_scale, 0.35).set_trans(Tween.TRANS_SINE)
+
+
+func _stop_squash_stretch() -> void:
+	if _squash_tween and _squash_tween.is_valid():
+		_squash_tween.kill()
+	_squash_tween = null
+	if sprite and sprite is Node2D:
+		(sprite as Node2D).scale = _sprite_base_scale
+
+
+func _summon_void_minions() -> void:
+	var root := get_tree().current_scene
+	if not root:
+		return
+
+	var red_tint := Color(1.0, 0.4, 0.4)
+	var spawns := [
+		[_DS_KORRUMPIERT, 3],
+		[_DS_INTEGRITAET, 2],
+		[_DS_DATENPAKET, 1],
+	]
+	var total := 0
+	for entry in spawns:
+		var count: int = entry[1]
+		for i in count:
+			var minion := (entry[0] as PackedScene).instantiate()
+			var angle := TAU * total / 6.0
+			var offset := Vector2(cos(angle), sin(angle)) * 90.0
+			root.add_child(minion)
+			minion.global_position = global_position + offset
+			minion.modulate = red_tint
+			total += 1
+
+
+func _trigger_reality_collapse() -> void:
+	if not is_instance_valid(target):
+		return
+	_is_collapsing = true
+	_do_reality_collapse_coroutine()
+
+
+func _do_reality_collapse_coroutine() -> void:
+	_show_boss_quote("REALITÄT KOLLABIERT")
+
+	var root := get_tree().current_scene
+	if not root:
+		_is_collapsing = false
+		return
+
+	## Dichter, prozedural scrollender Nebel ueber die Arena (ground_smoke.gd).
+	_spawn_collapse_fog(root)
+	## Exponierter Bosskern laedt fuer die bevorstehende Entladung gleissend weiss auf.
+	_start_core_charge()
+
+	_collapse_area = Area2D.new()
+	root.add_child(_collapse_area)
+	_collapse_area.global_position = global_position
+
+	var ring := Line2D.new()
+	ring.width = 3.0
+	ring.default_color = Color(0.6, 0.0, 0.1, 0.4)
+	ring.closed = true
+	var pts := PackedVector2Array()
+	for i in 32:
+		var a := TAU * i / 32.0
+		pts.append(Vector2(cos(a), sin(a)) * 300.0)
+	ring.points = pts
+	_collapse_area.add_child(ring)
+
+	const DURATION := 4.0
+	const DAMAGE_INTERVAL := 1.0
+	const SLOW_RADIUS := 300.0
+	## Prozentualer Schaden pro Tick — basierend auf der maximalen Spieler-HP (Spec).
+	## Vorher faelschlich auf Boss-max_hp (≈600/Tick = Instakill); jetzt 8% der Player-Max-HP.
+	const COLLAPSE_HP_PCT := 0.08
+
+	var elapsed := 0.0
+	var dmg_acc := 0.0
+
+	while elapsed < DURATION:
+		var dt := get_process_delta_time()
+		elapsed += dt
+		dmg_acc += dt
+
+		var inside := is_instance_valid(target) and target.global_position.distance_to(_collapse_area.global_position) <= SLOW_RADIUS
+
+		## Slow stacking-sicher: genau einmal anwenden beim Betreten, einmal zuruecknehmen.
+		if inside and not _collapse_slowed:
+			_set_collapse_slow(true)
+		elif not inside and _collapse_slowed:
+			_set_collapse_slow(false)
+
+		if inside and dmg_acc >= DAMAGE_INTERVAL:
+			dmg_acc -= DAMAGE_INTERVAL
+			_damage_player(_player_max_hp() * COLLAPSE_HP_PCT)
+
+		await get_tree().process_frame
+
+	if _collapse_slowed:
+		_set_collapse_slow(false)
+	_stop_core_charge()
+
+	if is_instance_valid(_collapse_area):
+		_collapse_area.queue_free()
+	_collapse_area = null
+
+	_is_collapsing = false
+
+
+## Reality-Collapse-Slow ueber stats.move_speed (×0.3). Der Player-Body hat KEIN
+## move_speed_multiplier (das war der alte No-op-Bug) — Slow MUSS ueber stats laufen.
+const COLLAPSE_SLOW: float = 0.3
+
+func _set_collapse_slow(on: bool) -> void:
+	if not is_instance_valid(target):
+		_collapse_slowed = false
+		return
+	var st: CharacterStats = target.get("stats") as CharacterStats
+	if not st:
+		return
+	if on:
+		st.move_speed *= COLLAPSE_SLOW
+	else:
+		st.move_speed /= COLLAPSE_SLOW
+	_collapse_slowed = on
+
+
+## Maximale Spieler-HP (Autoritaet: stats.max_hp, Fallback HealthComponent, sonst 100).
+func _player_max_hp() -> float:
+	if is_instance_valid(target):
+		var st: CharacterStats = target.get("stats") as CharacterStats
+		if st and st.max_hp > 0.0:
+			return st.max_hp
+		var hc := target.get_node_or_null("HealthComponent") as HealthComponent
+		if hc and hc.max_hp > 0.0:
+			return hc.max_hp
+	return 100.0
+
+
+## Dichter Nebel ueber die Arena: mehrere ground_smoke-Instanzen verteilt um den Boss.
+func _spawn_collapse_fog(root: Node) -> void:
+	for i in 6:
+		var smoke := _GROUND_SMOKE.instantiate()
+		root.add_child(smoke)
+		var ang := TAU * float(i) / 6.0
+		smoke.global_position = global_position + Vector2(cos(ang), sin(ang)) * randf_range(120.0, 360.0)
+		if smoke.has_method("setup"):
+			smoke.setup(240.0, 5.0)
+
+
+## Bosskern laedt gleissend weiss auf (Entladungs-Telegraph). Pausiert den Phasen-Puls.
+func _start_core_charge() -> void:
+	if _pulse_tween and _pulse_tween.is_valid():
+		_pulse_tween.kill()
+	if _core_charge_tween and _core_charge_tween.is_valid():
+		_core_charge_tween.kill()
+	_core_charge_tween = create_tween()
+	_core_charge_tween.tween_property(self, "modulate", Color(3.0, 3.0, 3.0, 1.0), 1.5).set_ease(Tween.EASE_IN)
+
+
+func _stop_core_charge() -> void:
+	if _core_charge_tween and _core_charge_tween.is_valid():
+		_core_charge_tween.kill()
+	_core_charge_tween = null
+	## Phasen-Puls wieder aufnehmen (Phase 2 = orange).
+	if current_phase >= 2:
+		_start_pulse_tween(Color(1.0, 0.3, 0.0, 1.0), Color(0.4, 0.05, 0.0, 1.0))
+	else:
+		_start_pulse_tween(Color(0.8, 0.05, 0.2, 1.0), Color(0.2, 0.0, 0.05, 1.0))
+
+
+func _on_health_changed(_old: float, new_val: float, max_hp: float) -> void:
+	if EventBus:
+		EventBus.boss_hp_changed.emit(new_val, max_hp)
+
+	if current_phase == 1 and new_val <= max_hp * 0.5:
+		_enter_phase_2(max_hp)
+
+
+func _enter_phase_2(_max_hp: float) -> void:
+	current_phase = 2
+
+	_do_screen_flash(Color(0.5, 0.0, 0.0, 0.9), 1.2)
+	_show_boss_quote("SINGULARITÄTS-PROTOKOLL AKTIVIERT")
+
+	enemy_data.move_speed = MOVE_SPEED_BASE * 1.5
+
+	_start_pulse_tween(Color(1.0, 0.3, 0.0, 1.0), Color(0.4, 0.05, 0.0, 1.0))
+
+	_cascade_timer = 0.0
+	_beam_timer = 0.0
+	_black_hole_timer = 0.0
+	_minion_timer = 0.0
+	_collapse_timer = 0.0
+
+	phase_changed.emit(2)
+
+
+func _exit_tree() -> void:
+	_cleanup_beams()
+	_cleanup_p3_effects()
+
+
+## Stirbt der Boss mitten im Collapse/Black-Hole: Player-Slow zuruecknehmen (sonst
+## bleibt stats.move_speed permanent reduziert) und Tweens killen.
+func _cleanup_p3_effects() -> void:
+	if _collapse_slowed:
+		_set_collapse_slow(false)
+	if _squash_tween and _squash_tween.is_valid():
+		_squash_tween.kill()
+	if _core_charge_tween and _core_charge_tween.is_valid():
+		_core_charge_tween.kill()
+	if is_instance_valid(_collapse_area):
+		_collapse_area.queue_free()
+		_collapse_area = null
+
+
+func _on_died() -> void:
+	_cleanup_beams()
+	_cleanup_p3_effects()
+	_do_screen_flash(Color(1.0, 1.0, 1.0, 1.0), 2.5)
+	_show_boss_quote("PROTOKOLL... BEENDET.")
+	if EventBus:
+		EventBus.boss_died.emit()
+	super._on_died()
+
+
+func _cleanup_beams() -> void:
+	for beam in _active_beams:
+		if is_instance_valid(beam):
+			beam.queue_free()
+	_active_beams.clear()
+
+
+func _do_screen_flash(color: Color, duration: float) -> void:
+	# GD-REV P1.3 / ADR-3: zentral über ScreenFX (deckelt Alpha unter Reduced Motion).
+	ScreenFX.flash(self, color, duration)
+
+
+func _show_boss_quote(text: String) -> void:
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.15, 0.0, 0.0, 0.9)
+	sb.set_content_margin_all(10.0)
+	sb.border_width_left = 3
+	sb.border_width_right = 3
+	sb.border_color = Color(0.9, 0.1, 0.1)
+	panel.add_theme_stylebox_override("panel", sb)
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 28)
+	label.add_theme_color_override("font_color", Color(1.0, 0.3, 0.3))
+	panel.add_child(label)
+	panel.position = Vector2(90.0, -120.0)
+	panel.z_index = 100
+	add_child(panel)
+	var tw := create_tween()
+	tw.tween_interval(3.0)
+	tw.tween_property(panel, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(panel.queue_free)
+
+
+func _damage_player(amount: float) -> void:
+	if not is_instance_valid(target):
+		return
+	## SWARM-BUG-04: Player-Pfad statt direkter HealthComponent-Zugriff.
+	if target.has_method("take_damage"):
+		target.take_damage(amount, self)

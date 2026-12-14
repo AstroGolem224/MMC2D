@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="ObjectMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/object_metadata.gd" id="1_rkaw7"]
+
+[resource]
+script = ExtResource("1_rkaw7")
+id = &"destructible_decoration"
+kind = 1
+asset_path = "res://scripts/rooms/destructible_decoration.gd"

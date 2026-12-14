@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3]
+
+[ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_b775b"]
+
+[resource]
+script = ExtResource("1_b775b")
+class_name_ref = &"gym_aktionaer"
+script_path = "res://scripts/enemies/gym_aktionaer.gd"

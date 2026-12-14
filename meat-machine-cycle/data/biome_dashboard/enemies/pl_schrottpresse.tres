@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EnemyMetadata" format=3 uid="uid://jyg4w1hvc3n3"]
+
+[ext_resource type="Script" uid="uid://cpp5fa3a8cyvr" path="res://addons/biome_dashboard/data/resources/enemy_metadata.gd" id="1_5p6w0"]
+
+[resource]
+script = ExtResource("1_5p6w0")
+class_name_ref = &"pl_schrottpresse"
+script_path = "res://scripts/enemies/pl_schrottpresse.gd"
+scene_path = "res://scenes/enemies/06_recycling/pl_schrottpresse.tscn"

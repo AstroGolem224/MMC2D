@@ -1,0 +1,176 @@
+## HoverNameProbe — pollt die Maus, findet das Objekt darunter (Physics Point Query)
+## und treibt das HUD-Cursor-Label. Hält außerdem den Inspect-Freeze-State (Taste P).
+## Läuft auch bei get_tree().paused (PROCESS_MODE_ALWAYS).
+extends Node2D
+
+const Resolver := preload("res://scripts/systems/hover_name_resolver.gd")
+
+const _RELEVANT_GROUPS := ["player", "boss", "enemy", "pickup", "projectile", "decoration"]
+const _DECO_FALLBACK_RADIUS := 48.0
+const _MAX_CLIMB_DEPTH := 8
+
+var _hud: MMCHud
+var _inspect_active: bool = false
+
+# CPU-04: Point-Query nicht jeden Frame. Wiederverwendete Query-Params + Treffer-Array
+# (pick_best iteriert nur, speichert keine Referenz → Reuse sicher). Drossel: nur bei
+# Mausbewegung neu auflösen. Steht der Cursor still, bleibt Ziel/Name/Position identisch.
+var _point_params: PhysicsPointQueryParameters2D
+var _query_entities: Array = []
+var _last_query_world_pos: Vector2 = Vector2.INF
+var _has_query_cache: bool = false
+var _cached_target: Node = null
+
+
+func setup(hud: MMCHud) -> void:
+	_hud = hud
+	if hud == null:
+		push_warning("HoverNameProbe.setup() erhielt null-HUD — Hover-Namen werden nicht angezeigt.")
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+
+## Inspect-Freeze MUSS hier (Probe, PROCESS_MODE_ALWAYS) gehandhabt werden, nicht in
+## arena_main: bei get_tree().paused stoppt arena_main und empfängt kein Input mehr,
+## sonst ließe sich der Freeze mit P nicht wieder aufheben.
+func _unhandled_input(event: InputEvent) -> void:
+	var menu_open: bool = GameManager and GameManager.is_paused
+	if event.is_action_pressed(&"inspect_freeze"):
+		# Bei offenem Menü besitzt das Menü den Pausen-Zustand → P ignorieren
+		# (sonst Desync: Inspect-Toggle würde get_tree() entpausen, Menü bliebe sichtbar).
+		if menu_open:
+			return
+		toggle_inspect()
+		get_viewport().set_input_as_handled()
+	elif _inspect_active and not menu_open and event.is_action_pressed(&"pause"):
+		# ESC im Inspect: Pausenmenü ÖFFNEN (statt Freeze zu beenden). Das Bild bleibt
+		# eingefroren und der Hover-Name latcht (siehe _process) — so zeigt der
+		# Bugreport-Screenshot Objekt + Name. Resume entpaust → Self-Heal beendet Inspect.
+		if GameManager:
+			GameManager.pause_game()
+		get_viewport().set_input_as_handled()
+
+
+func _process(_dt: float) -> void:
+	# Self-Heal: wurde der Baum von außen (Menü/State-Wechsel) entpaust, Inspect beenden.
+	if _inspect_active and not get_tree().paused:
+		_inspect_active = false
+		if _hud:
+			_hud.set_inspect_active(false)
+
+	# Menü über aktivem Inspect offen (ESC gedrückt): Hover-Name EINFRIEREN — nicht
+	# aktualisieren/ausblenden, auch wenn der Cursor zum Menü wandert. So zeigt der
+	# Bugreport-Screenshot weiter Objekt + Name an der letzten Hover-Position.
+	if _inspect_active and GameManager and GameManager.is_paused:
+		return
+
+	var menu_paused := GameManager and GameManager.is_paused
+	var enabled := _inspect_active or (not menu_paused and SettingsManager and SettingsManager.get_show_asset_names_on_hover())
+	if not enabled:
+		_has_query_cache = false
+		if _hud:
+			_hud.hide_hover_name()
+		return
+
+	var world_pos := get_global_mouse_position()
+	# Drossel: nur bei Mausbewegung neu auflösen. Cache-Invalidierung auch, wenn das
+	# zuletzt aufgelöste Ziel inzwischen freigegeben wurde (Entity zerstört, Cursor still).
+	var moved := not _has_query_cache or world_pos != _last_query_world_pos
+	var stale := _cached_target != null and not is_instance_valid(_cached_target)
+	if moved or stale:
+		var target := _entity_under_cursor(world_pos)
+		if target == null:
+			target = _nearest_decoration(world_pos)
+		_cached_target = target
+		_last_query_world_pos = world_pos
+		_has_query_cache = true
+
+	if _cached_target == null:
+		if _hud:
+			_hud.hide_hover_name()
+		return
+
+	var name_text := Resolver.resolve_display_name(_cached_target)
+	if name_text == "" or _hud == null:
+		if _hud:
+			_hud.hide_hover_name()
+		return
+	_hud.show_hover_name(name_text, get_viewport().get_mouse_position())
+
+
+## Point Query an der Mausposition; liefert den höchstpriorisierten Entity-Root.
+func _entity_under_cursor(world_pos: Vector2) -> Node:
+	var space := get_world_2d().direct_space_state
+	if _point_params == null:
+		_point_params = PhysicsPointQueryParameters2D.new()
+		_point_params.collide_with_areas = true
+		_point_params.collide_with_bodies = true
+		_point_params.collision_mask = 0xFFFFFFFF
+	_point_params.position = world_pos
+	var hits := space.intersect_point(_point_params, 32)
+	_query_entities.clear()
+	for h in hits:
+		var c: Object = h.get("collider")
+		if c is Node:
+			_query_entities.append(_entity_root(c as Node))
+	return Resolver.pick_best(_query_entities)
+
+
+## Klettert von einem Collider zum sinnvollen Entity-Root (Gruppe/enemy_data/meta).
+func _entity_root(c: Node) -> Node:
+	var n: Node = c
+	var depth := 0
+	while n != null and depth < _MAX_CLIMB_DEPTH:
+		if n.has_method("get_display_name") or n.get("enemy_data") != null or n.has_meta("display_name"):
+			return n
+		for g in _RELEVANT_GROUPS:
+			if n.is_in_group(g):
+				return n
+		n = n.get_parent()
+		depth += 1
+	return c
+
+
+## Fallback für rein visuelle Deko ohne Collision.
+func _nearest_decoration(world_pos: Vector2) -> Node:
+	if not DecorationQueryCache:
+		return null
+	var best: Node2D = null
+	var best_d := _DECO_FALLBACK_RADIUS
+	for d in DecorationQueryCache.get_decorations():
+		if not is_instance_valid(d):
+			continue
+		var dist := d.global_position.distance_to(world_pos)
+		if dist < best_d:
+			best_d = dist
+			best = d
+	return best
+
+
+# ── Inspect-Freeze API (von arena_main aufgerufen) ─────────────────
+func toggle_inspect() -> void:
+	if not _inspect_active:
+		if GameManager and GameManager.is_paused:
+			return                      # nicht starten, wenn schon Menü-pausiert
+		_inspect_active = true
+		get_tree().paused = true
+	else:
+		exit_inspect()
+		return
+	if _hud:
+		_hud.set_inspect_active(true)
+
+
+func exit_inspect() -> void:
+	if not _inspect_active:
+		return
+	_inspect_active = false
+	get_tree().paused = false
+	if _hud:
+		_hud.set_inspect_active(false)
+
+
+func is_inspect_active() -> bool:
+	return _inspect_active
