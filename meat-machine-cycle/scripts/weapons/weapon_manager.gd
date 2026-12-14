@@ -2,10 +2,12 @@ class_name WeaponManager
 extends Node2D
 ## Hält Waffen des Spielers. Feuern wird vom Player Attack-State getriggert.
 ## GDD: Max 2 Waffen gleichzeitig. Zweite Waffe wird alle 5 Level angeboten (wenn < 2).
+## Slot 0 = Startwaffe: der Spieler tauscht nur Slot 1 (MapQuestSpawner / WeaponSwapPanel).
 
 const MAX_WEAPONS: int = 2
 
 @export var character: CharacterBody2D
+@export var locked: bool = false
 var _weapons: Array[WeaponBase] = []
 var _primary_weapon: WeaponBase
 
@@ -43,6 +45,9 @@ func _get_aim_callable() -> Callable:
 
 # add_weapon() mit neuem aim_callable – wichtig falls character erst später gesetzt
 func add_weapon(weapon: WeaponBase, ignore_limit: bool = false) -> bool:
+	if locked:
+		weapon.queue_free()
+		return false
 	if not ignore_limit and _weapons.size() >= MAX_WEAPONS:
 		weapon.queue_free()
 		return false
@@ -63,6 +68,8 @@ func get_weapon_count() -> int:
 
 ## Entfernt alle Waffen (für Debug-Override: Starter-Waffe ersetzen).
 func clear_weapons() -> void:
+	if locked:
+		return
 	for w: WeaponBase in _weapons:
 		w.queue_free()
 	_weapons.clear()
@@ -88,6 +95,10 @@ func set_all_auto_aim(enabled: bool) -> void:
 		w.auto_aim = enabled
 
 
+func get_primary_weapon() -> WeaponBase:
+	return _primary_weapon
+
+
 func fire_primary() -> void:
 	if _primary_weapon:
 		_primary_weapon.try_fire()
@@ -107,3 +118,50 @@ func get_weapon_ids() -> Array[StringName]:
 		elif "weapon_id" in w and w.weapon_id != &"":
 			ids.append(w.weapon_id)
 	return ids
+
+
+## Detach synchronously so a replacement cannot fire beside the removed weapon.
+func remove_weapon(index: int) -> void:
+	if locked:
+		return
+	if index < 0 or index >= _weapons.size():
+		return
+	var weapon := _weapons[index]
+	_weapons.remove_at(index)
+	if weapon == _primary_weapon:
+		_primary_weapon = _weapons[0] if not _weapons.is_empty() else null
+	remove_child(weapon)
+	weapon.queue_free()
+
+
+## Carry-over and authoritative snapshots replace scene starters atomically.
+## Repeated snapshots preserve live cooldowns when the slot list already matches.
+func restore_weapon_ids(ids: Array) -> void:
+	if locked:
+		return
+	var requested: Array[StringName] = []
+	for id in ids:
+		requested.append(StringName(str(id)))
+	if requested == get_weapon_ids() and requested.size() == _weapons.size() and _weapons.size() <= MAX_WEAPONS:
+		return
+	var replacements: Array[WeaponBase] = []
+	for id in requested:
+		if replacements.size() >= MAX_WEAPONS:
+			break
+		if not String(id).is_valid_identifier():
+			continue
+		var path := "res://scenes/weapons/%s.tscn" % id
+		if not ResourceLoader.exists(path, "PackedScene"):
+			continue
+		var scene := load(path) as PackedScene
+		if scene == null:
+			continue
+		var instance := scene.instantiate()
+		if not (instance is WeaponBase):
+			instance.free()
+			continue
+		replacements.append(instance as WeaponBase)
+	while not _weapons.is_empty():
+		remove_weapon(_weapons.size() - 1)
+	for weapon in replacements:
+		add_weapon(weapon)

@@ -57,6 +57,9 @@ var secret_room_visited: bool = false
 var ceo_floor_completed: bool = false
 var characters_won_with: Array[StringName] = []
 var total_unique_upgrade_ids: Array[StringName] = []
+var map_quest_elites_killed: int = 0
+var map_quest_zones_completed: int = 0
+var map_quest_chests_opened: int = 0
 
 # Achievements (freigeschaltete Achievement-IDs)
 var unlocked_achievements: Array[StringName] = []
@@ -124,6 +127,8 @@ func _ready() -> void:
 		# R3-STAB-03: Session-Guard-Dict beim Run-Start leeren (verhindert unbegrenztes Wachstum).
 		if not EventBus.run_started.is_connected(_on_run_started_clear_bookings):
 			EventBus.run_started.connect(_on_run_started_clear_bookings)
+		if not EventBus.map_quest_progressed.is_connected(_on_map_quest_progressed):
+			EventBus.map_quest_progressed.connect(_on_map_quest_progressed)
 
 
 func _sync_steam_stats() -> void:
@@ -194,13 +199,34 @@ func _on_arena_complete(arena_index: int) -> void:
 			EventBus.character_unlocked.emit(char_id)
 
 
+## Lifetime progress is saved on the event, including runs ended without victory.
+func _on_map_quest_progressed(kind: StringName) -> void:
+	if RunManager and "cheat_run" in RunManager and RunManager.cheat_run:
+		return
+	match kind:
+		&"elite_killed":
+			map_quest_elites_killed += 1
+		&"zone_completed":
+			map_quest_zones_completed += 1
+		&"chest_opened":
+			map_quest_chests_opened += 1
+		_:
+			return
+	for char_id in check_unlocks():
+		if EventBus:
+			EventBus.character_unlocked.emit(char_id)
+	save_progression()
+
+
 ## Prueft alle Unlock-Bedingungen und schaltet Charaktere frei wenn erfuellt.
 ## Gibt Array der neu freigeschalteten Charakter-IDs zurueck.
 func check_unlocks() -> Array[StringName]:
 	var newly_unlocked: Array[StringName] = []
 	var conditions: Dictionary = {
 		&"unit_404":   total_bosses_killed >= 3,
-		&"dr_fleisch": total_unique_upgrade_ids.size() >= 20,
+		&"dr_fleisch": map_quest_elites_killed >= 50,
+		&"robert":     map_quest_zones_completed >= 50,
+		&"albune":     map_quest_chests_opened >= 100,
 		&"ingrid":     ally_kills_lifetime >= 50,
 		&"kosta":      runs_completed >= 5,
 		&"sabine":     total_bosses_killed >= 5,
@@ -721,6 +747,9 @@ func _load_local_save() -> void:
 	event_rooms_completed = int(cfg.get_value("lifetime", "event_rooms_completed", 0))
 	secret_room_visited = bool(cfg.get_value("lifetime", "secret_room_visited", false))
 	ceo_floor_completed = bool(cfg.get_value("lifetime", "ceo_floor_completed", false))
+	map_quest_elites_killed = maxi(0, int(cfg.get_value("lifetime", "map_quest_elites_killed", 0)))
+	map_quest_zones_completed = maxi(0, int(cfg.get_value("lifetime", "map_quest_zones_completed", 0)))
+	map_quest_chests_opened = maxi(0, int(cfg.get_value("lifetime", "map_quest_chests_opened", 0)))
 	var saved_won_with = cfg.get_value("lifetime", "characters_won_with", [])
 	if saved_won_with is Array:
 		characters_won_with.clear()
@@ -864,6 +893,9 @@ func _build_save_config() -> ConfigFile:
 	cfg.set_value("lifetime", "event_rooms_completed", event_rooms_completed)
 	cfg.set_value("lifetime", "secret_room_visited", secret_room_visited)
 	cfg.set_value("lifetime", "ceo_floor_completed", ceo_floor_completed)
+	cfg.set_value("lifetime", "map_quest_elites_killed", map_quest_elites_killed)
+	cfg.set_value("lifetime", "map_quest_zones_completed", map_quest_zones_completed)
+	cfg.set_value("lifetime", "map_quest_chests_opened", map_quest_chests_opened)
 	cfg.set_value("lifetime", "characters_won_with", characters_won_with)
 	cfg.set_value("lifetime", "unique_upgrade_ids", total_unique_upgrade_ids)
 	cfg.set_value("artefakte", "notfallkoffer", artefakt_notfallkoffer)
@@ -1132,6 +1164,9 @@ func reset_progression() -> void:
 	event_rooms_completed = 0
 	secret_room_visited = false
 	ceo_floor_completed = false
+	map_quest_elites_killed = 0
+	map_quest_zones_completed = 0
+	map_quest_chests_opened = 0
 	characters_won_with = []
 	total_unique_upgrade_ids = []
 	artefakt_notfallkoffer = false

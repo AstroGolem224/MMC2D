@@ -1,0 +1,301 @@
+extends Node
+## Automated end-to-end verification suite for MMC2D_v0.4 MapQuests:
+## - QuestRewardMath, ZoneCaptureMath, EliteScaling
+## - Walkable wrap-around spawn validation across all 9 biomes
+## - Chest, Zone Capture (normal + golden), Elite Trigger & scaled Elite kill lifecycle
+## - WeaponSwapPanel Slot-0 starter protection, Slot-1 swap, and Decline (Coins+XP)
+## - WrapWorldController atomic World-Shift & wrap-window preservation on QuestPoi
+## - MetaProgression lifetime counters & unlocks (Dr. Fleisch 50, Robert 50, Albune 100)
+
+const ALL_BIOMES: Array[String] = [
+	"01_buero", "02_server", "03_ceo", "04_kantine", "05_recycling",
+	"06_fleshtek", "07_fleshtek_outpost", "08_gym", "09_cloud",
+]
+
+var _passed: int = 0
+var _failed: int = 0
+
+
+func _assert(cond: bool, msg: String) -> void:
+	if cond:
+		_passed += 1
+	else:
+		_failed += 1
+		push_error("[MAP_QUEST_TEST FAIL] " + msg)
+
+
+func _ready() -> void:
+	call_deferred("_run_all")
+
+
+func _run_all() -> void:
+	await get_tree().process_frame
+	if MetaProgression:
+		MetaProgression.runs_completed = 1
+
+	_test_pure_math()
+	_test_all_9_biomes_spawn_safety()
+	await _test_live_arena_quests()
+	_test_meta_progression_unlocks()
+
+	print("[MAP_QUEST_TEST] passed=%d failed=%d" % [_passed, _failed])
+	get_tree().quit(0 if _failed == 0 else 1)
+
+
+func _test_pure_math() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	for _i in 20:
+		var c := QuestRewardMath.chest_coin_count(1.0, rng)
+		_assert(c >= 8 and c <= 12, "chest_coin_count in [8, 12], got %d" % c)
+	_assert(QuestRewardMath.chest_xp_value(1.0) == 20, "chest_xp_value(1.0) == 20")
+	_assert(QuestRewardMath.elite_xp_value(1.0) == 50, "elite_xp_value(1.0) == 50")
+	_assert(QuestRewardMath.elite_xp_value(2.0) == 100, "elite_xp_value(2.0) == 100")
+
+	var p := ZoneCaptureMath.advance(0.0, 13.5, true)
+	_assert(is_equal_approx(p, 1.0), "ZoneCapture fills in 13.5s, got %.3f" % p)
+	var half_decay := ZoneCaptureMath.advance(1.0, 13.5, false)
+	_assert(is_equal_approx(half_decay, 0.5), "ZoneCapture decays at 0.5x when empty, got %.3f" % half_decay)
+	_assert(is_equal_approx(ZoneCaptureMath.advance(0.0, 5.0, false), 0.0), "ZoneCapture clamps >= 0")
+
+	_assert(is_equal_approx(EliteScaling.scaled_max_hp(100.0), 600.0), "Elite HP 6x")
+	_assert(is_equal_approx(EliteScaling.scaled_contact_damage(10.0), 20.0), "Elite DMG 2x")
+	_assert(is_equal_approx(EliteScaling.VISUAL_SCALE, 1.6), "Elite scale 1.6x")
+
+	_assert(Loc.t("QUEST_TAG_ZONE") != "QUEST_TAG_ZONE", "Loc QUEST_TAG_ZONE present")
+	_assert(Loc.t("QUEST_TAG_CHEST") != "QUEST_TAG_CHEST", "Loc QUEST_TAG_CHEST present")
+	_assert(Loc.t("SWAP_TITLE") != "SWAP_TITLE", "Loc SWAP_TITLE present")
+
+
+func _test_all_9_biomes_spawn_safety() -> void:
+	for biome_id in ALL_BIOMES:
+		var data := WrapMapData.load_for_biome(biome_id)
+		_assert(data != null, "%s: WrapMapData loaded" % biome_id)
+		if data == null:
+			continue
+		# Use a lightweight dummy script exposing _wrap_map_data
+		var mock_script := GDScript.new()
+		mock_script.source_code = "extends Node2D\nvar _wrap_map_data: WrapMapData = null\n"
+		mock_script.reload()
+		var mock_arena := Node2D.new()
+		mock_arena.set_script(mock_script)
+		mock_arena.set("_wrap_map_data", data)
+		var p_node := Node2D.new()
+		p_node.position = data.player_spawn
+		mock_arena.add_child(p_node)
+		var sp := MapQuestSpawner.new()
+		mock_arena.add_child(sp)
+		add_child(mock_arena)
+		sp.setup(p_node, 0.0, data.height)
+		sp._running = false
+
+		for qtype in [MapQuestSpawner.Type.ZONE_CAPTURE, MapQuestSpawner.Type.CHEST, MapQuestSpawner.Type.ELITE_TRIGGER]:
+			var clearance := MapQuestSpawner.ZONE_CLEARANCE if qtype == MapQuestSpawner.Type.ZONE_CAPTURE else MapQuestSpawner.POI_CLEARANCE
+			var pos := sp._pick_clear_position(qtype)
+			var canonical := data.wrap_point(pos)
+			_assert(pos.is_finite(), "%s type=%d picked finite position" % [biome_id, qtype])
+			_assert(data.is_point_walkable(canonical, clearance), "%s type=%d pos %s walkable (r=%.0f)" % [biome_id, qtype, str(canonical), clearance])
+			if not data.wrap_y:
+				_assert(canonical.y >= 80.0 and canonical.y <= data.height - 80.0, "%s tube y inside walls: %.1f" % [biome_id, canonical.y])
+
+		mock_arena.queue_free()
+
+
+func _test_live_arena_quests() -> void:
+	var klaus_res := load("res://resources/characters/klaus_data.tres")
+	if GameManager and klaus_res:
+		GameManager.selected_character = klaus_res
+	if RunManager:
+		RunManager._run_active = false
+		RunManager.arena_index = 0
+		RunManager.selected_biome_index = 0
+		RunManager.is_arena_transition = false
+
+	var arena_scene := load("res://scenes/arenas/arena_main.tscn") as PackedScene
+	_assert(arena_scene != null, "arena_main.tscn loaded")
+	if arena_scene == null:
+		return
+	var arena := arena_scene.instantiate()
+	add_child(arena)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().physics_frame
+
+	var spawner := arena.get_node_or_null("MapQuestSpawner") as MapQuestSpawner
+	var indicator := arena.get_node_or_null("UI/QuestIndicator") as QuestIndicator
+	var swap_panel := arena.get_node_or_null("UI/WeaponSwapPanel") as WeaponSwapPanel
+	var player := arena.get_node_or_null("Room/Player") as CharacterBody2D
+	var wrap_ctrl := arena.get_node_or_null("Room/WrapWorldController") as WrapWorldController
+	for child in arena.get_children():
+		if "xp_to_next_level" in child:
+			child.xp_to_next_level = 999999
+
+	_assert(spawner != null, "MapQuestSpawner instantiated in Biom 1")
+	_assert(indicator != null, "QuestIndicator instantiated in UI")
+	_assert(swap_panel != null, "WeaponSwapPanel instantiated in UI")
+	_assert(player != null, "Player exists in Biom 1")
+	_assert(wrap_ctrl != null, "WrapWorldController active in Biom 1")
+	if spawner == null or player == null or swap_panel == null:
+		arena.queue_free()
+		return
+
+	# Let spawner auto-spawn initial POI
+	await get_tree().process_frame
+	_assert(is_instance_valid(spawner._active_poi), "Initial QuestPoi auto-spawned")
+	_assert(indicator._active_poi == spawner._active_poi, "QuestIndicator tracks active QuestPoi")
+
+	# 1) Test WrapWorldController atomic shift + wrap window with QuestPoi
+	if wrap_ctrl and wrap_ctrl.map_data and is_instance_valid(spawner._active_poi):
+		var poi_before := spawner._active_poi as Node2D
+		poi_before.global_position = player.global_position + Vector2(320.0, 140.0)
+		var delta_before := poi_before.global_position - player.global_position
+		player.global_position = Vector2(-24.0, 500.0)
+		poi_before.global_position = player.global_position + delta_before
+		wrap_ctrl._physics_process(0.016)
+		_assert(player.global_position.x > 3000.0, "WrapWorldController shifted player across X seam")
+		var delta_after := poi_before.global_position - player.global_position
+		_assert(delta_after.distance_to(delta_before) < 0.05, "QuestPoi preserved exact relative delta across seam shift (err=%.3f)" % delta_after.distance_to(delta_before))
+		# Far POI (> W/2) wraps into [-W/2, +W/2) window around player
+		poi_before.global_position = player.global_position + Vector2(wrap_ctrl.map_data.width * 0.75, 0.0)
+		wrap_ctrl._physics_process(0.016)
+		_assert(absf(poi_before.global_position.x - player.global_position.x) <= wrap_ctrl.map_data.width * 0.5 + 1.0, "Far QuestPoi wrapped into shortest Torus window")
+
+	# 2) Test CHEST completion -> Coins + XP + meta counter + successor spawned
+	spawner._clear_poi()
+	spawner.spawn_next(MapQuestSpawner.Type.CHEST)
+	var chest := spawner._active_poi as ChestPoi
+	_assert(chest != null, "ChestPoi spawned")
+	var coins_before := MetaProgression.meat_coins
+	var chests_before := MetaProgression.map_quest_chests_opened
+	var xp_gained := [0]
+	var xp_cb := func(amount: int) -> void: xp_gained[0] += amount
+	EventBus.xp_gem_collected.connect(xp_cb)
+	chest._complete()
+	EventBus.xp_gem_collected.disconnect(xp_cb)
+	_assert(MetaProgression.meat_coins > coins_before, "Chest granted MeatCoins (%d -> %d)" % [coins_before, MetaProgression.meat_coins])
+	_assert(xp_gained[0] >= 20, "Chest granted XP (%d)" % xp_gained[0])
+	_assert(MetaProgression.map_quest_chests_opened == chests_before + 1, "Chest incremented map_quest_chests_opened")
+	_assert(is_instance_valid(spawner._active_poi) and spawner._active_poi != chest, "Successor QuestPoi spawned immediately after Chest")
+
+	# 3) Test ZONE_CAPTURE (first weapon -> fills Slot 1; second golden zone -> opens WeaponSwapPanel + legendary_inject_pending)
+	var wm := player.get_node_or_null("WeaponManager") as WeaponManager
+	_assert(wm != null, "WeaponManager exists on player")
+	if wm:
+		# Ensure player starts with exactly 1 weapon (Slot 0 starter)
+		while wm.get_weapon_count() > 1:
+			wm.remove_weapon(wm.get_weapon_count() - 1)
+		var starter_ids := wm.get_weapon_ids()
+		_assert(starter_ids.size() == 1, "Player starts with 1 starter weapon")
+
+		spawner._clear_poi()
+		spawner.spawn_next(MapQuestSpawner.Type.ZONE_CAPTURE, false)
+		var zone1 := spawner._active_poi as ZoneCapturePoi
+		_assert(zone1 != null, "ZoneCapturePoi spawned")
+		var zones_before := MetaProgression.map_quest_zones_completed
+		zone1._complete()
+		_assert(wm.get_weapon_count() == 2, "First Zone Capture filled Slot 1 directly (count=%d)" % wm.get_weapon_count())
+		_assert(MetaProgression.map_quest_zones_completed == zones_before + 1, "Zone Capture incremented map_quest_zones_completed")
+		_assert(not swap_panel.visible, "WeaponSwapPanel stays closed when Slot 1 was free")
+
+		# Second Zone Capture (GOLDEN!) with full 2-weapon inventory -> WeaponSwapPanel opens + legendary_inject_pending
+		var slot0_before := wm.get_weapon_ids()[0]
+		var slot1_before := wm.get_weapon_ids()[1]
+		spawner._clear_poi()
+		spawner.spawn_next(MapQuestSpawner.Type.ZONE_CAPTURE, true)
+		var golden_zone := spawner._active_poi as ZoneCapturePoi
+		_assert(golden_zone != null and golden_zone.is_golden, "Golden ZoneCapturePoi spawned")
+		var coins_pre_gold := MetaProgression.meat_coins
+		golden_zone._complete()
+		await get_tree().process_frame
+		_assert(swap_panel.visible, "WeaponSwapPanel opened when both weapon slots are full")
+		_assert(get_tree().paused, "WeaponSwapPanel pauses tree in Singleplayer")
+		_assert(swap_panel._buttons.size() == 2, "WeaponSwapPanel offers ONLY Slot 1 replace + Decline (got %d buttons)" % swap_panel._buttons.size())
+		_assert(arena._upgrade_manager != null and arena._upgrade_manager.legendary_inject_pending, "Golden Zone set legendary_inject_pending = true")
+		_assert(MetaProgression.meat_coins > coins_pre_gold, "Golden Zone granted bonus coins")
+
+		# Verify Slot 0 protection on backend resolver
+		var pending_offer_id: int = int(spawner._pending_swaps[1][0].id)
+		spawner._resolve_swap(1, pending_offer_id, 0)
+		_assert(spawner._pending_swaps.has(1), "Slot 0 swap attempt rejected by MapQuestSpawner")
+		_assert(wm.get_weapon_ids()[0] == slot0_before, "Slot 0 starter weapon untouched")
+
+		# Accept swap on Slot 1 through panel
+		swap_panel._input_delay = 0.0
+		swap_panel._on_choice(1)
+		await get_tree().process_frame
+		_assert(not swap_panel.visible, "WeaponSwapPanel closed after choice")
+		_assert(not get_tree().paused, "Game unpaused after WeaponSwapPanel choice")
+		_assert(wm.get_weapon_count() == 2, "Still 2 weapons after Slot 1 swap")
+		_assert(wm.get_weapon_ids()[0] == slot0_before, "Slot 0 starter preserved after Slot 1 swap")
+
+		# Third Zone Capture -> test Decline (-1) grants Coins + XP and keeps weapons
+		spawner._clear_poi()
+		spawner.spawn_next(MapQuestSpawner.Type.ZONE_CAPTURE, false)
+		var zone3 := spawner._active_poi as ZoneCapturePoi
+		var coins_pre_decline := MetaProgression.meat_coins
+		var weapons_pre_decline := wm.get_weapon_ids()
+		zone3._complete()
+		await get_tree().process_frame
+		_assert(swap_panel.visible, "WeaponSwapPanel opened for decline test")
+		swap_panel._input_delay = 0.0
+		swap_panel._on_choice(-1)
+		await get_tree().process_frame
+		_assert(MetaProgression.meat_coins > coins_pre_decline, "Declining swap granted MeatCoins")
+		_assert(wm.get_weapon_ids() == weapons_pre_decline, "Declining swap preserved equipped weapons (slot1_before=%s)" % str(slot1_before))
+
+	# 4) Test ELITE_TRIGGER -> immediate 2.5x reward + scaled non-boss Elite + kill increments counter once
+	spawner._clear_poi()
+	spawner.spawn_next(MapQuestSpawner.Type.ELITE_TRIGGER)
+	var trig := spawner._active_poi as EliteTriggerPoi
+	_assert(trig != null, "EliteTriggerPoi spawned")
+	var coins_pre_elite := MetaProgression.meat_coins
+	var elites_before := MetaProgression.map_quest_elites_killed
+	var enemies_before := get_tree().get_nodes_in_group("enemy").size()
+	trig._complete()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(MetaProgression.meat_coins - coins_pre_elite >= 20, "Elite trigger granted 2.5x coins (+%d)" % (MetaProgression.meat_coins - coins_pre_elite))
+	var spawned_elite: EnemyBase = null
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(e) and bool(e.get_meta("map_quest_elite", false)):
+			spawned_elite = e as EnemyBase
+			break
+	_assert(spawned_elite != null, "Quest Elite spawned (enemies %d -> %d)" % [enemies_before, get_tree().get_nodes_in_group("enemy").size()])
+	if spawned_elite:
+		_assert(spawned_elite.scale.x >= 1.55, "Quest Elite visual scale >= 1.6x (got %.2f)" % spawned_elite.scale.x)
+		_assert(not ("boss" in spawned_elite.scene_file_path.get_file().to_lower()), "Quest Elite is not a boss")
+		if wrap_ctrl and wrap_ctrl.map_data:
+			var ec := wrap_ctrl.map_data.wrap_point(spawned_elite.global_position)
+			_assert(wrap_ctrl.map_data.is_point_walkable(ec, 16.0), "Quest Elite spawned on walkable wrap-map floor")
+		# Simulate elite kill (twice to test idempotency)
+		EventBus.enemy_killed.emit(spawned_elite, spawned_elite.global_position)
+		EventBus.enemy_killed.emit(spawned_elite, spawned_elite.global_position)
+		_assert(MetaProgression.map_quest_elites_killed == elites_before + 1, "Elite kill counted exactly once in MetaProgression")
+
+	spawner.stop()
+	arena.queue_free()
+	await get_tree().process_frame
+
+
+func _test_meta_progression_unlocks() -> void:
+	if MetaProgression == null:
+		return
+	MetaProgression.reset_progression()
+	_assert(not MetaProgression.has_character_unlocked(&"dr_fleisch"), "dr_fleisch starts locked")
+	_assert(not MetaProgression.has_character_unlocked(&"robert"), "robert starts locked")
+	_assert(not MetaProgression.has_character_unlocked(&"albune"), "albune starts locked")
+
+	MetaProgression.map_quest_elites_killed = 49
+	MetaProgression.map_quest_zones_completed = 49
+	MetaProgression.map_quest_chests_opened = 99
+	MetaProgression.check_unlocks()
+	_assert(not MetaProgression.has_character_unlocked(&"dr_fleisch"), "dr_fleisch stays locked at 49 elites")
+	_assert(not MetaProgression.has_character_unlocked(&"robert"), "robert stays locked at 49 zones")
+	_assert(not MetaProgression.has_character_unlocked(&"albune"), "albune stays locked at 99 chests")
+
+	EventBus.map_quest_progressed.emit(&"elite_killed")
+	EventBus.map_quest_progressed.emit(&"zone_completed")
+	EventBus.map_quest_progressed.emit(&"chest_opened")
+	_assert(MetaProgression.has_character_unlocked(&"dr_fleisch"), "dr_fleisch unlocks at 50 elites")
+	_assert(MetaProgression.has_character_unlocked(&"robert"), "robert unlocks at 50 zones")
+	_assert(MetaProgression.has_character_unlocked(&"albune"), "albune unlocks at 100 chests")

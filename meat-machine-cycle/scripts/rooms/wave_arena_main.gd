@@ -46,6 +46,7 @@ var _coop_boss_cd_accum: float = 0.0
 var _wrap_map_data: WrapMapData = null
 var _wrap_renderer: WrapMapRenderer = null
 var _wrap_controller: WrapWorldController = null
+var _quest_spawner: MapQuestSpawner = null
 
 @onready var player: CharacterBody2D = $Room/Player
 @onready var room: Node2D = $Room
@@ -207,6 +208,7 @@ func _ready() -> void:
 	add_child(_hover_probe)
 	if _hud is MMCHud:
 		_hover_probe.setup(_hud as MMCHud)
+	_setup_map_quests()
 
 
 func _exit_tree() -> void:
@@ -1143,3 +1145,94 @@ func _advance_time_scaling(elapsed: float) -> void:
 	EnemyTimeScaler.apply_target(EnemyQueryCache.get_enemies(), new_mult)
 	if CoopManager.is_coop() and CoopManager.is_host():
 		CoopManager.host_broadcast_run_state()
+
+
+## Optional side objectives share the arena lifecycle, never its victory counters.
+func _setup_map_quests() -> void:
+	if is_instance_valid(_quest_spawner):
+		return
+	var ui_root := hud_layer if is_instance_valid(hud_layer) else (get_node_or_null("UI") as CanvasLayer)
+	var local_player: Node2D = player
+	if CoopManager and CoopManager.is_coop():
+		var local_coop := get_node_or_null("Room/Player_%d" % CoopManager.local_peer_id()) as Node2D
+		if is_instance_valid(local_coop):
+			local_player = local_coop
+	if is_instance_valid(ui_root):
+		var indicator: Control = load("res://scripts/ui/quest_indicator.gd").new()
+		indicator.name = "QuestIndicator"
+		ui_root.add_child(indicator)
+		var panel: Control = load("res://scenes/ui/weapon_swap_panel.tscn").instantiate()
+		panel.name = "WeaponSwapPanel"
+		ui_root.add_child(panel)
+		panel.setup(local_player)
+	_quest_spawner = MapQuestSpawner.new()
+	_quest_spawner.name = "MapQuestSpawner"
+	add_child(_quest_spawner)
+	_quest_spawner.setup(local_player, _get_wall_top_y(), _get_wall_bottom_y())
+
+
+func _coop_spawn_quest_poi(quest_type: int, pos: Vector2, seq: int) -> void:
+	rpc("_rpc_spawn_quest_poi", quest_type, pos, seq)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_spawn_quest_poi(quest_type: int, pos: Vector2, seq: int) -> void:
+	if _quest_spawner:
+		_quest_spawner.receive_spawn(quest_type, pos, seq)
+
+
+func _coop_broadcast_quest_progress(seq: int, fraction: float) -> void:
+	rpc("_rpc_quest_poi_progress", seq, fraction)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_quest_poi_progress(seq: int, fraction: float) -> void:
+	if _quest_spawner:
+		_quest_spawner.receive_progress(seq, fraction)
+
+
+func _spawn_quest_elite(scene_path: String, pos: Vector2) -> Node:
+	if CoopManager and not CoopManager.should_simulate():
+		return null
+	_coop_enemy_seq += 1
+	var enemy := _instantiate_quest_elite(scene_path, pos, _coop_enemy_seq)
+	if CoopManager and CoopManager.is_coop():
+		rpc("_rpc_spawn_quest_elite", scene_path, pos, _coop_enemy_seq)
+	return enemy
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_spawn_quest_elite(scene_path: String, pos: Vector2, seq: int) -> void:
+	_instantiate_quest_elite(scene_path, pos, seq)
+
+
+func _instantiate_quest_elite(scene_path: String, pos: Vector2, seq: int) -> Node:
+	var scene := load(scene_path) as PackedScene
+	if scene == null:
+		return null
+	var enemy := scene.instantiate() as EnemyBase
+	if enemy == null:
+		return null
+	enemy.name = "Enemy_%d" % seq
+	enemy.scale *= EliteScaling.VISUAL_SCALE
+	enemy.set_meta("map_quest_elite", true)
+	if CoopManager and CoopManager.is_coop():
+		enemy.add_child(_make_enemy_sync())
+	var parent_room := room if is_instance_valid(room) else (get_node_or_null("Room") as Node2D)
+	if is_instance_valid(parent_room):
+		parent_room.add_child(enemy)
+	else:
+		add_child(enemy)
+	enemy.global_position = pos
+	if EnemyQueryCache:
+		EnemyQueryCache.invalidate()
+	# Apply to initialized per-instance values; shared EnemyData remains untouched.
+	if enemy.health_component:
+		enemy.health_component.max_hp = EliteScaling.scaled_max_hp(enemy.health_component.max_hp)
+		enemy.health_component.current_hp = enemy.health_component.max_hp
+	enemy.outgoing_damage_multiplier *= EliteScaling.DMG_MULT
+	var hitbox := enemy.get_node_or_null("Hitbox")
+	if hitbox and "damage" in hitbox:
+		hitbox.damage *= EliteScaling.DMG_MULT
+	return enemy
+

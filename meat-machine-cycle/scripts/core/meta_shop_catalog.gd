@@ -93,8 +93,8 @@ const ENTRIES: Array[Dictionary] = [
 	{ "id": &"jurgen",     "category": &"charaktere", "price": 0 },
 	{ "id": &"null",       "category": &"charaktere", "price": 0 },
 	{ "id": &"maxim",      "category": &"charaktere", "price": 1250 },
-	{ "id": &"robert",     "category": &"charaktere", "price": 1250 },
-	{ "id": &"albune",     "category": &"charaktere", "price": 1250 },
+	{ "id": &"robert",     "category": &"charaktere", "price": 0 },
+	{ "id": &"albune",     "category": &"charaktere", "price": 0 },
 
 	# ── Uniques (Leistungspakete) — SWARM-ARCH-01 ──
 	{ "id": &"golden_parachute",      "category": &"uniques", "price": 2000 },

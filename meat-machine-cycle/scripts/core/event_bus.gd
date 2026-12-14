@@ -136,3 +136,18 @@ signal achievement_unlocked(achievement_id: StringName, achievement_title: Strin
 signal passive_bonus_gained(bonus_text: String)
 @warning_ignore("unused_signal")
 signal passive_bonus_lost(bonus_text: String)
+
+# ---- Map Quests & Weapon Swap ----
+@warning_ignore("unused_signal")
+signal quest_poi_spawned(poi: Node, type: int)
+@warning_ignore("unused_signal")
+signal quest_poi_progress(poi: Node, fraction: float)
+@warning_ignore("unused_signal")
+signal quest_poi_completed(poi: Node, type: int)
+@warning_ignore("unused_signal")
+signal map_quest_progressed(kind: StringName)
+@warning_ignore("unused_signal")
+signal weapon_swap_offered(weapon: WeaponData)
+@warning_ignore("unused_signal")
+signal weapon_swap_chosen(index: int)
+

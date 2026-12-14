@@ -28,6 +28,19 @@ inklusive gebackener Böden, 3/4-Wände, gebackener Props und Live-Animationen f
 - **Automatisierte Verifikation (`tests/wrap_map/test_wrap_maps.tscn`):** 85 Assertions zu
   Topologie, Spawn-Sicherheit, 9-Kachel-Rendering, World-Shift, Offscreen-Wrap, Projektil-Wandstopp
   vs. Prop-Überflug und Kantine-Pfützen (`85 passed / 0 failed`).
+- **Map-Quests adaptiert aus MMC (alle 9 Wrap-Around-Biome, SP + Koop):**
+  - `MapQuestSpawner`, `QuestRewardMath`, `ZoneCaptureMath`, `EliteScaling` und 3 POI-Typen
+    (`ZoneCapturePoi` inkl. 8 % Goldene Zone mit Bonus-Coins/XP + garantierter Epic/Legendary-Injektion,
+    `ChestPoi`, `EliteTriggerPoi` mit `2.5×` Sofort-Reward + `1.6×`/`6× HP`/`2× DMG` Biom-Elite).
+  - Wrap-Map-Integration über `WrapMapData` (garantiert begehbare Spawns bevorzugt außerhalb des Viewports,
+    nie in Wänden oder Cloud-Void) & `WrapWorldController` (`quest_poi`-World-Shift & kürzestes Wrap-Window).
+  - UI im MMC2D-v0.4-Neon-Look: `QuestIndicator` (Randpfeil mit BossIndicator-/HUD-Ausweichen +
+    On-Screen-Pendelpfeil) & `WeaponSwapPanel` (Slot-0-Startwaffe geschützt, Slot-1-Tausch oder
+    Ablehnen für Coins + XP, parallel zum bestehenden Level-5-Waffenangebot).
+  - Character-Unlocks wie in MMC: `Dr. Fleisch` (50 Map-Quest-Elites), `Robert` (50 Zonen-Quests),
+    `ALBUNE` (100 Truhen) inkl. Lifetime-Persistenz in `MetaProgression`, `[x/50]`/`[x/100]`-Fortschritt
+    im Character-Select und aktualisierten Hinweisen im Unlock-Shop.
+  - Automatisierte End-to-End-Testsuite `tests/map_quest/test_map_quests.tscn` (`154 passed / 0 failed`).
 
 ### Changed
 

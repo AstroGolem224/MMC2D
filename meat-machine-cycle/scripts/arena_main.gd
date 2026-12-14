@@ -171,6 +171,7 @@ func _ready() -> void:
 		_hover_probe.setup(hud_node)
 	# Phase 2 Koop: Arena-Ready an Host melden (Spawn-Gate). Im SP No-op.
 	CoopManager.notify_arena_ready()
+	_setup_map_quests()
 
 
 func _exit_tree() -> void:

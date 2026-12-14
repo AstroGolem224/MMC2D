@@ -582,6 +582,15 @@ const _STRINGS: Dictionary = {
 	"COOP_BETA_NOTICE":    {"de": "KOOP IST BETA.", "en": "CO-OP IS IN BETA.", "fr": "LE COOP EST EN BÊTA.", "it": "LA COOP È IN BETA.", "es": "EL COOP ESTÁ EN BETA."},
 	"COOP_BETA_TURN":      {"de": "Kein TURN-Server: hinter manchen Anschluessen (Mobilfunk, CGNAT) kommt keine Verbindung zustande.", "en": "No TURN server: on some connections (mobile, CGNAT) no link can be established.", "fr": "Pas de serveur TURN : sur certaines connexions (mobile, CGNAT), la liaison échoue.", "it": "Nessun server TURN: su alcune connessioni (mobile, CGNAT) il collegamento non riesce.", "es": "Sin servidor TURN: en algunas conexiones (móvil, CGNAT) no se establece el enlace."},
 	"COOP_BETA_HOST":      {"de": "Bricht die Verbindung zum Host ab, endet der Run fuer alle.", "en": "If the host disconnects, the run ends for everyone.", "fr": "Si l'hôte se déconnecte, la partie prend fin pour tous.", "it": "Se l'host si disconnette, la run termina per tutti.", "es": "Si el anfitrión se desconecta, la partida termina para todos."},
+	# ── Map-Quests & Waffentausch ──
+	"QUEST_TAG_ZONE":      {"de": "ZONE",             "en": "ZONE",            "fr": "ZONE",            "it": "ZONA",            "es": "ZONA"},
+	"QUEST_TAG_CHEST":     {"de": "TRUHE",            "en": "CHEST",           "fr": "COFFRE",          "it": "FORZIERE",        "es": "COFRE"},
+	"SWAP_TITLE":          {"de": "WAFFENTAUSCH",     "en": "WEAPON SWAP",     "fr": "ÉCHANGE D'ARME",  "it": "CAMBIO ARMA",     "es": "CAMBIO DE ARMA"},
+	"SWAP_NEW":            {"de": "NEUE WAFFE",       "en": "NEW WEAPON",      "fr": "NOUVELLE ARME",   "it": "NUOVA ARMA",      "es": "NUEVA ARMA"},
+	"SWAP_EXPLAIN":        {"de": "Beide Slots sind belegt. Die Startwaffe bleibt – Zweitwaffe ersetzen?", "en": "Both slots are taken. Your starting weapon stays – replace the second one?", "fr": "Les deux emplacements sont pris. L'arme de départ reste – remplacer la seconde ?", "it": "Entrambi gli slot sono occupati. L'arma iniziale resta – sostituire la seconda?", "es": "Ambas ranuras están ocupadas. El arma inicial se queda: ¿reemplazar la segunda?"},
+	"SWAP_REPLACE":        {"de": "ERSETZEN: %s",     "en": "REPLACE: %s",     "fr": "REMPLACER : %s",  "it": "SOSTITUISCI: %s", "es": "REEMPLAZAR: %s"},
+	"SWAP_DECLINE":        {"de": "ABLEHNEN · COINS + XP", "en": "DECLINE · COINS + XP", "fr": "REFUSER · PIÈCES + XP", "it": "RIFIUTA · MONETE + XP", "es": "RECHAZAR · MONEDAS + XP"},
+	"SWAP_HINT":           {"de": "Ablehnen gibt stattdessen Meat Coins und XP.", "en": "Declining gives Meat Coins and XP instead.", "fr": "Refuser donne des Meat Coins et de l'XP à la place.", "it": "Rifiutare dà invece Meat Coins e XP.", "es": "Rechazar da Meat Coins y XP a cambio."},
 }
 
 

@@ -978,7 +978,11 @@ func _get_unlock_progress(char_id: StringName) -> String:
 		&"unit_404":
 			return "[%d/3]" % mini(mp.total_bosses_killed, 3)
 		&"dr_fleisch":
-			return "[%d/20]" % mini(mp.total_unique_upgrade_ids.size(), 20)
+			return "[%d/50]" % mini(mp.map_quest_elites_killed, 50)
+		&"robert":
+			return "[%d/50]" % mini(mp.map_quest_zones_completed, 50)
+		&"albune":
+			return "[%d/100]" % mini(mp.map_quest_chests_opened, 100)
 		&"ingrid":
 			return "[%d/50]" % mini(mp.ally_kills_lifetime, 50)
 		&"kosta":

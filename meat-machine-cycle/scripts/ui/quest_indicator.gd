@@ -1,0 +1,209 @@
+class_name QuestIndicator
+extends Control
+## Directional edge pointer + on-screen bobbing pointer for the active MapQuest POI.
+## Adapted from MMC for MMC2D_v0.4 (wrap-aware, boss-arrow avoidance, HUD-corner safe).
+
+const ARROW_SIZE: float = 38.0
+const EDGE_MARGIN: float = 56.0
+const PULSE_SPEED: float = 4.0
+const BOB_LIFT: float = 40.0
+const BOB_SWING: float = 16.0
+const BOB_HZ: float = 1.0
+const TAG_SIZE: int = 20
+
+const COLORS := [Color("58dfeb"), Color("77df82"), Color("f2a544")]
+const COLOR_GOLD := Color("ffb84f")
+const COLOR_INK := Color(0.03, 0.05, 0.08)
+const COLOR_TRACK := Color(0.06, 0.09, 0.14)
+const LABELS := ["QUEST_TAG_ZONE", "QUEST_TAG_CHEST", "ROOM_ELITE"]
+const TAG_FONT := preload("res://assets/fonts/barlowcondensed_extrabold.woff2")
+
+var _active_poi: Node2D = null
+var _active_type: int = -1
+var _pulse_t: float = 0.0
+var _bob_t: float = 0.0
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if EventBus:
+		EventBus.quest_poi_spawned.connect(_on_poi_spawned)
+		EventBus.quest_poi_completed.connect(_on_poi_completed)
+
+
+func _exit_tree() -> void:
+	if EventBus:
+		if EventBus.quest_poi_spawned.is_connected(_on_poi_spawned):
+			EventBus.quest_poi_spawned.disconnect(_on_poi_spawned)
+		if EventBus.quest_poi_completed.is_connected(_on_poi_completed):
+			EventBus.quest_poi_completed.disconnect(_on_poi_completed)
+
+
+func _on_poi_spawned(poi: Node, type: int) -> void:
+	if poi is Node2D and type >= 0 and type < LABELS.size():
+		_active_poi = poi as Node2D
+		_active_type = type
+		queue_redraw()
+
+
+func _on_poi_completed(poi: Node, _type: int) -> void:
+	if poi == _active_poi:
+		_active_poi = null
+		_active_type = -1
+		queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(_active_poi) or _active_poi.is_queued_for_deletion():
+		if _active_type != -1:
+			_active_poi = null
+			_active_type = -1
+			queue_redraw()
+		return
+	_pulse_t += delta * PULSE_SPEED
+	_bob_t += delta
+	queue_redraw()
+
+
+## Height of the bobbing arrowhead above an on-screen target after t seconds.
+static func bob_lift(t: float) -> float:
+	return BOB_LIFT + BOB_SWING * (0.5 + 0.5 * sin(TAU * BOB_HZ * t))
+
+
+func _followed_player() -> Node2D:
+	if CoopManager and CoopManager.is_coop() and PlayerQueryCache:
+		for p in PlayerQueryCache.get_players():
+			if p.get("_coop_peer_id") == CoopManager.local_peer_id():
+				return p as Node2D
+	if PlayerQueryCache:
+		return PlayerQueryCache.get_player()
+	var players := get_tree().get_nodes_in_group("player")
+	return players[0] as Node2D if players.size() > 0 and players[0] is Node2D else null
+
+
+func _player_in_zone() -> bool:
+	if _active_type != QuestPoi.Type.ZONE_CAPTURE or not is_instance_valid(_active_poi):
+		return false
+	var player := _followed_player()
+	if not is_instance_valid(player):
+		return false
+	var r := float(_active_poi.get("radius"))
+	return player.global_position.distance_squared_to(_active_poi.global_position) <= r * r
+
+
+func _world_to_screen(world_pos: Vector2, camera: Camera2D, viewport_size: Vector2) -> Vector2:
+	var cam_center := camera.get_screen_center_position()
+	var offset := world_pos - cam_center
+	return viewport_size * 0.5 + Vector2(offset.x * camera.zoom.x, offset.y * camera.zoom.y)
+
+
+func _clamp_to_edge(screen_pos: Vector2, viewport_size: Vector2) -> Vector2:
+	var center := viewport_size * 0.5
+	var dir := screen_pos - center
+	if dir.length_squared() < 0.001:
+		return center
+	var half := (center - Vector2.ONE * EDGE_MARGIN).max(Vector2.ONE)
+	var tx := half.x / absf(dir.x) if absf(dir.x) > 0.001 else INF
+	var ty := half.y / absf(dir.y) if absf(dir.y) > 0.001 else INF
+	return center + dir * minf(tx, ty)
+
+
+func _avoid_hud_corners(edge_pos: Vector2, viewport_size: Vector2) -> Vector2:
+	# Keep edge indicator clear of top-right timer/mod strip and bottom-left portrait/HP bars.
+	var p := edge_pos
+	if p.x > viewport_size.x - 360.0 and p.y < 110.0:
+		p.y = maxf(p.y, 118.0)
+	if p.x < 340.0 and p.y > viewport_size.y - 125.0:
+		p.y = minf(p.y, viewport_size.y - 134.0)
+	return p
+
+
+func _draw() -> void:
+	if not is_instance_valid(_active_poi) or _active_type < 0:
+		return
+	var camera := get_viewport().get_camera_2d()
+	if not camera:
+		return
+	var poi_pos := _active_poi.global_position
+	if not is_finite(poi_pos.x) or not is_finite(poi_pos.y):
+		return
+
+	var viewport_size := get_viewport_rect().size
+	var screen := _world_to_screen(poi_pos, camera, viewport_size)
+	var alpha := 0.80 + 0.20 * absf(sin(_pulse_t))
+	var color: Color = COLORS[_active_type]
+	if _active_type == QuestPoi.Type.ZONE_CAPTURE and _active_poi.get("is_golden") == true:
+		color = COLOR_GOLD
+
+	var on_screen := Rect2(Vector2.ONE * 24.0, viewport_size - Vector2.ONE * 48.0).has_point(screen)
+	if on_screen:
+		if _player_in_zone():
+			return
+		var tip := screen - Vector2(0.0, bob_lift(_bob_t))
+		_draw_pointer(tip, PI * 0.5, color, alpha)
+		_draw_tag(Loc.t(LABELS[_active_type]), tip - Vector2(0.0, 62.0), color, alpha)
+		return
+
+	var edge_pos := _avoid_hud_corners(_clamp_to_edge(screen, viewport_size), viewport_size)
+	# Avoid overlapping an active off-screen boss arrow on the same corridor ray.
+	if get_tree().get_node_count_in_group("boss") > 0:
+		for boss in get_tree().get_nodes_in_group("boss"):
+			if not (boss is Node2D):
+				continue
+			var boss_screen := _world_to_screen((boss as Node2D).global_position, camera, viewport_size)
+			if Rect2(Vector2.ONE * 24.0, viewport_size - Vector2.ONE * 48.0).has_point(boss_screen):
+				continue
+			var boss_edge := _clamp_to_edge(boss_screen, viewport_size)
+			var gap := (edge_pos - boss_edge).abs()
+			if gap.x < 140.0 and gap.y < 60.0:
+				var middle := viewport_size * 0.5
+				edge_pos = edge_pos.move_toward(middle, minf(150.0, edge_pos.distance_to(middle) * 0.42))
+				break
+
+	var center := viewport_size * 0.5
+	var angle := (screen - edge_pos).angle()
+	var label_angle := (edge_pos - center).angle()
+	_draw_pointer(edge_pos, angle, color, alpha)
+	var tag_center := edge_pos + Vector2(-ARROW_SIZE * 2.0, 0.0).rotated(label_angle)
+	tag_center.x = clampf(tag_center.x, 56.0, viewport_size.x - 56.0)
+	tag_center.y = clampf(tag_center.y, 28.0, viewport_size.y - 28.0)
+	_draw_tag(Loc.t(LABELS[_active_type]), tag_center, color, alpha)
+
+
+func _draw_pointer(tip: Vector2, angle: float, color: Color, alpha: float) -> void:
+	var direction := Vector2.from_angle(angle)
+	var side := direction.orthogonal()
+	var tail := tip - direction * 38.0
+	var outline := Color(COLOR_INK.r, COLOR_INK.g, COLOR_INK.b, alpha)
+	var ink := Color(color.r, color.g, color.b, alpha)
+	draw_line(tail, tip - direction * 8.0, outline, 8.0, true)
+	draw_line(tail, tip - direction * 8.0, ink, 3.5, true)
+	draw_colored_polygon(PackedVector2Array([
+		tip + direction * 2.0,
+		tip - direction * 20.0 + side * 11.0,
+		tip - direction * 20.0 - side * 11.0,
+	]), outline)
+	draw_colored_polygon(PackedVector2Array([
+		tip,
+		tip - direction * 16.0 + side * 7.0,
+		tip - direction * 16.0 - side * 7.0,
+	]), ink)
+
+
+func _draw_tag(text: String, center: Vector2, color: Color, alpha: float) -> void:
+	var text_size := TAG_FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE)
+	var rect := Rect2(center - text_size * 0.5 - Vector2(10.0, 5.0), text_size + Vector2(20.0, 10.0)).abs()
+	draw_rect(rect, Color(COLOR_INK.r, COLOR_INK.g, COLOR_INK.b, alpha))
+	draw_rect(rect.grow(-2.0), Color(COLOR_TRACK.r, COLOR_TRACK.g, COLOR_TRACK.b, alpha * 0.94))
+	draw_rect(rect.grow(-1.0), Color(color.r, color.g, color.b, alpha * 0.55), false, 1.5)
+	var baseline := rect.position.y + (rect.size.y - text_size.y) * 0.5 + TAG_FONT.get_ascent(TAG_SIZE)
+	draw_string(
+		TAG_FONT,
+		Vector2(rect.position.x + (rect.size.x - text_size.x) * 0.5, baseline),
+		text,
+		HORIZONTAL_ALIGNMENT_LEFT,
+		-1,
+		TAG_SIZE,
+		Color(color.r, color.g, color.b, alpha)
+	)

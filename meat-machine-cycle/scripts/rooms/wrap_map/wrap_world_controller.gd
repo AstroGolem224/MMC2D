@@ -133,7 +133,7 @@ func _physics_process(_delta: float) -> void:
 			en.global_position += d
 			wrapped_any_enemy = true
 
-	for grp in ["xp_gem", "pickup", "meatcoin"]:
+	for grp in ["xp_gem", "pickup", "meatcoin", "quest_poi"]:
 		for n in get_tree().get_nodes_in_group(grp):
 			if not is_instance_valid(n) or not (n is Node2D):
 				continue
@@ -177,7 +177,7 @@ func _apply_world_shift(shift: Vector2) -> void:
 	for child in room.get_children():
 		if not is_instance_valid(child) or not (child is Node2D):
 			continue
-		if child == renderer or child.is_in_group("wrap_map_renderer") or child.is_in_group("arena_floor"):
+		if child == renderer or child.is_in_group("wrap_map_renderer") or child.is_in_group("arena_floor") or child.is_in_group("wrap_map_container"):
 			continue
 		if child is RoomManager:
 			continue
@@ -190,12 +190,21 @@ func _apply_world_shift(shift: Vector2) -> void:
 		for child in scene.get_children():
 			if child == room or not is_instance_valid(child) or not (child is Node2D):
 				continue
-			if child.is_in_group("wrap_map_renderer") or child.is_in_group("arena_floor"):
+			if child.is_in_group("wrap_map_renderer") or child.is_in_group("arena_floor") or child.is_in_group("wrap_map_container"):
 				continue
 			var cid := child.get_instance_id()
 			if not shifted_ids.has(cid):
 				(child as Node2D).global_position += shift
 				shifted_ids[cid] = true
+
+	# Shift active QuestPOIs directly (their parent MapQuestSpawner stays anchored at 0,0)
+	for poi in get_tree().get_nodes_in_group("quest_poi"):
+		if not is_instance_valid(poi) or not (poi is Node2D):
+			continue
+		var pid := poi.get_instance_id()
+		if not shifted_ids.has(pid):
+			(poi as Node2D).global_position += shift
+			shifted_ids[pid] = true
 
 	# Keep camera locked instantaneously without smoothing lag
 	if is_instance_valid(player):
