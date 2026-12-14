@@ -61,6 +61,21 @@ inklusive gebackener Böden, 3/4-Wände, gebackener Props und Live-Animationen f
     über `WrapMapRouter.heading_for()` um Wände herum auf den nächsten begehbaren Wegpunkt aus und weichen
     der HUD-Minimap dynamisch aus.
   - Automatisierte Verifikation `tests/minimap_route/test_minimap_and_routes.tscn` (`140 passed / 0 failed`).
+- **PUSS-Shop im Pixelart-Look nach Biom-Win (MMC-Logik, Formular 27B/6 entfällt):**
+  - **Flow:** `Biom-Win → VictoryScreen → PUSS-Shop → direkt nächstes Biom` (`RunManager.get_next_arena_scene()`,
+    `EventRoom` / Formular 27B/6 wird nicht mehr zwischengeschaltet).
+  - **Pixelart-Bühne & Konsole** (`assets/ui/puss_shop/puss_bg_pixel.png`, `scripts/ui/post_biome_selection_controller.gd`):
+    640×360 Pixelart-Ausgabeschalter (`TEXTURE_FILTER_NEAREST`), kompakte Pixel-Konsole mit animiertem
+    Scrap- & Quittungszähler, 3 Tabs (`ANGEBOT`, `WAFFE VERGESSEN`, `LAUF`, wechselbar per Maus/`Q`/`E`/`←`/`→`/`LB`/`RB`),
+    Pixel-Icon-Rahmen in Rarity-Farben, `✓ GEKAUFT`-/`ZU TEUER`-Feedback, Pixelart-Confirm-Modal und direktem `WEITER →`-Button.
+  - **MMC-Waffen- & Upgrade-Regeln:** Gekaufte Power-Ups werden mit genau 1 Stack ins nächste Biom übernommen,
+    ungekaufte Drops des Bioms sauber entfernt; Tab `WAFFE VERGESSEN` schützt Slot 0 (Startwaffe) und setzt beim
+    Vergessen einer Zweitwaffe `RunManager.weapon_offer_pending = true` (`RunManager.should_offer_weapon()` in
+    `arena_main.gd`, `wave_arena_main.gd`, `main.gd` -> sofortiges Waffenangebot beim nächsten Level-Up).
+  - **Unlock-Kontinuität:** Abschluss des PUSS-Shops zählt für `event_rooms_this_run` / `event_rooms_completed`,
+    sodass `Jürgen` (`[x/15]`, Hint aktualisiert auf *15 PUSS-Shops besuchen*) und das 10-Stationen-Achievement
+    weiterhin freischaltbar bleiben.
+  - Automatisierte Verifikation `tests/puss_shop/test_puss_shop.tscn` (`137 passed / 0 failed`).
 
 ### Changed
 

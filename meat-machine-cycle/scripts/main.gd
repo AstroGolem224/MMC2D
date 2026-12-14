@@ -1,4 +1,4 @@
-﻿## Zentrale Run-Loop-Logik: Biom-Sequenz, Raum-Start, Enemy-Spawn, Upgrade-Angebot, Tod/Victory.
+## Zentrale Run-Loop-Logik: Biom-Sequenz, Raum-Start, Enemy-Spawn, Upgrade-Angebot, Tod/Victory.
 ## Abhängigkeiten: DungeonGenerator, RoomManager, UpgradeManager, RunManager, GameManager, EventBus.
 ## Szene: scenes/main.tscn. Room als Child mit Player und RoomManager.
 extends Node2D
@@ -802,11 +802,11 @@ func _show_victory_screen() -> void:
 
 
 func _on_player_leveled_up(new_level: int) -> void:
-	if new_level % 5 == 0:
-		var wm := player.get_node_or_null("WeaponManager") as WeaponManager
+	var wm := player.get_node_or_null("WeaponManager") as WeaponManager if player else null
+	var weapon_count := wm.get_weapon_count() if wm else 0
+	var want_weapon := RunManager.should_offer_weapon(new_level, weapon_count) if RunManager else (new_level % 5 == 0 and weapon_count < WeaponManager.MAX_WEAPONS)
+	if want_weapon:
 		if not _can_offer_weapon_choice():
-			_offer_upgrade_choice()
-		elif wm and wm.get_weapon_count() >= WeaponManager.MAX_WEAPONS:
 			_offer_upgrade_choice()
 		else:
 			_offer_weapon_choice()

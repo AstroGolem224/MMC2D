@@ -194,7 +194,7 @@ const CHARAKTER_ITEMS: Array[Dictionary] = [
 	{ "id": "ingrid",     "label": "INGRID",      "desc": "Drohnen-Kommandantin. Meeting-Protokoll.", "max_tier": 1, "unlock_hint": "50 Verbündete-Kills" },
 	{ "id": "kosta",      "label": "KOSTA",       "desc": "Tabellenkalkulationen. Orbit-Formeln.",     "max_tier": 1, "unlock_hint": "5 Runs abschliessen" },
 	{ "id": "sabine",     "label": "SABINE",      "desc": "Locher-Shotgun. Armor Pierce. Verstoss.",   "max_tier": 1, "unlock_hint": "5 Bosse besiegen" },
-	{ "id": "jurgen",     "label": "JUERGEN",     "desc": "Wischmopp. Reinigt den Flur.",              "max_tier": 1, "unlock_hint": "15 Event-Raeume besuchen" },
+	{ "id": "jurgen",     "label": "JUERGEN",     "desc": "Wischmopp. Reinigt den Flur.",              "max_tier": 1, "unlock_hint": "15 PUSS-Shops besuchen" },
 	{ "id": "null",       "label": "NULL",        "desc": "Letzter Charakter. Letzter Weg.",           "max_tier": 1, "unlock_hint": "Mit allen anderen gewinnen" },
 	{ "id": "maxim",      "label": "MAXIM",       "desc": "Jurist. Orbiting-Fallakten. Bewegungsbefreit per Vertrag.", "max_tier": 1 },
 	{ "id": "robert",     "label": "ROBERT",      "desc": "Aufzugstechniker. Grease Gun. Knockback + SLOWED.",        "max_tier": 1, "unlock_hint": "50 Zonen-Map-Quests abschliessen" },

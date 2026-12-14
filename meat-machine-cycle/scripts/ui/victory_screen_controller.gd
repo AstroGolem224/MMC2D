@@ -1,6 +1,6 @@
 ## Victory Screen — Amber Cyberpunk "PERFORMANCE REVIEW COMPLETE"
 ## Programmatisch gebaut (kein .tscn Layout noetig).
-## Modi: INTER_ARENA (Continue → EventRoom) | FINAL (Continue → MainMenu).
+## Modi: INTER_ARENA (Continue → PUSS-Shop → Next Arena) | FINAL (Continue → Credits).
 ## GDD-Formel: floor((rooms×2) + (kills×0.3) + (bosses×15) + (biomes×25) + time_bonus + streak_bonus)
 extends Control
 

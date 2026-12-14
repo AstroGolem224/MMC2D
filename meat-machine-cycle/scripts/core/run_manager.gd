@@ -78,6 +78,9 @@ var is_arena_transition: bool = false
 
 # ---- Waffen-Persistenz (Arena-Transition) ----
 var saved_weapon_ids: Array[String] = []
+## Nach „Waffe vergessen" (PUSS) auf true -> naechstes Level-Up bietet sofort Ersatzwaffe an.
+var weapon_offer_pending: bool = false
+var last_weapon_offer_level: int = 0
 
 # ---- Debug Overrides (Editor/Debug-Builds, nicht in start_run() resettet) ----
 var debug_override_character: String = ""
@@ -158,6 +161,8 @@ const _RUN_STATE_DEFAULTS: Dictionary = {
 	"event_rooms_this_run": 0,
 	"is_victory": false,
 	"last_damage_source": "",
+	"weapon_offer_pending": false,
+	"last_weapon_offer_level": 0,
 }
 
 
@@ -449,3 +454,20 @@ func apply_debug_overrides(player: Node, upgrade_manager: UpgradeManager) -> voi
 				if EventBus:
 					EventBus.upgrade_collected.emit(ud)
 		debug_powerups.clear()
+
+
+func get_current_arena_name() -> String:
+	if ARENA_NAMES.is_empty():
+		return ""
+	return ARENA_NAMES[clampi(arena_index, 0, ARENA_NAMES.size() - 1)]
+
+
+## Zentrales Gate fuer die drei Arena-Skripte (main.gd, arena_main.gd, wave_arena_main.gd).
+func should_offer_weapon(new_level: int, weapon_count: int) -> bool:
+	if weapon_count >= WeaponManager.MAX_WEAPONS:
+		return false
+	if weapon_offer_pending or new_level - last_weapon_offer_level >= 5:
+		weapon_offer_pending = false
+		last_weapon_offer_level = new_level
+		return true
+	return false
