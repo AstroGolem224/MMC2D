@@ -57,10 +57,11 @@ func _on_died() -> void:
 	_spawn_jackpot_ring()
 	if get_parent():
 		var luck: float = 0.0
-		var ctrl := target as CharacterController if target is CharacterController else null
+		var ctrl := target as CharacterController if is_instance_valid(target) and target is CharacterController else null
 		if ctrl and ctrl.stats:
 			luck = ctrl.stats.luck
 		HealthPickup.try_drop(get_parent(), global_position, luck)
+		MagnetPickup.try_drop(get_parent(), global_position)
 	_spawn_death_vfx()
 	_play_death_sound()
 	queue_free()

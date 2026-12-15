@@ -156,18 +156,32 @@ func burst(from_pos: Vector2) -> void:
 ## ─── Magnet & Bewegung ────────────────────────────────────────────────────
 
 func _physics_process(delta: float) -> void:
-	if _being_magnetized and _target and is_instance_valid(_target):
-		var dir := (_target.global_position - global_position).normalized()
-		var dist := global_position.distance_to(_target.global_position)
-		var speed := MAGNET_SPEED * (1.0 + (100.0 / maxf(dist, 10.0)))
-		global_position += dir * speed * delta
-		if dist < COLLECT_DISTANCE:
-			_collect()
+	if _being_collected or not _being_magnetized:
+		return
+	if not is_instance_valid(_target):
+		_target = null
+		_being_magnetized = false
+		set_physics_process(false)
+		return
+	var diff := _target.global_position - global_position
+	if not is_finite(diff.x) or not is_finite(diff.y):
+		return
+	var dist := diff.length()
+	if dist <= COLLECT_DISTANCE:
+		_collect()
+		return
+	var speed := MAGNET_SPEED * (1.0 + (100.0 / maxf(dist, 10.0)))
+	var step := minf(dist, maxf(0.0, speed * delta))
+	global_position += (diff / dist) * step
+	if dist - step <= COLLECT_DISTANCE:
+		_collect()
 
 
 ## Vom Player-Magnet-System aufgerufen (MagnetArea.area_entered).
 func start_magnetize(player: Node2D) -> void:
-	if _being_magnetized:
+	if _being_collected or not is_instance_valid(player):
+		return
+	if _being_magnetized and is_instance_valid(_target):
 		return
 	_being_magnetized = true
 	_target = player

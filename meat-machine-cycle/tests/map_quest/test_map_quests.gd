@@ -189,7 +189,15 @@ func _test_live_arena_quests() -> void:
 
 		# With no other unlocked weapons, Zone Capture must NOT grant a locked or duplicate weapon (grants Coins+XP instead)
 		var saved_unlocked_weapons: Array[StringName] = MetaProgression.unlocked_weapon_ids.duplicate()
+		var saved_unlocked_chars: Array[StringName] = MetaProgression.unlocked_characters.duplicate()
+		var saved_zones := MetaProgression.map_quest_zones_completed
+		var saved_chests := MetaProgression.map_quest_chests_opened
+		var saved_elites := MetaProgression.map_quest_elites_killed
+		MetaProgression.map_quest_zones_completed = 0
+		MetaProgression.map_quest_chests_opened = 0
+		MetaProgression.map_quest_elites_killed = 0
 		MetaProgression.unlocked_weapon_ids.assign([])
+		MetaProgression.unlocked_characters.assign([&"klaus"])
 		var coins_pre_locked_zone := MetaProgression.meat_coins
 		spawner._clear_poi()
 		spawner.spawn_next(MapQuestSpawner.Type.ZONE_CAPTURE, false)
@@ -257,6 +265,10 @@ func _test_live_arena_quests() -> void:
 		_assert(MetaProgression.meat_coins > coins_pre_decline, "Declining swap granted MeatCoins")
 		_assert(wm.get_weapon_ids() == weapons_pre_decline, "Declining swap preserved equipped weapons (slot1_before=%s)" % str(slot1_before))
 		MetaProgression.unlocked_weapon_ids.assign(saved_unlocked_weapons)
+		MetaProgression.unlocked_characters.assign(saved_unlocked_chars)
+		MetaProgression.map_quest_zones_completed = saved_zones
+		MetaProgression.map_quest_chests_opened = saved_chests
+		MetaProgression.map_quest_elites_killed = saved_elites
 
 	# 4) Test ELITE_TRIGGER -> immediate 2.5x reward + scaled non-boss Elite + kill increments counter once
 	spawner._clear_poi()

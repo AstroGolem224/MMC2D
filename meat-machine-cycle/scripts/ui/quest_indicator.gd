@@ -154,6 +154,8 @@ func _draw() -> void:
 
 	var viewport_size := get_viewport_rect().size
 	var screen := _world_to_screen(poi_pos, camera, viewport_size)
+	if not is_finite(screen.x) or not is_finite(screen.y):
+		return
 	var alpha := 0.80 + 0.20 * absf(sin(_pulse_t))
 	var color: Color = COLORS[_active_type]
 	if _active_type == QuestPoi.Type.ZONE_CAPTURE and _active_poi.get("is_golden") == true:

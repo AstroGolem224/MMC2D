@@ -115,6 +115,26 @@ inklusive gebackener Böden, 3/4-Wände, gebackener Props und Live-Animationen f
     und Legacy-ID-Normalisierung (`UpgradeRegistry.normalize_id()`).
   - Automatisierte Verifikation `tests/upgrades/test_selection_unlocks_and_merge.tscn` (`79 passed / 0 failed`),
     gesamt alle 8 Suiten **794 passed / 0 failed**.
+- **Pickup-Fix („keine Drops mehr ab höherem Level") & Port von `MagnetPickup` aus 3D-MMC:**
+  - **Root-Cause-Fix (`ScreenShakeSystem` & Top-Down-Physik):** `404 Not Found` (`glitch_404_effect.gd`) löste beim
+    Jackpot `ScreenShakeSystem.freeze_frame(50)` mit `Engine.time_scale = 0.0` aus. Im laufenden Physik-Tick führte
+    `delta == 0.0` in `CharacterBody2D.move_and_slide()` zu `real_velocity = NaN`; im Default-`MOTION_MODE_GROUNDED`
+    erbte der Spieler bei Gegnerkontakt `NaN` als `global_position`, was Godots 4.8 `GodotBroadPhase2DBVH` dauerhaft
+    vergiftete (keine `area_entered`/`body_entered`-Events mehr für den Rest des Bioms).
+  - `ScreenShakeSystem` (`scripts/systems/screen_shake.gd`) nutzt nun `MIN_FREEZE_TIME_SCALE = 0.02` statt `0.0`;
+    `CharacterController` und `EnemyBase` laufen im Top-Down-Modus `MOTION_MODE_FLOATING` mit initialisiertem
+    `_last_finite_position`; `WrapWorldController` und `QuestIndicator` (`Rect2.has_point(NaN)`) haben `is_finite`-Guards.
+  - **Härtung von `MagnetArea` & allen Pickups:** `MagnetArea` übernimmt `stats.magnet_multiplier` direkt in `_ready()`
+    (damit Meta-Boni wie *Magnet-Implantat* auch in Biom 1 sofort greifen) und ergänzt einen leichten 10-Hz-Distanz-Sweep
+    als Backup zu `area_entered`. `XPGem`, `HealthPickup`, `MeatcoinPickup` und `RedactedFile` prüfen `COLLECT_DISTANCE`
+    vor dem Schritt und klemmen mit `minf(dist, speed * delta)` gegen Overshooting.
+  - **`MagnetPickup`-Port (`scripts/pickups/magnet_pickup.gd`, `assets/pickups/magnet_pickup.png`):** 1:1 aus 3D-MMC
+    portiert — flache **2 % Drop-Chance** (ohne Luck-Scaling) an allen 3 Gegner-Tod-Stellen (`enemy_base.gd`,
+    `pl_schrott_raeuber.gd`, `enemy_suicide.gd`), gesäubertes Hufeisen-Sprite ohne Chroma-Grün-Reste, Gruppen `"pickup"`
+    & `"magnet_pickup"`, Wrap-Seam-kompatibel (`WrapWorldController`), saugt beim Einsammeln alle Pickups der gesamten
+    Arena an (XP, Meatcoins, Heilung, Redacted Files, weitere Magnete) inkl. Dual-Ring-Cyan-Schockwelle und SFX.
+  - Automatisierte Verifikation `tests/pickups/test_pickup_stability_and_magnet.tscn` (`39 passed / 0 failed`),
+    gesamt alle 9 Suiten **833 passed / 0 failed**, plus 3 Live-Vulkan-Screenshots in `docs/pickups_magnet_v0.4/`.
 
 ### Changed
 

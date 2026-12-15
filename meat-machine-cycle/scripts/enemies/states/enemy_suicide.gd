@@ -57,6 +57,7 @@ func _explode() -> void:
 	_enemy._drop_meatcoins()
 	if _enemy.get_parent():
 		HealthPickup.try_drop(_enemy.get_parent(), _enemy.global_position)
+		MagnetPickup.try_drop(_enemy.get_parent(), _enemy.global_position)
 	_enemy._spawn_death_vfx()
 	_enemy._play_death_sound()
 	# M4-D-Review FIX 1: Suizid-Despawn über host-autoritativen Pfad leiten.

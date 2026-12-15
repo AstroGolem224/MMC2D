@@ -57,6 +57,9 @@ var _dash_cooldown_timer: float = 0.0
 
 
 func _ready() -> void:
+	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
+	if is_finite(global_position.x) and is_finite(global_position.y):
+		_last_finite_position = global_position
 	add_to_group("player")
 	_coop_setup()
 	z_as_relative = false
@@ -467,9 +470,10 @@ func _update_aim() -> void:
 			_aim_direction = get_movement_input().normalized()
 	else:
 		var global_mouse := get_global_mouse_position()
-		var mouse_dir := (global_mouse - global_position).normalized()
-		if mouse_dir.length() > 0.01:
-			_aim_direction = mouse_dir
+		if is_finite(global_mouse.x) and is_finite(global_mouse.y):
+			var delta_mouse := global_mouse - global_position
+			if delta_mouse.length_squared() > 0.0001:
+				_aim_direction = delta_mouse.normalized()
 	if aim_node:
 		aim_node.rotation = _aim_direction.angle()
 

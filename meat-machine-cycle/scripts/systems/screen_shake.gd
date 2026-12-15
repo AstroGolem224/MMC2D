@@ -52,15 +52,23 @@ func shake_pixels(amplitude_px: float, duration: float) -> void:
 		_scripted_trauma_decay = trauma / duration
 
 
+## Never set Engine.time_scale = 0.0: in Godot 4.8, mid-tick time_scale = 0.0 feeds
+## delta = 0.0 into CharacterBody2D.move_and_slide(), dividing into real_velocity = NaN
+## which propagates into global_position = (NaN, NaN) and permanently corrupts DynamicBVH
+## (breaking MagnetArea + all pickup overlaps for the rest of the biome). 0.02 is visually
+## identical over 50ms (< 0.1px motion) while keeping physics delta strictly positive.
+const MIN_FREEZE_TIME_SCALE: float = 0.02
+
+
 func hit_freeze(duration_ms: int = 80) -> void:
 	# GD-REV P1.3 / ADR-3: Reduced Motion blockiert den Time-Scale-Sprung.
 	if SettingsManager and SettingsManager.get_reduced_motion():
 		return
 	_freeze_end_ms = maxi(_freeze_end_ms, Time.get_ticks_msec() + duration_ms)
 	if not _owned_time_scale:
-		_previous_time_scale = Engine.time_scale
+		_previous_time_scale = maxf(Engine.time_scale, MIN_FREEZE_TIME_SCALE)
 	_owned_time_scale = true
-	_applied_time_scale = minf(_previous_time_scale, 0.05)
+	_applied_time_scale = maxf(MIN_FREEZE_TIME_SCALE, minf(_previous_time_scale, 0.05))
 	Engine.time_scale = _applied_time_scale
 
 
@@ -70,10 +78,10 @@ func freeze_frame(duration_ms: int = 50) -> void:
 		return
 	_freeze_end_ms = maxi(_freeze_end_ms, Time.get_ticks_msec() + duration_ms)
 	if not _owned_time_scale:
-		_previous_time_scale = Engine.time_scale
+		_previous_time_scale = maxf(Engine.time_scale, MIN_FREEZE_TIME_SCALE)
 	_owned_time_scale = true
-	_applied_time_scale = 0.0
-	Engine.time_scale = 0.0
+	_applied_time_scale = minf(_previous_time_scale, MIN_FREEZE_TIME_SCALE)
+	Engine.time_scale = _applied_time_scale
 
 
 func _process(_delta: float) -> void:
@@ -131,7 +139,7 @@ func _on_player_died_slow() -> void:
 		return
 	_death_slow_end_ms = Time.get_ticks_msec() + 1200
 	if not _owned_time_scale:
-		_previous_time_scale = Engine.time_scale
+		_previous_time_scale = maxf(Engine.time_scale, MIN_FREEZE_TIME_SCALE)
 	_owned_time_scale = true
-	_applied_time_scale = minf(_previous_time_scale, 0.12)
+	_applied_time_scale = maxf(MIN_FREEZE_TIME_SCALE, minf(_previous_time_scale, 0.12))
 	Engine.time_scale = _applied_time_scale

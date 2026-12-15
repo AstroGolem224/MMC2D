@@ -101,6 +101,8 @@ func _physics_process(_delta: float) -> void:
 	var w := map_data.width
 	var h := map_data.height
 	var ppos := player.global_position
+	if not is_finite(ppos.x) or not is_finite(ppos.y):
+		return
 
 	# 1) Atomic World-Shift when local player crosses canonical [0, W) x [0, H) seam
 	var shift := Vector2.ZERO
@@ -118,6 +120,8 @@ func _physics_process(_delta: float) -> void:
 	if shift != Vector2.ZERO:
 		_apply_world_shift(shift)
 		ppos = player.global_position
+		if not is_finite(ppos.x) or not is_finite(ppos.y):
+			return
 
 	# 2) Offscreen relative entity wrapping so enemies & pickups stay within [-W/2, +W/2) of player
 	var half_w := w * 0.5
@@ -128,16 +132,20 @@ func _physics_process(_delta: float) -> void:
 		if not is_instance_valid(e) or not (e is Node2D):
 			continue
 		var en := e as Node2D
+		if not is_finite(en.global_position.x) or not is_finite(en.global_position.y):
+			continue
 		var d := _wrap_delta_into_window(en.global_position - ppos, w, h, half_w, half_h)
 		if d != Vector2.ZERO:
 			en.global_position += d
 			wrapped_any_enemy = true
 
-	for grp in ["xp_gem", "pickup", "meatcoin", "quest_poi"]:
+	for grp in ["xp_gem", "pickup", "meatcoin", "magnet_pickup", "quest_poi"]:
 		for n in get_tree().get_nodes_in_group(grp):
 			if not is_instance_valid(n) or not (n is Node2D):
 				continue
 			var n2 := n as Node2D
+			if not is_finite(n2.global_position.x) or not is_finite(n2.global_position.y):
+				continue
 			var d := _wrap_delta_into_window(n2.global_position - ppos, w, h, half_w, half_h)
 			if d != Vector2.ZERO:
 				n2.global_position += d
@@ -147,7 +155,7 @@ func _physics_process(_delta: float) -> void:
 		var dest := _destructibles[idx]
 		if not is_instance_valid(dest):
 			_destructibles.remove_at(idx)
-		else:
+		elif is_finite(dest.global_position.x) and is_finite(dest.global_position.y):
 			var d := _wrap_delta_into_window(dest.global_position - ppos, w, h, half_w, half_h)
 			if d != Vector2.ZERO:
 				dest.global_position += d
