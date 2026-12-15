@@ -456,9 +456,19 @@ func _switch_tab(tab_index: int, audible: bool) -> void:
 		SFX.play("menu_select", -8.0)
 	_update_tab_labels_and_styles()
 	if is_instance_valid(_info_banner):
-		_info_banner.visible = (_tab_id() == Tab.WEAPON)
-		if is_instance_valid(_info_banner_lbl):
-			_info_banner_lbl.text = _t("PUSS_STARTER_LOCKED")
+		var tid := _tab_id()
+		if tid == Tab.OFFER and not _pool.is_empty():
+			_info_banner.visible = true
+			_info_banner.add_theme_stylebox_override("panel", _pixel_box(Color(0.09, 0.06, 0.02, 0.94), COL_AMBER, 2, 16, 10))
+			if is_instance_valid(_info_banner_lbl):
+				_info_banner_lbl.text = _t("PUSS_OFFER_HINT")
+		elif tid == Tab.WEAPON:
+			_info_banner.visible = true
+			_info_banner.add_theme_stylebox_override("panel", _pixel_box(Color(0.04, 0.09, 0.12, 0.94), COL_CYAN, 2, 16, 10))
+			if is_instance_valid(_info_banner_lbl):
+				_info_banner_lbl.text = _t("PUSS_STARTER_LOCKED")
+		else:
+			_info_banner.visible = false
 	_rebuild_rows()
 	var want := clampi(int(_tab_focus.get(_current_tab, 0)), 0, maxi(0, _rows.size() - 1))
 	if is_instance_valid(_scroll):
