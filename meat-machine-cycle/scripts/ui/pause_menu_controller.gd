@@ -1,10 +1,9 @@
-## Pause-Menue: Sichtbarkeit mit GameManager.pause_game synchronisiert.
+## Pause-Menue: 2-Spalten-Pixelart-Terminal (MMC2D v0.4).
+## Sichtbarkeit mit GameManager.pause_game synchronisiert.
 ## PROCESS_MODE_ALWAYS noetig, damit Menue bei get_tree().paused reagieren kann.
-## Input-Handling in _unhandled_input, damit andere Nodes nicht blockiert werden.
-## NEUSTART: Resetzt Run via RunManager.start_run() und laedt aktuelle Szene neu.
+## Links: Aktionen (WEITER, NEUSTART, OPTIONEN, HAUPTMENUE, BEENDEN) + Tastatur/Gamepad-Fokus.
+## Rechts: Live-Mitarbeiterakte (Charakter/Biom, aktive Waffen-Icons, alle 11 Stats).
 extends Control
-
-const _FONT_GENOS := preload("res://assets/fonts/genos_regular.ttf")
 
 const _STAT_ROWS: Array = [
 	["stat_hp",        "HP"],
@@ -20,20 +19,42 @@ const _STAT_ROWS: Array = [
 	["stat_luck",      "GLÜCK"],
 ]
 
-var _char_stats_grid: GridContainer = null
+@onready var _modal: PanelContainer          = %Modal
+@onready var _title_lbl: Label               = %Title
+@onready var _context_lbl: Label             = %ContextLabel
+@onready var _stats_badge: PanelContainer    = %StatsBadge
+@onready var _stats_label: Label             = %StatsLabel
+@onready var _resume_btn: Button             = %ResumeButton
+@onready var _restart_btn: Button            = %RestartButton
+@onready var _options_btn: Button            = %OptionsButton
+@onready var _quit_btn: Button               = %QuitButton
+@onready var _quit_desktop_btn: Button       = %QuitDesktopButton
+@onready var _right_panel: PanelContainer    = %RightPanel
+@onready var _right_vbox: VBoxContainer      = %RightVBox
+@onready var _char_tag_lbl: Label            = %CharTag
+@onready var _weapons_row: HBoxContainer     = %WeaponsRow
+@onready var _char_stats_grid: GridContainer = %CharStatsGrid
+
 var _stat_value_labels: Dictionary = {}
+var _ordered_buttons: Array[Button] = []
+var _weapon_by_id: Dictionary = {}
+var _active_confirm_dialog: ConfirmationDialog = null
+
 
 func _ready() -> void:
 	visible = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	for w: WeaponData in ArenaBootstrap.ALL_WEAPON_DATA:
+		_weapon_by_id[str(w.weapon_id)] = w
 	if EventBus:
 		EventBus.pause_toggled.connect(_on_pause_toggled)
 	if Loc:
 		Loc.language_changed.connect(_on_language_changed)
-	_refresh_loc()
-	_style_resume_button()
-	_style_quit_buttons()
+	_apply_pixelart_styling()
 	_build_char_stats_grid()
+	_refresh_loc()
+	_wire_focus_chain()
+	_wire_button_sfx()
 
 
 ## STAB-101: EventBus + Loc (Autoloads) ueberleben dieses szenengebundene Menue —
@@ -45,41 +66,132 @@ func _exit_tree() -> void:
 		Loc.language_changed.disconnect(_on_language_changed)
 
 
+func _apply_pixelart_styling() -> void:
+	if _modal:
+		_modal.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_modal.add_theme_stylebox_override("panel", PixelMenuStyle.make_terminal_panel(26.0, 20.0))
+
+	var root_vbox := _modal.get_node_or_null("RootVBox") as VBoxContainer if _modal else null
+	if root_vbox:
+		# Industrieller Hazard-Strip ganz oben + Pixel-Trenner unter dem Header
+		var hazard := PixelMenuStyle.make_hazard_bar(10.0)
+		root_vbox.add_child(hazard)
+		root_vbox.move_child(hazard, 0)
+
+		var header_div := PixelMenuStyle.make_pixel_divider(Color(0.153, 0.898, 1.0, 0.34))
+		root_vbox.add_child(header_div)
+		root_vbox.move_child(header_div, 2)
+
+	if _stats_badge:
+		_stats_badge.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_stats_badge.add_theme_stylebox_override("panel", PixelMenuStyle.make_badge_panel(true, 22.0, 16.0, 8.0))
+
+	if _right_panel:
+		_right_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_right_panel.add_theme_stylebox_override("panel", PixelMenuStyle.make_inset_panel(18.0, 14.0))
+
+	if _right_vbox:
+		var div := PixelMenuStyle.make_pixel_divider(Color(0.153, 0.898, 1.0, 0.24))
+		div.name = "DossierDivider"
+		var grid_idx := _char_stats_grid.get_index() if _char_stats_grid else _right_vbox.get_child_count()
+		_right_vbox.add_child(div)
+		_right_vbox.move_child(div, grid_idx)
+
+	var left_col := _resume_btn.get_parent() as VBoxContainer if _resume_btn else null
+	if left_col:
+		var spacer := left_col.get_node_or_null("DangerSpacer") as Control
+		if spacer:
+			var d_div := PixelMenuStyle.make_pixel_divider(Color(1.0, 0.168, 0.352, 0.35))
+			d_div.set_anchors_and_offsets_preset(Control.PRESET_HCENTER_WIDE)
+			d_div.anchor_top = 0.5
+			d_div.anchor_bottom = 0.5
+			d_div.offset_top = -1.0
+			d_div.offset_bottom = 1.0
+			spacer.add_child(d_div)
+
+	_style_resume_button()
+	_style_standard_buttons()
+	_style_quit_buttons()
+
+
+## Resume als "safe primary action" markieren (gruener Pixel-Akzent) — visuelle Trennung von Quit-Buttons.
+func _style_resume_button() -> void:
+	if _resume_btn:
+		PixelMenuStyle.apply_pixel_button(_resume_btn, &"green", 20, 62.0)
+
+
+func _style_standard_buttons() -> void:
+	if _restart_btn:
+		PixelMenuStyle.apply_pixel_button(_restart_btn, &"cyan", 18, 54.0)
+	if _options_btn:
+		PixelMenuStyle.apply_pixel_button(_options_btn, &"cyan", 18, 54.0)
+
+
+func _style_quit_buttons() -> void:
+	var danger_color := UITheme.DANGER if UITheme else PixelMenuStyle.COL_DANGER  # SWARM-UX-05: kanonisches Danger-Rot
+	for btn: Button in [_quit_btn, _quit_desktop_btn]:
+		if not btn:
+			continue
+		PixelMenuStyle.apply_pixel_button(btn, &"danger", 18, 54.0)
+		btn.add_theme_color_override("font_hover_color", Color.WHITE)
+		btn.add_theme_color_override("font_focus_color", danger_color.lightened(0.35))
+
+
+func _wire_focus_chain() -> void:
+	_ordered_buttons = []
+	for b: Button in [_resume_btn, _restart_btn, _options_btn, _quit_btn, _quit_desktop_btn]:
+		if b != null:
+			_ordered_buttons.append(b)
+	var n: int = _ordered_buttons.size()
+	for i: int in range(n):
+		var btn: Button = _ordered_buttons[i]
+		var prev_btn: Button = _ordered_buttons[(i - 1 + n) % n]
+		var next_btn: Button = _ordered_buttons[(i + 1) % n]
+		btn.focus_neighbor_top = btn.get_path_to(prev_btn)
+		btn.focus_neighbor_bottom = btn.get_path_to(next_btn)
+		btn.focus_previous = btn.get_path_to(prev_btn)
+		btn.focus_next = btn.get_path_to(next_btn)
+
+
+func _wire_button_sfx() -> void:
+	for btn: Button in _ordered_buttons:
+		if not btn.focus_entered.is_connected(_on_btn_nav_sfx):
+			btn.focus_entered.connect(_on_btn_nav_sfx)
+		if not btn.mouse_entered.is_connected(_on_btn_nav_sfx):
+			btn.mouse_entered.connect(_on_btn_nav_sfx)
+
+
+func _on_btn_nav_sfx() -> void:
+	if visible and SFX and SFX.has_sound("menu_select"):
+		SFX.play("menu_select", -18.0)
+
+
 func _build_char_stats_grid() -> void:
-	var vbox := get_node_or_null("Modal/VBox") as VBoxContainer
-	if not vbox:
+	if not _char_stats_grid:
 		return
-
-	var modal := get_node_or_null("Modal") as PanelContainer
-	if modal:
-		modal.offset_top    = -340.0
-		modal.offset_bottom =  340.0
-
-	var sep := HSeparator.new()
-	sep.modulate = Color(0.055, 0.91, 0.957, 0.15)
-
-	var grid := GridContainer.new()
-	grid.name = "CharStatsGrid"
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 5)
-
-	var stats_label := vbox.get_node_or_null("StatsLabel")
-	var insert_idx: int = stats_label.get_index() + 1 if stats_label else vbox.get_child_count()
-	vbox.add_child(sep)
-	vbox.move_child(sep, insert_idx)
-	vbox.add_child(grid)
-	vbox.move_child(grid, insert_idx + 1)
-
-	_char_stats_grid = grid
+	for child: Node in _char_stats_grid.get_children():
+		child.queue_free()
 	_stat_value_labels.clear()
-	for row in _STAT_ROWS:
-		_build_stat_row(grid, row[0], row[1])
+	for row: Array in _STAT_ROWS:
+		_build_stat_cell(_char_stats_grid, str(row[0]), str(row[1]))
 
 
-func _build_stat_row(grid: GridContainer, icon_id: String, lbl_text: String) -> void:
-	var left := HBoxContainer.new()
-	left.add_theme_constant_override("separation", 6)
+func _build_stat_cell(grid: GridContainer, icon_id: String, lbl_text: String) -> void:
+	var cell := PanelContainer.new()
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.055, 0.082, 0.125, 0.85)
+	sb.border_color = Color(0.153, 0.898, 1.0, 0.22)
+	sb.set_border_width_all(1)
+	sb.content_margin_left = 12.0
+	sb.content_margin_right = 14.0
+	sb.content_margin_top = 11.0
+	sb.content_margin_bottom = 11.0
+	cell.add_theme_stylebox_override("panel", sb)
+
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 9)
+	cell.add_child(hbox)
 
 	var icon_path := "res://assets/ui/stat_icons/%s.png" % icon_id
 	if ResourceLoader.exists(icon_path):
@@ -87,118 +199,81 @@ func _build_stat_row(grid: GridContainer, icon_id: String, lbl_text: String) -> 
 		if tex:
 			var tex_rect := TextureRect.new()
 			tex_rect.texture = tex
-			tex_rect.custom_minimum_size = Vector2(14, 14)
+			tex_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			tex_rect.custom_minimum_size = Vector2(22, 22)
+			tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			tex_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			left.add_child(tex_rect)
+			hbox.add_child(tex_rect)
 
 	var name_lbl := Label.new()
 	name_lbl.text = lbl_text
-	name_lbl.add_theme_font_override("font", _FONT_GENOS)
-	name_lbl.add_theme_font_size_override("font_size", 14)
-	name_lbl.add_theme_color_override("font_color", Color(0.435, 0.545, 0.584, 1.0))
+	name_lbl.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL)
+	name_lbl.add_theme_font_size_override("font_size", 13)
+	name_lbl.add_theme_color_override("font_color", PixelMenuStyle.COL_STEEL_DIM)
 	name_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	left.add_child(name_lbl)
-	grid.add_child(left)
+	hbox.add_child(name_lbl)
 
 	var val_lbl := Label.new()
 	val_lbl.text = "—"
-	val_lbl.add_theme_font_override("font", _FONT_GENOS)
-	val_lbl.add_theme_font_size_override("font_size", 14)
-	val_lbl.add_theme_color_override("font_color", Color(0.055, 0.91, 0.957, 1.0))
+	val_lbl.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL_BOLD)
+	val_lbl.add_theme_font_size_override("font_size", 15)
+	val_lbl.add_theme_color_override("font_color", PixelMenuStyle.COL_CYAN)
 	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	val_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	grid.add_child(val_lbl)
+	hbox.add_child(val_lbl)
 
+	grid.add_child(cell)
 	_stat_value_labels[icon_id] = val_lbl
-
-
-## Resume als "safe primary action" markieren (grüner Akzent) — visuelle Trennung von destruktiven Quit-Buttons.
-func _style_resume_button() -> void:
-	var btn := get_node_or_null("Modal/VBox/ResumeButton") as Button
-	if not btn:
-		return
-	var safe_color := Color("#4ADE80")          # neon green
-	var dim_safe := Color(safe_color.r, safe_color.g, safe_color.b, 0.55)
-	var faint_safe := Color(safe_color.r, safe_color.g, safe_color.b, 0.18)
-
-	btn.add_theme_color_override("font_color", safe_color)
-	btn.add_theme_color_override("font_hover_color", Color("#A7F3D0"))
-	btn.add_theme_color_override("font_focus_color", Color("#A7F3D0"))
-
-	var sb_n := StyleBoxFlat.new()
-	sb_n.bg_color = faint_safe
-	sb_n.border_color = dim_safe
-	sb_n.set_border_width_all(2)
-	sb_n.set_corner_radius_all(4)
-	sb_n.content_margin_left = 32; sb_n.content_margin_right = 32
-	sb_n.content_margin_top = 10; sb_n.content_margin_bottom = 10
-	btn.add_theme_stylebox_override("normal", sb_n)
-
-	var sb_h := sb_n.duplicate() as StyleBoxFlat
-	sb_h.bg_color = Color(safe_color.r, safe_color.g, safe_color.b, 0.35)
-	sb_h.border_color = safe_color
-	btn.add_theme_stylebox_override("hover", sb_h)
-	btn.add_theme_stylebox_override("pressed", sb_h)
-	btn.add_theme_stylebox_override("focus", sb_h)
-
-
-func _style_quit_buttons() -> void:
-	var danger_color := UITheme.DANGER if UITheme else Color(1.0, 0.168, 0.352)  # SWARM-UX-05: kanonisches Danger-Rot
-	var dim_danger := Color(danger_color.r, danger_color.g, danger_color.b, 0.4)
-	var faint_danger := Color(danger_color.r, danger_color.g, danger_color.b, 0.15)
-	
-	for path in ["Modal/VBox/QuitButton", "Modal/VBox/QuitDesktopButton"]:
-		var btn := get_node_or_null(path) as Button
-		if not btn:
-			continue
-		btn.add_theme_color_override("font_color", dim_danger)
-		btn.add_theme_color_override("font_hover_color", danger_color)
-		btn.add_theme_color_override("font_focus_color", danger_color)
-		
-		var sb_n := StyleBoxFlat.new()
-		sb_n.bg_color = Color(0.03, 0.03, 0.04, 0.8)
-		sb_n.border_color = dim_danger
-		sb_n.set_border_width_all(1)
-		sb_n.set_corner_radius_all(4)
-		sb_n.content_margin_left = 32; sb_n.content_margin_right = 32
-		sb_n.content_margin_top = 10; sb_n.content_margin_bottom = 10
-		btn.add_theme_stylebox_override("normal", sb_n)
-		
-		var sb_h := sb_n.duplicate() as StyleBoxFlat
-		sb_h.bg_color = faint_danger
-		sb_h.border_color = danger_color
-		btn.add_theme_stylebox_override("hover", sb_h)
-		btn.add_theme_stylebox_override("pressed", sb_h)
-		btn.add_theme_stylebox_override("focus", sb_h)
 
 
 func _on_language_changed(_lang: String) -> void:
 	_refresh_loc()
+	if visible:
+		_update_stats()
+		_update_context_and_weapons()
+
+
+const _ACTIONS_HEADER_LOC: Dictionary = {
+	"de": "// TERMINAL-AKTIONEN //",
+	"en": "// TERMINAL ACTIONS //",
+	"fr": "// ACTIONS TERMINAL //",
+	"it": "// AZIONI TERMINALE //",
+	"es": "// ACCIONES TERMINAL //",
+}
+
+const _DOSSIER_HEADER_LOC: Dictionary = {
+	"de": "// MITARBEITER-AKTE //",
+	"en": "// EMPLOYEE DOSSIER //",
+	"fr": "// DOSSIER EMPLOYÉ //",
+	"it": "// DOSSIER DIPENDENTE //",
+	"es": "// EXPEDIENTE EMPLEADO //",
+}
 
 
 func _refresh_loc() -> void:
 	if not Loc:
 		return
-	var title := get_node_or_null("Modal/VBox/Title")
-	if title:
-		title.text = "// %s //" % Loc.t("HUD_PAUSE")
-	var resume_btn := get_node_or_null("Modal/VBox/ResumeButton")
-	if resume_btn:
-		resume_btn.text = Loc.t("HUD_RESUME")
-	var restart_btn := get_node_or_null("Modal/VBox/RestartButton")
-	if restart_btn:
-		restart_btn.text = Loc.t("PAUSE_RESTART")
-	var options_btn := get_node_or_null("Modal/VBox/OptionsButton")
-	if options_btn:
-		options_btn.text = Loc.t("HUD_OPTIONS")
-	var quit_btn := get_node_or_null("Modal/VBox/QuitButton")
-	if quit_btn:
-		quit_btn.text = Loc.t("PAUSE_QUIT_MENU")
-	var quit_desktop_btn := get_node_or_null("Modal/VBox/QuitDesktopButton")
-	if quit_desktop_btn:
-		quit_desktop_btn.text = Loc.t("MENU_QUIT")
+	var lang: String = Loc.get_language()
+	if _title_lbl:
+		_title_lbl.text = "// %s //" % Loc.t("HUD_PAUSE")
+	var actions_hdr := get_node_or_null("%ActionsHeader") as Label
+	if actions_hdr:
+		actions_hdr.text = str(_ACTIONS_HEADER_LOC.get(lang, _ACTIONS_HEADER_LOC["en"]))
+	var dossier_hdr := get_node_or_null("%DossierHeader") as Label
+	if dossier_hdr:
+		dossier_hdr.text = str(_DOSSIER_HEADER_LOC.get(lang, _DOSSIER_HEADER_LOC["en"]))
+	if _resume_btn:
+		_resume_btn.text = Loc.t("HUD_RESUME")
+	if _restart_btn:
+		_restart_btn.text = Loc.t("PAUSE_RESTART")
+	if _options_btn:
+		_options_btn.text = Loc.t("HUD_OPTIONS")
+	if _quit_btn:
+		_quit_btn.text = Loc.t("PAUSE_QUIT_MENU")
+	if _quit_desktop_btn:
+		_quit_desktop_btn.text = Loc.t("MENU_QUIT")
 
 
 func _on_pause_toggled(is_paused: bool) -> void:
@@ -206,6 +281,9 @@ func _on_pause_toggled(is_paused: bool) -> void:
 	if is_paused:
 		_update_stats()
 		_update_char_stats()
+		_update_context_and_weapons()
+		if _resume_btn:
+			_resume_btn.grab_focus()
 
 
 ## _input statt _unhandled_input: wenn das Menue offen ist, schluckt Godot's GUI ESC als
@@ -218,23 +296,49 @@ func _input(event: InputEvent) -> void:
 	## das Spiel hinter dem offenen Options-Screen resumen (MMCOptions schließt selbst).
 	if OptionsMenu and OptionsMenu.visible:
 		return
+	if _active_confirm_dialog != null and is_instance_valid(_active_confirm_dialog) and _active_confirm_dialog.visible:
+		return
 	if event.is_action_pressed(&"pause"):
 		_on_resume_pressed()
 		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and not _ordered_buttons.is_empty():
+		var key_event := event as InputEventKey
+		var step := 0
+		if key_event.keycode == KEY_W or key_event.physical_keycode == KEY_W or key_event.keycode == KEY_UP:
+			step = -1
+		elif key_event.keycode == KEY_S or key_event.physical_keycode == KEY_S or key_event.keycode == KEY_DOWN:
+			step = 1
+		elif key_event.keycode == KEY_SPACE or key_event.keycode == KEY_ENTER or key_event.keycode == KEY_KP_ENTER:
+			var focused := get_viewport().gui_get_focus_owner()
+			if focused is Button and _ordered_buttons.has(focused):
+				(focused as Button).emit_signal("pressed")
+				get_viewport().set_input_as_handled()
+			return
+		if step != 0:
+			var focused := get_viewport().gui_get_focus_owner()
+			var idx := _ordered_buttons.find(focused)
+			if idx < 0:
+				idx = 0
+			else:
+				idx = (idx + step + _ordered_buttons.size()) % _ordered_buttons.size()
+			_ordered_buttons[idx].grab_focus()
+			get_viewport().set_input_as_handled()
 
 
 func _show_pause() -> void:
 	visible = true
 	if GameManager:
 		GameManager.pause_game()
-	var resume_btn := get_node_or_null("Modal/VBox/ResumeButton")
-	if resume_btn:
-		resume_btn.grab_focus()
+	_update_stats()
+	_update_char_stats()
+	_update_context_and_weapons()
+	if _resume_btn:
+		_resume_btn.grab_focus()
 
 
 func _update_stats() -> void:
-	var stats_label: Label = get_node_or_null("Modal/VBox/StatsLabel")
-	if stats_label == null or not RunManager:
+	if _stats_label == null or not RunManager:
 		return
 	var stats := RunManager.get_run_stats()
 	var total_secs := int(stats.get("time_seconds", 0.0))
@@ -246,7 +350,88 @@ func _update_stats() -> void:
 	var t_time := Loc.t("HUD_TIME") if Loc else "ZEIT"
 	var t_kills := Loc.t("HUD_KILLS") if Loc else "KILLS"
 	var t_level := Loc.t("HUD_LEVEL") if Loc else "LEVEL"
-	stats_label.text = "%s  %02d:%02d\n%s  %d\n%s  %d" % [t_time, mins, secs, t_kills, kills, t_level, level]
+	_stats_label.text = "%s %02d:%02d   |   %s %d   |   %s %d" % [t_time, mins, secs, t_kills, kills, t_level, level]
+
+
+func _update_context_and_weapons() -> void:
+	var char_name := "—"
+	if GameManager and GameManager.selected_character != null:
+		char_name = GameManager.selected_character.character_name.to_upper()
+	var biome_name := ""
+	if RunManager and RunManager.has_method("get_current_arena_name"):
+		biome_name = RunManager.get_current_arena_name().to_upper()
+
+	if _char_tag_lbl:
+		_char_tag_lbl.text = "ID: %s" % char_name
+	if _context_lbl:
+		if not biome_name.is_empty():
+			_context_lbl.text = "● SYSTEM HALTED  ·  %s  ·  %s" % [char_name, biome_name]
+		else:
+			_context_lbl.text = "● SYSTEM HALTED  ·  %s" % char_name
+
+	if not _weapons_row:
+		return
+	for child: Node in _weapons_row.get_children():
+		child.queue_free()
+
+	var weapon_ids: Array[StringName] = []
+	var player: Node = get_tree().get_first_node_in_group("player")
+	if player:
+		var wm := player.get_node_or_null("WeaponManager")
+		if wm and wm.has_method("get_weapon_ids"):
+			weapon_ids = wm.get_weapon_ids()
+	if weapon_ids.is_empty() and RunManager and not RunManager.saved_weapon_ids.is_empty():
+		for wid in RunManager.saved_weapon_ids:
+			weapon_ids.append(StringName(wid))
+
+	_weapons_row.visible = not weapon_ids.is_empty()
+	for wid: StringName in weapon_ids:
+		var wdata: WeaponData = _weapon_by_id.get(str(wid), null) as WeaponData
+		var chip := PanelContainer.new()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.06, 0.095, 0.145, 0.92)
+		sb.border_color = Color(1.0, 0.549, 0.0, 0.55)
+		sb.set_border_width_all(1)
+		sb.content_margin_left = 6.0
+		sb.content_margin_right = 10.0
+		sb.content_margin_top = 4.0
+		sb.content_margin_bottom = 4.0
+		chip.add_theme_stylebox_override("panel", sb)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		chip.add_child(row)
+
+		var w_icon: Texture2D = null
+		var w_title: String = str(wid)
+		if wdata != null:
+			var view := CardView.from_weapon(wdata)
+			w_icon = view.icon if (view != null and view.icon != null) else wdata.icon
+			var fallback_title: String = view.title_fallback if (view != null and not view.title_fallback.is_empty()) else wdata.weapon_name
+			if view != null and not view.title_key.is_empty() and Loc:
+				var tr_title: String = Loc.t(view.title_key)
+				w_title = fallback_title if tr_title == view.title_key else tr_title
+			else:
+				w_title = fallback_title
+
+		if w_icon != null:
+			var icon := TextureRect.new()
+			icon.texture = w_icon
+			icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			icon.custom_minimum_size = Vector2(28, 28)
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			row.add_child(icon)
+
+		var wlbl := Label.new()
+		wlbl.text = w_title.to_upper()
+		wlbl.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL)
+		wlbl.add_theme_font_size_override("font_size", 12)
+		wlbl.add_theme_color_override("font_color", PixelMenuStyle.COL_AMBER_BRIGHT)
+		wlbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(wlbl)
+
+		_weapons_row.add_child(chip)
 
 
 func _update_char_stats() -> void:
@@ -267,6 +452,12 @@ func _update_char_stats() -> void:
 			hp_max     = hc.max_hp
 
 	_set_stat("stat_hp",        _fmt_hp(hp_current, hp_max))
+	if _stat_value_labels.has("stat_hp"):
+		var hp_lbl := _stat_value_labels["stat_hp"] as Label
+		var hp_ratio := hp_current / maxf(hp_max, 1.0)
+		var hp_col := PixelMenuStyle.COL_GREEN if hp_ratio > 0.5 else (PixelMenuStyle.COL_AMBER_BRIGHT if hp_ratio > 0.25 else PixelMenuStyle.COL_DANGER)
+		hp_lbl.add_theme_color_override("font_color", hp_col)
+
 	_set_stat("stat_armor",     "%d" % int(stats.get_effective_armor()) if stats else "—")
 	_set_stat("stat_dodge",     _fmt_pct(minf(stats.dodge_chance, 1.0)) if stats else "—")
 	_set_stat("stat_dmg",       "%.1f" % stats.get_effective_damage() if stats else "—")
@@ -346,9 +537,12 @@ func _on_quit_to_menu_pressed() -> void:
 	dlg.dialog_text = Loc.t("PAUSE_QUIT_MENU_CONFIRM") if Loc else "Current run progress will be lost."
 	dlg.ok_button_text = Loc.t("PAUSE_QUIT_CONFIRM_OK") if Loc else "Quit"
 	dlg.cancel_button_text = Loc.t("UI_CANCEL") if Loc else "Cancel"
+	PixelMenuStyle.apply_pixel_dialog_theme(dlg)
 	add_child(dlg)
+	_active_confirm_dialog = dlg
 	dlg.popup_centered()
 	dlg.confirmed.connect(func() -> void:
+		_active_confirm_dialog = null
 		visible = false
 		if RunManager:
 			RunManager.end_run()
@@ -356,8 +550,13 @@ func _on_quit_to_menu_pressed() -> void:
 			GameManager.resume_game()
 			GameManager.quit_to_main_menu()
 	)
-	dlg.canceled.connect(dlg.queue_free)
-	dlg.close_requested.connect(dlg.queue_free)
+	var cleanup := func() -> void:
+		if _active_confirm_dialog == dlg:
+			_active_confirm_dialog = null
+		dlg.queue_free()
+	dlg.canceled.connect(cleanup)
+	dlg.close_requested.connect(cleanup)
+
 
 func _on_quit_game_pressed() -> void:
 	if SFX: SFX.play("menu_select", -5.0)
@@ -366,12 +565,19 @@ func _on_quit_game_pressed() -> void:
 	dlg.dialog_text = Loc.t("PAUSE_QUIT_DESKTOP_CONFIRM") if Loc else "Current run progress will be lost."
 	dlg.ok_button_text = Loc.t("PAUSE_QUIT_CONFIRM_OK") if Loc else "Quit"
 	dlg.cancel_button_text = Loc.t("UI_CANCEL") if Loc else "Cancel"
+	PixelMenuStyle.apply_pixel_dialog_theme(dlg)
 	add_child(dlg)
+	_active_confirm_dialog = dlg
 	dlg.popup_centered()
 	dlg.confirmed.connect(func() -> void:
+		_active_confirm_dialog = null
 		if GameManager:
 			GameManager.resume_game()
 		get_tree().quit()
 	)
-	dlg.canceled.connect(dlg.queue_free)
-	dlg.close_requested.connect(dlg.queue_free)
+	var cleanup := func() -> void:
+		if _active_confirm_dialog == dlg:
+			_active_confirm_dialog = null
+		dlg.queue_free()
+	dlg.canceled.connect(cleanup)
+	dlg.close_requested.connect(cleanup)

@@ -135,6 +135,29 @@ inklusive gebackener Böden, 3/4-Wände, gebackener Props und Live-Animationen f
     Arena an (XP, Meatcoins, Heilung, Redacted Files, weitere Magnete) inkl. Dual-Ring-Cyan-Schockwelle und SFX.
   - Automatisierte Verifikation `tests/pickups/test_pickup_stability_and_magnet.tscn` (`39 passed / 0 failed`),
     gesamt alle 9 Suiten **833 passed / 0 failed**, plus 3 Live-Vulkan-Screenshots in `docs/pickups_magnet_v0.4/`.
+- **Neues Pixelart-Hauptmenü & 2-Spalten-Pixelart-Pause-Menü (passend zum MEAT-CORP-Setting):**
+  - **Gemeinsames Pixelart-Terminal-System (`scripts/ui/pixel_menu_style.gd`, `assets/ui/pixel_menu/`):**
+    14 handgepixelte 3×-skalierte 9-Slice-UI-Sprites (`panel_terminal`, `panel_inset`, `panel_badge_amber/cyan`,
+    `header_hazard_strip`, sowie Normal/Hover-Button-Varianten in Amber, Cyan, Grün, `UITheme.DANGER` & Disabled),
+    `TEXTURE_FILTER_NEAREST`, `silkscreen_bold/regular` + `jetbrainsmono` und nicht-mutierender `>`-Fokus-Cursor.
+  - **Hauptmenü (`scenes/ui/main_menu.tscn`, `scripts/ui/main_menu_controller.gd`, `scripts/ui/menu_pixel_atmosphere.gd`):**
+    Neuer `640×360` Hi-Bit-Pixelart-Hintergrund (`menu_bg_pixel.png` im v0.4-PUSS-Shop-Stil: dunkle linke Stahlwand
+    für maximale UI-Lesbarkeit + regennasses MEAT-CORP-Nachtbüro mit Skyline, Neon-Schild, Schreibtisch, CRT-Monitor,
+    warmer Bernstein-Lampe, Kaffeetasse & Pflanze), neues freigestelltes Pixelart-Logo (`menu_logo_pixel.png`),
+    subtile `Reduced-Motion`-fähige Pixel-Atmosphäre (Pixel-Regen im Fenster, nahtloses radiales Neon-/Lampen-Atmen,
+    CRT-Scanline, Kaffeedampf, Schaltkasten-LEDs), Pixel-Terminal-Rahmen mit Hazard-Strip & `● ONLINE`-Status,
+    Amber-`MeatCoins`-Badge mit Coin-Icon, Best-Run-Pixel-Terminal, `Save-Verwaltung`-Badge und volle `W`/`S`/Pfeile +
+    `Space`/`Enter`-Navigation über alle 6 Buttons in allen 5 Sprachen.
+  - **2-Spalten-Pixel-Terminal Pause-Menü (`scenes/ui/pause_menu.tscn`, `scripts/ui/pause_menu_controller.gd`):**
+    Komplett neu strukturiert — durchgehende Kopfzeile (`// PAUSE //`, Charakter + aktuelles Biom, Live-Ticker-Badge
+    `ZEIT | KILLS | LEVEL`), linke Spalte mit Pixel-Aktionsbuttons (`WEITER` in Signal-Grün, `NEUSTART`, `OPTIONEN`,
+    `HAUPTMENÜ`, `BEENDEN` in `UITheme.DANGER`), rechte eingelassene CRT-Mitarbeiterakte mit aktiven Waffen-Chips
+    (inkl. Pixelart-Waffen-Icons via `CardView.from_weapon()`) und allen 11 Charakter-Stats im 2-Spalten-Grid;
+    pixel-gestylte `ConfirmationDialog`-Fenster (`SWARM-BUG-65`), `OptionsMenu`-ESC-Guard (`SWARM-BUG-20`), volle
+    `W`/`S` + `Space`/`Enter` + `ESC`-Navigation und 5-Sprachen-Support.
+  - Automatisierte Verifikation `tests/ui/test_pixel_menus.tscn` (`58 passed / 0 failed`), gesamt alle 10 Godot-Suiten
+    **891 passed / 0 failed** + 3/3 `pytest`-Menü-Regressionschecks, plus 4 Live-Vulkan-Screenshots in
+    `docs/pixel_menus_v0.4/`.
 
 ### Changed
 

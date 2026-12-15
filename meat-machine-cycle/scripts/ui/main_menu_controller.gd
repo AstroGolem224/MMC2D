@@ -1,9 +1,7 @@
-## Hauptmenue: Meta-Hub, Run-Start, Optionen, Credits, Quit.
-## Layout: Links ausgerichtet (10% vom linken Rand), vertikal zentriert.
-## 4 Hauptbuttons + sekundaere Links unten.
+## Hauptmenue: Meta-Hub, Run-Start, Koop, Shop, Optionen, Credits, Quit.
+## Pixelart-Terminal-Design (MMC2D v0.4) ueber dem MEAT-CORP-Nachtbuero.
+## Volle Maus-, Tastatur- (W/S, Pfeile, Space/Enter) und Gamepad-Steuerung.
 extends Control
-
-const PIXEL_FONT := preload("res://assets/fonts/iceland_regular.ttf")
 
 const _CHEAT_COINS_CODE: String = "give5000"
 const _CHEAT_COINS_AMOUNT: int   = 5000
@@ -11,11 +9,20 @@ const _CHEAT_COINS_AMOUNT: int   = 5000
 var CHARACTERS: Array[CharacterData]:
 	get: return ArenaBootstrap.ALL_CHARACTER_DATA
 
-@onready var coins_label: Label = $CoinsLabel
+@onready var coins_label: Label = %CoinsLabel
+@onready var _title_image: TextureRect = $TitleImage
+@onready var _version_label: Label = %VersionLabel
+@onready var _coins_badge: PanelContainer = %CoinsBadge
+
 var _best_run_labels: Dictionary = {}
 var _menu_buttons: Dictionary = {}
+var _ordered_buttons: Array[Button] = []
 var _cheat_buffer: String = ""
 var _ui_root: Control = null
+var _save_mgmt_btn: Button = null
+var _nav_hint_label: Label = null
+var _logo_bob_time: float = 0.0
+var _logo_base_offset_top: float = 0.0
 
 
 func _ready() -> void:
@@ -28,33 +35,143 @@ func _ready() -> void:
 	# Beim Verlassen (_exit_tree) wieder an, sofern das User-Setting es erlaubt.
 	if MMCFxOverlay and MMCFxOverlay.has_method("set_menu_mode"):
 		MMCFxOverlay.set_menu_mode(true)
+
+	_apply_pixelart_styling()
 	_update_coins()
+	_update_version_label()
 	_build_best_run_panel()
 	if Loc:
 		Loc.language_changed.connect(_on_language_changed)
-	var new_run_btn := get_node_or_null("MenuContainer/VBox/NewRunButton")
-	if new_run_btn:
-		new_run_btn.grab_focus()
+
 	_setup_menu_button_texts()
+	_wire_focus_chain()
 	_connect_menu_sfx()
-	var version_str: String = ProjectSettings.get_setting("application/config/version", "dev")
-	var ver_lbl := Label.new()
-	ver_lbl.set("layout_mode", 1)
-	ver_lbl.anchor_left = 0.0
-	ver_lbl.anchor_top = 1.0
-	ver_lbl.anchor_right = 0.0
-	ver_lbl.anchor_bottom = 1.0
-	ver_lbl.offset_left = 10.0
-	ver_lbl.offset_top = -28.0
-	ver_lbl.offset_right = 200.0
-	ver_lbl.offset_bottom = -8.0
-	ver_lbl.text = "v" + version_str
-	ver_lbl.add_theme_font_override("font", PIXEL_FONT)
-	ver_lbl.add_theme_font_size_override("font_size", 12)
-	ver_lbl.add_theme_color_override("font_color", Color(0.4, 0.4, 0.5, 0.6))
-	add_child(ver_lbl)
 	_setup_save_mgmt_link()
 	_setup_16_9_wrapper()
+
+	if _title_image:
+		_logo_base_offset_top = _title_image.offset_top
+
+	var new_run_btn := _get_menu_button("NewRunButton")
+	if new_run_btn:
+		new_run_btn.grab_focus()
+
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(_title_image):
+		return
+	if SettingsManager and SettingsManager.has_method("get_reduced_motion") and SettingsManager.get_reduced_motion():
+		return
+	_logo_bob_time += delta
+	_title_image.offset_top = _logo_base_offset_top + roundf(sin(_logo_bob_time * 1.6) * 3.0)
+
+
+func _get_menu_button(btn_name: String) -> Button:
+	var root: Node = _ui_root if _ui_root != null else self
+	return root.get_node_or_null("MenuContainer/VBox/" + btn_name) as Button
+
+
+func _apply_pixelart_styling() -> void:
+	var menu_panel := get_node_or_null("MenuContainer") as PanelContainer
+	if menu_panel:
+		menu_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		menu_panel.add_theme_stylebox_override("panel", PixelMenuStyle.make_terminal_panel(22.0, 18.0))
+
+	var vbox := get_node_or_null("MenuContainer/VBox") as VBoxContainer
+	if vbox:
+		# Industrielle Kopfzeile (Hazard-Strip + Terminal-Tag) ganz oben im MenuContainer
+		var header_wrap := VBoxContainer.new()
+		header_wrap.name = "TerminalHeaderWrap"
+		header_wrap.add_theme_constant_override("separation", 6)
+		header_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+		var hazard := PixelMenuStyle.make_hazard_bar(10.0)
+		header_wrap.add_child(hazard)
+
+		var hrow := HBoxContainer.new()
+		hrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var tag := Label.new()
+		tag.text = "// MEAT CORP · TERMINAL //"
+		tag.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL)
+		tag.add_theme_font_size_override("font_size", 14)
+		tag.add_theme_color_override("font_color", PixelMenuStyle.COL_AMBER_BRIGHT)
+		tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hrow.add_child(tag)
+
+		var status_lbl := Label.new()
+		status_lbl.text = "● ONLINE"
+		status_lbl.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL)
+		status_lbl.add_theme_font_size_override("font_size", 13)
+		status_lbl.add_theme_color_override("font_color", PixelMenuStyle.COL_GREEN)
+		hrow.add_child(status_lbl)
+
+		header_wrap.add_child(hrow)
+		header_wrap.add_child(PixelMenuStyle.make_pixel_divider(Color(0.153, 0.898, 1.0, 0.32)))
+
+		vbox.add_child(header_wrap)
+		vbox.move_child(header_wrap, 0)
+
+		# Dezenter Divider im QuitSpacer
+		var spacer := vbox.get_node_or_null("QuitSpacer") as Control
+		if spacer:
+			var div := PixelMenuStyle.make_pixel_divider(Color(1.0, 0.168, 0.352, 0.35))
+			div.set_anchors_and_offsets_preset(Control.PRESET_HCENTER_WIDE)
+			div.anchor_top = 0.5
+			div.anchor_bottom = 0.5
+			div.offset_top = -1.0
+			div.offset_bottom = 1.0
+			spacer.add_child(div)
+
+		# Tastatur-Hinweis unten im Terminal
+		_nav_hint_label = Label.new()
+		_nav_hint_label.name = "NavHint"
+		_nav_hint_label.text = "[W/S]  ·  [SPACE / ENTER]"
+		_nav_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_nav_hint_label.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL)
+		_nav_hint_label.add_theme_font_size_override("font_size", 13)
+		_nav_hint_label.add_theme_color_override("font_color", PixelMenuStyle.COL_STEEL_DIM)
+		vbox.add_child(_nav_hint_label)
+
+	# Pixelart 9-Slice Buttons
+	var style_map: Array = [
+		["NewRunButton",  &"amber",  22, 68.0],
+		["CoopButton",    &"cyan",   20, 56.0],
+		["ShopButton",    &"cyan",   20, 56.0],
+		["OptionsButton", &"cyan",   20, 56.0],
+		["CreditsButton", &"cyan",   20, 56.0],
+		["QuitButton",    &"danger", 20, 56.0],
+	]
+	_ordered_buttons.clear()
+	for entry: Array in style_map:
+		var btn := get_node_or_null("MenuContainer/VBox/" + str(entry[0])) as Button
+		if btn:
+			PixelMenuStyle.apply_pixel_button(btn, entry[1] as StringName, int(entry[2]), float(entry[3]))
+			_ordered_buttons.append(btn)
+
+	# MeatCoins-Badge unten links
+	if _coins_badge:
+		_coins_badge.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_coins_badge.add_theme_stylebox_override("panel", PixelMenuStyle.make_badge_panel(true, 22.0, 16.0, 6.0))
+
+
+func _wire_focus_chain() -> void:
+	var n: int = _ordered_buttons.size()
+	if n == 0:
+		return
+	for i: int in range(n):
+		var btn: Button = _ordered_buttons[i]
+		var prev_btn: Button = _ordered_buttons[(i - 1 + n) % n]
+		var next_btn: Button = _ordered_buttons[(i + 1) % n]
+		btn.focus_neighbor_top = btn.get_path_to(prev_btn)
+		btn.focus_neighbor_bottom = btn.get_path_to(next_btn)
+		btn.focus_previous = btn.get_path_to(prev_btn)
+		btn.focus_next = btn.get_path_to(next_btn)
+
+
+func _update_version_label() -> void:
+	var version_str: String = ProjectSettings.get_setting("application/config/version", "0.4")
+	if _version_label:
+		_version_label.text = "BUILD v" + version_str
 
 
 func _setup_16_9_wrapper() -> void:
@@ -69,6 +186,7 @@ func _setup_16_9_wrapper() -> void:
 	arc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(arc)
 	_ui_root = Control.new()
+	_ui_root.name = "UIRoot"
 	arc.add_child(_ui_root)
 	for child: Node in get_children().duplicate():
 		if child != lb and child != arc:
@@ -76,29 +194,39 @@ func _setup_16_9_wrapper() -> void:
 	move_child(lb, 0)
 
 
-## SAVE-T3: schlichter Textlink unten rechts -> oeffnet das Save-Verwaltungs-Panel.
+## SAVE-T3: kompakter Pixelart-Button unten rechts -> oeffnet das Save-Verwaltungs-Panel.
 func _setup_save_mgmt_link() -> void:
-	var link := LinkButton.new()
-	link.text = Loc.t("MENU_SAVE_MGMT") if Loc else "SAVE-VERWALTUNG"
-	link.set("layout_mode", 1)
-	link.anchor_left = 1.0
-	link.anchor_top = 1.0
-	link.anchor_right = 1.0
-	link.anchor_bottom = 1.0
-	link.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	link.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	# Content-Groesse, in der unteren rechten Ecke verankert (waechst nach links/oben).
-	link.offset_left = -16.0
-	link.offset_top = -32.0
-	link.offset_right = -16.0
-	link.offset_bottom = -10.0
-	link.add_theme_font_override("font", PIXEL_FONT)
-	link.add_theme_font_size_override("font_size", 16)
-	link.add_theme_color_override("font_color", Color(0.55, 0.78, 0.85, 0.75))
-	link.add_theme_color_override("font_hover_color", Color(0.051, 0.910, 0.961, 1.0))
-	link.add_theme_color_override("font_focus_color", Color(0.051, 0.910, 0.961, 1.0))
-	link.pressed.connect(_on_save_mgmt_pressed)
-	add_child(link)
+	var btn := Button.new()
+	btn.name = "SaveMgmtButton"
+	btn.text = Loc.t("MENU_SAVE_MGMT") if Loc else "SAVE-VERWALTUNG"
+	btn.set("layout_mode", 1)
+	btn.anchor_left = 1.0
+	btn.anchor_top = 1.0
+	btn.anchor_right = 1.0
+	btn.anchor_bottom = 1.0
+	btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	btn.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	btn.offset_left = -280.0
+	btn.offset_top = -54.0
+	btn.offset_right = -24.0
+	btn.offset_bottom = -16.0
+	btn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL)
+	btn.add_theme_font_size_override("font_size", 13)
+	btn.add_theme_color_override("font_color", PixelMenuStyle.COL_STEEL_DIM)
+	btn.add_theme_color_override("font_hover_color", PixelMenuStyle.COL_CYAN)
+	btn.add_theme_color_override("font_focus_color", PixelMenuStyle.COL_CYAN)
+	btn.add_theme_color_override("font_pressed_color", Color.WHITE)
+	var sb_n := PixelMenuStyle.make_badge_panel(false, 20.0, 14.0, 6.0)
+	var sb_h := PixelMenuStyle.make_button_style(PixelMenuStyle.TEX_BTN_CYAN_H, 22.0, 14.0, 6.0)
+	btn.add_theme_stylebox_override("normal", sb_n)
+	btn.add_theme_stylebox_override("hover", sb_h)
+	btn.add_theme_stylebox_override("focus", sb_h)
+	btn.add_theme_stylebox_override("pressed", sb_h)
+	btn.pressed.connect(_on_save_mgmt_pressed)
+	add_child(btn)
+	_save_mgmt_btn = btn
 
 
 func _on_save_mgmt_pressed() -> void:
@@ -113,6 +241,8 @@ func _on_save_mgmt_pressed() -> void:
 
 func _on_language_changed(_lang: String) -> void:
 	_update_coins()
+	if is_instance_valid(_save_mgmt_btn):
+		_save_mgmt_btn.text = Loc.t("MENU_SAVE_MGMT") if Loc else "SAVE-VERWALTUNG"
 	for key: String in _best_run_labels:
 		var lbl: Label = _best_run_labels[key]
 		if not is_instance_valid(lbl):
@@ -178,37 +308,26 @@ func _build_best_run_panel() -> void:
 	var has_damage := MetaProgression.best_damage > 0.0
 
 	var panel := PanelContainer.new()
+	panel.name = "BestRunPanel"
+	panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	panel.set("layout_mode", 1)
 	panel.anchor_left = 1.0
 	panel.anchor_top = 1.0
 	panel.anchor_right = 1.0
 	panel.anchor_bottom = 1.0
-	panel.offset_left = -300.0
-	var base_height: float = 220.0 if has_best else 120.0
+	panel.offset_left = -356.0
+	var base_height: float = 264.0 if has_best else 156.0
 	if has_best and has_endless:
-		base_height += 26.0
+		base_height += 24.0
 	if has_best and has_damage:
-		base_height += 26.0
-	panel.offset_top = -base_height
-	panel.offset_right = -12.0
-	# Untere Zeile fuer den Save-Verwaltungs-Link freihalten (SAVE-T3).
-	panel.offset_bottom = -40.0
+		base_height += 24.0
+	panel.offset_top = -(base_height + 64.0)
+	panel.offset_right = -24.0
+	panel.offset_bottom = -64.0
 	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.03, 0.05, 0.09, 0.93)
-	bg.border_color = Color(0.051, 0.910, 0.961, 0.65)
-	bg.set_border_width_all(1)
-	bg.set_corner_radius_all(4)
-	bg.shadow_color = Color(0, 0, 0, 0.5)
-	bg.shadow_size = 6
-	bg.content_margin_left = 14.0
-	bg.content_margin_right = 14.0
-	bg.content_margin_top = 10.0
-	bg.content_margin_bottom = 10.0
-	panel.add_theme_stylebox_override("panel", bg)
+	panel.add_theme_stylebox_override("panel", PixelMenuStyle.make_terminal_panel(18.0, 14.0))
 	add_child(panel)
-	move_child(panel, get_child_count() - 2)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 5)
@@ -216,97 +335,137 @@ func _build_best_run_panel() -> void:
 
 	if has_best:
 		var header := Label.new()
-		header.add_theme_font_override("font", PIXEL_FONT)
-		header.add_theme_font_size_override("font_size", 14)
-		header.add_theme_color_override("font_color", Color(0.051, 0.910, 0.961, 0.9))
+		header.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL_BOLD)
+		header.add_theme_font_size_override("font_size", 13)
+		header.add_theme_color_override("font_color", PixelMenuStyle.COL_CYAN)
 		header.text = Loc.t("MENU_BEST_RUN") if Loc else "// BEST RUN //"
 		_best_run_labels["header"] = header
 		vbox.add_child(header)
 
-		var kills_lbl := Label.new()
-		kills_lbl.add_theme_font_override("font", PIXEL_FONT)
-		kills_lbl.add_theme_font_size_override("font_size", 18)
-		kills_lbl.add_theme_color_override("font_color", Color(0.85, 0.85, 0.92, 0.9))
-		kills_lbl.text = "%s  %d" % [Loc.t("MENU_BEST_KILLS") if Loc else "ELIMINIERUNGEN", MetaProgression.best_kills]
+		var kills_lbl := _make_stat_line(
+			"%s  %d" % [Loc.t("MENU_BEST_KILLS") if Loc else "ELIMINIERUNGEN", MetaProgression.best_kills],
+			PixelMenuStyle.COL_PAPER,
+		)
 		_best_run_labels["kills"] = kills_lbl
 		vbox.add_child(kills_lbl)
 
-		var level_lbl := Label.new()
-		level_lbl.add_theme_font_override("font", PIXEL_FONT)
-		level_lbl.add_theme_font_size_override("font_size", 18)
-		level_lbl.add_theme_color_override("font_color", Color(0.85, 0.85, 0.92, 0.9))
-		level_lbl.text = "%s  %02d" % [Loc.t("MENU_BEST_LEVEL") if Loc else "LEVEL ERREICHT", MetaProgression.best_level]
+		var level_lbl := _make_stat_line(
+			"%s  %02d" % [Loc.t("MENU_BEST_LEVEL") if Loc else "LEVEL ERREICHT", MetaProgression.best_level],
+			PixelMenuStyle.COL_PAPER,
+		)
 		_best_run_labels["level"] = level_lbl
 		vbox.add_child(level_lbl)
 
 		if has_damage:
-			var damage_lbl := Label.new()
-			damage_lbl.add_theme_font_override("font", PIXEL_FONT)
-			damage_lbl.add_theme_font_size_override("font_size", 18)
-			damage_lbl.add_theme_color_override("font_color", Color(0.85, 0.85, 0.92, 0.9))
-			damage_lbl.text = "%s  %d" % [Loc.t("MENU_BEST_DAMAGE") if Loc else "BESTER SCHADEN", int(MetaProgression.best_damage)]
+			var damage_lbl := _make_stat_line(
+				"%s  %d" % [Loc.t("MENU_BEST_DAMAGE") if Loc else "BESTER SCHADEN", int(MetaProgression.best_damage)],
+				PixelMenuStyle.COL_PAPER,
+			)
 			_best_run_labels["damage"] = damage_lbl
 			vbox.add_child(damage_lbl)
 
 		if MetaProgression.best_run_time > 0.0:
 			var t := int(MetaProgression.best_run_time)
-			var time_lbl := Label.new()
-			time_lbl.add_theme_font_override("font", PIXEL_FONT)
-			time_lbl.add_theme_font_size_override("font_size", 18)
-			time_lbl.add_theme_color_override("font_color", Color(0.788, 0.592, 0.165, 0.9))
 			@warning_ignore("integer_division")
-			time_lbl.text = "%s  %d:%02d" % [Loc.t("MENU_BEST_CLEAR") if Loc else "FULL CLEAR", t / 60, t % 60]
+			var time_lbl := _make_stat_line(
+				"%s  %d:%02d" % [Loc.t("MENU_BEST_CLEAR") if Loc else "FULL CLEAR", t / 60, t % 60],
+				PixelMenuStyle.COL_AMBER_BRIGHT,
+			)
 			_best_run_labels["time"] = time_lbl
 			vbox.add_child(time_lbl)
 
 		if MetaProgression.best_endless_waves > 0:
-			var endless_lbl := Label.new()
-			endless_lbl.add_theme_font_override("font", PIXEL_FONT)
-			endless_lbl.add_theme_font_size_override("font_size", 18)
-			endless_lbl.add_theme_color_override("font_color", Color(1.0, 0.5, 0.0, 0.9))
-			endless_lbl.text = "%s  %d" % [Loc.t("MENU_BEST_ENDLESS") if Loc else "ENDLOS-WELLEN", MetaProgression.best_endless_waves]
+			var endless_lbl := _make_stat_line(
+				"%s  %d" % [Loc.t("MENU_BEST_ENDLESS") if Loc else "ENDLOS-WELLEN", MetaProgression.best_endless_waves],
+				PixelMenuStyle.COL_AMBER,
+			)
 			_best_run_labels["endless"] = endless_lbl
 			vbox.add_child(endless_lbl)
 
-		var sep := HSeparator.new()
-		sep.add_theme_color_override("color", Color(0.051, 0.910, 0.961, 0.15))
-		sep.add_theme_constant_override("separation", 6)
-		vbox.add_child(sep)
+		vbox.add_child(PixelMenuStyle.make_pixel_divider(Color(0.153, 0.898, 1.0, 0.22)))
 
 	if has_lifetime:
 		var lt_header := Label.new()
-		lt_header.add_theme_font_override("font", PIXEL_FONT)
-		lt_header.add_theme_font_size_override("font_size", 14)
-		lt_header.add_theme_color_override("font_color", Color(0.788, 0.592, 0.165, 0.65))
+		lt_header.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL_BOLD)
+		lt_header.add_theme_font_size_override("font_size", 12)
+		lt_header.add_theme_color_override("font_color", PixelMenuStyle.COL_AMBER_BRIGHT)
 		lt_header.text = Loc.t("MENU_TOTAL") if Loc else "// GESAMT //"
 		_best_run_labels["lt_header"] = lt_header
 		vbox.add_child(lt_header)
 
-		var runs_lbl := Label.new()
-		runs_lbl.add_theme_font_override("font", PIXEL_FONT)
-		runs_lbl.add_theme_font_size_override("font_size", 16)
-		runs_lbl.add_theme_color_override("font_color", Color(0.65, 0.65, 0.70, 0.85))
-		runs_lbl.text = "%s  %d" % [Loc.t("MENU_RUNS") if Loc else "RUNS", MetaProgression.runs_completed]
+		var runs_lbl := _make_stat_line(
+			"%s  %d" % [Loc.t("MENU_RUNS") if Loc else "RUNS", MetaProgression.runs_completed],
+			PixelMenuStyle.COL_STEEL_DIM,
+			14,
+		)
 		_best_run_labels["runs"] = runs_lbl
 		vbox.add_child(runs_lbl)
 
-		var total_kills_lbl := Label.new()
-		total_kills_lbl.add_theme_font_override("font", PIXEL_FONT)
-		total_kills_lbl.add_theme_font_size_override("font_size", 16)
-		total_kills_lbl.add_theme_color_override("font_color", Color(0.65, 0.65, 0.70, 0.85))
-		total_kills_lbl.text = "%s  %d" % [Loc.t("MENU_TOTAL_KILLS") if Loc else "KILLS GESAMT", MetaProgression.total_kills_all_time]
+		var total_kills_lbl := _make_stat_line(
+			"%s  %d" % [Loc.t("MENU_TOTAL_KILLS") if Loc else "KILLS GESAMT", MetaProgression.total_kills_all_time],
+			PixelMenuStyle.COL_STEEL_DIM,
+			14,
+		)
 		_best_run_labels["total_kills"] = total_kills_lbl
 		vbox.add_child(total_kills_lbl)
 
 		var total_time_s := int(MetaProgression.total_playtime_seconds)
-		var total_time_lbl := Label.new()
-		total_time_lbl.add_theme_font_override("font", PIXEL_FONT)
-		total_time_lbl.add_theme_font_size_override("font_size", 16)
-		total_time_lbl.add_theme_color_override("font_color", Color(0.65, 0.65, 0.70, 0.85))
 		@warning_ignore("integer_division")
-		total_time_lbl.text = "%s  %dh %02dm" % [Loc.t("MENU_PLAYTIME") if Loc else "SPIELZEIT", total_time_s / 3600, (total_time_s % 3600) / 60]
+		var total_time_lbl := _make_stat_line(
+			"%s  %dh %02dm" % [Loc.t("MENU_PLAYTIME") if Loc else "SPIELZEIT", total_time_s / 3600, (total_time_s % 3600) / 60],
+			PixelMenuStyle.COL_STEEL_DIM,
+			14,
+		)
 		_best_run_labels["playtime"] = total_time_lbl
 		vbox.add_child(total_time_lbl)
+
+
+func _make_stat_line(txt: String, col: Color, size: int = 15) -> Label:
+	var lbl := Label.new()
+	lbl.add_theme_font_override("font", PixelMenuStyle.FONT_MONO)
+	lbl.add_theme_font_size_override("font_size", size)
+	lbl.add_theme_color_override("font_color", col)
+	lbl.text = txt
+	return lbl
+
+
+func _has_modal_overlay() -> bool:
+	if OptionsMenu and OptionsMenu.visible:
+		return true
+	var root: Node = _ui_root if _ui_root != null else self
+	for child: Node in root.get_children():
+		if child is CreditsScreen or child is SaveManagementPanel:
+			return true
+	return false
+
+
+func _input(event: InputEvent) -> void:
+	if _has_modal_overlay() or _ordered_buttons.is_empty():
+		return
+	if not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	var key_event := event as InputEventKey
+	var step := 0
+	if key_event.keycode == KEY_W or key_event.physical_keycode == KEY_W or key_event.keycode == KEY_UP:
+		step = -1
+	elif key_event.keycode == KEY_S or key_event.physical_keycode == KEY_S or key_event.keycode == KEY_DOWN:
+		step = 1
+	elif key_event.keycode == KEY_SPACE or key_event.keycode == KEY_ENTER or key_event.keycode == KEY_KP_ENTER:
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused is Button and _ordered_buttons.has(focused):
+			(focused as Button).emit_signal("pressed")
+			get_viewport().set_input_as_handled()
+		return
+
+	if step != 0:
+		var focused := get_viewport().gui_get_focus_owner()
+		var idx := _ordered_buttons.find(focused)
+		if idx < 0:
+			idx = 0
+		else:
+			idx = (idx + step + _ordered_buttons.size()) % _ordered_buttons.size()
+		_ordered_buttons[idx].grab_focus()
+		get_viewport().set_input_as_handled()
 
 
 func _on_random_pressed() -> void:
@@ -343,7 +502,6 @@ func _on_endless_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/ui/character_select_new.tscn")
 
 
-
 func _on_options_pressed() -> void:
 	if SFX: SFX.play("menu_select", -5.0)
 	if OptionsMenu:
@@ -358,7 +516,10 @@ func _on_shop_pressed() -> void:
 func _on_credits_pressed() -> void:
 	if SFX: SFX.play("menu_select", -5.0)
 	var credits := CreditsScreen.new()
-	_ui_root.add_child(credits)
+	if _ui_root:
+		_ui_root.add_child(credits)
+	else:
+		add_child(credits)
 
 
 func _on_quit_pressed() -> void:
@@ -367,12 +528,12 @@ func _on_quit_pressed() -> void:
 
 
 func _exit_tree() -> void:
+	if Loc and Loc.language_changed.is_connected(_on_language_changed):
+		Loc.language_changed.disconnect(_on_language_changed)
 	# PERF-202: User-FPS-Limit beim Verlassen des Menüs wiederherstellen.
-	# Folge-Menüs cappen in ihrem _ready erneut; Gameplay läuft wieder am Limit.
 	if SettingsManager:
 		SettingsManager.restore_user_fps()
-	# RENDER-302: Menü-Mode aufheben. set_menu_mode(false) komponiert mit dem
-	# User-Setting — Postprocess wird nur an, wenn der User es nicht global aus hat.
+	# RENDER-302: Menü-Mode aufheben.
 	if MMCFxOverlay and MMCFxOverlay.has_method("set_menu_mode"):
 		MMCFxOverlay.set_menu_mode(false)
 
@@ -437,5 +598,5 @@ func _on_cheat_coins() -> void:
 		SFX.play("menu_select", 6.0)
 	if coins_label:
 		var tween := create_tween()
-		tween.tween_property(coins_label, "modulate", Color(1.0, 0.85, 0.1, 1.0), 0.1)
+		tween.tween_property(coins_label, "modulate", Color(1.0, 0.9, 0.2, 1.0), 0.1)
 		tween.tween_property(coins_label, "modulate", Color.WHITE, 0.5)
