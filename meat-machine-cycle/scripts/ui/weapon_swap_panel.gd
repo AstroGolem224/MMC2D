@@ -223,9 +223,51 @@ func _process(delta: float) -> void:
 		_try_show_next()
 		return
 	_input_delay = maxf(0.0, _input_delay - delta)
-	if _input_delay <= 0.0 and not Input.is_action_pressed("ui_accept") and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	if _input_delay <= 0.0 and not Input.is_action_pressed("ui_accept") and not Input.is_physical_key_pressed(KEY_SPACE) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		for button in _buttons:
 			button.disabled = false
+
+
+func _input(event: InputEvent) -> void:
+	if not visible or _buttons.is_empty():
+		return
+	if not event.is_pressed() or event.is_echo():
+		return
+	var is_prev := event.is_action_pressed(&"ui_up") or event.is_action_pressed(&"ui_left") \
+		or _is_phys_key(event, KEY_A) or _is_phys_key(event, KEY_W)
+	var is_next := event.is_action_pressed(&"ui_down") or event.is_action_pressed(&"ui_right") \
+		or _is_phys_key(event, KEY_D) or _is_phys_key(event, KEY_S)
+	if is_prev or is_next:
+		var cur := _focused_button_index()
+		var step := -1 if is_prev else 1
+		var nxt := posmod((cur if cur >= 0 else 0) + step, _buttons.size())
+		_buttons[nxt].grab_focus()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed(&"ui_accept") or _is_phys_key(event, KEY_SPACE):
+		var cur := _focused_button_index()
+		if cur < 0:
+			cur = 0
+		if cur < _buttons.size() and not _buttons[cur].disabled:
+			_buttons[cur].pressed.emit()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed(&"ui_cancel"):
+		if not _buttons.is_empty() and not _buttons[_buttons.size() - 1].disabled:
+			_on_choice(-1)
+		get_viewport().set_input_as_handled()
+
+
+func _is_phys_key(event: InputEvent, keycode: Key) -> bool:
+	return event is InputEventKey and (event as InputEventKey).physical_keycode == keycode
+
+
+func _focused_button_index() -> int:
+	var owner := get_viewport().gui_get_focus_owner()
+	for i in _buttons.size():
+		if _buttons[i] == owner:
+			return i
+	return -1
 
 
 func _try_show_next() -> void:

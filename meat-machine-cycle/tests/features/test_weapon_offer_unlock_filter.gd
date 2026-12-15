@@ -35,13 +35,36 @@ func run() -> Dictionary:
 		else:
 			failures.append("%s: _offer_weapon_choice filtert nicht nach has_weapon_unlocked" % fname)
 
-		# Bug 2026-07-07: bei wenig Shop-Kaeufen ist der freigeschaltete Pool oft
-		# leer -> Waffenangebote fielen fuer den GESAMTEN Rest des Runs still auf
-		# Upgrade zurueck. Fallback auf unbesessene (auch gelockte) Waffen Pflicht.
-		if body.find("available = unowned") != -1:
+		# Gesperrte Waffen sind tabu: kein Fallback auf unowned/gelockte Waffen bei leerem Unlock-Pool.
+		if body.find("unowned") == -1:
 			passed += 1
 		else:
-			failures.append("%s: kein Fallback auf unbesessene Waffen bei leerem Unlock-Pool" % fname)
+			failures.append("%s: Fallback auf gelockte Waffen bei leerem Unlock-Pool ist verboten" % fname)
+
+	# Zufallsmodus-Start: nur freigeschaltete Waffen. Frischer Spielstand = nur klaus -> immer toaster_arm.
+	if MetaProgression:
+		var saved_weapons: Array[StringName] = MetaProgression.unlocked_weapon_ids.duplicate()
+		var saved_characters: Array[StringName] = MetaProgression.unlocked_characters.duplicate()
+		MetaProgression.unlocked_weapon_ids.assign([])
+		MetaProgression.unlocked_characters.assign([&"klaus"])
+		var player = load("res://scripts/characters/character_controller.gd").new()
+		var wm := WeaponManager.new()
+		wm.name = "WeaponManager"
+		player.add_child(wm)
+		wm.character = player
+		var rolled: Array = []
+		for _i in 12:
+			ArenaBootstrap.apply_random_start_weapon(player)
+			for id in wm.get_weapon_ids():
+				if id not in rolled:
+					rolled.append(id)
+		MetaProgression.unlocked_weapon_ids.assign(saved_weapons)
+		MetaProgression.unlocked_characters.assign(saved_characters)
+		player.free()
+		if rolled == [&"toaster_arm"]:
+			passed += 1
+		else:
+			failures.append("Zufallsmodus-Start vergibt gesperrte Waffen: %s" % str(rolled))
 
 	# Verhalten der Unlock-API: gelockte Waffe false, Starter eines
 	# freigeschalteten Charakters true (Autoload im Szenen-Test verfuegbar).

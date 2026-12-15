@@ -173,7 +173,11 @@ static func apply_random_start_weapon(player: CharacterBody2D) -> void:
 	var wm := player.get_node_or_null("WeaponManager") as WeaponManager
 	if not wm:
 		return
-	var shuffled := ALL_WEAPON_DATA.duplicate()
+	# Gesperrte Waffen sind tabu: nur im Unlock-Shop freigeschaltete Waffen (Starter von klaus immer frei).
+	var shuffled: Array = []
+	for wd: WeaponData in ALL_WEAPON_DATA:
+		if not MetaProgression or MetaProgression.has_weapon_unlocked(wd.weapon_id):
+			shuffled.append(wd)
 	shuffled.shuffle()
 	wm.clear_weapons()
 	# LOAD-403: dynamischer Pfad (weapon_id) → kein preload. Schleife bricht nach der ERSTEN

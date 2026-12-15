@@ -187,6 +187,20 @@ func _test_live_arena_quests() -> void:
 		var starter_ids := wm.get_weapon_ids()
 		_assert(starter_ids.size() == 1, "Player starts with 1 starter weapon")
 
+		# With no other unlocked weapons, Zone Capture must NOT grant a locked or duplicate weapon (grants Coins+XP instead)
+		var saved_unlocked_weapons: Array[StringName] = MetaProgression.unlocked_weapon_ids.duplicate()
+		MetaProgression.unlocked_weapon_ids.assign([])
+		var coins_pre_locked_zone := MetaProgression.meat_coins
+		spawner._clear_poi()
+		spawner.spawn_next(MapQuestSpawner.Type.ZONE_CAPTURE, false)
+		var zone0 := spawner._active_poi as ZoneCapturePoi
+		zone0._complete()
+		_assert(wm.get_weapon_count() == 1, "Zone Capture with 0 extra unlocked weapons does not grant locked/duplicate weapon")
+		_assert(MetaProgression.meat_coins > coins_pre_locked_zone, "Zone Capture with 0 extra unlocked weapons grants Coins fallback")
+
+		# Unlock 3 weapons in Unlock-Shop so Zone Captures can award & swap distinct unlocked weapons
+		MetaProgression.unlocked_weapon_ids.assign([&"buro_tacker", &"staplerpistole", &"locher_shotgun"])
+
 		spawner._clear_poi()
 		spawner.spawn_next(MapQuestSpawner.Type.ZONE_CAPTURE, false)
 		var zone1 := spawner._active_poi as ZoneCapturePoi
@@ -242,6 +256,7 @@ func _test_live_arena_quests() -> void:
 		await get_tree().process_frame
 		_assert(MetaProgression.meat_coins > coins_pre_decline, "Declining swap granted MeatCoins")
 		_assert(wm.get_weapon_ids() == weapons_pre_decline, "Declining swap preserved equipped weapons (slot1_before=%s)" % str(slot1_before))
+		MetaProgression.unlocked_weapon_ids.assign(saved_unlocked_weapons)
 
 	# 4) Test ELITE_TRIGGER -> immediate 2.5x reward + scaled non-boss Elite + kill increments counter once
 	spawner._clear_poi()

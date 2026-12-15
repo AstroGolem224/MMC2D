@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/upgrades/test_selection_unlocks_and_merge.gd" id="1"]
+
+[node name="TestSelectionUnlocksAndMerge" type="Node"]
+script = ExtResource("1")

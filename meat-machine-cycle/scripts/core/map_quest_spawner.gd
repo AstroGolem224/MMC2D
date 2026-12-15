@@ -405,11 +405,10 @@ func _grant_zone_reward() -> void:
 	if not _should_simulate():
 		return
 	_settle_pending_swaps()
-	var candidates := _reward_weapon_indices()
-	if candidates.is_empty():
+	var unlocked_candidates := _reward_weapon_indices()
+	if unlocked_candidates.is_empty():
 		_grant_chest_reward()
 		return
-	var index: int = candidates[_rng.randi_range(0, candidates.size() - 1)]
 	for p in _players():
 		var pid := _peer_id(p)
 		if not _peer_connected(pid):
@@ -417,6 +416,16 @@ func _grant_zone_reward() -> void:
 		var wm := p.get_node_or_null("WeaponManager") as WeaponManager
 		if wm == null:
 			continue
+		var owned_ids: Array[StringName] = wm.get_weapon_ids()
+		var player_candidates: Array[int] = []
+		for idx: int in unlocked_candidates:
+			var wd: WeaponData = ArenaBootstrap.ALL_WEAPON_DATA[idx]
+			if wd != null and not (wd.weapon_id in owned_ids):
+				player_candidates.append(idx)
+		if player_candidates.is_empty():
+			_grant_currency(p, QuestRewardMath.chest_coin_count(_time_mult(), _rng), QuestRewardMath.chest_xp_value(_time_mult()))
+			continue
+		var index: int = player_candidates[_rng.randi_range(0, player_candidates.size() - 1)]
 		if wm.locked:
 			_grant_currency(p, QuestRewardMath.chest_coin_count(_time_mult(), _rng), QuestRewardMath.chest_xp_value(_time_mult()))
 		elif wm.get_weapon_count() < WeaponManager.MAX_WEAPONS:

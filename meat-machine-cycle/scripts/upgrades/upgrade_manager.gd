@@ -231,9 +231,16 @@ func generate_choices(count: int = 3) -> Array[UpgradeData]:
 
 	var result: Array[UpgradeData] = []
 
-	# Unique Slot 0: erscheint als Extra-Slot — zaehlt nicht gegen count
-	if _unique_queue.size() > 0:
-		result.append(_unique_queue.pop_front())
+	# Unique Slot 0: erscheint als Extra-Slot — zaehlt nicht gegen count.
+	# Defense-in-depth: nur im Unlock-Shop freigeschaltete Uniques duerfen ausgespielt werden.
+	while _unique_queue.size() > 0:
+		var cand: UpgradeData = _unique_queue.pop_front()
+		if cand == null:
+			continue
+		if MetaProgression and not MetaProgression.is_unique_unlocked(cand.upgrade_id):
+			continue
+		result.append(cand)
+		break
 
 	# Armor-Cap: discount_panzerung + subdermal_patch zusammen max 3 Stacks.
 	# Danach tauchen beide nicht mehr in der Auswahl auf.
@@ -612,7 +619,8 @@ func get_applied_upgrade_ids() -> Array[StringName]:
 ## Durchsucht auch _unique_pool fuer wiederhergestellte Unique-Upgrades.
 func restore_upgrades(upgrade_ids: Array[StringName]) -> void:
 	_common_streak = 0
-	for uid in upgrade_ids:
+	for raw_uid in upgrade_ids:
+		var uid := UpgradeRegistry.normalize_id(raw_uid)
 		var restored_ud: UpgradeData = null
 		var found := false
 		for ud: UpgradeData in _upgrade_pool:
@@ -653,11 +661,12 @@ func restore_upgrades(upgrade_ids: Array[StringName]) -> void:
 
 ## Debug: Findet ein Upgrade anhand der ID in beiden Pools.
 func find_upgrade_by_id(id: StringName) -> UpgradeData:
+	var norm := UpgradeRegistry.normalize_id(id)
 	for ud: UpgradeData in _upgrade_pool:
-		if ud.upgrade_id == id:
+		if ud.upgrade_id == norm:
 			return ud
 	for ud: UpgradeData in _unique_pool:
-		if ud.upgrade_id == id:
+		if ud.upgrade_id == norm:
 			return ud
 	return null
 
@@ -665,7 +674,7 @@ func find_upgrade_by_id(id: StringName) -> UpgradeData:
 ## M4-C.2: UpgradeData per id finden (fuer RPC-uebertragene Auswahl). Sucht in beiden Pools.
 ## Akzeptiert String oder StringName (RPC uebertraegt String).
 func get_upgrade_by_id(id) -> UpgradeData:
-	var sn := StringName(id)
+	var sn := UpgradeRegistry.normalize_id(StringName(id))
 	for ud: UpgradeData in _upgrade_pool:
 		if ud.upgrade_id == sn:
 			return ud
@@ -705,16 +714,13 @@ static func get_all_upgrade_ids() -> Array:
 		{"id": "multishot",               "name": "Multishot-Implantat"},
 		{"id": "pierce",                  "name": "Panzerbrechend"},
 		{"id": "split",                   "name": "Splittergeschoss"},
-		{"id": "projektil_groesse",       "name": "Massekaliber"},
+		{"id": "projektil_groesse",       "name": "Ueberdruck-Kaliber"},
 		{"id": "biohazard_spitter",       "name": "Biohazard Sucker"},
 		{"id": "random_access_memory",    "name": "[U] Random Access Memory"},
 		{"id": "stack_overflow",          "name": "Stack Overflow"},
 		{"id": "attackspeed_s",           "name": "Stimulans S"},
 		{"id": "attackspeed_m",           "name": "Stimulans M"},
 		{"id": "attackspeed_l",           "name": "Stimulans L"},
-		{"id": "aoe_expander_s",          "name": "Ueberdruckventil S"},
-		{"id": "aoe_expander_m",          "name": "Ueberdruckventil M"},
-		{"id": "aoe_expander_l",          "name": "Ueberdruckventil L"},
 		{"id": "404_not_found",           "name": "404 Not Found"},
 		{"id": "glass_cannon_chip",       "name": "Glass Cannon Chip"},
 		{"id": "yolo_protocol",           "name": "YOLO Protocol"},

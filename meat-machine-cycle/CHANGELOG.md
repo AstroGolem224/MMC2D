@@ -98,6 +98,23 @@ inklusive gebackener Böden, 3/4-Wände, gebackener Props und Live-Animationen f
   - Automatisierte Verifikation `tests/wayfinding/test_enemy_wayfinding.tscn` (`87 passed / 0 failed`: 100 %
     Reachability in allen 9 Biomen, Cloud-Void-Schutz, Live-Physik-Ausbruch von Cubicle Drones, Spam Bots &
     Abteilungsleiter-Boss aus der Biom-1-Ecke + Schreibtisch-Insel-Umrundung).
+- **Tastatursteuerung (`A`/`D` + `Space`), striktes Unlock-Shop-Gating & kombinierte Karte `Überdruck-Kaliber`:**
+  - **Auswahl per `A`/`D` + `Space`:** `UpgradeSelectionController` (Power-Ups & Waffen, direkter Startfokus
+    auf Karte 0 mit Neon-Cyan-Fokusrahmen, Space-Release-Guard gegen Dash-Durchschlagen, aktualisierte Hinweise
+    `UPGRADE_HINT_KB`), `WeaponSwapPanel` (Map-Quest-Waffentausch) und `PostBiomeSelectionController` (PUSS-Shop:
+    `A`/`D` Tabs & Confirm-Modal, `W`/`S` Zeilen, `Space` Aktion, `PUSS_HINT_KEYS`) in allen 5 Sprachen.
+  - **Striktes Unlock-Shop-Gating:** Entfernt den Gesperrte-Waffen-Fallback (`available = unowned`) aus
+    `arena_main.gd`, `wave_arena_main.gd` und `main.gd` (leerer Unlock-Pool fällt sauber auf Power-Up zurück);
+    filtert `ArenaBootstrap.apply_random_start_weapon()` auf `MetaProgression.has_weapon_unlocked()`; verhindert
+    doppelte/gesperrte Zone-Capture-Waffen in `MapQuestSpawner`; doppelter Schutz für gesperrte Waffen und
+    Unique-Power-Ups (`LEISTUNGSPAKET`) in `UpgradeManager.generate_choices()` & `UpgradeSelectionController`.
+  - **Kombinierte Karte `Überdruck-Kaliber` (`projektil_groesse`):** Vereint *Massekaliber* und die 3
+    *Überdruckventil*-Karten (`S`/`M`/`L`) in eine `RARE`/`CHROME`-Karte (`+25%` Projektilgröße & Hitbox via
+    `ProjectileSizeEffect` + `+15%` Zonen-Radius via `bonus_aoe_size_percent`), inkl. neuer Pixelart-Grafik
+    (`assets/ui/powerups/sliced/icons/powerup_icon_ueberdruck_kaliber.png`), kombinierter 5-Sprachen-Beschreibung
+    und Legacy-ID-Normalisierung (`UpgradeRegistry.normalize_id()`).
+  - Automatisierte Verifikation `tests/upgrades/test_selection_unlocks_and_merge.tscn` (`79 passed / 0 failed`),
+    gesamt alle 8 Suiten **794 passed / 0 failed**.
 
 ### Changed
 

@@ -237,7 +237,10 @@ func _on_choices_offered(choices: Array[Resource]) -> void:
 	_choices.clear()
 	for c: Resource in choices:
 		if c is UpgradeData:
-			_choices.append(c as UpgradeData)
+			var ud := c as UpgradeData
+			if ud.rarity == UpgradeData.Rarity.UNIQUE and MetaProgression and not MetaProgression.is_unique_unlocked(ud.upgrade_id):
+				continue
+			_choices.append(ud)
 
 	if _choices.is_empty():
 		_advance_room()
@@ -282,29 +285,30 @@ func _on_choices_offered(choices: Array[Resource]) -> void:
 			unused.scale = Vector2.ONE
 
 	_apply_overlay_effect()  # RENDER-305: Postprocess-Setting kann sich zur Laufzeit geändert haben.
-	_focused_index = -1  # Stale-Fokus vom letzten Screen verwerfen (sonst Blind-Pick via ui_accept).
 	visible = true
 	_set_tree_paused(true)
 	_input_enabled = false
 	_set_crt_haze(false)
 	_update_input_hints()
+	_set_focus(0)
 	_entrance_done()
-	if GamepadManager and GamepadManager.using_gamepad():
-		_set_focus(0)
 
 
 func _populate_card(index: int, data: UpgradeData) -> void:
 	var card := _card_roots[index]
 	card.set_meta("upgrade_id", data.upgrade_id)
 
-	# Alte PowerupCard-Instanz entfernen
+	# Alte PowerupCard-Instanz entfernen (Focus-Rahmen behalten)
 	for child in card.get_children():
-		child.queue_free()
+		if child.name != "FocusBorder":
+			child.queue_free()
 
 	var powerup_card := POWERUP_CARD_SCENE.instantiate() as PowerupCard
 	card.add_child(powerup_card)
+	card.move_child(powerup_card, 0)
 	powerup_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	powerup_card.setup(CardView.from_upgrade(data))
+	_ensure_focus_border(card)
 
 	_reset_card_transform(card)
 
@@ -313,10 +317,14 @@ func _animate_entry() -> void:
 	_entrance_done()
 
 
-## Kurzes Input-Delay: im Kampf gehaltenes Space (= Dash) / Klick darf nicht in den
-## frisch geoeffneten Screen durchschlagen. process_always=true, da der Tree pausiert ist.
+## Kurzes Input-Delay + Release-Guard: im Kampf gehaltenes Space (= Dash) / Enter / Klick
+## darf nicht in den frisch geoeffneten Screen durchschlagen.
 func _entrance_done() -> void:
 	await get_tree().create_timer(0.15, true).timeout
+	while is_instance_valid(self) and visible and (
+		Input.is_physical_key_pressed(KEY_SPACE) or Input.is_action_pressed(&"ui_accept")
+	):
+		await get_tree().process_frame
 	if not is_instance_valid(self) or not visible:
 		return
 	_input_enabled = true
@@ -325,14 +333,8 @@ func _entrance_done() -> void:
 func _on_card_hover(index: int, is_hovering: bool) -> void:
 	if index >= _card_roots.size():
 		return
-	var card := _card_roots[index]
-	card.pivot_offset = card.custom_minimum_size / 2.0
-	var target_scale := Vector2(1.035, 1.035) if is_hovering else Vector2.ONE
-	if index < _card_tweens.size() and _card_tweens[index] and is_instance_valid(_card_tweens[index]):
-		(_card_tweens[index] as Tween).kill()
-	var tween := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_card_tweens[index] = tween
-	tween.tween_property(card, "scale", target_scale, 0.12)
+	if is_hovering:
+		_set_focus(index)
 
 
 func _on_choice_clicked(index: int) -> void:
@@ -396,6 +398,7 @@ func _update_input_hints() -> void:
 
 func _build_recycle_button() -> void:
 	_recycle_btn = Button.new()
+	_recycle_btn.focus_mode = Control.FOCUS_NONE
 	_recycle_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_recycle_btn.text = Loc.t("UPGRADE_RECYCLE")
 	_recycle_btn.add_theme_font_size_override("font_size", 16)
@@ -441,9 +444,12 @@ func _on_weapons_offered(weapons: Array[Resource]) -> void:
 			var wd := w as WeaponData
 			if wd.weapon_id in owned:
 				continue  # already owned – skip silently
+			# Defense-in-depth: gesperrte Waffen aus dem Unlock-Shop niemals anzeigen.
+			if MetaProgression and not MetaProgression.has_weapon_unlocked(wd.weapon_id):
+				continue
 			_weapon_choices.append(w)
 
-	# Alle angebotenen Waffen bereits owned → Fallback auf normale Powerups.
+	# Alle angebotenen Waffen bereits owned oder gesperrt → Fallback auf normale Powerups.
 	if _weapon_choices.is_empty():
 		if EventBus:
 			EventBus.weapon_choice_recycled.emit()
@@ -465,28 +471,30 @@ func _on_weapons_offered(weapons: Array[Resource]) -> void:
 	if _recycle_btn:
 		_recycle_btn.visible = true
 	_apply_overlay_effect()  # RENDER-305: Postprocess-Setting kann sich zur Laufzeit geändert haben.
-	_focused_index = -1  # Stale-Fokus vom letzten Screen verwerfen (sonst Blind-Pick via ui_accept).
 	visible = true
 	_set_tree_paused(true)
 	_input_enabled = false
 	_set_crt_haze(false)
+	_update_input_hints()
+	_set_focus(0)
 	_animate_entry()
-	if GamepadManager and GamepadManager.using_gamepad():
-		_set_focus(0)
 
 
 func _populate_weapon_card(index: int, wd: WeaponData) -> void:
 	var card := _card_roots[index]
 	card.set_meta("upgrade_id", &"")
 
-	# Alte PowerupCard-Instanz entfernen
+	# Alte PowerupCard-Instanz entfernen (Focus-Rahmen behalten)
 	for child in card.get_children():
-		child.queue_free()
+		if child.name != "FocusBorder":
+			child.queue_free()
 
 	var powerup_card := POWERUP_CARD_SCENE.instantiate() as PowerupCard
 	card.add_child(powerup_card)
+	card.move_child(powerup_card, 0)
 	powerup_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	powerup_card.setup(CardView.from_weapon(wd))
+	_ensure_focus_border(card)
 
 	_reset_card_transform(card)
 
@@ -519,38 +527,75 @@ func _process_next_offer() -> void:
 		_on_choices_offered(next["payload"])
 
 
-## Gamepad Navigation
+## Tastatur- (A/D + Space, Pfeile + Enter) & Gamepad-Navigation
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
 	var count := _choices.size() if _mode == "upgrade" else _weapon_choices.size()
 	if count == 0:
 		return
-	if event.is_action_pressed(&"ui_left"):
-		_set_focus((_focused_index - 1 + count) % count)
+	if event.is_echo():
+		return
+	var is_left := event.is_action_pressed(&"ui_left") or event.is_action_pressed(&"move_left") or _is_phys_key(event, KEY_A)
+	var is_right := event.is_action_pressed(&"ui_right") or event.is_action_pressed(&"move_right") or _is_phys_key(event, KEY_D)
+	if is_left:
+		var cur := _focused_index if _focused_index >= 0 else 0
+		_set_focus((cur - 1 + count) % count)
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed(&"ui_right"):
-		_set_focus((_focused_index + 1) % count)
+	elif is_right:
+		var cur := _focused_index if _focused_index >= 0 else 0
+		_set_focus((cur + 1) % count)
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed(&"ui_accept"):
-		if _focused_index >= 0:
-			_on_choice_clicked(_focused_index)
-			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"ui_accept") or _is_phys_key(event, KEY_SPACE):
+		var pick := _focused_index if _focused_index >= 0 else 0
+		if _input_enabled:
+			_on_choice_clicked(pick)
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"ui_cancel"):
-		if _recycle_btn and _recycle_btn.visible:
+		if _recycle_btn and _recycle_btn.visible and _input_enabled:
 			_on_recycle_pressed()
-			get_viewport().set_input_as_handled()
+		get_viewport().set_input_as_handled()
+
+
+func _is_phys_key(event: InputEvent, keycode: Key) -> bool:
+	return event is InputEventKey and event.is_pressed() and (event as InputEventKey).physical_keycode == keycode
+
+
+func _ensure_focus_border(card: Control) -> Panel:
+	var border := card.get_node_or_null("FocusBorder") as Panel
+	if border == null:
+		border = Panel.new()
+		border.name = "FocusBorder"
+		border.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var sb := StyleBoxFlat.new()
+		sb.draw_center = false
+		sb.border_color = Color(0.15, 0.92, 1.0, 0.96)
+		sb.set_border_width_all(3)
+		sb.set_corner_radius_all(6)
+		sb.shadow_color = Color(0.15, 0.92, 1.0, 0.45)
+		sb.shadow_size = 10
+		border.add_theme_stylebox_override("panel", sb)
+		border.visible = false
+		card.add_child(border)
+	return border
 
 
 func _set_focus(index: int) -> void:
-	_focused_index = index
 	var count := _choices.size() if _mode == "upgrade" else _weapon_choices.size()
+	if count <= 0:
+		_focused_index = -1
+		return
+	_focused_index = clampi(index, 0, count - 1)
 	for i in range(mini(count, _card_roots.size())):
 		var card := _card_roots[i]
 		card.pivot_offset = card.custom_minimum_size / 2.0
 		if i < _card_tweens.size() and _card_tweens[i] and is_instance_valid(_card_tweens[i]):
 			(_card_tweens[i] as Tween).kill()
-		var scale_tgt := Vector2(1.035, 1.035) if i == _focused_index else Vector2.ONE
+		var is_focused := (i == _focused_index)
+		var scale_tgt := Vector2(1.045, 1.045) if is_focused else Vector2.ONE
+		var border := _ensure_focus_border(card)
+		border.visible = is_focused
 		var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		_card_tweens[i] = tw
 		tw.tween_property(card, "scale", scale_tgt, 0.12)

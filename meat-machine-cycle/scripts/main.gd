@@ -820,22 +820,14 @@ func _offer_weapon_choice() -> void:
 		return
 	var owned := _get_owned_weapon_ids()
 	var available: Array[Resource] = []
-	var unowned: Array[Resource] = []
 	for wd: WeaponData in ArenaBootstrap.ALL_WEAPON_DATA:
 		if wd.weapon_id in owned:
 			continue
-		unowned.append(wd)
-		# Meta-Progression gilt auch fuer Run-Angebote: nur im Scrap-Shop
-		# freigeschaltete Waffen (bzw. Starter freigeschalteter Charaktere).
+		# Meta-Progression gilt strikt: nur im Unlock-Shop freigeschaltete Waffen
+		# (bzw. Starter freigeschalteter Charaktere). Gesperrte Waffen sind tabu.
 		if MetaProgression and not MetaProgression.has_weapon_unlocked(wd.weapon_id):
 			continue
 		available.append(wd)
-	# Bug: leerer Unlock-Pool (wenig Shop-Kaeufe) liess Waffenangebote fuer den
-	# GESAMTEN Rest des Runs stumm auf Upgrade zurueckfallen. Fallback auf alle
-	# unbesessenen Waffen (auch gelockte) statt Waffen-Drought — nur wenn WIRKLICH
-	# jede Waffe im Spiel schon besessen wird, gibt es kein Waffenangebot mehr.
-	if available.is_empty():
-		available = unowned
 	if available.is_empty():
 		_offer_upgrade_choice()
 		return

@@ -957,10 +957,10 @@ func _do_weiter() -> void:
 		for ud: UpgradeData in RunManager.biome_drops:
 			if ud != null:
 				RunManager.applied_upgrade_ids.erase(ud.upgrade_id)
-		var readded: Dictionary = {}
+		var _readded: Dictionary = {}
 		for ud: UpgradeData in RunManager.biome_drops:
-			if ud != null and _bought.has(ud.upgrade_id) and not readded.has(ud.upgrade_id):
-				readded[ud.upgrade_id] = true
+			if ud != null and _bought.has(ud.upgrade_id) and not _readded.has(ud.upgrade_id):
+				_readded[ud.upgrade_id] = true
 				RunManager.applied_upgrade_ids.append(ud.upgrade_id)
 
 		if not _weapon_to_forget.is_empty():
@@ -1108,6 +1108,25 @@ func _input(event: InputEvent) -> void:
 		if event.is_action_pressed("ui_cancel"):
 			_close_confirm_modal()
 			get_viewport().set_input_as_handled()
+			return
+		var ok_btn := _modal_overlay.find_child("ModalOk", true, false) as Button
+		var cancel_btn := _modal_overlay.find_child("ModalCancel", true, false) as Button
+		if is_instance_valid(ok_btn) and is_instance_valid(cancel_btn):
+			if _is_key(event, KEY_A) or _is_key(event, KEY_D) or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
+				if get_viewport().gui_get_focus_owner() == ok_btn:
+					cancel_btn.grab_focus()
+				else:
+					ok_btn.grab_focus()
+				get_viewport().set_input_as_handled()
+				return
+			if _is_key(event, KEY_SPACE):
+				var f := get_viewport().gui_get_focus_owner()
+				if f == ok_btn or f == cancel_btn:
+					(f as Button).pressed.emit()
+				else:
+					ok_btn.pressed.emit()
+				get_viewport().set_input_as_handled()
+				return
 		return
 	if _modal_open():
 		return
@@ -1115,13 +1134,35 @@ func _input(event: InputEvent) -> void:
 		return
 
 	var step := 0
-	if event.is_action_pressed("ui_page_down") or event.is_action_pressed("ui_right") or _is_key(event, KEY_E) or _is_pad(event, JOY_BUTTON_RIGHT_SHOULDER):
+	if event.is_action_pressed("ui_page_down") or event.is_action_pressed("ui_right") or _is_key(event, KEY_E) or _is_key(event, KEY_D) or _is_pad(event, JOY_BUTTON_RIGHT_SHOULDER):
 		step = 1
-	elif event.is_action_pressed("ui_page_up") or event.is_action_pressed("ui_left") or _is_key(event, KEY_Q) or _is_pad(event, JOY_BUTTON_LEFT_SHOULDER):
+	elif event.is_action_pressed("ui_page_up") or event.is_action_pressed("ui_left") or _is_key(event, KEY_Q) or _is_key(event, KEY_A) or _is_pad(event, JOY_BUTTON_LEFT_SHOULDER):
 		step = -1
 	if step != 0:
 		_step_tab(step)
 		get_viewport().set_input_as_handled()
+		return
+
+	if not _rows.is_empty():
+		var row_step := 0
+		if _is_key(event, KEY_S):
+			row_step = 1
+		elif _is_key(event, KEY_W):
+			row_step = -1
+		if row_step != 0:
+			var cur := _rows.find(get_viewport().gui_get_focus_owner())
+			var nxt := posmod((cur if cur >= 0 else 0) + row_step, _rows.size())
+			_rows[nxt].grab_focus()
+			get_viewport().set_input_as_handled()
+			return
+		if _is_key(event, KEY_SPACE):
+			var focused := get_viewport().gui_get_focus_owner()
+			if focused is Button and _rows.has(focused):
+				(focused as Button).pressed.emit()
+			elif not _rows.is_empty():
+				_rows[0].pressed.emit()
+			get_viewport().set_input_as_handled()
+			return
 
 
 func _unhandled_input(event: InputEvent) -> void:

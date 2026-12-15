@@ -99,9 +99,9 @@ const STANDARD_DEFS := [
 	{"id": &"split", "name": "Splittergeschoss", "desc": "Projektile splitten beim Aufprall in Richtung naechster Gegner.",
 	 "flavor": "Kollateralschaden ist auch Schaden.", "rarity": UpgradeData.Rarity.LEGENDARY, "tag": UpgradeData.Tag.VOLT,
 	 "stats": {}, "effect": "split_effect.gd"},
-	{"id": &"projektil_groesse", "name": "Massekaliber", "desc": "Projektile sind +25% groeßer und haben eine groeßere Hitbox.",
-	 "flavor": "Kompensiert durch Groeße.", "rarity": UpgradeData.Rarity.RARE, "tag": UpgradeData.Tag.CHROME,
-	 "stats": {}, "effect": "projectile_size_effect.gd"},
+	{"id": &"projektil_groesse", "name": "Ueberdruck-Kaliber", "desc": "+25% Projektilgroesse & Hitbox. +15% Radius auf alle Zonen.",
+	 "flavor": "Groesseres Kaliber, groesseres Zimmer.", "rarity": UpgradeData.Rarity.RARE, "tag": UpgradeData.Tag.CHROME,
+	 "stats": {"bonus_aoe_size_percent": 15.0}, "effect": "projectile_size_effect.gd"},
 	{"id": &"biohazard_spitter", "name": "Biohazard Sucker", "desc": "Gegner-Leichen heilen dich um 1 HP wenn du darueberlaeufst.",
 	 "flavor": "Waste not, want not.", "rarity": UpgradeData.Rarity.EPIC, "tag": UpgradeData.Tag.FLESH,
 	 "stats": {}, "effect": "biohazard_spitter_effect.gd", "max_stacks": 1},
@@ -117,15 +117,6 @@ const STANDARD_DEFS := [
 	{"id": &"attackspeed_l", "name": "Ueberstunden-Stimulans L", "desc": "+15% Feuerrate auf alle Waffen.",
 	 "flavor": "Das Herz hat aufgehoert zu fragen.", "rarity": UpgradeData.Rarity.EPIC, "tag": UpgradeData.Tag.NERVE,
 	 "stats": {"bonus_attack_speed_percent": 15.0}, "effect": ""},
-	{"id": &"aoe_expander_s", "name": "Ueberdruckventil S", "desc": "+10% Radius auf alle platzierten Zonen.",
-	 "flavor": "Ein bisschen mehr Reichweite. Vorsicht.", "rarity": UpgradeData.Rarity.UNCOMMON, "tag": UpgradeData.Tag.CHROME,
-	 "stats": {"bonus_aoe_size_percent": 10.0}, "effect": ""},
-	{"id": &"aoe_expander_m", "name": "Ueberdruckventil M", "desc": "+15% Radius auf alle platzierten Zonen.",
-	 "flavor": "Die Zone ist jetzt ein Zimmer.", "rarity": UpgradeData.Rarity.RARE, "tag": UpgradeData.Tag.CHROME,
-	 "stats": {"bonus_aoe_size_percent": 15.0}, "effect": ""},
-	{"id": &"aoe_expander_l", "name": "Ueberdruckventil L", "desc": "+20% Radius auf alle platzierten Zonen.",
-	 "flavor": "Sicherheitsabstand? Welcher Sicherheitsabstand.", "rarity": UpgradeData.Rarity.EPIC, "tag": UpgradeData.Tag.CHROME,
-	 "stats": {"bonus_aoe_size_percent": 20.0}, "effect": ""},
 	{"id": &"404_not_found", "name": "404 Not Found", "desc": "Jeder 4. Treffer: 50% Chance auf 0 Schaden oder 4x Schaden.",
 	 "flavor": "Error: Damage not found.", "rarity": UpgradeData.Rarity.LEGENDARY, "tag": UpgradeData.Tag.GLITCH,
 	 "stats": {}, "effect": "glitch_404_effect.gd"},
@@ -218,6 +209,14 @@ static func _build(d: Dictionary, rarity: int, max_stacks: int) -> UpgradeData:
 	if effect != "":
 		ud.effect_script = load(EFFECT_DIR + effect)
 	return ud
+
+
+## Legacy-ID-Normalisierung: alte Ueberdruckventil-IDs (aoe_expander_s/m/l) zeigen auf die
+## kombinierte Ueberdruck-Kaliber-Karte (&"projektil_groesse").
+static func normalize_id(id: StringName) -> StringName:
+	if id == &"aoe_expander_s" or id == &"aoe_expander_m" or id == &"aoe_expander_l":
+		return &"projektil_groesse"
+	return id
 
 
 ## Filter-Helfer (Plan: nach Pool/Rarity/Tag filtern).
