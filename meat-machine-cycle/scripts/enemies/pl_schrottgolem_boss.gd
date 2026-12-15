@@ -116,7 +116,7 @@ func _physics_process(delta: float) -> void:
 	var spd: float = enemy_data.move_speed if enemy_data else 55.0
 	if _phase == 3:
 		spd *= 2.0
-	var dir := global_position.direction_to(target.global_position)
+	var dir := get_navigation_direction_to_player()
 	velocity = dir * spd * move_speed_multiplier * decoration_speed_multiplier
 	move_and_slide()
 	_flip_sprite(dir)

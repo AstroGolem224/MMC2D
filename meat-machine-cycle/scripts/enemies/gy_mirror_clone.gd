@@ -25,7 +25,7 @@ func _physics_process(_delta: float) -> void:
 	var player := _get_target()
 	if not player:
 		return
-	velocity = (player.global_position - global_position).normalized() * (enemy_data.move_speed if enemy_data else 94.5) * move_speed_multiplier
+	velocity = get_navigation_direction_to_player() * (enemy_data.move_speed if enemy_data else 94.5) * move_speed_multiplier
 	move_and_slide()
 
 func _on_died() -> void:

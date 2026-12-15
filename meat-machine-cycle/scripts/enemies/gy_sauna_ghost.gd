@@ -19,7 +19,7 @@ func _physics_process(delta: float) -> void:
 	var player := _get_target()
 	if not player:
 		return
-	velocity = (player.global_position - global_position).normalized() * (enemy_data.move_speed if enemy_data else GHOST_SPEED) * move_speed_multiplier
+	velocity = get_navigation_direction_to_player() * (enemy_data.move_speed if enemy_data else GHOST_SPEED) * move_speed_multiplier
 	move_and_slide()
 	if _heat_timer >= HEAT_INTERVAL and global_position.distance_to(player.global_position) <= HEAT_RADIUS:
 		_heat_timer = 0.0

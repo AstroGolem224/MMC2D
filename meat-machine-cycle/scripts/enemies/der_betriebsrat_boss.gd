@@ -67,7 +67,7 @@ func _physics_process(delta: float) -> void:
 
 	var speed: float = MOVE_SPEED_P2 if _phase == 2 else MOVE_SPEED_P1
 	if target and is_instance_valid(target):
-		velocity = (target.global_position - global_position).normalized() * speed * move_speed_multiplier * decoration_speed_multiplier
+		velocity = get_navigation_direction_to_player() * speed * move_speed_multiplier * decoration_speed_multiplier
 	else:
 		velocity = Vector2.ZERO
 	move_and_slide()

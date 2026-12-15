@@ -13,9 +13,11 @@ func _physics_process(delta: float) -> void:
 	if _dodge_timer >= DODGE_COOLDOWN:
 		_dodge_timer = 0.0
 		var angle := randf() * TAU
-		global_position += Vector2(cos(angle), sin(angle)) * DODGE_DIST
+		var candidate := global_position + Vector2(cos(angle), sin(angle)) * DODGE_DIST
+		if not is_instance_valid(WrapFlowField.active) or WrapFlowField.active.is_pos_clear(candidate, _wants_decoration_passthrough()):
+			global_position = candidate
 	var player := _get_target()
 	if not player:
 		return
-	velocity = (player.global_position - global_position).normalized() * (enemy_data.move_speed if enemy_data else MOVE_SPEED) * move_speed_multiplier + knockback_velocity
+	velocity = get_navigation_direction_to_player() * (enemy_data.move_speed if enemy_data else MOVE_SPEED) * move_speed_multiplier + knockback_velocity
 	move_and_slide()

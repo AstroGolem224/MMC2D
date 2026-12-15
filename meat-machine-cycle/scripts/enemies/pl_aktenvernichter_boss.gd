@@ -138,7 +138,7 @@ func _physics_process(delta: float) -> void:
 	if _phase == 3 and _charge_timer <= 0.0:
 		_start_charge()
 
-	var dir := global_position.direction_to(target.global_position)
+	var dir := get_navigation_direction_to_player()
 	velocity = dir * _current_speed * move_speed_multiplier * decoration_speed_multiplier
 	move_and_slide()
 	_flip_sprite(dir)

@@ -29,7 +29,7 @@ func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
 	if _casting or not is_instance_valid(target):
 		return
-	var dir := get_direction_to_player()
+	var dir := get_navigation_direction_to_player()
 	var spd := (enemy_data.move_speed if enemy_data else CHASE_SPEED) * move_speed_multiplier
 	velocity = dir * spd
 	move_and_slide()

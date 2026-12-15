@@ -88,7 +88,7 @@ func _physics_process(delta: float) -> void:
 
 	## Chase player between charges
 	if target and is_instance_valid(target):
-		var dir := (target.global_position - global_position).normalized()
+		var dir := get_navigation_direction_to_player()
 		velocity = dir * CHASE_SPEED * move_speed_multiplier * decoration_speed_multiplier
 		move_and_slide()
 	else:

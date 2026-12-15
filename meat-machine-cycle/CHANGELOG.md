@@ -75,7 +75,29 @@ inklusive gebackener Böden, 3/4-Wände, gebackener Props und Live-Animationen f
   - **Unlock-Kontinuität:** Abschluss des PUSS-Shops zählt für `event_rooms_this_run` / `event_rooms_completed`,
     sodass `Jürgen` (`[x/15]`, Hint aktualisiert auf *15 PUSS-Shops besuchen*) und das 10-Stationen-Achievement
     weiterhin freischaltbar bleiben.
-  - Automatisierte Verifikation `tests/puss_shop/test_puss_shop.tscn` (`137 passed / 0 failed`).
+  - Automatisierte Verifikation `tests/puss_shop/test_puss_shop.tscn` (`142 passed / 0 failed`).
+- **Gegner- & Boss-Wayfinding (`WrapFlowField`) über alle 9 Wrap-Around-Biome:**
+  - `WrapFlowField` (`scripts/rooms/wrap_map/wrap_flow_field.gd`, automatisch aktiv via `WaveArenaMain._setup_wrap_map()`):
+    32-px-Begehbarkeitsgrid (`96×96` Torus / `96×36` Tube) mit 3 Klassen (`CELL_FREE`, `CELL_PROP` mit `16 px` Margin
+    für Pflanzen/Schreibtische/Racks/Theken, `CELL_WALL` mit `18 px` Margin für Architekturwände, Tube-Nord/Süd-Grenzen
+    und Cloud-`void_chasm`-Schächte), Dial-4-Bucket-Kürzeste-Wege-Sweep (O(V), nur bei Zellwechsel des Spielers,
+    Koop-sicher gedrosselt), O(1)-`sample_direction()` mit Open-Ground-LOS-Bypass, 2-Schritt-Corner-Safe-Lookahead
+    und sofortigem Margin-Escape.
+  - **Zentrales Steering & Wall-LOS in `EnemyBase`:**
+    - `get_navigation_direction_to_player()` (Flow-Field + lokaler Tangenten-Slip für dynamische Destructibles wie
+      Wasserspender/Automaten) vs. `get_direction_to_player()` (bleibt für direktes Zielen/Charges).
+    - `has_line_of_sight_to_player()` testet reine `wall_rects` (Fernkämpfer wie `Spam Bot`, `Performance Reviewer`
+      und Gym-Ranged-Mobs bleiben nicht mehr hinter Wänden stehen, sondern wechseln in `Chase`, laufen durch Türen und
+      schießen erst bei freier Sicht — über niedrige Props wie Pflanzen/Schreibtische feuern sie weiterhin frei).
+    - `_apply_separation_steering()` prüft `WrapFlowField.is_pos_clear()`, damit Horden-Separation keine Gegner mehr in
+      Wände oder Pflanzen drückt.
+  - **Vollständige Abdeckung:** Alle gemeinsamen States (`EnemyChase`, `EnemyAttackRanged`, `EnemyAttackMelee`,
+    `EnemyIdle`, `EnemyTankChase`, `EnemySuicide`, `EnemySupportHeal`, `BossAttack`, `PerformanceReviewerAttack`,
+    `PlAktenCharge`), AI-Behaviors (`PatrolChase`, `SuicideBehavior`) sowie alle 32 Custom-Movement-Bosse & -Mobs
+    (Büro, Kantine, Recycling/Paperless, FleshTek, Gym) umgestellt.
+  - Automatisierte Verifikation `tests/wayfinding/test_enemy_wayfinding.tscn` (`87 passed / 0 failed`: 100 %
+    Reachability in allen 9 Biomen, Cloud-Void-Schutz, Live-Physik-Ausbruch von Cubicle Drones, Spam Bots &
+    Abteilungsleiter-Boss aus der Biom-1-Ecke + Schreibtisch-Insel-Umrundung).
 
 ### Changed
 

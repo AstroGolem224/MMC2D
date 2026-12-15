@@ -23,8 +23,8 @@ func _physics_process(_delta: float) -> void:
 	if not target or not is_instance_valid(target):
 		enemy.velocity = Vector2.ZERO
 		return
-	var to_target := target.global_position - enemy.global_position
-	enemy.velocity = to_target.normalized() * move_speed
+	var nav_dir: Vector2 = (enemy as EnemyBase).get_navigation_direction_to_player() if enemy is EnemyBase else (target.global_position - enemy.global_position).normalized()
+	enemy.velocity = nav_dir * move_speed
 
 func trigger_explosion() -> void:
 	if not is_instance_valid(enemy):

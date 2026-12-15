@@ -46,6 +46,7 @@ var _coop_boss_cd_accum: float = 0.0
 var _wrap_map_data: WrapMapData = null
 var _wrap_renderer: WrapMapRenderer = null
 var _wrap_controller: WrapWorldController = null
+var _wrap_flow_field: WrapFlowField = null
 var _wrap_router: WrapMapRouter = null
 var _route_guide: RouteGuide2D = null
 var _wrap_minimap: WrapMinimap = null
@@ -404,6 +405,10 @@ func _setup_wrap_map(biome_id: String) -> bool:
 	_wrap_controller.name = "WrapWorldController"
 	room.add_child(_wrap_controller)
 	_wrap_controller.setup(room, player, _wrap_map_data, _wrap_renderer)
+	_wrap_flow_field = WrapFlowField.new()
+	_wrap_flow_field.name = "WrapFlowField"
+	add_child(_wrap_flow_field)
+	_wrap_flow_field.setup(player, _wrap_map_data)
 	return true
 
 

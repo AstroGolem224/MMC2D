@@ -31,12 +31,12 @@ func physics_update(delta: float) -> void:
 	var dist_sq := _enemy.get_distance_squared_to_player()
 	var attack_range: float = _enemy.enemy_data.attack_range if _enemy.enemy_data else 60.0
 
-	if dist_sq > (attack_range * 2.0) * (attack_range * 2.0):
+	if dist_sq > (attack_range * 2.0) * (attack_range * 2.0) or not _enemy.has_line_of_sight_to_player():
 		finished.emit("Chase", {})
 		return
 
 	# Langsam auf Spieler zu während Cooldown
-	var dir := _enemy.get_direction_to_player()
+	var dir := _enemy.get_navigation_direction_to_player()
 	var speed: float = (_enemy.enemy_data.move_speed if _enemy.enemy_data else 80.0) * 0.5 * _enemy.move_speed_multiplier * _enemy.phase_speed_multiplier * _enemy.decoration_speed_multiplier
 	_enemy.velocity = dir * speed + _enemy.knockback_velocity
 	_enemy.move_and_slide()

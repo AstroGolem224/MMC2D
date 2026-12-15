@@ -39,7 +39,7 @@ func physics_update(delta: float) -> void:
 	var dist_sq := _enemy.get_distance_squared_to_player()
 	var attack_range: float = _enemy.enemy_data.attack_range if _enemy.enemy_data else 200.0
 
-	if dist_sq > (attack_range * 2.0) * (attack_range * 2.0):
+	if dist_sq > (attack_range * 2.0) * (attack_range * 2.0) or not _enemy.has_line_of_sight_to_player():
 		finished.emit("Chase", {})
 		return
 

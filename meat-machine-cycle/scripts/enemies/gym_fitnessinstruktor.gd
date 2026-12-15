@@ -57,7 +57,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _update_cardio(player: Node2D, _delta: float) -> void:
-	var dir := (player.global_position - global_position).normalized()
+	var dir := get_navigation_direction_to_player()
 	velocity = dir * (enemy_data.move_speed if enemy_data and enemy_data.move_speed > 0.0 else CARDIO_SPEED) * move_speed_multiplier
 	move_and_slide()
 	if _attack_timer >= KETTLEBELL_COOLDOWN:
@@ -65,8 +65,8 @@ func _update_cardio(player: Node2D, _delta: float) -> void:
 		kettlebell_fired.emit(player.global_position)
 
 
-func _update_strength(player: Node2D, _delta: float) -> void:
-	var dir := (player.global_position - global_position).normalized()
+func _update_strength(_player: Node2D, _delta: float) -> void:
+	var dir := get_navigation_direction_to_player()
 	velocity = dir * ((enemy_data.move_speed if enemy_data and enemy_data.move_speed > 0.0 else CARDIO_SPEED) * STRENGTH_SPEED / CARDIO_SPEED) * move_speed_multiplier
 	move_and_slide()
 	if _attack_timer >= GROUNDWAVE_COOLDOWN:
@@ -75,7 +75,7 @@ func _update_strength(player: Node2D, _delta: float) -> void:
 
 
 func _update_maximalpuls(player: Node2D, _delta: float) -> void:
-	var dir := (player.global_position - global_position).normalized()
+	var dir := get_navigation_direction_to_player()
 	velocity = dir * ((enemy_data.move_speed if enemy_data and enemy_data.move_speed > 0.0 else CARDIO_SPEED) * MAXIMALPULS_SPEED / CARDIO_SPEED) * move_speed_multiplier
 	move_and_slide()
 	## Fires both attack types alternating

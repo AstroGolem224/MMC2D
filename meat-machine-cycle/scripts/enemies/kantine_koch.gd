@@ -40,7 +40,7 @@ func _update_position(_delta: float) -> void:
 	if dist < PREFERRED_RANGE - 50.0:
 		velocity = -dir * spd
 	elif dist > PREFERRED_RANGE + 50.0:
-		velocity = dir * spd * 0.6
+		velocity = get_navigation_direction_to_player() * spd * 0.6
 	else:
 		velocity = Vector2.ZERO
 	move_and_slide()

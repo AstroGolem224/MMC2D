@@ -45,7 +45,7 @@ func _physics_process(delta: float) -> void:
 		_find_player()
 		return
 	_flight_t += delta
-	var to_player := get_direction_to_player()
+	var to_player := get_navigation_direction_to_player()
 	if to_player != Vector2.ZERO:
 		var wobble := to_player.orthogonal() * (sin(_wobble_phase + _flight_t * _wobble_freq) * _wobble_strength)
 		var desired := (to_player + wobble).normalized()

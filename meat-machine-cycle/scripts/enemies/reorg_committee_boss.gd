@@ -131,7 +131,7 @@ func _process_tank(delta: float) -> void:
 		return
 
 	if target and is_instance_valid(target):
-		velocity = (target.global_position - global_position).normalized() * TANK_MOVE_SPEED * move_speed_multiplier * decoration_speed_multiplier
+		velocity = get_navigation_direction_to_player() * TANK_MOVE_SPEED * move_speed_multiplier * decoration_speed_multiplier
 	else:
 		velocity = Vector2.ZERO
 	move_and_slide()
@@ -158,7 +158,7 @@ func _process_healer(delta: float) -> void:
 
 func _process_dps(_delta: float) -> void:
 	if target and is_instance_valid(target):
-		velocity = (target.global_position - global_position).normalized() * DPS_MOVE_SPEED * move_speed_multiplier * decoration_speed_multiplier
+		velocity = get_navigation_direction_to_player() * DPS_MOVE_SPEED * move_speed_multiplier * decoration_speed_multiplier
 	else:
 		velocity = Vector2.ZERO
 	move_and_slide()

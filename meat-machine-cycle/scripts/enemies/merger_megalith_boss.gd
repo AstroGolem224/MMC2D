@@ -91,7 +91,7 @@ func _physics_process(delta: float) -> void:
 	# (z.B. absorbiertes/gekilltes Ziel) — sonst friert der Boss reglos ein.
 	var tgt := _get_target()
 	if tgt:
-		var dir := (tgt.global_position - global_position).normalized()
+		var dir := get_navigation_direction_to_player()
 		velocity = dir * current_speed * move_speed_multiplier * decoration_speed_multiplier
 	else:
 		velocity = Vector2.ZERO

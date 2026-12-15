@@ -31,7 +31,8 @@ func _physics_process(delta: float) -> void:
 	var t_stats = target.get("stats")
 	var stealthed: bool = t_stats != null and t_stats.get("is_stealthed", false)
 	if to_target.length() <= detection_radius and not stealthed:
-		enemy.velocity = to_target.normalized() * chase_speed * spd_mult
+		var nav_dir: Vector2 = (enemy as EnemyBase).get_navigation_direction_to_player() if enemy is EnemyBase else to_target.normalized()
+		enemy.velocity = nav_dir * chase_speed * spd_mult
 	else:
 		# Patrol: einfache Kreisbewegung oder Wegpunkte
 		if patrol_points.is_empty():

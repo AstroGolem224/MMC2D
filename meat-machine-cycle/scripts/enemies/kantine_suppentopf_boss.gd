@@ -47,7 +47,7 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 
-	var dir := get_direction_to_player()
+	var dir := get_navigation_direction_to_player()
 	velocity = dir * enemy_data.move_speed * move_speed_multiplier * decoration_speed_multiplier
 	move_and_slide()
 

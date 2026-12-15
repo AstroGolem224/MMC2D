@@ -50,8 +50,8 @@ func _physics_process(delta: float) -> void:
 	var dist := global_position.distance_to(player.global_position)
 
 	## Move toward player (slowly, methodically)
-	if dist > (enemy_data.attack_range if enemy_data and enemy_data.attack_range > 0.0 else MELEE_RANGE) * 0.8:
-		var dir := (player.global_position - global_position).normalized()
+	if dist > (enemy_data.attack_range if enemy_data and enemy_data.attack_range > 0.0 else MELEE_RANGE) * 0.8 or not has_line_of_sight_to_player():
+		var dir := get_navigation_direction_to_player()
 		velocity = dir * enemy_data.move_speed * move_speed_multiplier + knockback_velocity
 	else:
 		velocity = knockback_velocity

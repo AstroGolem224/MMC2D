@@ -71,7 +71,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var spd := _move_speed_for_phase()
-	var dir := get_direction_to_player()
+	var dir := get_navigation_direction_to_player()
 	if dir.length_squared() > 0.001:
 		velocity = dir * spd * move_speed_multiplier
 	else:

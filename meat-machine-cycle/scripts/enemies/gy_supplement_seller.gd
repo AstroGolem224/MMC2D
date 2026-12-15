@@ -28,7 +28,7 @@ func _physics_process(delta: float) -> void:
 	if not player:
 		return
 	if global_position.distance_to(player.global_position) > 160.0:
-		velocity = (player.global_position - global_position).normalized() * (enemy_data.move_speed if enemy_data else MOVE_SPEED) * move_speed_multiplier
+		velocity = get_navigation_direction_to_player() * (enemy_data.move_speed if enemy_data else MOVE_SPEED) * move_speed_multiplier
 	else:
 		velocity = Vector2.ZERO
 	move_and_slide()

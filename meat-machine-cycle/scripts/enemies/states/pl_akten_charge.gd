@@ -12,7 +12,7 @@ var _attack_range: float = 40.0
 func enter(_previous_state_path: String, _data := {}) -> void:
 	_enemy = character as EnemyBase
 	if _enemy:
-		_locked_dir = _enemy.get_direction_to_player()
+		_locked_dir = _enemy.get_navigation_direction_to_player()
 		if _enemy.enemy_data:
 			_attack_range = _enemy.enemy_data.attack_range
 
@@ -20,12 +20,12 @@ func enter(_previous_state_path: String, _data := {}) -> void:
 func physics_update(_delta: float) -> void:
 	if not _enemy:
 		return
-	if _locked_dir == Vector2.ZERO:
-		_locked_dir = _enemy.get_direction_to_player()
+	if _locked_dir == Vector2.ZERO or _enemy.is_on_wall():
+		_locked_dir = _enemy.get_navigation_direction_to_player()
 		if _locked_dir == Vector2.ZERO:
 			return
 	var dist_sq := _enemy.get_distance_squared_to_player()
-	if dist_sq <= _attack_range * _attack_range:
+	if dist_sq <= _attack_range * _attack_range and _enemy.has_line_of_sight_to_player():
 		var sm := get_parent()
 		if sm and sm.has_node("Attack"):
 			finished.emit("Attack", {})

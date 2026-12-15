@@ -77,7 +77,7 @@ func _physics_process(delta: float) -> void:
 			_is_overclocked = false
 
 	var current_speed := MOVE_SPEED_OVERCLOCK if _is_overclocked else MOVE_SPEED_NORMAL
-	var dir := get_direction_to_player()
+	var dir := get_navigation_direction_to_player()
 	if dir.length_squared() > 0.001:
 		velocity = dir * current_speed * move_speed_multiplier
 	else:

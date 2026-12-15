@@ -59,7 +59,7 @@ func _physics_process(delta: float) -> void:
 	## Chase player
 	var player := _get_target()
 	if player:
-		var dir := (player.global_position - global_position).normalized()
+		var dir := get_navigation_direction_to_player()
 		velocity = dir * _move_speed * move_speed_multiplier + knockback_velocity
 	else:
 		velocity = knockback_velocity

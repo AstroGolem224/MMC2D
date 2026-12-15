@@ -436,7 +436,8 @@ func _apply_separation_steering(_delta: float) -> void:
 	var effective_delta := _delta * float(_SEPARATION_STAGGER_TICKS)
 	var offset := push * _SEPARATION_STRENGTH * effective_delta
 	if is_finite(offset.x) and is_finite(offset.y):
-		global_position += offset
+		if WrapFlowField.active == null or WrapFlowField.active.is_pos_clear(my_pos + offset, _wants_decoration_passthrough()):
+			global_position += offset
 
 
 func _find_player() -> void:
@@ -902,9 +903,60 @@ func get_distance_squared_to_player() -> float:
 	return INF
 
 
+var _nav_slide_sign: float = 0.0
+var _nav_slide_until_ms: int = 0
+
+
 func get_direction_to_player() -> Vector2:
 	var t := _get_target()
 	if t:
 		## direction_to liefert Vector2.ZERO bei identischer Position — kein NaN wie bei .normalized().
 		return global_position.direction_to(t.global_position)
 	return Vector2.ZERO
+
+
+## Walkable obstacle-avoiding pursuit direction (routes around walls, low props & Cloud chasms
+## via WrapFlowField, plus local tangent slip around dynamic destructibles like water coolers).
+## Keep get_direction_to_player() for direct projectile aim and locked line charges.
+func get_navigation_direction_to_player() -> Vector2:
+	var t := _get_target()
+	if not t:
+		return Vector2.ZERO
+	var dir: Vector2
+	if is_instance_valid(WrapFlowField.active):
+		dir = WrapFlowField.active.sample_direction(global_position, t.global_position, _wants_decoration_passthrough())
+	else:
+		dir = global_position.direction_to(t.global_position)
+
+	if dir.length_squared() < 0.0001:
+		return Vector2.ZERO
+
+	# Local slip assist: if a dynamic destructible (water cooler / vending machine) or doorway corner
+	# still blocks head-on despite flow-field guidance, slip cleanly along the better tangent.
+	if is_on_wall() and get_slide_collision_count() > 0:
+		var n := get_slide_collision(0).get_normal()
+		if dir.dot(n) < -0.35:
+			var t1 := Vector2(-n.y, n.x)
+			var now := Time.get_ticks_msec()
+			if now >= _nav_slide_until_ms or _nav_slide_sign == 0.0:
+				var proj := dir.dot(t1)
+				if absf(proj) > 0.10:
+					_nav_slide_sign = 1.0 if proj > 0.0 else -1.0
+				else:
+					_nav_slide_sign = 1.0 if ((get_instance_id() & 1) == 0) else -1.0
+				_nav_slide_until_ms = now + 350
+			var tangent := t1 * _nav_slide_sign
+			dir = (dir * 0.25 + tangent * 0.95).normalized()
+
+	return dir
+
+
+## True when no solid architectural wall blocks direct sight to the target player.
+## Low props (plants, desks) do NOT block sight so ranged enemies still fire over cover.
+func has_line_of_sight_to_player() -> bool:
+	var t := _get_target()
+	if not t:
+		return false
+	if is_instance_valid(WrapFlowField.active):
+		return WrapFlowField.active.has_wall_los(global_position, t.global_position)
+	return true

@@ -77,7 +77,7 @@ func _update_rage(delta: float) -> void:
 		return
 	var rage_target: Node2D = _rage_target if is_instance_valid(_rage_target) else target
 	if is_instance_valid(rage_target):
-		var dir := (rage_target.global_position - global_position).normalized()
+		var dir: Vector2 = get_navigation_direction_to_player() if rage_target == target else (rage_target.global_position - global_position).normalized()
 		velocity = dir * RAGE_SPEED * move_speed_multiplier
 		move_and_slide()
 	_slam_timer -= delta

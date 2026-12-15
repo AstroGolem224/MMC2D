@@ -69,8 +69,9 @@ func physics_update(delta: float) -> void:
 		# Fliehen!
 		_enemy.velocity = -dir * speed * 1.3 + _enemy.knockback_velocity
 	elif dist_sq > _preferred_range * _preferred_range:
-		# Näher kommen (aber nicht zu nah)
-		_enemy.velocity = dir * speed * 0.5 + _enemy.knockback_velocity
+		# Näher kommen (aber nicht zu nah) — Hindernisse per Flow-Field umgehen
+		var nav_dir := _enemy.get_navigation_direction_to_player()
+		_enemy.velocity = nav_dir * speed * 0.5 + _enemy.knockback_velocity
 	else:
 		# Ideale Distanz — leicht kreisen
 		var perp := Vector2(-dir.y, dir.x)

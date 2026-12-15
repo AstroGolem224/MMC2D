@@ -28,7 +28,7 @@ func exit() -> void:
 func physics_update(_delta: float) -> void:
 	if not _enemy:
 		return
-	var dir := _enemy.get_direction_to_player()
+	var dir := _enemy.get_navigation_direction_to_player()
 	var speed: float = (_enemy.enemy_data.move_speed if _enemy.enemy_data else 50.0) * _enemy.move_speed_multiplier * _enemy.phase_speed_multiplier
 	_enemy.velocity = dir * speed + _enemy.knockback_velocity
 	_enemy.move_and_slide()
