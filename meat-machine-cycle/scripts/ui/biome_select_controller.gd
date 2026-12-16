@@ -579,7 +579,7 @@ func _build_right_briefing() -> void:
 	pv.add_child(_lbl("// SCHICHT-PROTOKOLL //", 13, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD))
 	for line_txt: String in [
 		"▸ MAP-QUESTS: Zonen, Truhen & Elite-Ziele aktiv",
-		"▸ NAVIGATION: [TAB] Vollkarte · [Q] Routen-Chevrons",
+		"▸ NAVIGATION: [TAB] Vollkarte · [Q] Routen-Chevrons an/aus",
 		"▸ ABSCHLUSS: Boss besiegen → PUSS-Shop → nächste Etage",
 	]:
 		var pl := _lbl(line_txt, 13, PixelMenuStyle.COL_PAPER, PixelMenuStyle.FONT_MONO)

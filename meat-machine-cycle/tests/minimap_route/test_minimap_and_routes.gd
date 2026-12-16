@@ -177,31 +177,70 @@ func _test_route_guide_and_colors() -> void:
 	guide.setup(p, data, router)
 	EventBus.quest_poi_spawned.emit(poi, QuestPoi.Type.ZONE_CAPTURE)
 
-	_assert(not guide.is_showing(), "RouteGuide2D starts hidden until Q is pressed")
-	guide.show_routes()
-	_assert(guide.is_showing(), "RouteGuide2D activates on show_routes()")
+	var toggle_events: Array[bool] = []
+	guide.toggled.connect(func(enabled: bool) -> void: toggle_events.append(enabled))
+
+	_assert(not guide.is_enabled() and not guide.is_showing(), "RouteGuide2D starts toggled off until Q is pressed")
+
+	# 1) First Q press toggles ON
+	var q_press := InputEventKey.new()
+	q_press.keycode = KEY_Q
+	q_press.physical_keycode = KEY_Q
+	q_press.pressed = true
+	q_press.echo = false
+	guide._unhandled_input(q_press)
+	_assert(guide.is_enabled() and guide.is_showing(), "First Q press toggles RouteGuide2D ON")
+	_assert(toggle_events.size() == 1 and toggle_events[0] == true, "toggled(true) emitted on activation")
 	_assert(guide.routes.size() == 2, "RouteGuide2D builds both Boss + Quest routes")
 	_assert(guide.routes[0]["color"] == RouteGuide2D.COLOR_BOSS, "First route is Boss orange")
 	_assert(guide.routes[1]["color"] == RouteGuide2D.COLOR_ZONE, "Normal Zone quest route is Cyan")
 
-	# Golden Zone -> Gold route color
+	# 2) Persistent toggle: stays active well beyond the old 6 s timer
+	guide._process(12.0)
+	_assert(guide.is_enabled() and guide.is_showing() and guide.routes.size() == 2, "RouteGuide2D stays ON after 12.0 s (no auto-expiry)")
+	_assert(is_equal_approx(guide._current_alpha(), 1.0), "RouteGuide2D remains at full alpha while toggled ON")
+
+	# 3) Holding Q (key echo) must NOT flip the toggle
+	var q_echo := InputEventKey.new()
+	q_echo.keycode = KEY_Q
+	q_echo.physical_keycode = KEY_Q
+	q_echo.pressed = true
+	q_echo.echo = true
+	guide._unhandled_input(q_echo)
+	_assert(guide.is_enabled() and guide.is_showing(), "Key-echo Q event does not flip toggle")
+
+	# 4) Golden Zone -> Gold route color, Chest & Elite Trigger -> Green (live updates while toggled ON)
 	poi.is_golden = true
-	guide.show_routes()
+	guide._rebuild_routes(true)
 	_assert(guide.routes[1]["color"] == RouteGuide2D.COLOR_GOLD, "Golden Zone quest route is Gold")
-
-	# Chest / Elite Trigger -> Green route color (never orange so Boss stays unambiguous)
 	EventBus.quest_poi_spawned.emit(poi, QuestPoi.Type.CHEST)
-	guide.show_routes()
-	_assert(guide.routes[1]["color"] == RouteGuide2D.COLOR_QUEST, "Chest quest route is Green")
+	_assert(guide.routes[1]["color"] == RouteGuide2D.COLOR_QUEST, "Chest quest route updates live to Green while toggled ON")
 	EventBus.quest_poi_spawned.emit(poi, QuestPoi.Type.ELITE_TRIGGER)
-	guide.show_routes()
-	_assert(guide.routes[1]["color"] == RouteGuide2D.COLOR_QUEST, "Elite Trigger quest route is Green")
+	_assert(guide.routes[1]["color"] == RouteGuide2D.COLOR_QUEST, "Elite Trigger quest route updates live to Green while toggled ON")
 
-	# Auto-fade expiration after SHOW_SECONDS
-	guide._process(RouteGuide2D.SHOW_SECONDS + 0.2)
-	_assert(not guide.is_showing() and guide.routes.is_empty(), "RouteGuide2D expires cleanly after 6.0 s")
+	# 5) Paused tree ignores Q toggle
+	get_tree().paused = true
+	guide._unhandled_input(q_press)
+	_assert(guide.is_enabled(), "Q press while paused does not alter toggle state")
+	get_tree().paused = false
 
-	EventBus.quest_poi_completed.emit(poi, QuestPoi.Type.ELITE_TRIGGER)
+	# 6) Second Q press toggles OFF cleanly
+	guide._unhandled_input(q_press)
+	_assert(not guide.is_enabled() and not guide.is_showing() and guide.routes.is_empty(), "Second Q press toggles RouteGuide2D OFF and clears routes")
+	_assert(toggle_events.size() == 2 and toggle_events[1] == false, "toggled(false) emitted on deactivation")
+	_assert(is_equal_approx(guide._current_alpha(), 0.0), "Alpha is 0.0 when toggled OFF")
+
+	# 7) Spawning a new POI while toggled OFF stays hidden
+	EventBus.quest_poi_spawned.emit(poi, QuestPoi.Type.ZONE_CAPTURE)
+	_assert(not guide.is_enabled() and not guide.is_showing() and guide.routes.is_empty(), "POI spawn while toggled OFF keeps routes hidden")
+
+	# 8) toggle_routes() programmatic toggle works cleanly
+	guide.toggle_routes()
+	_assert(guide.is_enabled() and guide.is_showing(), "toggle_routes() turns guide ON")
+	guide.toggle_routes()
+	_assert(not guide.is_enabled() and not guide.is_showing(), "toggle_routes() turns guide OFF")
+
+	EventBus.quest_poi_completed.emit(poi, QuestPoi.Type.ZONE_CAPTURE)
 	guide.queue_free()
 	poi.queue_free()
 	boss.queue_free()
@@ -239,6 +278,13 @@ func _test_minimap_all_biomes_and_modes() -> void:
 	_assert(rc != null and rc.offset_top >= WrapMinimap.RIGHT_CLUSTER_SHIFTED_TOP, "RightCluster shifted below HUD minimap")
 	var mm_rect := minimap.get_hud_rect()
 	_assert(mm_rect.end.y < rc.offset_top, "Zero vertical overlap between HUD minimap (%.0f) and RightCluster (%.0f)" % [mm_rect.end.y, rc.offset_top])
+
+	# Minimap [Q] toggle indicator tracks RouteGuide2D state live
+	_assert(minimap._hud_q_lbl.text == "[Q]", "HUD minimap shows inactive [Q] badge initially")
+	guide.toggle_routes()
+	_assert(minimap._hud_q_lbl.text == "[Q ●]", "HUD minimap highlights [Q ●] badge when toggled ON")
+	guide.toggle_routes()
+	_assert(minimap._hud_q_lbl.text == "[Q]", "HUD minimap restores [Q] badge when toggled OFF")
 
 	_assert(not minimap.is_full_open(), "TAB full map starts closed")
 	minimap.set_full_open(true)

@@ -210,7 +210,7 @@ const _STRINGS: Dictionary = {
 	"HUD_LEVEL":           {"de": "LEVEL",            "en": "LEVEL",           "fr": "NIVEAU",          "it": "LIVELLO",         "es": "NIVEL"},
 	"HUD_TIME":            {"de": "ZEIT",             "en": "TIME",            "fr": "TEMPS",           "it": "TEMPO",           "es": "TIEMPO"},
 	"HUD_MAP":             {"de": "LAGEPLAN",         "en": "FLOOR PLAN",      "fr": "PLAN D'ÉTAGE",    "it": "PIANTA DEL PIANO","es": "PLANO DE PLANTA"},
-	"HUD_MAP_HINT":        {"de": "TAB schließt · Q zeigt den Weg", "en": "TAB closes · Q shows the way", "fr": "TAB ferme · Q montre le chemin", "it": "TAB chiude · Q mostra la strada", "es": "TAB cierra · Q muestra el camino"},
+	"HUD_MAP_HINT":        {"de": "TAB schließt · Q Route an/aus", "en": "TAB closes · Q toggles route", "fr": "TAB ferme · Q active/coupe l'itinéraire", "it": "TAB chiude · Q attiva/disattiva rotta", "es": "TAB cierra · Q activa/desactiva ruta"},
 	"HUD_MAP_YOU":         {"de": "DU",               "en": "YOU",             "fr": "TOI",             "it": "TU",              "es": "TÚ"},
 	"HUD_MAP_QUEST":       {"de": "QUEST",            "en": "QUEST",           "fr": "QUÊTE",           "it": "QUEST",           "es": "MISIÓN"},
 	"HUD_MAP_ENEMY":       {"de": "GEGNER",           "en": "ENEMY",           "fr": "ENNEMI",          "it": "NEMICO",          "es": "ENEMIGO"},

@@ -54,6 +54,7 @@ var _map_tex: ImageTexture = null
 
 var _hud_frame: PanelContainer = null
 var _hud_title_lbl: Label = null
+var _hud_q_lbl: Label = null
 var _hud_canvas: _MinimapCanvas = null
 
 var _full_layer: CanvasLayer = null
@@ -79,6 +80,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if is_instance_valid(_route_guide) and _route_guide.toggled.is_connected(_on_route_toggled):
+		_route_guide.toggled.disconnect(_on_route_toggled)
 	if EventBus:
 		if EventBus.upgrade_choice_offered.is_connected(_on_modal_opened):
 			EventBus.upgrade_choice_offered.disconnect(_on_modal_opened)
@@ -89,15 +92,20 @@ func _exit_tree() -> void:
 
 
 func setup(p_player: Node2D, p_map_data: WrapMapData, p_route_guide: RouteGuide2D, p_hud: Node = null) -> void:
+	if is_instance_valid(_route_guide) and _route_guide.toggled.is_connected(_on_route_toggled):
+		_route_guide.toggled.disconnect(_on_route_toggled)
 	_player = p_player
 	_map_data = p_map_data
 	_route_guide = p_route_guide
+	if is_instance_valid(_route_guide) and not _route_guide.toggled.is_connected(_on_route_toggled):
+		_route_guide.toggled.connect(_on_route_toggled)
 	_hud = p_hud
 	if _map_data != null:
 		_map_tex = _build_map_texture(_map_data)
 	_reposition_hud_right_cluster()
 	_layout_full_canvas()
 	_refresh_labels()
+	_refresh_q_indicator()
 	if is_instance_valid(_hud_canvas):
 		_hud_canvas.queue_redraw()
 
@@ -158,6 +166,25 @@ func _on_language_changed(_lang: String = "") -> void:
 func _refresh_labels() -> void:
 	if is_instance_valid(_hud_title_lbl):
 		_hud_title_lbl.text = "◢ %s" % Loc.t("HUD_MAP")
+
+
+func _on_route_toggled(_enabled: bool) -> void:
+	_refresh_q_indicator()
+	if _full_open:
+		if is_instance_valid(_full_overlay):
+			_full_overlay.queue_redraw()
+		if is_instance_valid(_full_canvas):
+			_full_canvas.queue_redraw()
+	elif is_instance_valid(_hud_canvas):
+		_hud_canvas.queue_redraw()
+
+
+func _refresh_q_indicator() -> void:
+	if not is_instance_valid(_hud_q_lbl):
+		return
+	var active := is_instance_valid(_route_guide) and _route_guide.is_enabled()
+	_hud_q_lbl.text = "[Q ●]" if active else "[Q]"
+	_hud_q_lbl.add_theme_color_override("font_color", COL_ZONE if active else COL_TEXT_DIM)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -236,6 +263,7 @@ func _build_ui() -> void:
 
 	var hdr := HBoxContainer.new()
 	hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hdr.add_theme_constant_override("separation", 4)
 	vbox.add_child(hdr)
 
 	_hud_title_lbl = Label.new()
@@ -246,12 +274,19 @@ func _build_ui() -> void:
 	_hud_title_lbl.add_theme_color_override("font_color", Color(0.152, 0.898, 1.0))
 	hdr.add_child(_hud_title_lbl)
 
-	var keys_lbl := Label.new()
-	keys_lbl.text = "[TAB] · [Q]"
-	keys_lbl.add_theme_font_override("font", FONT_MONO)
-	keys_lbl.add_theme_font_size_override("font_size", 12)
-	keys_lbl.add_theme_color_override("font_color", COL_TEXT_DIM)
-	hdr.add_child(keys_lbl)
+	var tab_lbl := Label.new()
+	tab_lbl.text = "[TAB] ·"
+	tab_lbl.add_theme_font_override("font", FONT_MONO)
+	tab_lbl.add_theme_font_size_override("font_size", 12)
+	tab_lbl.add_theme_color_override("font_color", COL_TEXT_DIM)
+	hdr.add_child(tab_lbl)
+
+	_hud_q_lbl = Label.new()
+	_hud_q_lbl.text = "[Q]"
+	_hud_q_lbl.add_theme_font_override("font", FONT_MONO)
+	_hud_q_lbl.add_theme_font_size_override("font_size", 12)
+	_hud_q_lbl.add_theme_color_override("font_color", COL_TEXT_DIM)
+	hdr.add_child(_hud_q_lbl)
 
 	var map_border := PanelContainer.new()
 	map_border.mouse_filter = Control.MOUSE_FILTER_IGNORE

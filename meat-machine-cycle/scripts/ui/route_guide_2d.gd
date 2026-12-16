@@ -1,12 +1,12 @@
-## RouteGuide2D — Q-triggered glowing floor chevrons guiding along walkable wrap-map paths
+## RouteGuide2D — Q-toggled glowing floor chevrons guiding along walkable wrap-map paths
 ## toward the nearest Boss (orange) and active MapQuest (cyan/gold/green).
 ## Adapted from MMC's route_guide.gd + route_chevron.gdshader for 2D top-down arenas.
 class_name RouteGuide2D
 extends Node2D
 
-const SHOW_SECONDS: float = 6.0
+signal toggled(enabled: bool)
+
 const FADE_IN_SECONDS: float = 0.16
-const FADE_SECONDS: float = 1.0
 const REBUILD_INTERVAL: float = 0.15
 const CHEVRON_EVERY: float = 112.0
 const SPEED: float = 176.0
@@ -19,7 +19,7 @@ const COLOR_GOLD := Color("ffb84f")
 const COLOR_QUEST := Color("77df82")
 const COLOR_INK := Color(0.014, 0.022, 0.036)
 
-## Exposed to WrapMinimap (HUD + TAB full map) while active.
+## Exposed to WrapMinimap (HUD + TAB full map) while toggled on.
 ## Entries: { "color": Color, "points": PackedVector2Array, "kind": String }
 var routes: Array[Dictionary] = []
 
@@ -28,7 +28,7 @@ var _map_data: WrapMapData = null
 var _router: WrapMapRouter = null
 var _active_poi: Node2D = null
 var _active_poi_type: int = -1
-var _remaining: float = 0.0
+var _enabled: bool = false
 var _elapsed: float = 0.0
 var _phase_px: float = 0.0
 var _rebuild_acc: float = 0.0
@@ -39,7 +39,7 @@ func _ready() -> void:
 	add_to_group("wrap_map_container")
 	add_to_group("route_guide")
 	z_as_relative = false
-	z_index = -1 # Above floor (-10), animated props (-3), zone ring (-2); below entities & wall tops (+5)
+	z_index = -1 # Above floor (-4096), zones (-4092), and pixel shadows (-4091); below actors (0) & wall tops (+5)
 	if EventBus:
 		EventBus.quest_poi_spawned.connect(_on_poi_spawned)
 		EventBus.quest_poi_completed.connect(_on_poi_completed)
@@ -61,29 +61,48 @@ func setup(p_player: Node2D, p_map_data: WrapMapData, p_router: WrapMapRouter) -
 	_adopt_existing_poi()
 
 
+func is_enabled() -> bool:
+	return _enabled
+
+
 func is_showing() -> bool:
-	return _remaining > 0.0 and not routes.is_empty()
+	return _enabled and not routes.is_empty()
+
+
+func toggle_routes() -> void:
+	if _enabled:
+		clear_routes()
+	else:
+		show_routes()
 
 
 func show_routes() -> void:
-	_remaining = SHOW_SECONDS
-	_elapsed = 0.0
+	var was_enabled := _enabled
+	_enabled = true
+	if not was_enabled:
+		_elapsed = 0.0
 	_rebuild_acc = 0.0
 	_rebuild_routes(true)
 	queue_redraw()
+	if not was_enabled:
+		toggled.emit(true)
 
 
 func clear_routes() -> void:
-	_remaining = 0.0
+	var was_enabled := _enabled
+	_enabled = false
+	_elapsed = 0.0
 	routes.clear()
 	queue_redraw()
+	if was_enabled:
+		toggled.emit(false)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().paused:
 		return
-	if event.is_action_pressed(&"show_route"):
-		show_routes()
+	if event.is_action_pressed(&"show_route", false):
+		toggle_routes()
 		get_viewport().set_input_as_handled()
 
 
@@ -91,7 +110,7 @@ func _on_poi_spawned(poi: Node, type: int) -> void:
 	if poi is Node2D:
 		_active_poi = poi as Node2D
 		_active_poi_type = type
-		if _remaining > 0.0:
+		if _enabled:
 			_rebuild_routes(true)
 			queue_redraw()
 
@@ -100,7 +119,7 @@ func _on_poi_completed(poi: Node, _type: int) -> void:
 	if poi == _active_poi:
 		_active_poi = null
 		_active_poi_type = -1
-		if _remaining > 0.0:
+		if _enabled:
 			_rebuild_routes(true)
 			queue_redraw()
 
@@ -143,14 +162,9 @@ func _followed_player() -> Node2D:
 
 
 func _process(delta: float) -> void:
-	if _remaining <= 0.0:
+	if not _enabled:
 		return
-	_remaining = maxf(0.0, _remaining - delta)
 	_elapsed += delta
-	if _remaining <= 0.0:
-		routes.clear()
-		queue_redraw()
-		return
 
 	var reduced := SettingsManager != null and SettingsManager.has_method("get_reduced_motion") and SettingsManager.get_reduced_motion()
 	if not reduced:
@@ -240,15 +254,13 @@ func _quest_color() -> Color:
 
 
 func _current_alpha() -> float:
-	if _remaining <= 0.0:
+	if not _enabled:
 		return 0.0
-	var fade_in := clampf(_elapsed / FADE_IN_SECONDS, 0.0, 1.0)
-	var fade_out := clampf(_remaining / FADE_SECONDS, 0.0, 1.0)
-	return minf(fade_in, fade_out)
+	return clampf(_elapsed / FADE_IN_SECONDS, 0.0, 1.0)
 
 
 func _draw() -> void:
-	if routes.is_empty() or _remaining <= 0.0:
+	if routes.is_empty() or not _enabled:
 		return
 	var alpha := _current_alpha()
 	if alpha <= 0.005:
