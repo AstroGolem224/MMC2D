@@ -209,6 +209,50 @@ func _test_live_arena_quests() -> void:
 		# Unlock 3 weapons in Unlock-Shop so Zone Captures can award & swap distinct unlocked weapons
 		MetaProgression.unlocked_weapon_ids.assign([&"buro_tacker", &"staplerpistole", &"locher_shotgun"])
 
+		# Regression test: ZoneCapturePoi must NEVER stall in (1.0 - 1e-5, 1.0) at high FPS / tiny deltas!
+		spawner._clear_poi()
+		spawner.spawn_next(MapQuestSpawner.Type.ZONE_CAPTURE, false)
+		var zone_eps := spawner._active_poi as ZoneCapturePoi
+		_assert(zone_eps != null, "ZoneCapturePoi spawned for CMP_EPSILON completion regression test")
+		if zone_eps != null:
+			# 1) Unoccupied zone at 0.999995 decays instead of falsely completing
+			player.global_position = zone_eps.global_position + Vector2(500.0, 0.0)
+			zone_eps.set_visual_progress(0.999995)
+			zone_eps._process(0.016)
+			_assert(not zone_eps._triggered and zone_eps._progress < 0.999995, "Unoccupied ZoneCapturePoi decays from 0.999995 without false completion")
+
+			# 2) Occupied zone stuck right inside CMP_EPSILON (0.999995) completes on FIRST frame!
+			player.global_position = zone_eps.global_position
+			zone_eps.set_visual_progress(0.999995)
+			var zones_pre_eps := MetaProgression.map_quest_zones_completed
+			zone_eps._process(0.004)
+			_assert(zone_eps._triggered, "Occupied ZoneCapturePoi at 0.999995 completes immediately (no CMP_EPSILON lockup)")
+			_assert(MetaProgression.map_quest_zones_completed == zones_pre_eps + 1, "CMP_EPSILON completion triggered MapQuestSpawner reward & counter")
+			_assert(is_instance_valid(spawner._active_poi) and spawner._active_poi != zone_eps, "Successor spawned after CMP_EPSILON ZoneCapturePoi completion")
+
+		# 3) Tiny freeze_frame delta (0.0001s) still advances progress strictly monotonically & 1000-FPS full fill completes cleanly
+		spawner._clear_poi()
+		spawner.spawn_next(MapQuestSpawner.Type.ZONE_CAPTURE, false)
+		var zone_hf := spawner._active_poi as ZoneCapturePoi
+		if zone_hf != null:
+			player.global_position = zone_hf.global_position
+			zone_hf._process(0.0001)
+			_assert(zone_hf._progress > 0.0, "Tiny freeze_frame delta (0.0001s) still advances ZoneCapturePoi progress")
+			# Simulate 1000 FPS (dt = 0.001s) from start to full completion
+			var steps := 0
+			while not zone_hf._triggered and steps < 14000:
+				zone_hf._process(0.001)
+				steps += 1
+			_assert(zone_hf._triggered and steps <= 13600, "ZoneCapturePoi fills and completes on first stay at 1000 FPS (steps=%d)" % steps)
+
+		# Restore clean single-starter state (zone_hf filled a 2nd completion while 2 weapons were equipped)
+		spawner._pending_swaps.clear()
+		spawner._local_offer = -1
+		swap_panel.cancel_all()
+		get_tree().paused = false
+		while wm.get_weapon_count() > 1:
+			wm.remove_weapon(wm.get_weapon_count() - 1)
+
 		spawner._clear_poi()
 		spawner.spawn_next(MapQuestSpawner.Type.ZONE_CAPTURE, false)
 		var zone1 := spawner._active_poi as ZoneCapturePoi

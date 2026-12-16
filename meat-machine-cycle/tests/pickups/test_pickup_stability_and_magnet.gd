@@ -4,7 +4,7 @@ extends Node2D
 ## 1) 404 Not Found / ScreenShakeSystem.freeze_frame() must NEVER set Engine.time_scale = 0.0
 ##    or trigger CharacterBody2D NaN position / Godot 4.8 DynamicBVH pickup breakage.
 ## 2) MagnetArea inherits pre-existing stats.magnet_multiplier + 10Hz proximity sweep fallback.
-## 3) MagnetPickup (ported from 3D MMC): 2% drop chance, clean sprite, pulls ALL pickups across
+## 3) MagnetPickup (ported from 3D MMC): 1% drop chance (halved from 2%), clean sprite, pulls ALL pickups across
 ##    the arena (including WrapWorldController maps) into the collector.
 
 const _PLAYER_SCENE := preload("res://scenes/characters/player.tscn")
@@ -396,8 +396,8 @@ func _test_magnet_pickup_wrap_arena_integration() -> void:
 
 func _test_drop_wiring_and_texture() -> void:
 	print("-- 6) Drop chance, wiring & clean transparent magnet_pickup.png --")
-	_ok(is_equal_approx(MagnetPickup.DROP_CHANCE, 0.02),
-		"MagnetPickup.DROP_CHANCE == 0.02 (2% flat, 3D MMC parity)")
+	_ok(is_equal_approx(MagnetPickup.DROP_CHANCE, 0.01),
+		"MagnetPickup.DROP_CHANCE == 0.01 (1% flat, reduced 50% from 2%)")
 
 	# Verify magnet_pickup.png interior has transparent alpha (no green chroma-key plug)
 	var tex := load("res://assets/pickups/magnet_pickup.png") as Texture2D
@@ -408,15 +408,15 @@ func _test_drop_wiring_and_texture() -> void:
 		_ok(center_col.a < 0.05,
 			"magnet_pickup.png horseshoe interior is cleanly transparent (alpha=%.2f)" % center_col.a)
 
-	# Verify try_drop spawns approximately ~2% over 2000 trials
+	# Verify try_drop spawns approximately ~1% over 4000 trials (expected ~40)
 	var sink := Node2D.new()
 	add_child(sink)
-	for _i in 2000:
+	for _i in 4000:
 		MagnetPickup.try_drop(sink, Vector2.ZERO)
 	await get_tree().process_frame
 	var count := sink.get_child_count()
-	_ok(count >= 12 and count <= 85,
-		"MagnetPickup.try_drop 2%% rate sane over 2000 trials (dropped=%d)" % count)
+	_ok(count >= 15 and count <= 75,
+		"MagnetPickup.try_drop 1%% rate sane over 4000 trials (dropped=%d)" % count)
 	sink.queue_free()
 
 	# Contract check: all 3 MMC enemy death drop sites call MagnetPickup.try_drop

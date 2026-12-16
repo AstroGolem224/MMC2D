@@ -17,9 +17,9 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	# Sit directly above WrapMapRenderer floor (-10) & WrapMapAnimator (-3), below characters/props/wall_top (+5).
+	# Sit above WrapMapRenderer (-4096), ground AoEs (-4095) & GroundSmoke (-4093), always below characters/props.
 	z_as_relative = false
-	z_index = -2
+	z_index = -4092
 	super._ready()
 
 
@@ -31,7 +31,9 @@ func _process(delta: float) -> void:
 	for live in _live_players_in_radius(0.0):
 		_occupants.append(live)
 	var next := CaptureMath.advance(_progress, delta, not _occupants.is_empty())
-	if not is_equal_approx(next, _progress):
+	# Exact float comparison (NOT is_equal_approx): CMP_EPSILON (1e-5) previously trapped
+	# _progress in (0.99999, 1.0) at high FPS / freeze_frame so _complete() never fired.
+	if next != _progress:
 		set_visual_progress(next)
 		if EventBus:
 			EventBus.quest_poi_progress.emit(self, _progress)

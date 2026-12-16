@@ -1,4 +1,4 @@
-## Magnet Pickup — portiert aus 3D MMC (Playtest 2026-09-09), seltener Drop von Gegnern (2%).
+## Magnet Pickup — portiert aus 3D MMC (Playtest 2026-09-09), seltener Drop von Gegnern (1%, halbiert von 2%).
 ## Beim Aufsammeln werden ALLE aktuell in der Arena liegenden Pickups (XP-Kristalle,
 ## Meatcoins, HP-Flaschen, Redacted Files, weitere Magnete) zum einsammelnden Spieler gezogen —
 ## nutzt dafuer exakt denselben start_magnetize(player)-Weg wie MagnetArea.
@@ -11,7 +11,7 @@ extends Area2D
 
 const _TEX := preload("res://assets/pickups/magnet_pickup.png")
 
-const DROP_CHANCE: float = 0.02
+const DROP_CHANCE: float = 0.01
 const TARGET_SIZE: float = 28.0
 const COLLISION_RADIUS: float = 16.0
 const MAGNET_SPEED: float = 400.0
@@ -180,13 +180,13 @@ class _VacuumPulse extends Node2D:
 
 
 ## Statische Methode: Würfelt ob ein Magnet-Pickup droppen soll.
-## Flat 2% pro Gegner-Tod (Spec wie 3D MMC: kein Luck-Scaling, anders als HealthPickup).
+## Flat 1% pro Gegner-Tod (halbiert von 2%, kein Luck-Scaling, anders als HealthPickup).
 static func try_drop(parent: Node, pos: Vector2) -> void:
 	if not is_instance_valid(parent):
 		return
 	if CoopManager and CoopManager.is_coop() and not CoopManager.is_host():
 		return
-	if randf() > DROP_CHANCE:
+	if randf() >= DROP_CHANCE:
 		return
 	var pickup := MagnetPickup.new()
 	pickup.global_position = pos

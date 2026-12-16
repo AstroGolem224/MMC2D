@@ -193,6 +193,16 @@ inklusive gebackener Böden, 3/4-Wände, gebackener Props und Live-Animationen f
   - Automatisierte Verifikation `tests/ui/test_shop_char_biome_and_fixes.tscn` (`34 passed / 0 failed`), gesamt alle
     12 Godot-Suiten **992 passed / 0 failed** + 10/10 `pytest`-Regressionschecks, plus 5 Live-Vulkan-Screenshots in
     `docs/pixel_menus_v0.4/v2_*.png`.
+- **Zonen-Quest-Abschluss-Fix & Magnet-Droprate −50 %:**
+  - **`ZoneCapturePoi` (`scripts/weapons/zone_capture_poi.gd`):** Ersetzt `if not is_equal_approx(next, _progress):`
+    durch exakten Float-Vergleich `if next != _progress:`. Durch Godots `CMP_EPSILON = 1e-5` blieb `_progress`
+    bei hohen FPS bzw. kurzen `freeze_frame`-Deltas im Fenster `(0.99999, 1.0)` hängen (Kreis visuell voll,
+    `set_visual_progress(1.0)` & `_complete()` wurden übersprungen, bis man die Zone verließ und neu betrat).
+    Zudem `z_index = -4092` sauber über Wrap-Boden (`-4096`) / Boden-AoEs (`-4095`) / Rauch (`-4093`) und stets
+    unter Charakteren. Neue Regressionstests (CMP_EPSILON-Trap, `0.0001s`-Delta, 1000-FPS-Vollfüllung) in
+    `tests/map_quest/test_map_quests.gd`.
+  - **`MagnetPickup` (`scripts/pickups/magnet_pickup.gd`):** Flache Droprate um 50 % reduziert von `0.02` (**2 %**)
+    auf `0.01` (**1 %**) pro Gegner-Tod; Regressionstest in `tests/pickups/test_pickup_stability_and_magnet.gd` angepasst.
 
 ### Changed
 
