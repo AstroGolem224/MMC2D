@@ -13,6 +13,7 @@ var height: float = 3072.0
 var player_spawn: Vector2 = Vector2(1536.0, 1536.0)
 var base_texture_path: String = ""
 var wall_top_texture_path: String = ""
+var texture_filter_mode: String = "nearest"
 
 var wall_rects: Array[Rect2] = []
 var wall_kinds: Array[String] = []
@@ -21,6 +22,8 @@ var low_prop_kinds: Array[String] = []
 var slippery_rects: Array[Rect2] = []
 var destructible_slots: Array[Dictionary] = []
 var animated_props: Array[Dictionary] = []
+var sliding_doors: Array[Dictionary] = []
+var swaying_plants: Array[Dictionary] = []
 
 
 static func load_for_biome(id: String) -> WrapMapData:
@@ -45,6 +48,7 @@ static func load_for_biome(id: String) -> WrapMapData:
 	data.height = float(d.get("height", 3072.0))
 	data.base_texture_path = str(d.get("base_texture", ""))
 	data.wall_top_texture_path = str(d.get("wall_top_texture", ""))
+	data.texture_filter_mode = str(d.get("texture_filter", "nearest"))
 
 	var sp = d.get("player_spawn", [data.width * 0.5, data.height * 0.5])
 	if sp is Array and sp.size() >= 2:
@@ -67,6 +71,12 @@ static func load_for_biome(id: String) -> WrapMapData:
 	for a in d.get("animated_props", []):
 		if a is Dictionary:
 			data.animated_props.append(a)
+	for dr in d.get("sliding_doors", []):
+		if dr is Dictionary:
+			data.sliding_doors.append(dr)
+	for pl in d.get("swaying_plants", []):
+		if pl is Dictionary:
+			data.swaying_plants.append(pl)
 	return data
 
 

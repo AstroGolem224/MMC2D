@@ -116,6 +116,31 @@ func _test_world_shift_and_wrap() -> void:
 	var dist_x := absf(enemy.global_position.x - player.global_position.x)
 	_assert(dist_x <= data.width * 0.5 + 1.0, "offscreen enemy wrapped within W/2: dist_x=%.1f" % dist_x)
 
+	# Verify 01_buero Hybrid-A proximity sliding doors & swaying plants
+	_assert(data.sliding_doors.size() >= 12, "01_buero has >=12 proximity sliding doors (got %d)" % data.sliding_doors.size())
+	_assert(data.swaying_plants.size() >= 10, "01_buero has >=10 swaying plants (got %d)" % data.swaying_plants.size())
+	_assert(data.texture_filter_mode == "linear", "01_buero uses linear texture_filter for Hybrid-A HD ink")
+
+	if data.sliding_doors.size() > 0:
+		var d0: Dictionary = data.sliding_doors[0]
+		var door_c := Vector2(float(d0["x"]) + float(d0["w"]) * 0.5, float(d0["y"]) + float(d0["h"]) * 0.5)
+		# Move player & enemy far away -> door must close/stay closed
+		player.global_position = Vector2(1536.0, 1536.0)
+		enemy.global_position = Vector2(1536.0, 1536.0)
+		for _f in 12:
+			renderer._process(0.05)
+		_assert(renderer.get_door_open_amount(0) < 0.05, "door[0] closed when player far away (%.2f)" % renderer.get_door_open_amount(0))
+		# Approach door -> must slide open smoothly to ~1.0
+		player.global_position = door_c + Vector2(0.0, 80.0)
+		for _f in 10:
+			renderer._process(0.05)
+		_assert(renderer.get_door_open_amount(0) > 0.85, "door[0] opens on proximity (%.2f)" % renderer.get_door_open_amount(0))
+		# Move far away again -> must slide shut cleanly
+		player.global_position = Vector2(1536.0, 1536.0)
+		for _f in 14:
+			renderer._process(0.05)
+		_assert(renderer.get_door_open_amount(0) < 0.05, "door[0] closes after player leaves (%.2f)" % renderer.get_door_open_amount(0))
+
 	room.queue_free()
 	await get_tree().process_frame
 

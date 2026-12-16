@@ -261,6 +261,9 @@ class WrapMapBuilder:
         self.destructible_slots: list[dict[str, Any]] = []
         self.slippery_rects: list[dict[str, Any]] = []
         self.animated_props: list[dict[str, Any]] = []
+        self.sliding_doors: list[dict[str, Any]] = []
+        self.swaying_plants: list[dict[str, Any]] = []
+        self.texture_filter: str = "nearest"
         self.player_spawn: tuple[int, int] = (width // 2, height // 2)
         self._sprite_cache: dict[str, Image.Image] = {}
 
@@ -797,5 +800,11 @@ class WrapMapBuilder:
             "animated_props": self.animated_props,
             "validation": stats,
         }
+        if self.texture_filter != "nearest":
+            payload["texture_filter"] = self.texture_filter
+        if self.sliding_doors:
+            payload["sliding_doors"] = self.sliding_doors
+        if self.swaying_plants:
+            payload["swaying_plants"] = self.swaying_plants
         json_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
         return payload

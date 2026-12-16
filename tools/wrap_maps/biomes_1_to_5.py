@@ -18,6 +18,11 @@ from render_lib import (
 # BIOM 1 — BÜRO-KOMPLEX (3072×3072 Torus)
 # ──────────────────────────────────────────────────────────────────────────────
 def build_01_buero() -> dict:
+    from hybrid_a_buero import KIT_DIR, build_01_buero_hybrid_a
+
+    if (KIT_DIR / "prop_cubicle_island_a.png").exists():
+        return build_01_buero_hybrid_a()
+
     W, H = 3072, 3072
     b = WrapMapBuilder("01_buero", "Büro-Komplex", "torus", W, H, seed=101, readability_darken=0.83)
 

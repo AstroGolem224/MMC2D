@@ -59,7 +59,7 @@ func _spawn_destructibles() -> void:
 			continue
 		var kind: String = str(slot.get("kind", "water"))
 		var drop_type := DestructibleDecoration.DropType.HEALTH if kind == "water" else DestructibleDecoration.DropType.XP_GEM
-		var target_sz := 58.0
+		var target_sz := float(slot.get("size", 58.0))
 		var tsize := tex.get_size()
 		var norm_scale := target_sz / maxf(1.0, maxf(tsize.x, tsize.y))
 		var pos := Vector2(float(slot.get("x", 0.0)), float(slot.get("y", 0.0)))
