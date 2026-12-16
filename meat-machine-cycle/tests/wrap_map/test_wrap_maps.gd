@@ -38,10 +38,48 @@ func _ready() -> void:
 func _run() -> void:
 	await get_tree().process_frame
 	_test_all_biome_data()
+	_test_crt_overlay_quads()
 	await _test_world_shift_and_wrap()
 	await _test_projectile_wall_vs_low_prop()
 	print("[WRAP_TEST] passed=%d failed=%d" % [_passed, _failed])
 	get_tree().quit(0 if (_failed == 0 and _passed >= 70) else 1)
+
+
+func _test_crt_overlay_quads() -> void:
+	# Verify all CRT monitor overlays across biomes carry valid convex 4-point quads matching their bounds
+	var crt_biomes := ["01_buero", "02_server", "03_ceo", "07_fleshtek_outpost"]
+	var total_quads := 0
+	for bid in crt_biomes:
+		var data := WrapMapData.load_for_biome(bid)
+		_assert(data != null, "quad test load %s" % bid)
+		if data == null:
+			continue
+		for item in data.animated_props:
+			var kind := str(item.get("kind", ""))
+			if kind in ["crt_terminal_hybrid", "crt_smoke_glitch", "crt_flicker"]:
+				var raw_q = item.get("quad")
+				var has_quad: bool = (raw_q is Array and raw_q.size() == 4)
+				_assert(has_quad, "%s %s has 4-point quad" % [bid, kind])
+				if has_quad:
+					total_quads += 1
+					var q_arr := raw_q as Array
+					var tl := Vector2(float(q_arr[0][0]), float(q_arr[0][1]))
+					var tr := Vector2(float(q_arr[1][0]), float(q_arr[1][1]))
+					var br := Vector2(float(q_arr[2][0]), float(q_arr[2][1]))
+					var bl := Vector2(float(q_arr[3][0]), float(q_arr[3][1]))
+					# Positive signed area (clockwise in Y-down screen space) confirms valid non-degenerate winding
+					var area2 := (tr - tl).cross(br - tl) + (br - tl).cross(bl - tl)
+					_assert(area2 > 12.0, "%s %s quad area2=%.1f > 12" % [bid, kind, area2])
+	_assert(total_quads == 18, "all 18 CRT monitor overlays have calibrated quads (got %d)" % total_quads)
+
+	# Verify WrapMapAnimator._get_quad handles both explicit quads and legacy rect-only items cleanly
+	var anim := WrapMapAnimator.new()
+	var explicit := {"quad": [[10, 20], [30, 25], [30, 40], [10, 35]]}
+	var q_exp := anim._get_quad(explicit, 0.0, 0.0, 10.0, 10.0)
+	_assert(q_exp.size() == 4 and q_exp[0] == Vector2(10, 20) and q_exp[2] == Vector2(30, 40), "animator reads explicit quad")
+	var q_fb := anim._get_quad({}, 5.0, 6.0, 20.0, 10.0)
+	_assert(q_fb.size() == 4 and q_fb[0] == Vector2(5, 6) and q_fb[2] == Vector2(25, 16), "animator falls back to rect quad")
+	anim.free()
 
 
 func _test_all_biome_data() -> void:

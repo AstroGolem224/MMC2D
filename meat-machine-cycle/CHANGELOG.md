@@ -317,6 +317,29 @@ inklusive gebackener Böden, 3/4-Wände, gebackener Props und Live-Animationen f
     (`test_character_sprites_v2`, `test_entity_proportions` `47/0`, `test_pixel_shadows` `133/0`, `test_shop_char_biome_and_fixes` `34/0`,
     `test_remaining_menus` `66/0`, `test_character_portraits` `10/0`), plus Galerie, 13er-Lineup & 4 Live-1080p-Vulkan-Screenshots in
     `docs/character_sprites_v0.4/`.
+- **Perspektivgenaue Monitor-Overlays (`quad`) & Prop-Animations-Fix (Biom 1, 2, 3 & 7):**
+  - **`WrapMapAnimator` (`scripts/rooms/wrap_map/wrap_map_animator.gd`):**
+    - Neue Perspektiv-Quad-Helfer (`_get_quad()`, `_quad_pt()`, `_draw_quad_subrect()`) mit vollständigem Rect-Fallback
+      für Legacy-Einträge: sämtliche CRT-/LCD-Overlays (`crt_terminal_hybrid`, `crt_smoke_glitch`, `crt_flicker`) werden
+      jetzt strikt innerhalb der 4 gebackenen Bildschirm-Ecken gezeichnet — **0 px Überhang auf Kunststoff-Gehäuse/Bezels**.
+    - **`crt_terminal_hybrid`:** Glasintegrierter transluzenter Phosphor-Wash statt deckendem Rechteck-Sticker, perspektivisch
+      gescherte scrollende Codezeilen, aktive Tippzeile mit blinkendem Cursor, exakt angewinkelte Scanline, sowie eigener
+      Kompakt-LCD-Modus für das Kaffeemaschinen-Display (`8×4 px`) ohne überlaufenden Keyboard-Spill.
+    - **`crt_smoke_glitch` (zerstörter Cubicle-B-Monitor):** Bewahrt das gebackene zersplitterte Glasloch vollständig
+      (kein 80-%-brauner Kasten mehr darüber), ergänzt angewinkelte Amber-Glitch-Streifen, knackige gold-weiße Funken direkt
+      aus dem Glasloch und gestufte Pixelart-Rauchwölkchen (`_draw_pixel_wisp()`).
+    - **`_draw_coffee_steam()`:** Nutzt ebenfalls gestufte Pixelart-Dampfwölkchen statt glatter Vektorkreise.
+  - **Kalibrierte Map-Daten & Generatoren (`data/wrap_maps/{01_buero,02_server,03_ceo,07_fleshtek_outpost}.json`,
+    `tools/wrap_maps/{hybrid_a_buero,biomes_1_to_5,biomes_6_to_9}.py`):**
+    - Alle **15 Monitore/LCDs in Biom 1 (`01_buero`)** (Cubicle-B/A SW+SE-CRTs, 2er-Schreibtische, Manager-Desks inkl.
+      `flip_x`, angewinkelter Konferenz-Laptop, Kaffeemaschinen-LCD) plus **3 CRTs in Biom 2 (`02_server` Cloud-Monitor),
+      Biom 3 (`03_ceo` angewinkelter Gold-Laptop) & Biom 7 (`07_fleshtek_outpost` Augapfel-CRT)** auf pixelgenaue `quad`-Polygone
+      umgestellt; Generatoren (`add_screen_quad()`) synchron gehalten.
+    - Zudem `coffee_steam` am Bistro-Tisch (`#40`, vorher auf leerer Holzplatte) exakt auf die Kaffeetasse, Kaffeekannen-Dampf
+      (`#38`) sowie die 3 Wasserspender-Blasen (`#23/#29/#35`) mittig in die blauen Wasserbehälter ausgerichtet.
+  - **Verifikation:** Erweiterte Regressionstests in `tests/wrap_map/test_wrap_maps.tscn` (**134 passed / 0 failed**, prüft
+    alle 18 CRT-Quads inkl. positiver Flächenorientierung & Animator-Quad-/Fallback-Logik) sowie 14 Live-Vulkan-Zoom-Captures.
+
 
 ### Changed
 

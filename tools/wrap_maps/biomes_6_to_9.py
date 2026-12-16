@@ -228,7 +228,10 @@ def build_07_fleshtek_outpost() -> dict:
     b.paste_mmc_prop("biomes/07_fleshtek_outpost/decorations/decoration_outpost_flesh_chair.png", 1820, 1260, target_size=114)
     b.paste_mmc_prop("biomes/07_fleshtek_outpost/decorations/decoration_outpost_surgery_arm.png", 1240, 1800, target_size=112)
     b.paste_mmc_prop("biomes/07_fleshtek_outpost/decorations/decoration_outpost_infected_computer.png", 1240, 1260, target_size=102)
-    b.add_animated_prop(1218, 1236, 46, 22, "crt_flicker", color=(88, 238, 108), speed=2.5)
+    b.add_animated_prop(
+        1215, 1228, 37, 33, "crt_flicker", color=(88, 238, 108), speed=2.5,
+        extra={"quad": [[1215, 1228], [1252, 1232], [1252, 1261], [1215, 1257]]},
+    )
     b.paste_mmc_prop("biomes/07_fleshtek_outpost/decorations/decoration_outpost_toxic_barrel.png", 1840, 1800, target_size=88)
 
     # Rich Outer Quarantine Chambers

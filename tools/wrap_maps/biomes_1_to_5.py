@@ -247,7 +247,10 @@ def build_02_server() -> dict:
 
     # Core-Switch centerpiece using authentic MMC2D cloud_server + glowing hologram scanline!
     b.paste_mmc_prop("biomes/02_server_room/decorations/sr_cloud_server.png", 1536, 576, target_size=120, kind="core_switch")
-    b.add_animated_prop(1504, 544, 64, 42, "crt_flicker", color=(52, 238, 248), speed=2.4)
+    b.add_animated_prop(
+        1515, 543, 41, 36, "crt_flicker", color=(52, 238, 248), speed=2.4,
+        extra={"quad": [[1515, 543], [1556, 543], [1556, 579], [1515, 579]]},
+    )
     b.paint_light_pool(1536, 576, 220, 160, (48, 218, 238), peak_alpha=34)
 
     # Parallel Server Rack Spine Walls + AUTHENTIC MMC2D server rack pixel-art rows!
@@ -390,7 +393,10 @@ def build_03_ceo() -> dict:
     # Authentic ornate CEO props across all 4 luxury suites!
     # NW Executive Office
     b.paste_mmc_prop("biomes/03_ceo/tiles/slices/ceo_props_b_sliced/ceo_props_b_obj_03.png", 660, 480, target_size=148, kind="ceo_desk")
-    b.add_animated_prop(620, 444, 80, 28, "crt_flicker", color=(238, 196, 86), speed=1.5)
+    b.add_animated_prop(
+        650, 418, 53, 53, "crt_flicker", color=(78, 228, 212), speed=1.5,
+        extra={"quad": [[662, 418], [703, 440], [691, 471], [650, 449]]},
+    )
     b.paste_mmc_prop("biomes/03_ceo/tiles/slices/ceo_props_a_sliced/ceo_props_a_obj_03.png", 440, 820, target_size=132, kind="ceo_desk")
     b.paste_mmc_prop("biomes/03_ceo/tiles/slices/ceo_props_a_sliced/ceo_props_a_obj_01.png", 940, 360, target_size=112)
     b.paste_mmc_prop("biomes/03_ceo/tiles/slices/ceo_props_a_sliced/ceo_props_a_obj_02.png", 350, 360, target_size=112)

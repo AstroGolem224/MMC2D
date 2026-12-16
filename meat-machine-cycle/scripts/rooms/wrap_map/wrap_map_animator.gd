@@ -72,10 +72,10 @@ func _draw() -> void:
 
 		match kind:
 			"crt_terminal_hybrid":
-				_draw_crt_terminal_hybrid(x, y, w, h, t, c1)
+				_draw_crt_terminal_hybrid(_get_quad(item, x, y, w, h), t, c1, item)
 
 			"crt_smoke_glitch":
-				_draw_crt_smoke_glitch(x, y, w, h, t, c1, c2)
+				_draw_crt_smoke_glitch(_get_quad(item, x, y, w, h), t, c1, c2)
 
 			"water_cooler_bubbles":
 				_draw_water_cooler_bubbles(x, y, w, h, t, c1)
@@ -94,10 +94,7 @@ func _draw() -> void:
 				draw_rect(Rect2(x + w * 0.18, y + h * 0.25, w * 0.64, h * 0.5), Color(0.92, 0.98, 1.0, 0.08 * pulse))
 
 			"crt_flicker":
-				var flick := 0.78 + 0.16 * sin(t * 7.3) + 0.06 * sin(t * 23.0)
-				draw_rect(Rect2(x, y, w, h), Color(c1.r, c1.g, c1.b, 0.34 * flick))
-				var scan_y := y + fposmod(t * 14.0, maxf(4.0, h))
-				draw_rect(Rect2(x, scan_y, w, 2.0), Color(c1.r, c1.g, c1.b, 0.65))
+				_draw_crt_flicker(_get_quad(item, x, y, w, h), t, c1)
 
 			"fluorescent_hum":
 				var pulse := 0.75 + 0.25 * sin(t * 4.0)
@@ -484,68 +481,186 @@ func _draw_sliding_doors() -> void:
 				draw_rect(Rect2(x + 10.5, jy + 1.5, 3.0, 3.0), led_col)
 
 
-func _draw_crt_terminal_hybrid(x: float, y: float, w: float, h: float, t: float, c1: Color) -> void:
-	# Subtle restrained CRT display inside bezel + scrolling terminal code lines + tiny keyboard bounce
-	var flick := 0.86 + 0.10 * sin(t * 5.2) + 0.04 * sin(t * 19.0)
-	draw_rect(Rect2(x, y, w, h), Color(c1.r * 0.14, c1.g * 0.22, c1.b * 0.20, 0.78))
-	draw_rect(Rect2(x, y, w, h), Color(c1.r, c1.g, c1.b, 0.24 * flick))
+func _get_quad(item: Dictionary, x: float, y: float, w: float, h: float) -> PackedVector2Array:
+	var raw_q = item.get("quad")
+	if raw_q is Array and raw_q.size() == 4:
+		var pts := PackedVector2Array()
+		pts.resize(4)
+		var valid := true
+		for i in 4:
+			var p = raw_q[i]
+			if p is Array and p.size() >= 2:
+				pts[i] = Vector2(float(p[0]), float(p[1]))
+			else:
+				valid = false
+				break
+		if valid:
+			return pts
+	return PackedVector2Array([
+		Vector2(x, y),
+		Vector2(x + w, y),
+		Vector2(x + w, y + h),
+		Vector2(x, y + h),
+	])
 
-	# Scrolling tiny code lines inside monitor screen
-	var line_count := maxi(3, int(h / 4.0))
-	var scroll_idx := int(floor(t * 2.2))
+
+func _quad_pt(q: PackedVector2Array, u: float, v: float) -> Vector2:
+	var top := q[0].lerp(q[1], u)
+	var bot := q[3].lerp(q[2], u)
+	return top.lerp(bot, v)
+
+
+func _draw_quad_subrect(q: PackedVector2Array, u0: float, v0: float, u1: float, v1: float, col: Color) -> void:
+	if u1 <= u0 or v1 <= v0 or col.a <= 0.001:
+		return
+	var poly := PackedVector2Array([
+		_quad_pt(q, u0, v0),
+		_quad_pt(q, u1, v0),
+		_quad_pt(q, u1, v1),
+		_quad_pt(q, u0, v1),
+	])
+	draw_colored_polygon(poly, col)
+
+
+func _draw_crt_flicker(q: PackedVector2Array, t: float, c1: Color) -> void:
+	var flick := 0.80 + 0.14 * sin(t * 6.8) + 0.06 * sin(t * 21.0)
+	draw_colored_polygon(q, Color(c1.r, c1.g, c1.b, 0.16 * flick))
+	var sv := fposmod(t * 0.42, 0.90)
+	_draw_quad_subrect(q, 0.0, sv, 1.0, minf(1.0, sv + 0.09), Color(c1.r, c1.g, c1.b, 0.34 * flick))
+	_draw_quad_subrect(q, 0.0, sv + 0.025, 1.0, minf(1.0, sv + 0.06), Color(0.92, 1.0, 0.98, 0.20 * flick))
+	# Occasional horizontal sync jitter bar
+	if fposmod(t * 1.1, 1.0) > 0.86:
+		var jv := fposmod(t * 3.7, 0.82) + 0.06
+		_draw_quad_subrect(q, 0.04, jv, 0.96, minf(0.98, jv + 0.06), Color(c1.r, c1.g, c1.b, 0.46))
+
+
+func _draw_crt_terminal_hybrid(q: PackedVector2Array, t: float, c1: Color, _item: Dictionary) -> void:
+	# Perspective-accurate, glass-integrated CRT/LCD display clipped strictly inside the baked bezel
+	var qw := q[0].distance_to(q[1])
+	var qh := q[0].distance_to(q[3])
+	var flick := 0.88 + 0.08 * sin(t * 5.2) + 0.04 * sin(t * 19.0)
+
+	# Compact appliance status LCD (e.g. espresso machine 8x4 px): minimal pulsing status bar
+	if qh <= 6.5 or qw <= 10.0:
+		draw_colored_polygon(q, Color(c1.r, c1.g, c1.b, 0.24 * flick))
+		var prog := 0.35 + 0.42 * (0.5 + 0.5 * sin(t * 1.4))
+		_draw_quad_subrect(q, 0.10, 0.28, prog, 0.72, Color(0.84, 1.0, 0.90, 0.72 * flick))
+		if fposmod(t * 1.8, 1.0) < 0.55:
+			_draw_quad_subrect(q, 0.80, 0.24, 0.94, 0.76, Color(0.92, 1.0, 0.95, 0.88))
+		return
+
+	# Translucent phosphor wash so baked CRT glass shading & inner bevel stay crisp and natural
+	draw_colored_polygon(q, Color(c1.r * 0.07, c1.g * 0.14, c1.b * 0.12, 0.24))
+	draw_colored_polygon(q, Color(c1.r, c1.g, c1.b, 0.17 * flick))
+
+	# Subtle top inner-glass reflection highlight
+	_draw_quad_subrect(q, 0.05, 0.04, 0.72, 0.13, Color(0.92, 1.0, 0.98, 0.09))
+
+	# Perspective-sheared scrolling terminal code lines strictly inside inner glass margins
+	var line_count := clampi(int(round(qh / 3.2)), 3, 5)
+	var scroll_idx := int(floor(t * 1.9))
+	var type_frac := fposmod(t * 1.9, 1.0)
+	var u_min := 0.09
+	var u_max := 0.90
+	var v_top := 0.14
+	var v_span := 0.74
+	var row_step := v_span / float(line_count)
+	var line_vh := clampf(row_step * 0.44, 0.065, 0.125)
+
 	for row in line_count:
-		var ly := y + 2.0 + float(row) * (h - 3.0) / float(line_count)
-		var hash_v := fposmod(sin(float(row + scroll_idx) * 12.9898) * 43758.5453, 1.0)
-		var lw := maxf(3.0, (w - 4.0) * (0.28 + 0.62 * hash_v))
-		draw_rect(Rect2(x + 2.0, ly, lw, 1.5), Color(c1.r, c1.g, c1.b, 0.72 * flick))
+		var rv0 := v_top + float(row) * row_step
+		var rv1 := minf(0.94, rv0 + line_vh)
+		if row == line_count - 1:
+			# Active typing line + crisp blinking terminal cursor
+			var typed_u := u_min + (u_max - u_min) * (0.14 + 0.54 * type_frac)
+			_draw_quad_subrect(q, u_min, rv0, typed_u, rv1, Color(c1.r, c1.g, c1.b, 0.72 * flick))
+			if fposmod(t * 2.6, 1.0) < 0.58:
+				var cur_w := clampf(2.2 / maxf(10.0, qw), 0.07, 0.16)
+				_draw_quad_subrect(q, minf(0.92 - cur_w, typed_u + 0.03), rv0, minf(0.94, typed_u + 0.03 + cur_w), rv1, Color(0.90, 1.0, 0.95, 0.92))
+		else:
+			var seed_v := float(row + scroll_idx)
+			var h1 := fposmod(sin(seed_v * 12.9898) * 43758.5453, 1.0)
+			var h2 := fposmod(sin((seed_v + 17.3) * 78.233) * 19341.123, 1.0)
+			var indent := 0.08 if h2 > 0.66 else 0.0
+			var seg_end := u_min + indent + (u_max - u_min - indent) * (0.28 + 0.60 * h1)
+			_draw_quad_subrect(q, u_min + indent, rv0, minf(u_max, seg_end), rv1, Color(c1.r, c1.g, c1.b, 0.62 * flick))
+			# Occasional secondary code token separated by a small space on wider monitors
+			if qw >= 22.0 and seg_end < 0.68 and h2 < 0.45:
+				var tok_start := seg_end + 0.06
+				var tok_end := minf(u_max, tok_start + 0.14 + 0.14 * h2)
+				_draw_quad_subrect(q, tok_start, rv0, tok_end, rv1, Color(c1.r, c1.g, c1.b, 0.48 * flick))
 
-	# Blinking cursor on bottom row
-	if fposmod(t * 2.4, 1.0) < 0.55:
-		draw_rect(Rect2(x + 3.0, y + h - 3.5, 3.0, 2.0), Color(0.88, 1.0, 0.94, 0.88))
-
-	# Moving faint scanline bar
-	var scan_y := y + fposmod(t * 10.0, maxf(3.0, h - 1.0))
-	draw_rect(Rect2(x, scan_y, w, 1.4), Color(c1.r, c1.g, c1.b, 0.42))
-
-	# Very subtle, dialed-back screen glow spill immediately in front of monitor (keyboard edge)
-	draw_rect(Rect2(x - 3.0, y + h + 1.0, w + 6.0, 7.0), Color(c1.r, c1.g, c1.b, 0.085 * flick))
+	# Moving soft CRT raster scanline bar aligned to exact quad slant
+	var scan_v := fposmod(t * 0.46, 0.88)
+	_draw_quad_subrect(q, 0.0, scan_v, 1.0, minf(1.0, scan_v + 0.11), Color(c1.r, c1.g, c1.b, 0.25 * flick))
+	_draw_quad_subrect(q, 0.0, scan_v + 0.03, 1.0, minf(1.0, scan_v + 0.07), Color(0.90, 1.0, 0.96, 0.18 * flick))
 
 
-func _draw_crt_smoke_glitch(x: float, y: float, w: float, h: float, t: float, c1: Color, c2: Color) -> void:
-	# Flickering damaged CRT warning screen + crisp intermittent orange sparks + curling smoke wisps
-	var burst := 0.5 + 0.5 * sin(t * 6.5 + sin(t * 17.0) * 1.4)
-	draw_rect(Rect2(x, y, w, h), Color(0.14, 0.09, 0.08, 0.80))
-	draw_rect(Rect2(x, y, w, h), Color(c1.r, c1.g, c1.b, 0.34 * burst))
-	# Horizontal glitch tear lines
-	for g in 2:
-		var gy := y + fposmod(t * (13.0 + float(g) * 7.0) + float(g) * 5.0, maxf(3.0, h - 2.0))
-		draw_rect(Rect2(x + 1.0, gy, maxf(2.0, w - 2.0), 1.6), Color(c2.r, c2.g, c2.b, 0.78 * burst))
+func _draw_pixel_wisp(pos: Vector2, half_sz: float, col_outer: Color, col_inner: Color) -> void:
+	# Soft stepped pixel-art puff (cross silhouette) — blends natively with pixel art instead of smooth vector discs
+	var px := roundf(pos.x)
+	var py := roundf(pos.y)
+	var s := maxf(1.5, roundf(half_sz))
+	var arm := maxf(1.0, roundf(s * 0.65))
+	draw_rect(Rect2(px - s, py - arm, s * 2.0, arm * 2.0), col_outer)
+	draw_rect(Rect2(px - arm, py - s, arm * 2.0, s * 2.0), col_outer)
+	var core := maxf(1.0, roundf(s * 0.55))
+	draw_rect(Rect2(px - core, py - core - 0.5, core * 2.0, core * 1.8), col_inner)
 
-	# Soft localized warm reflection on desk directly below damaged CRT
-	draw_circle(Vector2(x + w * 0.5, y + h + 4.0), maxf(10.0, w * 0.55), Color(c1.r, c1.g, c1.b, 0.09 * burst))
 
-	# Intermittent tiny electric sparks
-	var spark_cycle := fposmod(t * 1.35, 1.0)
-	if spark_cycle < 0.24:
-		var sp_u := spark_cycle / 0.24
-		var orig := Vector2(x + w * 0.65, y + h * 0.35)
-		for k in 3:
-			var ang := -2.4 + float(k) * 0.85 + sin(floor(t * 1.35) * 4.7 + float(k)) * 0.4
-			var dist := (5.0 + float(k) * 3.0) * sp_u
-			var p0 := orig + Vector2(cos(ang), sin(ang)) * (dist * 0.4)
-			var p1 := orig + Vector2(cos(ang), sin(ang)) * (dist + 4.0)
-			draw_line(p0, p1, Color(1.0, 0.86, 0.38, 0.92 * (1.0 - sp_u)), 1.6)
+func _draw_crt_smoke_glitch(q: PackedVector2Array, t: float, c1: Color, c2: Color) -> void:
+	# Preserves baked shattered glass hole underneath; adds perspective-aligned short-circuit flicker,
+	# sharp electric sparks from the smash hole, and delicate pixel-art curling smoke wisps
+	var raw_burst := 0.5 + 0.5 * sin(t * 6.2 + sin(t * 17.3) * 1.5)
+	var burst := pow(raw_burst, 1.55)
 
-	# Rising curling translucent gray-ink smoke wisps
-	var smoke_orig := Vector2(x + w * 0.52, y + 1.0)
-	for i in 5:
-		var u := fposmod(t * 0.34 + float(i) * 0.2, 1.0)
-		var drift_x := sin(t * 1.8 + float(i) * 2.1) * (4.0 + u * 7.0) + u * 5.0
-		var sy := smoke_orig.y - u * 34.0
-		var r := 3.5 + u * 8.5
-		var alpha := sin(u * PI) * 0.26
-		draw_circle(Vector2(smoke_orig.x + drift_x, sy), r, Color(0.68, 0.71, 0.75, alpha))
-		draw_circle(Vector2(smoke_orig.x + drift_x - 1.5, sy - 1.0), r * 0.6, Color(0.84, 0.87, 0.90, alpha * 0.7))
+	# Translucent short-circuit amber glow inside the tilted glass (NEVER obscures baked smashed hole!)
+	draw_colored_polygon(q, Color(c1.r, c1.g, c1.b, 0.04 + 0.22 * burst))
+
+	# Intermittent perspective-sheared glitch tear strips along the CRT tilt
+	if burst > 0.22:
+		for g in 2:
+			var gv := fposmod(t * (0.95 + float(g) * 0.55) + float(g) * 0.43, 0.84) + 0.04
+			var gu0 := 0.04 + 0.10 * fposmod(sin(floor(t * 9.0 + float(g) * 5.0) * 19.7) * 437.5, 1.0)
+			var gu1 := minf(0.96, gu0 + 0.55 + 0.35 * burst)
+			_draw_quad_subrect(q, gu0, gv, gu1, minf(0.96, gv + 0.10), Color(c2.r, c2.g, c2.b, 0.64 * burst))
+
+	# Intermittent crisp electric sparks shooting directly from the smashed glass hole center
+	var spark_cycle := fposmod(t * 1.45, 1.0)
+	if spark_cycle < 0.34:
+		var sp_u := spark_cycle / 0.34
+		var hole_pos := _quad_pt(q, 0.50, 0.52)
+		if sp_u < 0.26:
+			var fl := 1.0 - sp_u / 0.26
+			draw_rect(Rect2(roundf(hole_pos.x) - 2.0, roundf(hole_pos.y) - 2.0, 4.0, 4.0), Color(1.0, 0.84, 0.32, 0.55 * fl))
+			draw_rect(Rect2(roundf(hole_pos.x) - 1.0, roundf(hole_pos.y) - 1.0, 2.0, 2.0), Color(1.0, 0.98, 0.82, 0.95 * fl))
+		var seed_k: float = floorf(t * 1.45)
+		for k in 4:
+			var ang := -2.35 + float(k) * 0.72 + sin(seed_k * 4.7 + float(k) * 2.3) * 0.35
+			var dist := (4.0 + float(k % 3) * 3.8) * sp_u
+			var grav := Vector2(0.0, 6.0 * sp_u * sp_u)
+			var dir_v := Vector2(cos(ang), sin(ang))
+			var p0 := hole_pos + dir_v * (dist * 0.4) + grav * 0.4
+			var p1 := hole_pos + dir_v * (dist + 4.4) + grav
+			var fade := 1.0 - sp_u
+			draw_line(p0, p1, Color(c2.r, c2.g, c2.b, 0.94 * fade), 1.5)
+			draw_line(p0, p0.lerp(p1, 0.50), Color(1.0, 0.98, 0.84, 0.96 * fade), 1.0)
+			draw_rect(Rect2(roundf(p1.x) - 0.8, roundf(p1.y) - 0.8, 1.8, 1.8), Color(1.0, 0.95, 0.65, 0.92 * fade))
+
+	# Delicate stepped pixel-art curling smoke wisps rising from upper edge of the smashed CRT glass
+	var smoke_orig := _quad_pt(q, 0.52, 0.16)
+	for i in 4:
+		var u := fposmod(t * 0.32 + float(i) * 0.25, 1.0)
+		var drift_x := sin(t * 1.7 + float(i) * 2.1) * (2.2 + u * 4.2) + u * 3.0
+		var sy := smoke_orig.y - u * 26.0
+		var sz := 2.0 + u * 3.6
+		var alpha := sin(u * PI) * 0.20
+		_draw_pixel_wisp(
+			Vector2(smoke_orig.x + drift_x, sy),
+			sz,
+			Color(0.58, 0.62, 0.68, alpha),
+			Color(0.80, 0.84, 0.88, alpha * 0.75),
+		)
 
 
 func _draw_water_cooler_bubbles(x: float, y: float, w: float, h: float, t: float, c1: Color) -> void:
@@ -574,11 +689,16 @@ func _draw_copier_scanner(x: float, y: float, w: float, h: float, t: float, c1: 
 
 func _draw_coffee_steam(x: float, y: float, w: float, h: float, t: float) -> void:
 	var cx := x + w * 0.5
-	var base_y := y + h * 0.5
+	var base_y := y + h * 0.55
 	for i in 3:
-		var u := fposmod(t * 0.45 + float(i) * 0.33, 1.0)
-		var sx := cx + sin(t * 2.4 + float(i) * 2.2) * (2.5 + u * 3.5)
-		var sy := base_y - u * 18.0
-		var alpha := sin(u * PI) * 0.32
-		draw_circle(Vector2(sx, sy), 2.2 + u * 4.2, Color(0.94, 0.93, 0.90, alpha))
+		var u := fposmod(t * 0.42 + float(i) * 0.33, 1.0)
+		var sx := cx + sin(t * 2.3 + float(i) * 2.2) * (1.8 + u * 2.6)
+		var sy := base_y - u * 16.0
+		var alpha := sin(u * PI) * 0.26
+		_draw_pixel_wisp(
+			Vector2(sx, sy),
+			1.6 + u * 2.2,
+			Color(0.90, 0.90, 0.88, alpha),
+			Color(0.98, 0.98, 0.96, alpha * 0.75),
+		)
 

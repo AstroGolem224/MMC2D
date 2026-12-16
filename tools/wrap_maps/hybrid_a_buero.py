@@ -791,13 +791,35 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
         color: tuple[int, int, int],
         color2: tuple[int, int, int] | None = None,
         speed: float = 1.1,
+        extra: dict[str, Any] | None = None,
     ) -> None:
         x0, y0, nw, nh = box
-        ax = int(x0 + nw * u0)
-        ay = int(y0 + nh * v0)
-        aw = max(7, int(nw * (u1 - u0)))
-        ah = max(7, int(nh * (v1 - v0)))
-        b.add_animated_prop(ax, ay, aw, ah, kind, color=color, color2=color2, speed=speed)
+        ax = int(round(x0 + nw * u0))
+        ay = int(round(y0 + nh * v0))
+        aw = max(7, int(round(nw * (u1 - u0))))
+        ah = max(7, int(round(nh * (v1 - v0))))
+        b.add_animated_prop(ax, ay, aw, ah, kind, color=color, color2=color2, speed=speed, extra=extra)
+
+    def add_screen_quad(
+        box: tuple[int, int, int, int],
+        uv_quad: Sequence[tuple[float, float]],
+        kind: str,
+        color: tuple[int, int, int],
+        color2: tuple[int, int, int] | None = None,
+        speed: float = 1.1,
+        extra: dict[str, Any] | None = None,
+    ) -> None:
+        x0, y0, nw, nh = box
+        quad = [[int(round(x0 + nw * u)), int(round(y0 + nh * v))] for u, v in uv_quad]
+        xs = [p[0] for p in quad]
+        ys = [p[1] for p in quad]
+        ax, ay = min(xs), min(ys)
+        aw = max(4, max(xs) - ax)
+        ah = max(4, max(ys) - ay)
+        merged: dict[str, Any] = {"quad": quad}
+        if extra:
+            merged.update(extra)
+        b.add_animated_prop(ax, ay, aw, ah, kind, color=color, color2=color2, speed=speed, extra=merged)
 
     def draw_wall_outlet(ox: int, oy: int) -> None:
         od = ImageDraw.Draw(b.decal_img)
@@ -808,25 +830,74 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
         spr = cub_a if is_a else cub_b
         box = place_prop(spr, cx, cy, target_w=252, col_inset=(0.14, 0.14, 0.14, 0.12), kind="cubicle_island")
         if is_a:
-            add_screen_anim(box, 0.328, 0.495, 0.402, 0.568, "crt_terminal_hybrid", (82, 224, 138), speed=1.15)
-            add_screen_anim(box, 0.602, 0.495, 0.676, 0.568, "crt_terminal_hybrid", (74, 212, 228), speed=1.05)
+            add_screen_quad(
+                box,
+                ((0.3333, 0.4959), (0.3889, 0.5246), (0.3889, 0.5697), (0.3333, 0.541)),
+                "crt_terminal_hybrid",
+                (82, 224, 138),
+                speed=1.15,
+            )
+            add_screen_quad(
+                box,
+                ((0.5992, 0.5246), (0.6548, 0.4959), (0.6548, 0.541), (0.5992, 0.5697)),
+                "crt_terminal_hybrid",
+                (74, 212, 228),
+                speed=1.05,
+            )
         else:
-            add_screen_anim(box, 0.318, 0.472, 0.394, 0.550, "crt_terminal_hybrid", (82, 224, 138), speed=1.20)
-            add_screen_anim(box, 0.606, 0.472, 0.684, 0.552, "crt_smoke_glitch", (245, 118, 46), (255, 206, 74), speed=1.1)
+            add_screen_quad(
+                box,
+                ((0.3254, 0.4727), (0.381, 0.5039), (0.381, 0.5508), (0.3254, 0.5195)),
+                "crt_terminal_hybrid",
+                (82, 224, 138),
+                speed=1.20,
+            )
+            add_screen_quad(
+                box,
+                ((0.6071, 0.5), (0.6667, 0.4688), (0.6667, 0.5156), (0.6071, 0.5469)),
+                "crt_smoke_glitch",
+                (245, 118, 46),
+                (255, 206, 74),
+                speed=1.1,
+            )
         return box
 
     def place_2seat_desk(cx: int, cy: int) -> tuple[int, int, int, int]:
         box = place_prop(desk_2seat, cx, cy, target_w=204, col_inset=(0.06, 0.14, 0.06, 0.10), kind="desk_row")
-        add_screen_anim(box, 0.175, 0.155, 0.285, 0.295, "crt_terminal_hybrid", (82, 224, 138), speed=1.1)
-        add_screen_anim(box, 0.630, 0.120, 0.795, 0.278, "crt_terminal_hybrid", (76, 214, 232), speed=1.0)
+        add_screen_quad(
+            box,
+            ((0.1814, 0.1709), (0.2745, 0.1709), (0.2745, 0.2821), (0.1814, 0.2821)),
+            "crt_terminal_hybrid",
+            (82, 224, 138),
+            speed=1.1,
+        )
+        add_screen_quad(
+            box,
+            ((0.6373, 0.1368), (0.7843, 0.1368), (0.7843, 0.2735), (0.6373, 0.2735)),
+            "crt_terminal_hybrid",
+            (76, 214, 232),
+            speed=1.0,
+        )
         return box
 
     def place_manager_desk(cx: int, cy: int, flip_x: bool = False) -> tuple[int, int, int, int]:
         box = place_prop(manager_desk, cx, cy, target_w=152, col_inset=(0.08, 0.18, 0.08, 0.10), kind="manager_desk", flip_x=flip_x)
         if not flip_x:
-            add_screen_anim(box, 0.495, 0.045, 0.735, 0.215, "crt_terminal_hybrid", (78, 218, 236), speed=1.05)
+            add_screen_quad(
+                box,
+                ((0.5066, 0.0661), (0.7105, 0.0661), (0.7105, 0.2066), (0.5066, 0.2066)),
+                "crt_terminal_hybrid",
+                (78, 218, 236),
+                speed=1.05,
+            )
         else:
-            add_screen_anim(box, 0.265, 0.045, 0.505, 0.215, "crt_terminal_hybrid", (78, 218, 236), speed=1.05)
+            add_screen_quad(
+                box,
+                ((0.2763, 0.0661), (0.4803, 0.0661), (0.4803, 0.2066), (0.2763, 0.2066)),
+                "crt_terminal_hybrid",
+                (78, 218, 236),
+                speed=1.05,
+            )
         return box
 
     # ── 5) A · NW QUADRANT — Logically Organized Open-Plan Office Bullpen ──────
@@ -857,7 +928,7 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
     place_prop(trash_bin, 1110, 638, target_w=22, collision=False, kind="trash_bin")
     place_prop(whiteboard, 992, 286, target_w=114, col_inset=(0.08, 0.42, 0.08, 0.06), kind="whiteboard")
     wc_nw = place_prop(water_cooler, 1106, 286, target_w=38, col_inset=(0.14, 0.45, 0.14, 0.05), kind="water_cooler")
-    add_screen_anim(wc_nw, 0.18, 0.06, 0.68, 0.38, "water_cooler_bubbles", (110, 210, 245), speed=1.0)
+    add_screen_anim(wc_nw, 0.1316, 0.0667, 0.5789, 0.3556, "water_cooler_bubbles", (110, 210, 245), speed=1.0)
 
     # NW-West Storage Niche (cleanly BELOW west doorway y=632..904, never blocking the doorway!)
     place_prop(supply_locker, 280, 1118, target_w=56, col_inset=(0.08, 0.34, 0.08, 0.04), kind="supply_locker")
@@ -880,14 +951,20 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
 
     # Calibrated Executive Conference Table (355x192 -> chairs 41x50px, positioned in clear sightline of Whiteboard & clear of E/W door corridor!)
     conf_box = place_prop(conf_tbl, 2276, 568, target_w=355, col_inset=(0.12, 0.18, 0.12, 0.12), kind="conference_table")
-    add_screen_anim(conf_box, 0.640, 0.450, 0.692, 0.520, "crt_terminal_hybrid", (82, 216, 236), speed=1.1)
+    add_screen_quad(
+        conf_box,
+        ((0.6338, 0.4554), (0.6901, 0.4307), (0.6958, 0.4752), (0.6394, 0.5)),
+        "crt_terminal_hybrid",
+        (82, 216, 236),
+        speed=1.1,
+    )
 
     # North Executive Wall: KPI Whiteboard facing table + Bookshelf + Double Filing Cabinet + Water Cooler
     place_prop(whiteboard, 2066, 286, target_w=114, col_inset=(0.08, 0.42, 0.08, 0.06), kind="whiteboard")
     place_prop(bookshelf, 2504, 290, target_w=64, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
     place_prop(filing_double, 2580, 294, target_w=72, col_inset=(0.06, 0.28, 0.06, 0.04), kind="filing_cabinet")
     wc_ne = place_prop(water_cooler, 2648, 288, target_w=38, col_inset=(0.14, 0.45, 0.14, 0.05), kind="water_cooler")
-    add_screen_anim(wc_ne, 0.18, 0.06, 0.68, 0.38, "water_cooler_bubbles", (110, 210, 245), speed=1.05)
+    add_screen_anim(wc_ne, 0.1316, 0.0667, 0.5789, 0.3556, "water_cooler_bubbles", (110, 210, 245), speed=1.05)
 
     # SW Executive Lounge Nook + Coat Rack right beside South entrance door!
     place_prop(lounge_sofa, 1988, 1118, target_w=168, col_inset=(0.08, 0.18, 0.08, 0.10), kind="lounge_sofa")
@@ -944,7 +1021,7 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
     place_prop(archive_table, 876, 2376, target_w=136, col_inset=(0.08, 0.24, 0.08, 0.06), kind="archive_table", flip_x=True)
     place_prop(mail_cart, 994, 2384, target_w=58, col_inset=(0.12, 0.28, 0.12, 0.06), kind="mail_cart")
     wc_sw = place_prop(water_cooler, 1252, 2496, target_w=38, col_inset=(0.14, 0.45, 0.14, 0.05), kind="water_cooler")
-    add_screen_anim(wc_sw, 0.18, 0.06, 0.68, 0.38, "water_cooler_bubbles", (110, 210, 245), speed=0.95)
+    add_screen_anim(wc_sw, 0.1316, 0.0667, 0.5789, 0.3556, "water_cooler_bubbles", (110, 210, 245), speed=0.95)
     place_manager_desk(1038, 2652)
     place_prop(floor_lamp, 1148, 2636, target_w=24, collision=False, kind="floor_lamp")  # Clean corner beside desk!
 
@@ -984,8 +1061,15 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
     # 8b) OPEN COFFEE CORNER WITHOUT OWN WALLS (x=2240..2880, y=2496..2880)
     # Appliances & Coffee Bar sit cleanly backed against the Restroom's South exterior wall (y=2496)!
     cbar_box = place_prop(coffee_bar, 2368, 2554, target_w=136, col_inset=(0.06, 0.28, 0.06, 0.06), kind="coffee_bar")
-    add_screen_anim(cbar_box, 0.22, 0.20, 0.34, 0.32, "coffee_steam", (240, 238, 232), speed=0.95)
-    add_screen_anim(cbar_box, 0.19, 0.09, 0.25, 0.15, "crt_terminal_hybrid", (88, 234, 142), speed=0.8)
+    add_screen_anim(cbar_box, 0.2279, 0.2212, 0.3235, 0.3097, "coffee_steam", (240, 238, 232), speed=0.95)
+    add_screen_quad(
+        cbar_box,
+        ((0.1912, 0.1239), (0.25, 0.1239), (0.25, 0.1593), (0.1912, 0.1593)),
+        "crt_terminal_hybrid",
+        (88, 234, 142),
+        speed=0.8,
+        extra={"no_spill": True},
+    )
     place_prop(trash_bin, 2282, 2580, target_w=22, collision=False, kind="trash_bin")
     place_prop(coat_rack, 2708, 2550, target_w=34, collision=False, kind="coat_rack")
     place_swaying_plant(2812, 2536, variant=1, target_w=110)
@@ -994,7 +1078,7 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
     place_prop(lounge_sofa, 2412, 2766, target_w=168, col_inset=(0.08, 0.18, 0.08, 0.10), kind="lounge_sofa")
     place_prop(floor_lamp, 2306, 2756, target_w=24, collision=False, kind="floor_lamp")
     bistro_box = place_prop(cafe_table, 2704, 2764, target_w=148, col_inset=(0.16, 0.18, 0.16, 0.14), kind="bistro_table")
-    add_screen_anim(bistro_box, 0.54, 0.28, 0.64, 0.38, "coffee_steam", (240, 238, 232), speed=0.85)
+    add_screen_anim(bistro_box, 0.5676, 0.1407, 0.6486, 0.2148, "coffee_steam", (240, 238, 232), speed=0.85)
 
     # Central-corridor planters anchored cleanly flush against NW & NE south exterior walls (zero floating props!)
     place_swaying_plant(444, 1364, variant=2, target_w=112)
