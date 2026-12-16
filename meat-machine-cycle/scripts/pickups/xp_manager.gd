@@ -75,10 +75,28 @@ func add_xp(value: int) -> void:
 		current_xp -= xp_to_next_level
 		current_level += 1
 		_recalc_xp_needed()
+		if not _attributed and RunManager:
+			RunManager.xp_level = current_level
+			RunManager.xp_current = current_xp
 		if _attributed:
 			leveled_up.emit(current_level)
 		elif EventBus:
 			EventBus.player_leveled_up.emit(current_level)
+	if not _attributed and RunManager:
+		RunManager.xp_level = current_level
+		RunManager.xp_current = current_xp
+	_emit_xp_changed()
+
+
+## Setzt Level und XP zu Beginn eines neuen Bioms auf Level 1 (0 XP) zurück,
+## sodass der Charakter wieder normal levelt während bestehende Power-Ups erhalten bleiben.
+func reset_level_for_biome() -> void:
+	current_level = 1
+	current_xp = 0
+	_recalc_xp_needed()
+	if not _attributed and RunManager:
+		RunManager.xp_level = current_level
+		RunManager.xp_current = current_xp
 	_emit_xp_changed()
 
 

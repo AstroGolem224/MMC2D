@@ -377,6 +377,11 @@ func advance_arena() -> void:
 	arena_index += 1
 	current_room_index = 0
 	is_arena_transition = true
+	# Neues Biom startet wieder bei Level 1 (0 XP), damit der Charakter normal weiterlevelt;
+	# bestehende Power-Ups (applied_upgrade_ids), Waffen & weapon_offer_pending bleiben erhalten.
+	xp_level = 1
+	xp_current = 0
+	last_weapon_offer_level = 0
 	selected_biome_index = arena_index
 	if arena_index < ARENA_SEQUENCE.size():
 		selected_biome_scene = ARENA_SEQUENCE[arena_index]

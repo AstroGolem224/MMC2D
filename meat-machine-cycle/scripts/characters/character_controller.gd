@@ -278,13 +278,10 @@ func coop_carry_restore(data: Dictionary) -> void:
 				var w := scene.instantiate() as WeaponBase
 				if w:
 					wm.add_weapon(w, true)
-	if data.has("xp_level"):
+	if data.has("xp_level") or _coop_xp != null:
 		_ensure_coop_xp()
 		if _coop_xp:
-			_coop_xp.current_level = int(data["xp_level"])
-			_coop_xp.current_xp = int(data.get("xp_current", 0))
-			_coop_xp._recalc_xp_needed()
-			_coop_xp._emit_xp_changed()
+			_coop_xp.reset_level_for_biome()
 
 
 ## M4-C.2: Emittiert auf dem Client/Host des betroffenen Spielers, wenn ihm Upgrades angeboten

@@ -20,6 +20,7 @@ func _ready() -> void:
 	_test_run_manager_weapon_offer_gate()
 	await _test_puss_shop_buying_and_starter_protection()
 	await _test_puss_confirm_modal_and_direct_biome_transition()
+	await _test_biom1_to_biom2_level_reset_and_keep_powerups()
 
 	print("=== PUSS SHOP SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -180,3 +181,73 @@ func _test_puss_confirm_modal_and_direct_biome_transition() -> void:
 
 	shop.queue_free()
 	await get_tree().process_frame
+
+
+func _test_biom1_to_biom2_level_reset_and_keep_powerups() -> void:
+	# Simulate finishing Biom 1 at high Level 25 with kept Power-Ups & starter weapon
+	var klaus := load("res://resources/characters/klaus_data.tres") as CharacterData
+	GameManager.selected_character = klaus
+	RunManager.force_reset_run()
+	RunManager.start_run(&"klaus")
+	RunManager.arena_index = 0
+	RunManager.xp_level = 25
+	RunManager.xp_current = 120
+	RunManager.last_weapon_offer_level = 20
+	RunManager.applied_upgrade_ids = [&"attackspeed_s", &"pierce"]
+	RunManager.saved_weapon_ids = ["toaster_arm"]
+	RunManager.hp_fraction_on_exit = 0.85
+
+	RunManager.advance_arena()
+	_assert(RunManager.arena_index == 1 and RunManager.is_arena_transition, "advance_arena moves to Biom 2 with is_arena_transition=true")
+	_assert(RunManager.xp_level == 1 and RunManager.xp_current == 0, "advance_arena resets RunManager xp_level=1 and xp_current=0")
+	_assert(RunManager.last_weapon_offer_level == 0, "advance_arena resets last_weapon_offer_level=0 for fresh weapon offers")
+	_assert(RunManager.applied_upgrade_ids.size() == 2, "advance_arena preserves existing Power-Ups (applied_upgrade_ids)")
+	_assert(RunManager.saved_weapon_ids == ["toaster_arm"], "advance_arena preserves saved weapons")
+
+	# Instantiate live Biom 2 (main_server_room.tscn) and verify Level 1 start + Power-Ups restored + normal leveling!
+	var b2 := (load("res://scenes/arenas/main_server_room.tscn") as PackedScene).instantiate()
+	add_child(b2)
+	for _i in 6:
+		await get_tree().process_frame
+
+	_assert(b2._xp_manager.current_level == 1, "Biom 2 starts at XPManager level 1 (got %d)" % b2._xp_manager.current_level)
+	_assert(b2._xp_manager.current_xp == 0, "Biom 2 starts at 0 XP (got %d)" % b2._xp_manager.current_xp)
+	_assert(b2._xp_manager.xp_to_next_level == 16, "Biom 2 level 1->2 XP requirement resets to 16 (got %d)" % b2._xp_manager.xp_to_next_level)
+	_assert(b2._hud != null and b2._hud._level == 1, "Biom 2 HUD displays level 1 on start")
+	_assert(b2._upgrade_manager.get_collected_count() == 2, "Biom 2 restores both kept Power-Ups (got %d)" % b2._upgrade_manager.get_collected_count())
+
+	# Collect ~20 raw XP in Biom 2 -> must level up immediately & open UpgradeSelection!
+	for _k in 10:
+		EventBus.xp_gem_collected.emit(2)
+	await get_tree().process_frame
+	var upg_ui := b2.get_node_or_null("UI/UpgradeSelection")
+	_assert(b2._xp_manager.current_level >= 2, "Character levels up normally in Biom 2 after collecting XP (lvl=%d)" % b2._xp_manager.current_level)
+	_assert(RunManager.xp_level == b2._xp_manager.current_level, "RunManager.xp_level stays synced during Biom 2 leveling")
+	_assert(b2._hud != null and b2._hud._level == b2._xp_manager.current_level, "Biom 2 HUD updates to new level")
+	_assert(upg_ui != null and upg_ui.visible, "UpgradeSelection opens on Biom 2 level-up")
+	_assert(RunManager.should_offer_weapon(5, 1), "Level 5 in Biom 2 offers weapon normally when < MAX_WEAPONS")
+
+	# Verify Koop carry-over also resets level to 1 while retaining Power-Ups
+	if b2.player is CharacterController:
+		var cc := b2.player as CharacterController
+		var cxp := XPManager.new()
+		cxp.setup_attributed()
+		cc.add_child(cxp)
+		cxp.current_level = 28
+		cxp.current_xp = 300
+		cxp._recalc_xp_needed()
+		cc._coop_xp = cxp
+		var cum := UpgradeManager.new()
+		cum.setup_attributed()
+		cc.add_child(cum)
+		cum.setup(cc.stats, cc, null)
+		cc._coop_upgrades = cum
+		cc.coop_carry_restore({"xp_level": 28, "xp_current": 300, "upgrade_ids": ["attackspeed_s", "pierce"]})
+		_assert(cc.get_coop_xp_manager().current_level == 1, "Koop carry-over resets level to 1 at biome start")
+		_assert(cc.get_coop_xp_manager().current_xp == 0 and cc.get_coop_xp_manager().xp_to_next_level == 16, "Koop carry-over resets XP curve to 0/16")
+		_assert(cc.get_coop_upgrade_manager().get_collected_count() == 2, "Koop carry-over keeps all existing Power-Ups")
+
+	get_tree().paused = false
+	b2.queue_free()
+	await get_tree().process_frame
+

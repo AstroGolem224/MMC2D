@@ -161,11 +161,10 @@ static func restore_player_state(player: CharacterBody2D, upgrade_manager: Upgra
 					var weapon := scene.instantiate() as WeaponBase
 					if weapon:
 						wm.add_weapon(weapon, true)
-	if xp_manager and (RunManager.xp_level > 1 or RunManager.xp_current > 0):
-		xp_manager.current_level = RunManager.xp_level
-		xp_manager.current_xp = RunManager.xp_current
-		xp_manager._recalc_xp_needed()
-		xp_manager._emit_xp_changed()
+	# Neues Biom startet wieder bei Level 1 (0 XP), damit die XP-Kurve frisch loslaeuft;
+	# bestehende Power-Ups & Waffen wurden oben unveraendert wiederhergestellt.
+	if xp_manager:
+		xp_manager.reset_level_for_biome()
 
 
 ## Zufällige Startwaffe vergeben (Zufallsmodus). Löscht alle vorhandenen Waffen und gibt eine zufällige zu.
