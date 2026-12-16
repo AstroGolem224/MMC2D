@@ -6,17 +6,17 @@
 class_name CyberToggle
 extends Button
 
-const COL_FRAME_OFF    := Color(0.0,   0.851, 1.0,   0.35)
-const COL_FRAME_ON     := Color(0.0,   1.0,   0.667, 0.85)
-const COL_BG           := Color(0.012, 0.063, 0.09,  0.95)  # #031017
-const COL_KNOB_OFF     := Color(0.22,  0.314, 0.353, 0.75)  # #38505a
-const COL_KNOB_ON      := Color(0.0,   1.0,   0.667, 0.9)
-const COL_KNOB_GLOW_ON := Color(0.0,   1.0,   0.667, 0.18)
-const COL_FOCUS        := Color(1.0,   0.102, 0.784, 0.85)
+const COL_FRAME_OFF    := Color(0.153, 0.898, 1.0,   0.40)
+const COL_FRAME_ON     := Color(0.231, 0.878, 0.486, 0.92)  # PixelMenuStyle.COL_GREEN
+const COL_BG           := Color(0.022, 0.036, 0.060, 0.96)
+const COL_KNOB_OFF     := Color(0.553, 0.635, 0.714, 0.82)  # PixelMenuStyle.COL_STEEL_DIM
+const COL_KNOB_ON      := Color(0.231, 0.878, 0.486, 1.0)
+const COL_KNOB_GLOW_ON := Color(0.231, 0.878, 0.486, 0.22)
+const COL_FOCUS        := Color(1.0,   0.722, 0.310, 0.92)  # PixelMenuStyle.COL_AMBER_BRIGHT
 
-const W: float = 42.0
-const H: float = 16.0
-const PAD: float = 2.0
+const W: float = 52.0
+const H: float = 22.0
+const PAD: float = 3.0
 
 var _anim_t: float = 0.0
 var _flicker_t: float = 0.0
@@ -28,6 +28,8 @@ func _init() -> void:
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(W, H)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	clip_text = true
 	text = ""
 	focus_mode = Control.FOCUS_ALL

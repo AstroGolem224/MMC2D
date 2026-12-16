@@ -6,10 +6,6 @@ extends Control
 signal upgrade_chosen(upgrade_data: UpgradeData)
 
 const FROSTED_GLASS_SHADER := preload("res://assets/shaders/frosted_glass.gdshader")
-const ORBITRON_FONT := preload("res://assets/fonts/orbitron_bold.woff2")
-const DOKDO_FONT := preload("res://assets/fonts/dokdo_regular.ttf")
-const JETBRAINS_FONT := preload("res://assets/fonts/jetbrainsmono_regular.woff2")
-const SILKSCREEN_FONT := preload("res://assets/fonts/silkscreen_regular.ttf")
 
 const POWERUP_CARD_SCENE: PackedScene = preload("res://scenes/ui/cards/powerup_card.tscn")
 
@@ -185,13 +181,26 @@ func _get_frosted_material() -> ShaderMaterial:
 
 
 func _style_header() -> void:
-	_title.add_theme_font_override("font", DOKDO_FONT)
-	_title.add_theme_font_size_override("font_size", 50)
-	_title.add_theme_color_override("font_color", Color(0.051, 0.910, 0.961, 1.0))
-	_title.position.y = -140
-	_sub.add_theme_font_override("font", JETBRAINS_FONT)
-	_sub.add_theme_font_size_override("font_size", 13)
-	_sub.add_theme_color_override("font_color", Color(0.541, 0.522, 0.471, 1.0))
+	var outer_vbox := $CenterContainer/OuterVBox as VBoxContainer
+	if outer_vbox and outer_vbox.get_node_or_null("PixelHazardTop") == null:
+		var hz := PixelMenuStyle.make_hazard_bar(10.0)
+		hz.name = "PixelHazardTop"
+		hz.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		outer_vbox.add_child(hz)
+		outer_vbox.move_child(hz, 0)
+	_title.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL_BOLD)
+	_title.add_theme_font_size_override("font_size", 38)
+	_title.add_theme_color_override("font_color", PixelMenuStyle.COL_AMBER_BRIGHT)
+	_title.add_theme_constant_override("outline_size", 4)
+	_title.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.06, 0.96))
+	_sub.add_theme_font_override("font", PixelMenuStyle.FONT_MONO)
+	_sub.add_theme_font_size_override("font_size", 16)
+	_sub.add_theme_color_override("font_color", PixelMenuStyle.COL_CYAN_BRIGHT)
+	if outer_vbox and outer_vbox.get_node_or_null("PixelHeaderDiv") == null:
+		var div := PixelMenuStyle.make_pixel_divider(Color(PixelMenuStyle.COL_AMBER.r, PixelMenuStyle.COL_AMBER.g, PixelMenuStyle.COL_AMBER.b, 0.42))
+		div.name = "PixelHeaderDiv"
+		outer_vbox.add_child(div)
+		outer_vbox.move_child(div, _sub.get_index() + 1)
 
 
 func _build_cards() -> void:
@@ -378,9 +387,9 @@ func _on_choice_clicked(index: int) -> void:
 
 func _build_input_hints() -> void:
 	_hint_label = Label.new()
-	_hint_label.add_theme_font_override("font", JETBRAINS_FONT)
-	_hint_label.add_theme_font_size_override("font_size", 13)
-	_hint_label.add_theme_color_override("font_color", Color(0.541, 0.522, 0.471, 0.75))
+	_hint_label.add_theme_font_override("font", PixelMenuStyle.FONT_MONO)
+	_hint_label.add_theme_font_size_override("font_size", 14)
+	_hint_label.add_theme_color_override("font_color", PixelMenuStyle.COL_STEEL_DIM)
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var outer_vbox := $CenterContainer/OuterVBox
 	outer_vbox.add_child(_hint_label)
@@ -399,20 +408,10 @@ func _update_input_hints() -> void:
 func _build_recycle_button() -> void:
 	_recycle_btn = Button.new()
 	_recycle_btn.focus_mode = Control.FOCUS_NONE
-	_recycle_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_recycle_btn.text = Loc.t("UPGRADE_RECYCLE")
-	_recycle_btn.add_theme_font_size_override("font_size", 16)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.25, 0.05, 0.9)
-	style.border_color = Color("#44FF88")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(6)
-	style.content_margin_left = 20.0
-	style.content_margin_right = 20.0
-	style.content_margin_top = 10.0
-	style.content_margin_bottom = 10.0
-	_recycle_btn.add_theme_stylebox_override("normal", style)
-	_recycle_btn.add_theme_color_override("font_color", Color("#44FF88"))
+	_recycle_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_recycle_btn.custom_minimum_size = Vector2(360.0, 54.0)
+	PixelMenuStyle.apply_pixel_button(_recycle_btn, &"green", 18, 54.0)
 	_recycle_btn.visible = false
 	_recycle_btn.pressed.connect(_on_recycle_pressed)
 	var outer_vbox := $CenterContainer/OuterVBox
@@ -570,11 +569,9 @@ func _ensure_focus_border(card: Control) -> Panel:
 		border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var sb := StyleBoxFlat.new()
 		sb.draw_center = false
-		sb.border_color = Color(0.15, 0.92, 1.0, 0.96)
+		sb.border_color = PixelMenuStyle.COL_AMBER_BRIGHT
 		sb.set_border_width_all(3)
-		sb.set_corner_radius_all(6)
-		sb.shadow_color = Color(0.15, 0.92, 1.0, 0.45)
-		sb.shadow_size = 10
+		sb.set_corner_radius_all(0)
 		border.add_theme_stylebox_override("panel", sb)
 		border.visible = false
 		card.add_child(border)

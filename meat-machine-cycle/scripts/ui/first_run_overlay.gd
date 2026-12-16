@@ -4,9 +4,6 @@
 ## Dismiss: Bestaetigen/Pause/Mausklick oder nach AUTO_DISMISS_DELAY Sekunden.
 extends CanvasLayer
 
-const PIXEL_FONT := preload("res://assets/fonts/iceland_regular.ttf")
-const JETBRAINS  := preload("res://assets/fonts/jetbrainsmono_regular.woff2")
-
 const AUTO_DISMISS_DELAY: float = 14.0
 
 var _timer: float = 0.0
@@ -61,7 +58,8 @@ func _dismiss() -> void:
 
 func _build_ui() -> void:
 	var dimmer := ColorRect.new()
-	dimmer.color = Color(0.0, 0.0, 0.0, 0.52)
+	dimmer.name = "Dimmer"
+	dimmer.color = Color(0.015, 0.024, 0.042, 0.72)
 	dimmer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dimmer.mouse_filter = Control.MOUSE_FILTER_STOP
 	## STOP konsumiert Mausklicks vor _unhandled_input — Klick-Dismiss direkt am Dimmer.
@@ -71,48 +69,54 @@ func _build_ui() -> void:
 	)
 	add_child(dimmer)
 
+	var center := CenterContainer.new()
+	center.name = "BriefingCenter"
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
 	_panel = PanelContainer.new()
-	var ps := StyleBoxFlat.new()
-	ps.bg_color = Color(0.04, 0.06, 0.10, 0.96)
-	ps.border_color = Color(0.051, 0.910, 0.961, 0.85)
-	ps.set_border_width_all(2)
-	ps.set_corner_radius_all(6)
-	ps.content_margin_left = 48
-	ps.content_margin_right = 48
-	ps.content_margin_top = 36
-	ps.content_margin_bottom = 32
-	_panel.add_theme_stylebox_override("panel", ps)
-	_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_panel.grow_vertical   = Control.GROW_DIRECTION_BOTH
-	_panel.offset_left  = -420
-	_panel.offset_right =  420
-	_panel.offset_top   = -270
-	_panel.offset_bottom =  270
-	add_child(_panel)
+	_panel.name = "BriefingTerminalPanel"
+	_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_panel.custom_minimum_size = Vector2(840.0, 0.0)
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_theme_stylebox_override("panel", PixelMenuStyle.make_terminal_panel(38.0, 28.0))
+	center.add_child(_panel)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 14)
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(vbox)
 
+	var hazard := PixelMenuStyle.make_hazard_bar(10.0)
+	vbox.add_child(hazard)
+
 	# Title
-	var title := _lbl(Loc.t("FRO_TITLE") if Loc else "// ERSTES BRIEFING //", 30, Color(0.051, 0.910, 0.961), PIXEL_FONT)
+	var title := _lbl(Loc.t("FRO_TITLE") if Loc else "// ERSTES BRIEFING //", 28, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_constant_override("outline_size", 3)
+	title.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.06, 0.95))
 	vbox.add_child(title)
 
-	var sub := _lbl(Loc.t("FRO_SUBTITLE") if Loc else "Willkommen bei MeatCorp. Ueberleben ist Pflicht.", 17, Color(0.55, 0.55, 0.60), JETBRAINS)
+	var sub := _lbl(Loc.t("FRO_SUBTITLE") if Loc else "Willkommen bei MeatCorp. Ueberleben ist Pflicht.", 16, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(sub)
 
 	vbox.add_child(_sep())
-	vbox.add_child(_sp(4))
 
-	# Controls grid
+	# Controls grid in Pixel-Inset-Well
+	var grid_panel := PanelContainer.new()
+	grid_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	grid_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid_panel.add_theme_stylebox_override("panel", PixelMenuStyle.make_inset_panel(26.0, 18.0))
+	vbox.add_child(grid_panel)
+
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 48)
+	grid.add_theme_constant_override("h_separation", 40)
 	grid.add_theme_constant_override("v_separation", 10)
-	vbox.add_child(grid)
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid_panel.add_child(grid)
 
 	var hints: Array
 	if Loc:
@@ -136,44 +140,43 @@ func _build_ui() -> void:
 			["Muenzen", "Nach dem Run sammeln"],
 		]
 	for pair in hints:
-		var key_lbl := _lbl(pair[0], 18, Color(0.788, 0.592, 0.165), PIXEL_FONT)
+		var key_lbl := _lbl(pair[0], 15, PixelMenuStyle.COL_CYAN, PixelMenuStyle.FONT_PIXEL_BOLD)
 		key_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var val_lbl := _lbl(pair[1], 18, Color(0.82, 0.82, 0.82, 0.9), JETBRAINS)
+		var val_lbl := _lbl(pair[1], 16, PixelMenuStyle.COL_PAPER, PixelMenuStyle.FONT_MONO)
 		val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(key_lbl)
 		grid.add_child(val_lbl)
 
-	vbox.add_child(_sp(10))
-	vbox.add_child(_sep())
-	vbox.add_child(_sp(4))
-
 	# Tip
-	var tip := _lbl(Loc.t("FRO_TIP") if Loc else "Tipp: Waffen schalten sich mit Upgrades frei. Jeder Charakter hat andere Staerken.", 15, Color(0.45, 0.75, 0.45, 0.85), JETBRAINS)
+	var tip := _lbl(Loc.t("FRO_TIP") if Loc else "Tipp: Waffen schalten sich mit Upgrades frei. Jeder Charakter hat andere Staerken.", 15, PixelMenuStyle.COL_GREEN_BRIGHT, PixelMenuStyle.FONT_MONO)
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(tip)
 
-	vbox.add_child(_sp(12))
+	vbox.add_child(_sp(4))
 
-	# Progress bar (auto-dismiss timer)
+	# Progress bar (auto-dismiss timer, crisp 0px pixel bar)
 	_bar = ProgressBar.new()
 	_bar.min_value = 0.0
 	_bar.max_value = 1.0
 	_bar.value    = 1.0
-	_bar.custom_minimum_size = Vector2(0, 4)
+	_bar.custom_minimum_size = Vector2(0, 8)
 	_bar.show_percentage = false
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bar_bg := StyleBoxFlat.new()
-	bar_bg.bg_color = Color(0.1, 0.1, 0.15)
-	bar_bg.set_corner_radius_all(2)
+	bar_bg.bg_color = Color(0.032, 0.052, 0.084, 0.96)
+	bar_bg.border_color = Color(PixelMenuStyle.COL_CYAN.r, PixelMenuStyle.COL_CYAN.g, PixelMenuStyle.COL_CYAN.b, 0.35)
+	bar_bg.set_border_width_all(1)
+	bar_bg.set_corner_radius_all(0)
 	var bar_fill := StyleBoxFlat.new()
-	bar_fill.bg_color = Color(0.051, 0.910, 0.961, 0.6)
-	bar_fill.set_corner_radius_all(2)
+	bar_fill.bg_color = PixelMenuStyle.COL_CYAN
+	bar_fill.set_corner_radius_all(0)
 	_bar.add_theme_stylebox_override("background", bar_bg)
 	_bar.add_theme_stylebox_override("fill", bar_fill)
 	vbox.add_child(_bar)
 
 	# Dismiss hint
-	var dismiss_lbl := _lbl(Loc.t("FRO_DISMISS") if Loc else "[ ENTER / Klick zum Fortfahren ]", 14, Color(0.35, 0.35, 0.40), JETBRAINS)
+	var dismiss_lbl := _lbl(Loc.t("FRO_DISMISS") if Loc else "[ ENTER / Klick zum Fortfahren ]", 14, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_MONO)
 	dismiss_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(dismiss_lbl)
 
@@ -181,19 +184,19 @@ func _build_ui() -> void:
 func _lbl(text: String, font_size: int, color: Color, font: FontFile) -> Label:
 	var l := Label.new()
 	l.text = text
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.add_theme_font_override("font", font)
 	l.add_theme_font_size_override("font_size", font_size)
 	l.add_theme_color_override("font_color", color)
 	return l
 
 
-func _sep() -> HSeparator:
-	var s := HSeparator.new()
-	s.add_theme_color_override("color", Color(0.051, 0.910, 0.961, 0.20))
-	return s
+func _sep() -> ColorRect:
+	return PixelMenuStyle.make_pixel_divider(Color(PixelMenuStyle.COL_CYAN.r, PixelMenuStyle.COL_CYAN.g, PixelMenuStyle.COL_CYAN.b, 0.32))
 
 
 func _sp(h: int) -> Control:
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(0, h)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return c

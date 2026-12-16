@@ -5,18 +5,18 @@
 class_name CreditsScreen
 extends CanvasLayer
 
-const ORBITRON        := preload("res://assets/fonts/orbitron_bold.woff2")
-const ICELAND         := preload("res://assets/fonts/iceland_regular.ttf")
+const BG_PIXEL_TEX    := preload("res://assets/ui/pixel_menu/menu_bg_pixel.png")
 const CRT_SHADER      := preload("res://assets/shaders/crt_overlay.gdshader")
 const CREDITS_MUSIC   := preload("res://assets/music/menus/mmc_ost_aiislove_new_best.mp3")
 
-const BG_VOID     := Color("#050508")
-const AMBER       := Color("#FF8C00")
-const AMBER_GLOW  := Color("#FFB347")
+const BG_VOID     := PixelMenuStyle.COL_VOID
+const AMBER       := PixelMenuStyle.COL_AMBER
+const AMBER_GLOW  := PixelMenuStyle.COL_AMBER_BRIGHT
+const CYAN        := PixelMenuStyle.COL_CYAN
 const ACCENT_PINK := Color(1.0, 0.25, 0.55, 1.0)
-const SMOKE       := Color("#666677")
-const PAPER       := Color("#E8E8D8")
-const HAZARD      := Color(1.0, 0.168, 0.352)  # = UITheme.DANGER (SWARM-UX-05: ein kanonisches Danger-Rot)
+const SMOKE       := PixelMenuStyle.COL_STEEL_DIM
+const PAPER       := PixelMenuStyle.COL_PAPER
+const HAZARD      := PixelMenuStyle.COL_DANGER  # = UITheme.DANGER (SWARM-UX-05: ein kanonisches Danger-Rot)
 
 const CONTENT_W    := 860.0
 const SCROLL_SPEED := 45.0
@@ -25,6 +25,8 @@ const ENTRIES: Array = [
 	["spacer", 30],
 
 	# ── Memo Header ──
+	["title", "MEATCORP // FIRMENCHRONIK"],
+	["spacer", 28],
 	["memo", "FROM:"],
 	["memo_val", "THE MANAGEMENT"],
 	["spacer", 8],
@@ -184,6 +186,7 @@ func _on_music_finished() -> void:
 
 func _build_ui(vp: Vector2) -> void:
 	var bg := ColorRect.new()
+	bg.name = "Bg"
 	bg.color = BG_VOID
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -195,15 +198,36 @@ func _build_ui(vp: Vector2) -> void:
 	)
 	add_child(bg)
 
+	# Dezenter Pixelart-Terminal-Backdrop fuer stilistische Einheitlichkeit
+	var bg_art := TextureRect.new()
+	bg_art.name = "PixelBackdrop"
+	bg_art.texture = BG_PIXEL_TEX
+	bg_art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bg_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg_art.modulate = Color(1.0, 1.0, 1.0, 0.22)
+	bg_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg_art)
+
+	var veil := ColorRect.new()
+	veil.name = "DimVeil"
+	veil.color = Color(0.024, 0.036, 0.056, 0.78)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(veil)
+
 	var arc := AspectRatioContainer.new()
 	arc.ratio = 16.0 / 9.0
 	arc.stretch_mode = AspectRatioContainer.STRETCH_HEIGHT_CONTROLS_WIDTH
 	arc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	arc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(arc)
 
 	var clip := Control.new()
 	clip.clip_contents = true
 	clip.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	arc.add_child(clip)
 
 	var arc_w: float = minf(vp.x, vp.y * 16.0 / 9.0)
@@ -212,6 +236,7 @@ func _build_ui(vp: Vector2) -> void:
 	_vbox.set_size(Vector2(CONTENT_W, 0))
 	_vbox.add_theme_constant_override("separation", 0)
 	_vbox.position = Vector2((arc_w - CONTENT_W) * 0.5, vp.y)
+	_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip.add_child(_vbox)
 
 	for entry: Array in ENTRIES:
@@ -224,7 +249,35 @@ func _build_ui(vp: Vector2) -> void:
 	_ai_love_pin.position = Vector2(x_off + (arc_w - CONTENT_W) * 0.5, vp.y * 0.5 - 50.0)
 	_ai_love_pin.set_custom_minimum_size(Vector2(CONTENT_W, 100.0))
 	_ai_love_pin.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_ai_love_pin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_ai_love_pin)
+
+	# Pixelart-Terminal-Rahmenbalken oben & unten (klare Kante ueber dem Scroll-Clip)
+	var top_bar := ColorRect.new()
+	top_bar.color = Color(0.020, 0.030, 0.048, 0.92)
+	top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top_bar.offset_bottom = 20.0
+	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(top_bar)
+
+	var top_hazard := PixelMenuStyle.make_hazard_bar(10.0)
+	top_hazard.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top_hazard.offset_top = 10.0
+	top_hazard.offset_bottom = 20.0
+	add_child(top_hazard)
+
+	var bot_bar := ColorRect.new()
+	bot_bar.color = Color(0.020, 0.030, 0.048, 0.92)
+	bot_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bot_bar.offset_top = -56.0
+	bot_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bot_bar)
+
+	var bot_hazard := PixelMenuStyle.make_hazard_bar(8.0)
+	bot_hazard.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bot_hazard.offset_top = -56.0
+	bot_hazard.offset_bottom = -48.0
+	add_child(bot_hazard)
 
 	var crt_mat := ShaderMaterial.new()
 	crt_mat.shader = CRT_SHADER
@@ -239,13 +292,14 @@ func _build_ui(vp: Vector2) -> void:
 	crt.color = Color(1, 1, 1, 1)
 	add_child(crt)
 
-	var hint := _lbl(Loc.t("CREDITS_SKIP"), 16, SMOKE, ICELAND)
+	var hint := _lbl(Loc.t("CREDITS_SKIP"), 15, SMOKE, PixelMenuStyle.FONT_MONO)
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	hint.anchor_top    = 1.0
 	hint.anchor_bottom = 1.0
-	hint.offset_top    = -44
+	hint.offset_top    = -42
 	hint.offset_bottom = -8
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hint)
 
@@ -253,19 +307,21 @@ func _build_ui(vp: Vector2) -> void:
 func _add_entry(entry: Array) -> void:
 	match entry[0]:
 		"title":
-			var lbl := _lbl(entry[1], 40, AMBER, ORBITRON)
+			var lbl := _lbl(entry[1], 32, AMBER_GLOW, PixelMenuStyle.FONT_PIXEL_BOLD)
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lbl.add_theme_constant_override("outline_size", 4)
+			lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.06, 0.95))
 			_vbox.add_child(lbl)
 
 		"memo":
-			var lbl := _lbl(entry[1], 16, SMOKE, ICELAND)
+			var lbl := _lbl(entry[1], 14, CYAN, PixelMenuStyle.FONT_PIXEL_BOLD)
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_vbox.add_child(lbl)
 
 		"memo_val":
-			var lbl := _lbl(entry[1], 22, PAPER, ICELAND)
+			var lbl := _lbl(entry[1], 20, PAPER, PixelMenuStyle.FONT_MONO)
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_vbox.add_child(lbl)
@@ -273,28 +329,28 @@ func _add_entry(entry: Array) -> void:
 		"section":
 			_vbox.add_child(_sep())
 			_vbox.add_child(_sp(14))
-			var lbl := _lbl(entry[1], 22, AMBER, ORBITRON)
+			var lbl := _lbl(entry[1], 20, AMBER_GLOW, PixelMenuStyle.FONT_PIXEL_BOLD)
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_vbox.add_child(lbl)
 			_vbox.add_child(_sp(10))
 
 		"credit":
-			var lbl := _lbl(entry[1], 20, PAPER, ICELAND)
+			var lbl := _lbl(entry[1], 18, PAPER, PixelMenuStyle.FONT_MONO)
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_vbox.add_child(lbl)
 			_vbox.add_child(_sp(4))
 
 		"footnote":
-			var lbl := _lbl(entry[1], 14, SMOKE, ICELAND)
+			var lbl := _lbl(entry[1], 14, SMOKE, PixelMenuStyle.FONT_MONO)
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_vbox.add_child(lbl)
 			_vbox.add_child(_sp(4))
 
 		"closing":
-			var lbl := _lbl(entry[1], 24, AMBER_GLOW, ORBITRON)
+			var lbl := _lbl(entry[1], 20, AMBER_GLOW, PixelMenuStyle.FONT_PIXEL_BOLD)
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_vbox.add_child(lbl)
@@ -303,7 +359,7 @@ func _add_entry(entry: Array) -> void:
 			_vbox.add_child(_sep())
 
 		"copyright":
-			var lbl := _lbl(entry[1], 13, Color(0.4, 0.4, 0.4, 0.7), ICELAND)
+			var lbl := _lbl(entry[1], 14, SMOKE, PixelMenuStyle.FONT_MONO)
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_vbox.add_child(lbl)
@@ -321,9 +377,11 @@ func _add_entry(entry: Array) -> void:
 func _make_ai_love_label() -> Label:
 	var lbl := Label.new()
 	lbl.text = "AI IS LOVE"
-	lbl.add_theme_font_override("font", ORBITRON)
-	lbl.add_theme_font_size_override("font_size", 72)
+	lbl.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL_BOLD)
+	lbl.add_theme_font_size_override("font_size", 56)
 	lbl.add_theme_color_override("font_color", ACCENT_PINK)
+	lbl.add_theme_constant_override("outline_size", 4)
+	lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.06, 0.95))
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return lbl
 
@@ -361,16 +419,16 @@ func _lbl(text: String, font_size: int, color: Color, font: FontFile) -> Label:
 	l.add_theme_font_override("font", font)
 	l.add_theme_font_size_override("font_size", font_size)
 	l.add_theme_color_override("font_color", color)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
 
 func _sp(h: int) -> Control:
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(0, h)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return c
 
 
-func _sep() -> HSeparator:
-	var s := HSeparator.new()
-	s.add_theme_color_override("color", Color(AMBER.r, AMBER.g, AMBER.b, 0.25))
-	return s
+func _sep() -> ColorRect:
+	return PixelMenuStyle.make_pixel_divider(Color(AMBER.r, AMBER.g, AMBER.b, 0.42))

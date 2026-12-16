@@ -16,19 +16,19 @@ extends Control
 
 signal value_changed(value: float)
 
-const COL_TRACK_BG     := Color(0.012, 0.075, 0.098, 0.95)  # #031319
-const COL_TRACK_BORDER := Color(0.0,   0.851, 1.0,   0.22)
-const COL_SEG_LINE     := Color(0.0,   0.851, 1.0,   0.18)
-const COL_FILL_CYAN    := Color(0.149, 0.902, 1.0,   0.82)  # #26e6ff
-const COL_FILL_MAGENTA := Color(1.0,   0.102, 0.784, 0.82)
-const COL_END_CAP      := Color(1.0,   0.102, 0.784, 0.95)
-const COL_END_HALO     := Color(1.0,   0.102, 0.784, 0.20)
-const COL_HOVER_RIM    := Color(0.0,   0.851, 1.0,   0.55)
+const COL_TRACK_BG     := Color(0.022, 0.036, 0.060, 0.96)
+const COL_TRACK_BORDER := Color(0.153, 0.898, 1.0,   0.35)
+const COL_SEG_LINE     := Color(0.020, 0.030, 0.050, 0.72)
+const COL_FILL_CYAN    := Color(0.153, 0.898, 1.0,   0.88)  # PixelMenuStyle.COL_CYAN
+const COL_FILL_MAGENTA := Color(1.0,   0.620, 0.140, 0.92)  # PixelMenuStyle.COL_AMBER_BRIGHT
+const COL_END_CAP      := Color(1.0,   0.722, 0.310, 1.0)
+const COL_END_HALO     := Color(1.0,   0.549, 0.0,   0.26)
+const COL_HOVER_RIM    := Color(1.0,   0.722, 0.310, 0.78)
 
-const TRACK_HEIGHT: float = 8.0
-const SEGMENT_WIDTH: float = 12.0
-const END_CAP_W: float = 3.0
-const END_HALO_W: float = 7.0
+const TRACK_HEIGHT: float = 12.0
+const SEGMENT_WIDTH: float = 14.0
+const END_CAP_W: float = 4.0
+const END_HALO_W: float = 8.0
 
 var _slider: HSlider
 var _hover_t: float = 0.0
@@ -37,7 +37,8 @@ var _is_focus: bool = false
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(0, 18)
+	custom_minimum_size = Vector2(0, 24)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	focus_mode = Control.FOCUS_NONE  ## Focus wandert an den internen HSlider.
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	_ensure_slider()

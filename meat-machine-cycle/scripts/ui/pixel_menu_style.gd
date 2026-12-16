@@ -249,3 +249,45 @@ static func apply_pixel_dialog_theme(dlg: ConfirmationDialog) -> void:
 	if cancel_btn:
 		cancel_btn.custom_minimum_size.x = 185.0
 		apply_pixel_button(cancel_btn, &"cyan", 16, 48.0)
+
+
+static func make_input_box(focused: bool = false) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.024, 0.040, 0.068, 0.96)
+	sb.border_color = COL_AMBER_BRIGHT if focused else Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.42)
+	sb.set_border_width_all(2 if focused else 1)
+	sb.set_corner_radius_all(0)
+	sb.content_margin_left = 12.0
+	sb.content_margin_right = 12.0
+	sb.content_margin_top = 8.0
+	sb.content_margin_bottom = 8.0
+	return sb
+
+
+static func style_pixel_line_edit(le: LineEdit, font_size: int = 18) -> void:
+	if le == null:
+		return
+	le.add_theme_font_override("font", FONT_MONO)
+	le.add_theme_font_size_override("font_size", font_size)
+	le.add_theme_color_override("font_color", COL_PAPER)
+	le.add_theme_color_override("font_placeholder_color", COL_STEEL_DIM)
+	le.add_theme_color_override("caret_color", COL_AMBER_BRIGHT)
+	le.add_theme_color_override("selection_color", Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.28))
+	le.add_theme_stylebox_override("normal", make_input_box(false))
+	le.add_theme_stylebox_override("focus", make_input_box(true))
+	le.add_theme_stylebox_override("read_only", make_input_box(false))
+
+
+static func style_pixel_text_edit(te: TextEdit, font_size: int = 16) -> void:
+	if te == null:
+		return
+	te.add_theme_font_override("font", FONT_MONO)
+	te.add_theme_font_size_override("font_size", font_size)
+	te.add_theme_color_override("font_color", COL_PAPER)
+	te.add_theme_color_override("font_placeholder_color", COL_STEEL_DIM)
+	te.add_theme_color_override("caret_color", COL_AMBER_BRIGHT)
+	te.add_theme_color_override("selection_color", Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.28))
+	te.add_theme_stylebox_override("normal", make_input_box(false))
+	te.add_theme_stylebox_override("focus", make_input_box(true))
+	te.add_theme_stylebox_override("read_only", make_input_box(false))
+

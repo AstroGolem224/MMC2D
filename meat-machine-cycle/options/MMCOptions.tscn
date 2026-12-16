@@ -1,52 +1,33 @@
-[gd_scene load_steps=4 format=3 uid="uid://mmc_opts_001"]
+[gd_scene load_steps=3 format=3 uid="uid://mmc_opts_001"]
 
 [ext_resource type="Script" path="res://options/MMCOptions.gd" id="1_opts"]
 [ext_resource type="Theme" path="res://ui/cyber/cyber_options_theme.tres" id="2_theme"]
-[ext_resource type="Shader" path="res://ui/cyber/shaders/crt_scanlines.gdshader" id="3_crt"]
 
 ; ════════════════════════════════════════════════════════════════════
-; MMC OPTIONS MENU — Wireframe-Terminal-Redesign
+; MMC OPTIONS MENU — Pixelart-Terminal-Redesign (MMC2D v0.4)
 ; Emits: settings_changed(dict), closed()
 ; ════════════════════════════════════════════════════════════════════
-
-[sub_resource type="ShaderMaterial" id="mat_scan"]
-shader = ExtResource("3_crt")
-shader_parameter/scanline_strength = 0.12
-shader_parameter/scanline_count = 900.0
-shader_parameter/noise_strength = 0.018
-shader_parameter/flicker_strength = 0.006
-shader_parameter/vignette_strength = 0.32
-shader_parameter/base_opacity = 0.05
 
 [node name="MMCOptions" type="CanvasLayer"]
 layer = 20
 script = ExtResource("1_opts")
 
 [node name="Root" type="Control" parent="."]
+texture_filter = 1
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 theme = ExtResource("2_theme")
 
-; ─── Flat Black Background ───────────────────────────────────────
+; ─── Dimmed Obsidian Terminal Backdrop ────────────────────────────
 [node name="BG" type="ColorRect" parent="Root"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-mouse_filter = 2
-color = Color(0.012, 0.02, 0.031, 1)
-
-; ─── CRT Scanline Overlay ────────────────────────────────────────
-[node name="Scanlines" type="ColorRect" parent="Root"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-color = Color(1, 1, 1, 1)
-material = SubResource("mat_scan")
+mouse_filter = 0
+color = Color(0.012, 0.018, 0.032, 0.96)
 
 ; ─── 16:9 Wrapper (zentriert auf Ultrawide) ──────────────────────
 [node name="Wrapper" type="AspectRatioContainer" parent="Root"]
@@ -59,101 +40,104 @@ stretch_mode = 1
 
 ; ─── 16:9 Content — einziges direktes Kind des ARC ───────────────
 [node name="WrapperContent" type="Control" parent="Root/Wrapper"]
+texture_filter = 1
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
 ; ─── Title Bar ────────────────────────────────────────────────────
-[node name="TitleBar" type="HBoxContainer" parent="Root/Wrapper/WrapperContent"]
+[node name="TitleBarPanel" type="PanelContainer" parent="Root/Wrapper/WrapperContent"]
 layout_mode = 1
-anchor_right = 1.0
-offset_left = 24.0
-offset_top = 14.0
-offset_right = -24.0
-offset_bottom = 32.0
-theme_override_constants/separation = 12
+anchor_left = 0.028
+anchor_top = 0.024
+anchor_right = 0.972
+anchor_bottom = 0.092
 
-[node name="Brand" type="Label" parent="Root/Wrapper/WrapperContent/TitleBar"]
+[node name="TitleBar" type="HBoxContainer" parent="Root/Wrapper/WrapperContent/TitleBarPanel"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Brand" type="Label" parent="Root/Wrapper/WrapperContent/TitleBarPanel/TitleBar"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "MMC_TERMINAL_v1.04"
-theme_override_colors/font_color = Color(0, 0.851, 1, 0.75)
-theme_override_font_sizes/font_size = 13
+text = "// MEAT CORP · TERMINAL //"
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.153, 0.898, 1, 0.9)
+theme_override_font_sizes/font_size = 15
 
-[node name="LineL" type="ColorRect" parent="Root/Wrapper/WrapperContent/TitleBar"]
+[node name="LineL" type="ColorRect" parent="Root/Wrapper/WrapperContent/TitleBarPanel/TitleBar"]
 layout_mode = 2
-custom_minimum_size = Vector2(60, 1)
+custom_minimum_size = Vector2(48, 2)
 size_flags_vertical = 4
-color = Color(0, 0.851, 1, 0.42)
+color = Color(1, 0.549, 0, 0.55)
 
-[node name="Center" type="Label" parent="Root/Wrapper/WrapperContent/TitleBar"]
+[node name="Center" type="Label" parent="Root/Wrapper/WrapperContent/TitleBarPanel/TitleBar"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "SYSTEM CONFIGURATION"
 horizontal_alignment = 1
-theme_override_colors/font_color = Color(1, 0.102, 0.784, 1)
-theme_override_font_sizes/font_size = 32
+vertical_alignment = 1
+theme_override_colors/font_color = Color(1, 0.722, 0.31, 1)
+theme_override_font_sizes/font_size = 24
 
-[node name="LineR" type="ColorRect" parent="Root/Wrapper/WrapperContent/TitleBar"]
+[node name="LineR" type="ColorRect" parent="Root/Wrapper/WrapperContent/TitleBarPanel/TitleBar"]
 layout_mode = 2
-custom_minimum_size = Vector2(60, 1)
+custom_minimum_size = Vector2(48, 2)
 size_flags_vertical = 4
-color = Color(0, 0.851, 1, 0.42)
+color = Color(1, 0.549, 0, 0.55)
 
-[node name="Rec" type="Label" parent="Root/Wrapper/WrapperContent/TitleBar"]
+[node name="Rec" type="Label" parent="Root/Wrapper/WrapperContent/TitleBarPanel/TitleBar"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "[REC]"
+text = "[REC] LIVE"
 horizontal_alignment = 2
-theme_override_colors/font_color = Color(1, 0.168, 0.352, 0.8)
-theme_override_font_sizes/font_size = 12
+vertical_alignment = 1
+theme_override_colors/font_color = Color(1, 0.168, 0.352, 0.92)
+theme_override_font_sizes/font_size = 14
 
 ; ─── Main Shell ───────────────────────────────────────────────────
 [node name="Shell" type="HBoxContainer" parent="Root/Wrapper/WrapperContent"]
 layout_mode = 1
-anchors_preset = 15
-offset_left = 24.0
-offset_top = 44.0
-offset_right = -24.0
-offset_bottom = -34.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-theme_override_constants/separation = 12
+anchor_left = 0.028
+anchor_top = 0.110
+anchor_right = 0.972
+anchor_bottom = 0.920
+theme_override_constants/separation = 18
 
 ; ─── Sidebar ──────────────────────────────────────────────────────
 [node name="Sidebar" type="PanelContainer" parent="Root/Wrapper/WrapperContent/Shell"]
 layout_mode = 2
-custom_minimum_size = Vector2(240, 0)
+custom_minimum_size = Vector2(360, 0)
 
 [node name="VB" type="VBoxContainer" parent="Root/Wrapper/WrapperContent/Shell/Sidebar"]
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 10
 
 [node name="Operator" type="VBoxContainer" parent="Root/Wrapper/WrapperContent/Shell/Sidebar/VB"]
 layout_mode = 2
-theme_override_constants/separation = 1
+theme_override_constants/separation = 2
 
 [node name="Dept" type="Label" parent="Root/Wrapper/WrapperContent/Shell/Sidebar/VB/Operator"]
 layout_mode = 2
-text = "// SECTION INDEX"
-theme_override_colors/font_color = Color(0, 0.851, 1, 0.75)
-theme_override_font_sizes/font_size = 18
+text = "// SECTION INDEX //"
+theme_override_colors/font_color = Color(1, 0.722, 0.31, 1)
+theme_override_font_sizes/font_size = 15
 
 [node name="Id" type="Label" parent="Root/Wrapper/WrapperContent/Shell/Sidebar/VB/Operator"]
 layout_mode = 2
-text = "NODE 04 · LIVE"
-theme_override_colors/font_color = Color(0.22, 0.314, 0.353, 1)
-theme_override_font_sizes/font_size = 16
+text = "NODE 04 · AUTO-COMMIT"
+theme_override_colors/font_color = Color(0.553, 0.635, 0.714, 1)
+theme_override_font_sizes/font_size = 13
 
 [node name="Divider" type="ColorRect" parent="Root/Wrapper/WrapperContent/Shell/Sidebar/VB"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 1)
-color = Color(0, 0.851, 1, 0.22)
+custom_minimum_size = Vector2(0, 2)
+color = Color(0.153, 0.898, 1, 0.28)
 
 [node name="Nav" type="VBoxContainer" parent="Root/Wrapper/WrapperContent/Shell/Sidebar/VB"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 1
+theme_override_constants/separation = 8
 
 [node name="Spacer" type="Control" parent="Root/Wrapper/WrapperContent/Shell/Sidebar/VB"]
 layout_mode = 2
@@ -162,83 +146,90 @@ size_flags_vertical = 3
 [node name="CloseBtn" type="Button" parent="Root/Wrapper/WrapperContent/Shell/Sidebar/VB"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "◄ SCHLIESSEN"
-theme_override_font_sizes/font_size = 24
+text = "SCHLIESSEN"
+theme_override_font_sizes/font_size = 18
 
 ; ─── Content Panel ────────────────────────────────────────────────
 [node name="Panel" type="PanelContainer" parent="Root/Wrapper/WrapperContent/Shell"]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="Scroll" type="ScrollContainer" parent="Root/Wrapper/WrapperContent/Shell/Panel"]
+[node name="PanelVBox" type="VBoxContainer" parent="Root/Wrapper/WrapperContent/Shell/Panel"]
 layout_mode = 2
-horizontal_scroll_mode = 0
+theme_override_constants/separation = 10
 
-[node name="Content" type="VBoxContainer" parent="Root/Wrapper/WrapperContent/Shell/Panel/Scroll"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
-
-[node name="Header" type="HBoxContainer" parent="Root/Wrapper/WrapperContent/Shell/Panel/Scroll/Content"]
+[node name="Header" type="HBoxContainer" parent="Root/Wrapper/WrapperContent/Shell/Panel/PanelVBox"]
 layout_mode = 2
 
-[node name="Title" type="Label" parent="Root/Wrapper/WrapperContent/Shell/Panel/Scroll/Content/Header"]
+[node name="Title" type="Label" parent="Root/Wrapper/WrapperContent/Shell/Panel/PanelVBox/Header"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = "SYSTEM PARAMETERS // AUDIO"
-theme_override_colors/font_color = Color(1, 0.102, 0.784, 1)
-theme_override_font_sizes/font_size = 30
+theme_override_colors/font_color = Color(1, 0.722, 0.31, 1)
+theme_override_font_sizes/font_size = 24
 
-[node name="Meta" type="Label" parent="Root/Wrapper/WrapperContent/Shell/Panel/Scroll/Content/Header"]
+[node name="Meta" type="Label" parent="Root/Wrapper/WrapperContent/Shell/Panel/PanelVBox/Header"]
 layout_mode = 2
-text = "MODE · LIVE"
-theme_override_colors/font_color = Color(0, 1, 0.667, 1)
-theme_override_font_sizes/font_size = 22
+text = "● MODE · LIVE"
+theme_override_colors/font_color = Color(0.231, 0.878, 0.486, 1)
+theme_override_font_sizes/font_size = 15
 
-[node name="Subheader" type="Label" parent="Root/Wrapper/WrapperContent/Shell/Panel/Scroll/Content"]
+[node name="Subheader" type="Label" parent="Root/Wrapper/WrapperContent/Shell/Panel/PanelVBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "// AUR-13.PP2_X · AUDIO CHANNELS"
-theme_override_colors/font_color = Color(0.22, 0.314, 0.353, 1)
-theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.553, 0.635, 0.714, 1)
+theme_override_font_sizes/font_size = 14
 
-[node name="HeaderRule" type="ColorRect" parent="Root/Wrapper/WrapperContent/Shell/Panel/Scroll/Content"]
+[node name="HeaderRule" type="ColorRect" parent="Root/Wrapper/WrapperContent/Shell/Panel/PanelVBox"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 1)
-color = Color(0, 0.851, 1, 0.22)
+custom_minimum_size = Vector2(0, 2)
+color = Color(0.153, 0.898, 1, 0.28)
 
-[node name="Rows" type="VBoxContainer" parent="Root/Wrapper/WrapperContent/Shell/Panel/Scroll/Content"]
+[node name="Scroll" type="ScrollContainer" parent="Root/Wrapper/WrapperContent/Shell/Panel/PanelVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Content" type="VBoxContainer" parent="Root/Wrapper/WrapperContent/Shell/Panel/PanelVBox/Scroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 2
+theme_override_constants/separation = 6
 
-; ─── Footer ───────────────────────────────────────────────────────
-[node name="Footer" type="HBoxContainer" parent="Root/Wrapper/WrapperContent"]
-layout_mode = 1
-anchor_left = 0.0
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 24.0
-offset_top = -24.0
-offset_right = -24.0
-offset_bottom = -10.0
-
-[node name="L" type="Label" parent="Root/Wrapper/WrapperContent/Footer"]
+[node name="Rows" type="VBoxContainer" parent="Root/Wrapper/WrapperContent/Shell/Panel/PanelVBox/Scroll/Content"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-text = "// STATUS: AUTO-COMMIT · WRITE /etc/mmc/user.conf"
-theme_override_colors/font_color = Color(0.22, 0.314, 0.353, 1)
-theme_override_font_sizes/font_size = 10
+theme_override_constants/separation = 4
 
-[node name="R" type="Label" parent="Root/Wrapper/WrapperContent/Footer"]
+; ─── Footer ───────────────────────────────────────────────────────
+[node name="FooterBar" type="PanelContainer" parent="Root/Wrapper/WrapperContent"]
+layout_mode = 1
+anchor_left = 0.028
+anchor_top = 0.934
+anchor_right = 0.972
+anchor_bottom = 0.978
+
+[node name="Footer" type="HBoxContainer" parent="Root/Wrapper/WrapperContent/FooterBar"]
 layout_mode = 2
-text = "EULA §2.17.B.4"
+theme_override_constants/separation = 16
+
+[node name="L" type="Label" parent="Root/Wrapper/WrapperContent/FooterBar/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "// STATUS: AUTO-COMMIT · [Q / E] TAB WECHSELN · [ESC] SCHLIESSEN"
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.722, 0.788, 0.851, 1)
+theme_override_font_sizes/font_size = 13
+
+[node name="R" type="Label" parent="Root/Wrapper/WrapperContent/FooterBar/Footer"]
+layout_mode = 2
+text = "EULA §2.17.B.4 · BUILD V0.4"
 horizontal_alignment = 2
-theme_override_colors/font_color = Color(1, 0.69, 0, 0.75)
-theme_override_font_sizes/font_size = 10
+vertical_alignment = 1
+theme_override_colors/font_color = Color(1, 0.722, 0.31, 0.85)
+theme_override_font_sizes/font_size = 13
 
 [connection signal="pressed" from="Root/Wrapper/WrapperContent/Shell/Sidebar/VB/CloseBtn" to="." method="close"]

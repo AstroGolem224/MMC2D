@@ -27,20 +27,40 @@ func _ready() -> void:
 		MusicManager.menu_track = _MENU_TRACK
 		MusicManager.play_menu()
 
+	# Veraltetes hartkodiertes Scene-VersionLabel ("v0.1.0") ausblenden
+	var legacy_ver := get_node_or_null("VersionLabel") as Control
+	if legacy_ver:
+		legacy_ver.visible = false
+
 	var version_str: String = ProjectSettings.get_setting("application/config/version", "dev")
 	var ver_lbl := Label.new()
+	ver_lbl.name = "PixelVersionLabel"
 	ver_lbl.set("layout_mode", 1)
 	ver_lbl.anchor_left = 0.0; ver_lbl.anchor_top    = 1.0
 	ver_lbl.anchor_right = 0.0; ver_lbl.anchor_bottom = 1.0
-	ver_lbl.offset_left = 10.0; ver_lbl.offset_top    = -28.0
-	ver_lbl.offset_right = 200.0; ver_lbl.offset_bottom = -8.0
-	ver_lbl.text = "v" + version_str
-	ver_lbl.add_theme_font_size_override("font_size", 12)
-	ver_lbl.add_theme_color_override("font_color", Color(0.4, 0.4, 0.5, 0.6))
+	ver_lbl.offset_left = 18.0; ver_lbl.offset_top    = -34.0
+	ver_lbl.offset_right = 260.0; ver_lbl.offset_bottom = -10.0
+	ver_lbl.text = "MEATCORP OS // v" + version_str
+	ver_lbl.add_theme_font_override("font", PixelMenuStyle.FONT_MONO)
+	ver_lbl.add_theme_font_size_override("font_size", 14)
+	ver_lbl.add_theme_color_override("font_color", Color(PixelMenuStyle.COL_STEEL_DIM.r, PixelMenuStyle.COL_STEEL_DIM.g, PixelMenuStyle.COL_STEEL_DIM.b, 0.78))
 	add_child(ver_lbl)
 
 	press_any_key.text = Loc.t("TITLE_PRESS_ANY") if Loc else "[ TASTE DRUECKEN ]"
-	press_any_key.modulate.a = 1.0
+	press_any_key.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	press_any_key.offset_left = -280.0
+	press_any_key.offset_right = 280.0
+	press_any_key.offset_top = 86.0
+	press_any_key.offset_bottom = 142.0
+	press_any_key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	press_any_key.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	press_any_key.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL_BOLD)
+	press_any_key.add_theme_font_size_override("font_size", 22)
+	press_any_key.add_theme_color_override("font_color", PixelMenuStyle.COL_AMBER_BRIGHT)
+	press_any_key.add_theme_constant_override("outline_size", 3)
+	press_any_key.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.06, 0.96))
+	press_any_key.add_theme_stylebox_override("normal", PixelMenuStyle.make_badge_panel(true, 26.0, 26.0, 10.0))
+	press_any_key.modulate = Color.WHITE
 	_accepting_input = true
 	_setup_16_9_wrapper()
 	# LOAD4-03: Theora-Decoder-Start erst NACH dem ersten gerenderten Frame

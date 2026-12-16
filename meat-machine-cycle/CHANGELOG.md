@@ -243,6 +243,38 @@ inklusive gebackener Böden, 3/4-Wände, gebackener Props und Live-Animationen f
     Final-Charakter-Zitat, Sektor-Freigabe-Plakette und `PixelMenuStyle`-Abspann-Dialog (`ESC`-schließbar).
   - **Verifikation:** Neue Testsuite `tests/ui/test_result_screens.tscn` (`85 passed / 0 failed`), plus 6 Live-Vulkan-Screenshots
     & 9-Biom-Übersicht in `docs/result_screens_v0.4/res_*.png`.
+- **Vollständige Pixelart-UI-Umstellung aller restlichen Menüs, Overlays & Modals (`PixelMenuStyle`):**
+  - **Gemeinsame Controls & Input-Helfer (`scripts/ui/pixel_menu_style.gd`, `ui/cyber/`):**
+    - Neue `PixelMenuStyle`-Helfer `make_input_box()`, `style_pixel_line_edit()` und `style_pixel_text_edit()`.
+    - `CyberSlider` (Cyan→Amber Pixel-Leiste mit Amber-Endcap), `CyberToggle` (`52×22` Pixel-Kippschalter Grün/Stahl),
+      `CyberDropdown` (Cyan/Amber Terminal-Dropdown + Popup) und `cyber_options_theme.tres` komplett von Legacy-Magenta/Rajdhani
+      auf `Silkscreen Bold` + `JetBrainsMono` + `TEXTURE_FILTER_NEAREST` umgestellt.
+  - **Optionen / Arbeitsvertrag (`options/MMCOptions.tscn`, `options/MMCOptions.gd`):**
+    9-Slice-Terminal-Chrome für Sidebar, Content-Panel & Titel-Badge, gepinnter Header mit Hazard-Strip über dem Scroll-Bereich,
+    entferntes Legacy-CRT-Scanline-Overlay, `Q`/`E`-Tab-Wechsel (gesichert bei fokussierten Eingabefeldern), gestylter
+    Bug-Report-Tab (inkl. `LineEdit`, `TextEdit`, `CyberDropdown`, `CyberToggle` & Pixel-Buttons).
+  - **Save-Verwaltung (`scripts/ui/save_management_controller.gd`):** 9-Slice-Terminal (`SaveTerminalPanel`), Hazard-Strip,
+    Pixel-Buttons (`Export`, `Import`, `Reset`, `Zurück`), Inset-Statusfeld, `apply_pixel_dialog_theme()` für beide
+    Bestätigungsdialoge und `W`/`S`/`ESC`-Navigation.
+  - **Koop-Lobby & Koop-Verbunden (`scripts/ui/coop_lobby_controller.gd`, `scripts/ui/coop_connected_controller.gd`):**
+    `biome_result_02_server.png`-Pixel-Backdrop (`NEAREST`), 9-Slice-Terminal mit Live-Modus-Badge (`[LAN · ENET]` /
+    `[INTERNET · WEBRTC]`), Amber-Beta-Hinweis, `CyberToggle`-Internet-Umschalter, gestylte IP-/Code-Eingabe & `CyberDropdown`,
+    alle Action-Buttons im `PixelMenuStyle`, `ESC`-Zurück & Menü-FPS-Cap.
+  - **Epilepsie-Warnung, Firmenchronik, Title Screen, Erstes Briefing, Waffentausch & Upgrade-Auswahl:**
+    - `epilepsy_warning_screen.gd`: strikt statisches 9-Slice-Sicherheitsterminal (0 Blink-/Flacker-Effekte).
+    - `credits_screen.gd`: gedimmter `menu_bg_pixel.png`-Backdrop (`NEAREST`), obere/untere Hazard-Rahmenbalken,
+      `Silkscreen Bold`/`JetBrainsMono` (Klick-Skip `SWARM-BUG-64` & `AI IS LOVE`-Pin erhalten).
+    - `title_screen.gd`: Amber-Pixel-Badge für `PressAnyKey`, `MEATCORP OS // v…`-Versionslabel (`JetBrainsMono`),
+      veraltetes `v0.1.0`-Szenen-Label ausgeblendet.
+    - `first_run_overlay.gd`: 9-Slice-Briefing-Terminal, Inset-Steuerungstabelle, scharfer `0px`-Cyan-Fortschrittsbalken
+      (`SWARM-UX-11`-Pause & sicheres Dismiss erhalten).
+    - `weapon_swap_panel.gd`: 9-Slice-Terminal, Inset-Icon-Box (`NEAREST`), Cyan/Amber-Pixel-Buttons inkl.
+      `PixelFocusArrow`-Sync nach `INPUT_DELAY`.
+    - `upgrade_selection_controller.gd`: `DOKDO`-Header ersetzt durch `Silkscreen Bold` + Hazard-Strip, scharfer
+      `0px`-Amber-Kartenfokusrahmen, `PixelMenuStyle`-Recycle-Button.
+  - **Verifikation:** Neue Testsuite `tests/ui/test_remaining_menus.tscn` (`66 passed / 0 failed`), alle 8 geprüften
+    Godot-UI-/System-Suiten (`633 passed / 0 failed`), `24/24` statische `pytest`-Regressionschecks bestanden und
+    10 Live-1080p-Vulkan-Screenshots in `docs/remaining_menus_v0.4/rem_*.png`.
 
 ### Changed
 

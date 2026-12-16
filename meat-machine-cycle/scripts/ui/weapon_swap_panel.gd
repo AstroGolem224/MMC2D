@@ -2,14 +2,14 @@ class_name WeaponSwapPanel
 extends Control
 ## Pure local decision UI for Zone Capture weapon offers when all weapon slots are full.
 ## Slot 0 is the fixed starter weapon — only Slot 1 can be replaced (or decline for Coins + XP).
-## Styled in MMC2D_v0.4's Neon-Cyber UITheme palette.
+## Styled in MMC2D_v0.4's PixelMenuStyle terminal aesthetic.
 
 const INPUT_DELAY: float = 0.15
 const ICON_SIZE := Vector2(148, 148)
-const COLOR_CYAN := Color("58dfeb")
-const COLOR_GOLD := Color("ffb84f")
-const COLOR_TEXT := Color("eaf6ff")
-const COLOR_MUTED := Color("9ab0c4")
+const COLOR_CYAN := PixelMenuStyle.COL_CYAN
+const COLOR_GOLD := PixelMenuStyle.COL_AMBER_BRIGHT
+const COLOR_TEXT := PixelMenuStyle.COL_PAPER
+const COLOR_MUTED := PixelMenuStyle.COL_STEEL_DIM
 
 var _player: Node = null
 var _health: Node = null
@@ -75,33 +75,12 @@ func _make_label(text: String, font: Font, size: int, color: Color) -> Label:
 
 
 func _make_rule() -> ColorRect:
-	var line := ColorRect.new()
-	line.custom_minimum_size = Vector2(0, 2)
-	line.color = Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.35)
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return line
-
-
-func _make_button_box(bg: Color, border: Color, border_w: int = 2, glow_size: int = 0) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(border_w)
-	sb.set_corner_radius_all(4)
-	sb.content_margin_left = 18
-	sb.content_margin_right = 18
-	sb.content_margin_top = 10
-	sb.content_margin_bottom = 10
-	if glow_size > 0:
-		sb.shadow_color = Color(border.r, border.g, border.b, 0.45)
-		sb.shadow_size = glow_size
-	return sb
+	return PixelMenuStyle.make_pixel_divider(Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.35))
 
 
 func _build_ui() -> void:
-	var f_orbitron: Font = UITheme.orbitron() if UITheme else null
-	var f_barlow: Font = UITheme.barlow() if UITheme else null
-	var f_mono: Font = UITheme.jetbrains() if UITheme else null
+	var f_pixel: Font = PixelMenuStyle.FONT_PIXEL_BOLD
+	var f_mono: Font = PixelMenuStyle.FONT_MONO
 
 	_holder = Control.new()
 	_holder.name = "Holder"
@@ -110,7 +89,7 @@ func _build_ui() -> void:
 	_holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_overlay = ColorRect.new()
-	_overlay.color = Color(0.024, 0.038, 0.062, 0.86)
+	_overlay.color = Color(0.015, 0.024, 0.042, 0.84)
 	_holder.add_child(_overlay)
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
@@ -125,28 +104,24 @@ func _build_ui() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(740, 0)
+	panel.name = "SwapTerminalPanel"
+	panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	panel.custom_minimum_size = Vector2(760, 0)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var panel_sb := StyleBoxFlat.new()
-	panel_sb.bg_color = Color(0.045, 0.068, 0.106, 0.97)
-	panel_sb.border_color = Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.90)
-	panel_sb.set_border_width_all(2)
-	panel_sb.set_corner_radius_all(6)
-	panel_sb.shadow_color = Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.35)
-	panel_sb.shadow_size = 16
-	panel_sb.content_margin_left = 30
-	panel_sb.content_margin_right = 30
-	panel_sb.content_margin_top = 24
-	panel_sb.content_margin_bottom = 24
-	panel.add_theme_stylebox_override("panel", panel_sb)
+	panel.add_theme_stylebox_override("panel", PixelMenuStyle.make_terminal_panel(32.0, 26.0))
 	center.add_child(panel)
 
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 16)
+	column.add_theme_constant_override("separation", 14)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(column)
 
-	column.add_child(_make_label(Loc.t("SWAP_TITLE"), f_orbitron, 26, COLOR_CYAN))
+	column.add_child(PixelMenuStyle.make_hazard_bar(10.0))
+
+	var title := _make_label(Loc.t("SWAP_TITLE"), f_pixel, 24, COLOR_GOLD)
+	title.add_theme_constant_override("outline_size", 3)
+	title.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.06, 0.95))
+	column.add_child(title)
 	column.add_child(_make_rule())
 
 	var reward_row := HBoxContainer.new()
@@ -155,18 +130,10 @@ func _build_ui() -> void:
 	column.add_child(reward_row)
 
 	var well := PanelContainer.new()
+	well.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	well.custom_minimum_size = ICON_SIZE
 	well.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var well_sb := StyleBoxFlat.new()
-	well_sb.bg_color = Color(0.028, 0.044, 0.072, 0.98)
-	well_sb.border_color = Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.65)
-	well_sb.set_border_width_all(2)
-	well_sb.set_corner_radius_all(4)
-	well_sb.content_margin_left = 10
-	well_sb.content_margin_right = 10
-	well_sb.content_margin_top = 10
-	well_sb.content_margin_bottom = 10
-	well.add_theme_stylebox_override("panel", well_sb)
+	well.add_theme_stylebox_override("panel", PixelMenuStyle.make_inset_panel(12.0, 12.0))
 	reward_row.add_child(well)
 
 	_reward_icon = TextureRect.new()
@@ -179,18 +146,18 @@ func _build_ui() -> void:
 	var reward_text := VBoxContainer.new()
 	reward_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reward_text.alignment = BoxContainer.ALIGNMENT_CENTER
-	reward_text.add_theme_constant_override("separation", 6)
+	reward_text.add_theme_constant_override("separation", 8)
 	reward_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	reward_row.add_child(reward_text)
 
-	reward_text.add_child(_make_label("01  " + Loc.t("SWAP_NEW"), f_mono, 14, COLOR_GOLD))
-	_reward_label = _make_label("", f_orbitron, 28, COLOR_TEXT)
+	reward_text.add_child(_make_label("01 // " + Loc.t("SWAP_NEW"), f_mono, 14, COLOR_CYAN))
+	_reward_label = _make_label("", f_pixel, 24, COLOR_TEXT)
 	_reward_label.name = "RewardName"
 	reward_text.add_child(_reward_label)
 
 	column.add_child(_make_rule())
 
-	var explanation := _make_label(Loc.t("SWAP_EXPLAIN"), f_barlow, 20, COLOR_TEXT)
+	var explanation := _make_label(Loc.t("SWAP_EXPLAIN"), f_mono, 16, PixelMenuStyle.COL_STEEL)
 	explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(explanation)
 
@@ -199,7 +166,7 @@ func _build_ui() -> void:
 	_options.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(_options)
 
-	column.add_child(_make_label(Loc.t("SWAP_HINT"), f_barlow, 16, COLOR_MUTED))
+	column.add_child(_make_label(Loc.t("SWAP_HINT"), f_mono, 14, COLOR_MUTED))
 
 
 func _on_swap_offered(weapon: WeaponData) -> void:
@@ -225,7 +192,11 @@ func _process(delta: float) -> void:
 	_input_delay = maxf(0.0, _input_delay - delta)
 	if _input_delay <= 0.0 and not Input.is_action_pressed("ui_accept") and not Input.is_physical_key_pressed(KEY_SPACE) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		for button in _buttons:
-			button.disabled = false
+			if button.disabled:
+				button.disabled = false
+				var arr := button.get_node_or_null("PixelFocusArrow") as Control
+				if arr:
+					arr.visible = button.has_focus() or button.is_hovered()
 
 
 func _input(event: InputEvent) -> void:
@@ -314,28 +285,16 @@ func _try_show_next() -> void:
 		_buttons[0].grab_focus()
 
 
-func _add_option(text: String, index: int, accent: Color) -> void:
+func _add_option(text: String, index: int, _accent: Color) -> void:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(0, 56)
 	button.focus_mode = Control.FOCUS_ALL
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.disabled = true
-	if UITheme:
-		button.add_theme_font_override("font", UITheme.barlow())
-	button.add_theme_font_size_override("font_size", 22)
-	button.add_theme_color_override("font_color", COLOR_TEXT)
-	button.add_theme_color_override("font_disabled_color", Color(COLOR_TEXT.r, COLOR_TEXT.g, COLOR_TEXT.b, 0.82))
-	button.add_theme_color_override("font_hover_color", accent)
-	button.add_theme_color_override("font_focus_color", accent)
-	var sb_normal := _make_button_box(Color(0.08, 0.115, 0.17, 0.96), Color(accent.r, accent.g, accent.b, 0.48), 2, 0)
-	var sb_focus := _make_button_box(Color(0.11, 0.17, 0.25, 0.98), accent, 2, 10)
-	var sb_pressed := _make_button_box(Color(0.14, 0.22, 0.32, 0.98), accent, 2, 6)
-	button.add_theme_stylebox_override("normal", sb_normal)
-	button.add_theme_stylebox_override("disabled", sb_normal)
-	button.add_theme_stylebox_override("hover", sb_focus)
-	button.add_theme_stylebox_override("focus", sb_focus)
-	button.add_theme_stylebox_override("pressed", sb_pressed)
+	var variant: StringName = &"cyan" if index >= 0 else &"amber"
+	PixelMenuStyle.apply_pixel_button(button, variant, 18, 58.0)
+	# Waehrend INPUT_DELAY (0.15s) nicht ausgegraut wirken — Normal-Textur & volle Farbe behalten.
+	button.add_theme_stylebox_override("disabled", button.get_theme_stylebox("normal"))
+	button.add_theme_color_override("font_disabled_color", button.get_theme_color("font_color"))
 	button.pressed.connect(_on_choice.bind(index))
 	_options.add_child(button)
 	_buttons.append(button)

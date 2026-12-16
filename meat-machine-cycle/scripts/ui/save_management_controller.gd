@@ -1,18 +1,12 @@
-## Save-Verwaltung — Overlay-Panel mit Reset / Export / Import (Feature SAVE 2026-06-04).
+## Save-Verwaltung — Pixelart-Terminal-Overlay fuer Reset / Export / Import (MMC2D v0.4).
 ## Selbst-bauend (kein .tscn), instanziiert via SaveManagementPanel.new() durch das
-## Hauptmenü — analog CreditsScreen. ESC oder "Zurück" schließt das Panel.
-## Destruktive Aktionen (Reset/Import) sind durch ConfirmationDialog abgesichert;
-## Export/Import nutzen einen nativen FileDialog. Feedback über ein Status-Label.
+## Hauptmenue — analog CreditsScreen. ESC oder "Zurueck" schliesst das Panel.
+## Destruktive Aktionen (Reset/Import) sind durch PixelMenuStyle ConfirmationDialog abgesichert;
+## Export/Import nutzen einen nativen FileDialog. Feedback ueber eingelassenes Status-Inset.
 class_name SaveManagementPanel
 extends CanvasLayer
 
-const ICELAND := preload("res://assets/fonts/iceland_regular.ttf")
 const SaveTransfer := preload("res://scripts/core/save_transfer.gd")
-
-const CYAN  := Color(0.051, 0.910, 0.961, 1.0)
-const RED   := Color(1.0, 0.45, 0.45, 1.0)
-const GREEN := Color(0.45, 0.95, 0.55, 1.0)
-const TEXT  := Color(0.824, 0.933, 0.961, 1.0)
 
 signal closed
 
@@ -22,6 +16,7 @@ var _import_dialog: FileDialog
 var _reset_confirm: ConfirmationDialog
 var _import_confirm: ConfirmationDialog
 var _pending_import_path: String = ""
+var _buttons: Array[Button] = []
 
 
 func _t(key: String) -> String:
@@ -30,14 +25,30 @@ func _t(key: String) -> String:
 
 func _ready() -> void:
 	layer = 80
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
 	_build_dialogs()
 	_connect_meta_signals()
 
 
+func _exit_tree() -> void:
+	if not MetaProgression:
+		return
+	if MetaProgression.save_exported.is_connected(_on_save_exported):
+		MetaProgression.save_exported.disconnect(_on_save_exported)
+	if MetaProgression.save_export_failed.is_connected(_on_save_export_failed):
+		MetaProgression.save_export_failed.disconnect(_on_save_export_failed)
+	if MetaProgression.save_imported.is_connected(_on_save_imported):
+		MetaProgression.save_imported.disconnect(_on_save_imported)
+	if MetaProgression.save_import_failed.is_connected(_on_save_import_failed):
+		MetaProgression.save_import_failed.disconnect(_on_save_import_failed)
+	if MetaProgression.save_was_reset.is_connected(_on_save_was_reset):
+		MetaProgression.save_was_reset.disconnect(_on_save_was_reset)
+
+
 func _build_ui() -> void:
 	var backdrop := ColorRect.new()
-	backdrop.color = Color(0.0, 0.0, 0.0, 0.78)
+	backdrop.color = Color(0.015, 0.022, 0.036, 0.84)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(backdrop)
@@ -47,74 +58,95 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.03, 0.05, 0.09, 0.97)
-	sb.border_color = CYAN
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(4)
-	sb.content_margin_left = 36.0
-	sb.content_margin_right = 36.0
-	sb.content_margin_top = 28.0
-	sb.content_margin_bottom = 28.0
-	panel.add_theme_stylebox_override("panel", sb)
+	panel.name = "SaveTerminalPanel"
+	panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	panel.add_theme_stylebox_override("panel", PixelMenuStyle.make_terminal_panel(32.0, 26.0))
 	center.add_child(panel)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 14)
-	vbox.custom_minimum_size = Vector2(440.0, 0.0)
+	vbox.custom_minimum_size = Vector2(560.0, 0.0)
 	panel.add_child(vbox)
 
+	vbox.add_child(PixelMenuStyle.make_hazard_bar(12.0))
+
+	var tag := Label.new()
+	tag.text = "// MEAT CORP · DATENARCHIV //"
+	tag.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL)
+	tag.add_theme_font_size_override("font_size", 14)
+	tag.add_theme_color_override("font_color", PixelMenuStyle.COL_CYAN)
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(tag)
+
 	var title := Label.new()
-	title.add_theme_font_override("font", ICELAND)
-	title.add_theme_font_size_override("font_size", 28)
-	title.add_theme_color_override("font_color", CYAN)
+	title.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL_BOLD)
+	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_color_override("font_color", PixelMenuStyle.COL_AMBER_BRIGHT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.text = _t("MENU_SAVE_MGMT")
+	title.text = _t("MENU_SAVE_MGMT").to_upper()
 	vbox.add_child(title)
 
-	vbox.add_child(_make_separator())
+	vbox.add_child(PixelMenuStyle.make_pixel_divider(Color(PixelMenuStyle.COL_CYAN.r, PixelMenuStyle.COL_CYAN.g, PixelMenuStyle.COL_CYAN.b, 0.30)))
 
-	vbox.add_child(_make_button(_t("SAVE_EXPORT"), CYAN, _on_export_pressed))
-	vbox.add_child(_make_button(_t("SAVE_IMPORT"), CYAN, _on_import_pressed))
-	vbox.add_child(_make_button(_t("SAVE_RESET"), RED, _on_reset_pressed))
+	_buttons.clear()
+	var btn_export := _make_button(_t("SAVE_EXPORT"), &"cyan", _on_export_pressed)
+	var btn_import := _make_button(_t("SAVE_IMPORT"), &"amber", _on_import_pressed)
+	var btn_reset  := _make_button(_t("SAVE_RESET"), &"danger", _on_reset_pressed)
+	vbox.add_child(btn_export)
+	vbox.add_child(btn_import)
+	vbox.add_child(btn_reset)
+
+	var status_box := PanelContainer.new()
+	status_box.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	status_box.add_theme_stylebox_override("panel", PixelMenuStyle.make_inset_panel(18.0, 14.0))
+	vbox.add_child(status_box)
 
 	_status = Label.new()
-	_status.add_theme_font_override("font", ICELAND)
-	_status.add_theme_font_size_override("font_size", 16)
-	_status.add_theme_color_override("font_color", TEXT)
+	_status.add_theme_font_override("font", PixelMenuStyle.FONT_MONO)
+	_status.add_theme_font_size_override("font_size", 15)
+	_status.add_theme_color_override("font_color", PixelMenuStyle.COL_STEEL)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.custom_minimum_size = Vector2(440.0, 24.0)
-	_status.text = ""
-	vbox.add_child(_status)
+	_status.custom_minimum_size = Vector2(480.0, 26.0)
+	_status.text = "// BEREIT · FORMAT: .MMCSAVE //"
+	status_box.add_child(_status)
 
-	vbox.add_child(_make_separator())
+	vbox.add_child(PixelMenuStyle.make_pixel_divider(Color(PixelMenuStyle.COL_CYAN.r, PixelMenuStyle.COL_CYAN.g, PixelMenuStyle.COL_CYAN.b, 0.24)))
 
-	var back := _make_button(_t("SAVE_BACK"), TEXT, _close)
+	var back := _make_button(_t("SAVE_BACK"), &"cyan", _close)
 	vbox.add_child(back)
+
+	var hint := Label.new()
+	hint.text = "[W/S] AUSWAHL  ·  [SPACE / ENTER] BESTAETIGEN  ·  [ESC] ZURUECK"
+	hint.add_theme_font_override("font", PixelMenuStyle.FONT_MONO)
+	hint.add_theme_font_size_override("font_size", 12)
+	hint.add_theme_color_override("font_color", PixelMenuStyle.COL_STEEL_DIM)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(hint)
+
+	_wire_focus_chain()
 	back.call_deferred("grab_focus")
 
 
-func _make_separator() -> HSeparator:
-	var sep := HSeparator.new()
-	sep.add_theme_color_override("color", Color(CYAN.r, CYAN.g, CYAN.b, 0.2))
-	return sep
+func _wire_focus_chain() -> void:
+	for i in _buttons.size():
+		var prev_b := _buttons[(i - 1 + _buttons.size()) % _buttons.size()]
+		var next_b := _buttons[(i + 1) % _buttons.size()]
+		_buttons[i].focus_neighbor_top = prev_b.get_path()
+		_buttons[i].focus_neighbor_bottom = next_b.get_path()
 
 
-func _make_button(text: String, color: Color, handler: Callable) -> Button:
+func _make_button(text: String, variant: StringName, handler: Callable) -> Button:
 	var btn := Button.new()
-	btn.text = text
-	btn.add_theme_font_override("font", ICELAND)
-	btn.add_theme_font_size_override("font_size", 20)
-	btn.add_theme_color_override("font_color", color)
-	btn.add_theme_color_override("font_hover_color", Color.WHITE)
-	btn.add_theme_color_override("font_focus_color", Color.WHITE)
+	btn.text = text.to_upper()
+	PixelMenuStyle.apply_pixel_button(btn, variant, 18, 56.0)
 	btn.pressed.connect(handler)
 	if SFX:
 		btn.focus_entered.connect(func() -> void:
 			if SFX.has_sound("menu_select"): SFX.play("menu_select", -18.0))
 		btn.mouse_entered.connect(func() -> void:
 			if SFX.has_sound("menu_select"): SFX.play("menu_select", -18.0))
+	_buttons.append(btn)
 	return btn
 
 
@@ -141,13 +173,17 @@ func _build_dialogs() -> void:
 	add_child(_import_dialog)
 
 	_reset_confirm = ConfirmationDialog.new()
+	_reset_confirm.title = _t("SAVE_RESET")
 	_reset_confirm.dialog_text = _t("SAVE_CONFIRM_RESET")
 	_reset_confirm.confirmed.connect(_do_reset)
+	PixelMenuStyle.apply_pixel_dialog_theme(_reset_confirm)
 	add_child(_reset_confirm)
 
 	_import_confirm = ConfirmationDialog.new()
+	_import_confirm.title = _t("SAVE_IMPORT")
 	_import_confirm.dialog_text = _t("SAVE_CONFIRM_IMPORT")
 	_import_confirm.confirmed.connect(_do_import)
+	PixelMenuStyle.apply_pixel_dialog_theme(_import_confirm)
 	add_child(_import_confirm)
 
 
@@ -213,23 +249,23 @@ func _set_status(text: String, color: Color) -> void:
 
 
 func _on_save_exported(_path: String) -> void:
-	_set_status(_t("SAVE_MSG_EXPORT_OK"), GREEN)
+	_set_status(_t("SAVE_MSG_EXPORT_OK"), PixelMenuStyle.COL_GREEN_BRIGHT)
 
 
 func _on_save_export_failed(_code: int) -> void:
-	_set_status(_t("SAVE_ERR_WRITE"), RED)
+	_set_status(_t("SAVE_ERR_WRITE"), PixelMenuStyle.COL_DANGER)
 
 
 func _on_save_imported(_path: String) -> void:
-	_set_status(_t("SAVE_MSG_IMPORT_OK"), GREEN)
+	_set_status(_t("SAVE_MSG_IMPORT_OK"), PixelMenuStyle.COL_GREEN_BRIGHT)
 
 
 func _on_save_import_failed(code: int) -> void:
-	_set_status(_import_error_text(code), RED)
+	_set_status(_import_error_text(code), PixelMenuStyle.COL_DANGER)
 
 
 func _on_save_was_reset() -> void:
-	_set_status(_t("SAVE_MSG_RESET_OK"), GREEN)
+	_set_status(_t("SAVE_MSG_RESET_OK"), PixelMenuStyle.COL_GREEN_BRIGHT)
 
 
 func _import_error_text(code: int) -> String:
@@ -244,7 +280,7 @@ func _import_error_text(code: int) -> String:
 		_: return _t("SAVE_ERR_READ")
 
 
-# ─── Schließen ───────────────────────────────────────────────────────────────
+# ─── Schliessen ──────────────────────────────────────────────────────────────
 
 func _close() -> void:
 	if SFX: SFX.play("menu_select", -5.0)
@@ -256,3 +292,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_close()
+		return
+	if event is InputEventKey and event.pressed and not (event as InputEventKey).echo and not _buttons.is_empty():
+		var kc := (event as InputEventKey).keycode
+		if kc == KEY_W or kc == KEY_S:
+			var cur := 0
+			for i in _buttons.size():
+				if _buttons[i].has_focus():
+					cur = i
+					break
+			var nxt := (cur + (1 if kc == KEY_S else -1) + _buttons.size()) % _buttons.size()
+			_buttons[nxt].grab_focus()
+			get_viewport().set_input_as_handled()

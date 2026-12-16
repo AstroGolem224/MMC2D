@@ -1,20 +1,13 @@
 # ═══════════════════════════════════════════════════════════════════
-# MMC OPTIONS MENU — Wireframe-Terminal-Redesign (Godot 4.6)
+# MMC OPTIONS MENU — Pixelart-Terminal-Redesign (MMC2D v0.4)
 # ═══════════════════════════════════════════════════════════════════
 # Attach to MMCOptions.tscn root. Emits:
 #   signal settings_changed(settings: Dictionary)
 #   signal closed()
 #
-# Visuals nutzen:
-#   res://ui/cyber/CyberColors.gd
-#   res://ui/cyber/CyberSlider.gd
-#   res://ui/cyber/CyberToggle.gd
-#   res://ui/cyber/CyberDropdown.gd
-#   res://ui/cyber/cyber_options_theme.tres
-#   res://ui/cyber/shaders/crt_scanlines.gdshader
-#
-# Funktionalität (SettingsManager-Bridge, Signals, Tabs, Keybind-Capture)
-# ist identisch zum Vorgänger.
+# Visuals nutzen PixelMenuStyle (9-Slice-Terminals, Hazard-Strips,
+# Silkscreen/JetBrainsMono, TEXTURE_FILTER_NEAREST) sowie die
+# angepassten CyberSlider / CyberToggle / CyberDropdown-Controls.
 # ═══════════════════════════════════════════════════════════════════
 extends CanvasLayer
 class_name MMCOptions
@@ -22,17 +15,17 @@ class_name MMCOptions
 signal settings_changed(settings: Dictionary)
 signal closed()
 
-## Alias-Konstanten. Wir nutzen CyberColors als Quelle der Wahrheit,
-## aber lokale Konstanten sparen `CyberColors.X`-Repetition in hot paths.
-const C_PRIMARY    := Color(1.0,   0.102, 0.784, 1.0)  # MAGENTA
-const C_PRIMARY_D  := Color(1.0,   0.102, 0.784, 0.65) # MAGENTA_LINE
-const C_SECONDARY  := Color(0.0,   0.851, 1.0,   1.0)  # CYAN
-const C_SEC_LINE   := Color(0.0,   0.851, 1.0,   0.42) # CYAN_LINE
-const C_INK        := Color(0.824, 0.933, 0.961, 1.0)  # TEXT
-const C_INK_DIM    := Color(0.435, 0.545, 0.584, 1.0)  # TEXT_DIM
-const C_INK_FAINT  := Color(0.22,  0.314, 0.353, 1.0)  # TEXT_FAINT
-const C_OK         := Color(0.0,   1.0,   0.667, 1.0)  # GREEN
-const C_WARN       := Color(1.0,   0.69,  0.0,   1.0)  # AMBER
+## Kanonische PixelMenuStyle-Palette (kein Legacy-Magenta)
+const C_PRIMARY    := PixelMenuStyle.COL_AMBER_BRIGHT
+const C_PRIMARY_D  := PixelMenuStyle.COL_AMBER
+const C_SECONDARY  := PixelMenuStyle.COL_CYAN
+const C_SEC_LINE   := Color(0.153, 0.898, 1.0, 0.42)
+const C_INK        := PixelMenuStyle.COL_PAPER
+const C_INK_DIM    := PixelMenuStyle.COL_STEEL
+const C_INK_FAINT  := PixelMenuStyle.COL_STEEL_DIM
+const C_OK         := PixelMenuStyle.COL_GREEN
+const C_WARN       := PixelMenuStyle.COL_AMBER_BRIGHT
+const C_DANGER     := PixelMenuStyle.COL_DANGER
 
 const TABS := [
 	{"id": "audio",         "label_key": "OPT_TAB_AUDIO"},
@@ -46,11 +39,11 @@ const TABS := [
 const CyberSliderScene := preload("res://ui/cyber/CyberSlider.gd")
 const CyberToggleScene := preload("res://ui/cyber/CyberToggle.gd")
 const CyberDropdownScript := preload("res://ui/cyber/CyberDropdown.gd")
-## SWARM-UX-13: Rollen-Fonts aus assets/fonts (Display=Orbitron, Mono=JetBrains)
-## statt der hud/fonts-Exoten — Konstantennamen bleiben, alle Verwender greifen.
-const FONT_MONO := preload("res://assets/fonts/jetbrainsmono_regular.woff2")
-const FONT_ORBITRON := preload("res://assets/fonts/orbitron_bold.woff2")
-const FONT_RAJDHANI := preload("res://assets/fonts/jetbrainsmono_regular.woff2")  # Ex-Rajdhani → Mono-Rolle
+const FONT_PIXEL_BOLD := PixelMenuStyle.FONT_PIXEL_BOLD
+const FONT_PIXEL      := PixelMenuStyle.FONT_PIXEL
+const FONT_MONO       := PixelMenuStyle.FONT_MONO
+const FONT_ORBITRON   := PixelMenuStyle.FONT_PIXEL_BOLD
+const FONT_RAJDHANI   := PixelMenuStyle.FONT_MONO
 
 @onready var nav: VBoxContainer        = %Nav
 @onready var title: Label              = %Title
@@ -99,29 +92,101 @@ const _KEY_TO_ACTION: Dictionary = {
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_apply_pixelart_chrome()
 	_build_nav()
 	_pull_from_settings_manager()
 	set_tab("audio")
 	settings_changed.connect(_on_internal_settings_changed)
 	Loc.language_changed.connect(_on_language_changed)
-	_spawn_corner_markers()
 	_setup_rec_dot()
 	_refresh_static_labels()
 	hide()
 	root_ctrl.modulate.a = 0.0
 
 
-## [REC]-Dot mit dezentem Puls, kleiner 6-px Kreis ohne Outer-Ring.
+func _apply_pixelart_chrome() -> void:
+	if root_ctrl:
+		root_ctrl.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+	var title_bar_panel := get_node_or_null("Root/Wrapper/WrapperContent/TitleBarPanel") as PanelContainer
+	if title_bar_panel:
+		title_bar_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		title_bar_panel.add_theme_stylebox_override("panel", PixelMenuStyle.make_badge_panel(true, 28.0, 22.0, 8.0))
+
+	if center_label:
+		center_label.add_theme_font_override("font", FONT_PIXEL_BOLD)
+		center_label.add_theme_font_size_override("font_size", 22)
+		center_label.add_theme_color_override("font_color", C_PRIMARY)
+
+	var brand_lbl := get_node_or_null("Root/Wrapper/WrapperContent/TitleBarPanel/TitleBar/Brand") as Label
+	if brand_lbl:
+		brand_lbl.add_theme_font_override("font", FONT_PIXEL_BOLD)
+		brand_lbl.add_theme_font_size_override("font_size", 15)
+		brand_lbl.add_theme_color_override("font_color", C_SECONDARY)
+
+	var sidebar := get_node_or_null("Root/Wrapper/WrapperContent/Shell/Sidebar") as PanelContainer
+	if sidebar:
+		sidebar.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		sidebar.add_theme_stylebox_override("panel", PixelMenuStyle.make_terminal_panel(22.0, 20.0))
+		var sb_vb := sidebar.get_node_or_null("VB") as VBoxContainer
+		if sb_vb and sb_vb.get_node_or_null("HazardStrip") == null:
+			var hz := PixelMenuStyle.make_hazard_bar(10.0)
+			sb_vb.add_child(hz)
+			sb_vb.move_child(hz, 0)
+		var dept := sidebar.get_node_or_null("VB/Operator/Dept") as Label
+		if dept:
+			dept.add_theme_font_override("font", FONT_PIXEL_BOLD)
+			dept.add_theme_font_size_override("font_size", 15)
+			dept.add_theme_color_override("font_color", C_PRIMARY)
+
+	var content_panel := get_node_or_null("Root/Wrapper/WrapperContent/Shell/Panel") as PanelContainer
+	if content_panel:
+		content_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		content_panel.add_theme_stylebox_override("panel", PixelMenuStyle.make_terminal_panel(30.0, 22.0))
+		var p_vb := content_panel.get_node_or_null("PanelVBox") as VBoxContainer
+		if p_vb and p_vb.get_node_or_null("HazardStrip") == null:
+			var hz2 := PixelMenuStyle.make_hazard_bar(10.0)
+			p_vb.add_child(hz2)
+			p_vb.move_child(hz2, 0)
+
+	if title:
+		title.add_theme_font_override("font", FONT_PIXEL_BOLD)
+		title.add_theme_font_size_override("font_size", 24)
+		title.add_theme_color_override("font_color", C_PRIMARY)
+
+	if subheader:
+		subheader.add_theme_font_override("font", FONT_MONO)
+		subheader.add_theme_font_size_override("font_size", 14)
+		subheader.add_theme_color_override("font_color", C_INK_FAINT)
+
+	if close_btn:
+		PixelMenuStyle.apply_pixel_button(close_btn, &"danger", 16, 54.0)
+
+	var footer_bar := get_node_or_null("Root/Wrapper/WrapperContent/FooterBar") as PanelContainer
+	if footer_bar:
+		var fsb := StyleBoxFlat.new()
+		fsb.bg_color = Color(0.024, 0.036, 0.056, 0.94)
+		fsb.border_color = Color(PixelMenuStyle.COL_AMBER.r, PixelMenuStyle.COL_AMBER.g, PixelMenuStyle.COL_AMBER.b, 0.58)
+		fsb.border_width_top = 2
+		fsb.content_margin_left = 16.0
+		fsb.content_margin_right = 16.0
+		fsb.content_margin_top = 4.0
+		fsb.content_margin_bottom = 4.0
+		footer_bar.add_theme_stylebox_override("panel", fsb)
+
+
+## [REC]-Dot mit dezentem Puls, kleiner 7-px Pixel-Punkt.
 func _setup_rec_dot() -> void:
-	var rec_lbl: Label = get_node_or_null("Root/Wrapper/WrapperContent/TitleBar/Rec") as Label
+	var rec_lbl: Label = get_node_or_null("Root/Wrapper/WrapperContent/TitleBarPanel/TitleBar/Rec") as Label
 	if not rec_lbl:
 		return
 	var parent: Node = rec_lbl.get_parent()
 	if not parent:
 		return
 	var dot := _RecDot.new()
-	dot.custom_minimum_size = Vector2(7, 7)
-	dot.size = Vector2(7, 7)
+	dot.custom_minimum_size = Vector2(8, 8)
+	dot.size = Vector2(8, 8)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	parent.add_child(dot)
 	parent.move_child(dot, rec_lbl.get_index())
 
@@ -132,64 +197,18 @@ class _RecDot extends Control:
 	func _ready() -> void:
 		set_process(true)
 	func _process(delta: float) -> void:
+		if SettingsManager and SettingsManager.has_method("get_reduced_motion") and SettingsManager.get_reduced_motion():
+			return
 		_t += delta
 		queue_redraw()
 	func _draw() -> void:
-		var pulse: float = 0.5 + 0.5 * abs(sin(_t * 1.6))
-		var col := Color(DOT_COLOR.r, DOT_COLOR.g, DOT_COLOR.b, pulse * 0.85)
-		var r: float = min(size.x, size.y) * 0.5 - 0.5
-		var center := size * 0.5
-		draw_circle(center, r, col)
-
-
-## 4 dünne L-Eckmarker — technische Bildschirm-Begrenzung.
-func _spawn_corner_markers() -> void:
-	var root_ctl: Control = get_node_or_null("Root") as Control
-	if not root_ctl:
-		return
-	var vp: Vector2 = get_viewport().get_visible_rect().size
-	var content_w: float = minf(vp.x, vp.y * 16.0 / 9.0)
-	var x_off: float = (vp.x - content_w) * 0.5
-	const INSET: float = 10.0
-	const SZ: float = 8.0
-	var corners := [
-		{"pos": Vector2(x_off + INSET, INSET), "h_dir": 1, "v_dir": 1},
-		{"pos": Vector2(x_off + content_w - INSET, INSET), "h_dir": -1, "v_dir": 1},
-		{"pos": Vector2(x_off + INSET, vp.y - INSET), "h_dir": 1, "v_dir": -1},
-		{"pos": Vector2(x_off + content_w - INSET, vp.y - INSET), "h_dir": -1, "v_dir": -1},
-	]
-	for c in corners:
-		var marker := _CornerMark.new()
-		marker.setup(c.pos, c.h_dir, c.v_dir, SZ, 1.0, C_SEC_LINE)
-		marker.top_level = true
-		marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		root_ctl.add_child(marker)
-
-
-class _CornerMark extends Control:
-	var _hd: int = 1
-	var _vd: int = 1
-	var _sz: float = 8.0
-	var _thk: float = 1.0
-	var _col: Color = Color(0, 0.851, 1, 0.42)
-	func setup(pos: Vector2, h_dir: int, v_dir: int, sz: float, thk: float, col: Color) -> void:
-		_hd = h_dir
-		_vd = v_dir
-		_sz = sz
-		_thk = thk
-		_col = col
-		position = pos - Vector2(_sz, _sz)
-		size = Vector2(_sz * 2.0, _sz * 2.0)
-		queue_redraw()
-	func _draw() -> void:
-		var cx: float = _sz
-		var cy: float = _sz
-		draw_line(Vector2(cx, cy), Vector2(cx + _sz * float(_hd), cy), _col, _thk)
-		draw_line(Vector2(cx, cy), Vector2(cx, cy + _sz * float(_vd)), _col, _thk)
+		var pulse: float = 0.55 + 0.45 * abs(sin(_t * 1.8))
+		var col := Color(DOT_COLOR.r, DOT_COLOR.g, DOT_COLOR.b, pulse * 0.92)
+		draw_rect(Rect2(1.0, 1.0, size.x - 2.0, size.y - 2.0), col)
 
 
 func _refresh_static_labels() -> void:
-	close_btn.text = "◄ " + Loc.t("OPT_CLOSE")
+	close_btn.text = Loc.t("OPT_CLOSE")
 	center_label.text = Loc.t("OPT_SYS_CONFIG_TITLE")
 
 
@@ -212,11 +231,28 @@ func _input(event: InputEvent) -> void:
 		_rebuild_rows()
 		get_viewport().set_input_as_handled()
 		return
-	## ESC schließt das Options-Menue (nicht waehrend Keybind-Capture — dort wird
+	## ESC schliesst das Options-Menue (nicht waehrend Keybind-Capture — dort wird
 	## ESC oben als Bindung erfasst). Verhindert Fehl-Resume hinter offenem Screen.
 	if visible and event.is_action_pressed("ui_cancel"):
 		close()
 		get_viewport().set_input_as_handled()
+		return
+	## Q / E schalten Sidebar-Tabs um, solange kein Textfeld fokussiert ist.
+	if visible and event is InputEventKey and event.pressed and not (event as InputEventKey).echo:
+		var focus_owner := get_viewport().gui_get_focus_owner()
+		if not (focus_owner is LineEdit or focus_owner is TextEdit):
+			var kc := (event as InputEventKey).keycode
+			if kc == KEY_Q or kc == KEY_E:
+				var cur_i := 0
+				for i in TABS.size():
+					if TABS[i].id == current_tab:
+						cur_i = i
+						break
+				var next_i := (cur_i + (1 if kc == KEY_E else -1) + TABS.size()) % TABS.size()
+				if SFX:
+					SFX.play("menu_select", -14.0)
+				set_tab(TABS[next_i].id)
+				get_viewport().set_input_as_handled()
 
 
 ## ── SettingsManager-Bridge ──────────────────────────────────────────
@@ -382,7 +418,7 @@ func load_settings(dict: Dictionary) -> void:
 	_rebuild_rows()
 
 # ════════════════════════════════════════════════════════════════════
-# NAV — Sidebar Tabs (kompakt, keine großen Button-Kästen)
+# NAV — Sidebar Tabs im PixelMenuStyle
 # ════════════════════════════════════════════════════════════════════
 func _build_nav() -> void:
 	_nav_buttons.clear()
@@ -390,64 +426,77 @@ func _build_nav() -> void:
 		var b := Button.new()
 		b.flat = false
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		b.set_meta("tab_id", t.id)
 		b.set_meta("label_key", t.label_key)
 		b.set_meta("active", false)
-		b.add_theme_font_size_override("font_size", 24)
-		b.custom_minimum_size = Vector2(0, 40)
-		b.pressed.connect(func(): set_tab(t.id))
+		b.add_theme_font_override("font", FONT_PIXEL_BOLD)
+		b.add_theme_font_size_override("font_size", 16)
+		b.custom_minimum_size = Vector2(0, 48)
+		b.pressed.connect(func():
+			if SFX:
+				SFX.play("menu_select", -14.0)
+			set_tab(t.id)
+		)
 		nav.add_child(b)
 		_nav_buttons.append(b)
 		_style_nav_button(b)
 
 
-## Sidebar-Button: aktiv = dünner magenta Left-Border + dimmed bg.
-## KEIN Shadow, kein Glow. Wireframe-Stil.
+## Sidebar-Button: aktiv = Amber-Akzent + ">" Marker; inaktiv = dunkles Inset mit Cyan-Hover.
 func _style_nav_button(b: Button) -> void:
 	var lbl: String = Loc.t(str(b.get_meta("label_key", "")))
 	var is_active: bool = b.get_meta("active", false)
+	b.add_theme_font_override("font", FONT_PIXEL_BOLD)
+	b.add_theme_font_size_override("font_size", 16)
 
 	if is_active:
-		b.text = "  " + lbl
+		b.text = "> " + lbl
 		b.add_theme_color_override("font_color", C_PRIMARY)
-		b.add_theme_color_override("font_hover_color", C_PRIMARY)
+		b.add_theme_color_override("font_hover_color", Color.WHITE)
+		b.add_theme_color_override("font_focus_color", Color.WHITE)
 
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.047, 0.016, 0.039, 0.7)
+		sb.bg_color = Color(0.14, 0.08, 0.02, 0.90)
 		sb.border_color = C_PRIMARY_D
-		sb.border_width_left = 2
-		sb.border_width_top = 0
-		sb.border_width_right = 0
-		sb.border_width_bottom = 0
-		sb.content_margin_left = 12.0
-		sb.content_margin_right = 8.0
-		sb.content_margin_top = 4.0
-		sb.content_margin_bottom = 4.0
+		sb.border_width_left = 4
+		sb.border_width_top = 1
+		sb.border_width_right = 1
+		sb.border_width_bottom = 1
+		sb.content_margin_left = 14.0
+		sb.content_margin_right = 12.0
+		sb.content_margin_top = 8.0
+		sb.content_margin_bottom = 8.0
 		b.add_theme_stylebox_override("normal", sb)
 		b.add_theme_stylebox_override("hover", sb)
 		b.add_theme_stylebox_override("pressed", sb)
+		b.add_theme_stylebox_override("focus", sb)
 	else:
 		b.text = "  " + lbl
-		b.add_theme_color_override("font_color", C_INK_FAINT)
+		b.add_theme_color_override("font_color", C_INK_DIM)
 		b.add_theme_color_override("font_hover_color", C_SECONDARY)
+		b.add_theme_color_override("font_focus_color", C_SECONDARY)
 
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0, 0, 0, 0)
-		sb.border_width_left = 0
-		sb.border_width_top = 0
-		sb.border_width_right = 0
-		sb.border_width_bottom = 0
-		sb.content_margin_left = 12.0
-		sb.content_margin_right = 8.0
-		sb.content_margin_top = 4.0
-		sb.content_margin_bottom = 4.0
+		sb.bg_color = Color(0.020, 0.032, 0.052, 0.72)
+		sb.border_color = Color(C_SECONDARY.r, C_SECONDARY.g, C_SECONDARY.b, 0.18)
+		sb.border_width_left = 2
+		sb.border_width_top = 1
+		sb.border_width_right = 1
+		sb.border_width_bottom = 1
+		sb.content_margin_left = 14.0
+		sb.content_margin_right = 12.0
+		sb.content_margin_top = 8.0
+		sb.content_margin_bottom = 8.0
 		var sb_hover: StyleBoxFlat = sb.duplicate()
-		sb_hover.bg_color = Color(0.024, 0.063, 0.094, 0.6)
-		sb_hover.border_color = C_SEC_LINE
-		sb_hover.border_width_left = 1
+		sb_hover.bg_color = Color(0.036, 0.064, 0.102, 0.92)
+		sb_hover.border_color = C_SECONDARY
+		sb_hover.border_width_left = 3
 		b.add_theme_stylebox_override("normal", sb)
 		b.add_theme_stylebox_override("hover", sb_hover)
 		b.add_theme_stylebox_override("pressed", sb_hover)
+		b.add_theme_stylebox_override("focus", sb_hover)
 
 
 func _subheader_for(id: String) -> String:
@@ -608,31 +657,32 @@ func _build_accessibility() -> void:
 	])
 
 # ── Row factories ─────────────────────────────────────────────────
-## Kompakte Zeile: Setting-Label links, Control mittig, Readout rechts.
-## Keine Hintergrund-Akzente, nur ein sehr dünner 1-px Bottom-Separator.
+## Kompakte Pixel-Terminal-Zeile: Setting-Label links, Control mittig, Readout rechts.
 func _row_shell(name_txt: String, desc_txt: String) -> Array:
-	## Outer-Container: VBox für [Row, Trennlinie].
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 0)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	row.custom_minimum_size = Vector2(0, 64)
+	row.add_theme_constant_override("separation", 18)
+	row.custom_minimum_size = Vector2(0, 62)
 
 	var lbl_col := VBoxContainer.new()
-	lbl_col.custom_minimum_size = Vector2(320, 0)
-	lbl_col.add_theme_constant_override("separation", 0)
+	lbl_col.custom_minimum_size = Vector2(360, 0)
+	lbl_col.add_theme_constant_override("separation", 3)
 	lbl_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var nm := Label.new()
 	nm.text = name_txt.to_upper()
+	nm.add_theme_font_override("font", FONT_PIXEL_BOLD)
 	nm.add_theme_color_override("font_color", C_INK)
-	nm.add_theme_font_size_override("font_size", 26)
+	nm.add_theme_font_size_override("font_size", 16)
 	lbl_col.add_child(nm)
 	if desc_txt != "":
 		var dc := Label.new()
-		dc.text = desc_txt.to_upper()
+		dc.text = desc_txt
+		dc.add_theme_font_override("font", FONT_MONO)
 		dc.add_theme_color_override("font_color", C_INK_FAINT)
-		dc.add_theme_font_size_override("font_size", 16)
+		dc.add_theme_font_size_override("font_size", 13)
+		dc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl_col.add_child(dc)
 	row.add_child(lbl_col)
 
@@ -643,19 +693,16 @@ func _row_shell(name_txt: String, desc_txt: String) -> Array:
 	row.add_child(val_col)
 
 	var readout := Label.new()
-	readout.custom_minimum_size = Vector2(54, 0)
+	readout.custom_minimum_size = Vector2(72, 0)
 	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	readout.add_theme_color_override("font_color", C_SECONDARY)
-	readout.add_theme_font_size_override("font_size", 24)
-	readout.add_theme_font_override("font", FONT_MONO)
+	readout.add_theme_font_size_override("font_size", 18)
+	readout.add_theme_font_override("font", FONT_PIXEL_BOLD)
 	row.add_child(readout)
 
 	outer.add_child(row)
 
-	## Dünne 1-px Trennlinie unten (sehr dezent).
-	var rule := ColorRect.new()
-	rule.custom_minimum_size = Vector2(0, 1)
-	rule.color = Color(0, 0.851, 1, 0.08)
+	var rule := PixelMenuStyle.make_pixel_divider(Color(C_SECONDARY.r, C_SECONDARY.g, C_SECONDARY.b, 0.14))
 	outer.add_child(rule)
 
 	rows.add_child(outer)
@@ -669,7 +716,7 @@ func _slider_row(n: String, d: String, key: String, mn: float, mx: float, st: fl
 
 	var sl = CyberSliderScene.new()
 	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sl.custom_minimum_size = Vector2(0, 18)
+	sl.custom_minimum_size = Vector2(0, 24)
 	val_col.add_child(sl)
 	sl.setup(mn, mx, st, settings[key])
 
@@ -793,16 +840,16 @@ func _language_cycler_row() -> void:
 	center.add_child(vbox)
 
 	var code_lbl := Label.new()
-	code_lbl.add_theme_font_override("font", FONT_ORBITRON)
-	code_lbl.add_theme_font_size_override("font_size", 20)
-	code_lbl.add_theme_color_override("font_color", C_SECONDARY)
+	code_lbl.add_theme_font_override("font", FONT_PIXEL_BOLD)
+	code_lbl.add_theme_font_size_override("font_size", 18)
+	code_lbl.add_theme_color_override("font_color", C_PRIMARY)
 	code_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	code_lbl.text = LANG_CODES[cur_idx]
 	vbox.add_child(code_lbl)
 
 	var name_lbl := Label.new()
 	name_lbl.add_theme_font_override("font", FONT_MONO)
-	name_lbl.add_theme_font_size_override("font_size", 22)
+	name_lbl.add_theme_font_size_override("font_size", 18)
 	name_lbl.add_theme_color_override("font_color", C_INK)
 	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_lbl.text = LANG_NAMES[cur_idx]
@@ -811,12 +858,12 @@ func _language_cycler_row() -> void:
 	# 5 position dots
 	var dots_row := HBoxContainer.new()
 	dots_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	dots_row.add_theme_constant_override("separation", 5)
+	dots_row.add_theme_constant_override("separation", 6)
 	var dots: Array[ColorRect] = []
 	for i in LANG_VALUES.size():
 		var dot := ColorRect.new()
-		dot.custom_minimum_size = Vector2(6.0, 6.0)
-		dot.color = C_SECONDARY if i == cur_idx else Color(C_SECONDARY.r, C_SECONDARY.g, C_SECONDARY.b, 0.15)
+		dot.custom_minimum_size = Vector2(7.0, 7.0)
+		dot.color = C_PRIMARY if i == cur_idx else Color(C_SECONDARY.r, C_SECONDARY.g, C_SECONDARY.b, 0.22)
 		dots.append(dot)
 		dots_row.add_child(dot)
 	vbox.add_child(dots_row)
@@ -830,7 +877,7 @@ func _language_cycler_row() -> void:
 		code_lbl.text = LANG_CODES[state[0]]
 		name_lbl.text = LANG_NAMES[state[0]]
 		for i in dots.size():
-			dots[i].color = C_SECONDARY if i == state[0] else Color(C_SECONDARY.r, C_SECONDARY.g, C_SECONDARY.b, 0.15)
+			dots[i].color = C_PRIMARY if i == state[0] else Color(C_SECONDARY.r, C_SECONDARY.g, C_SECONDARY.b, 0.22)
 		settings["language"] = LANG_VALUES[state[0]]
 		_emit_changed()
 
@@ -885,11 +932,13 @@ func _segmented_row(n: String, d: String, key: String, opts: Array) -> void:
 		var b := Button.new()
 		b.text = opt.label
 		b.toggle_mode = true
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		b.button_pressed = (opt.value == settings[key])
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 38)
 		b.set_meta("value", opt.value)
-		b.add_theme_font_size_override("font_size", 22)
-		b.add_theme_font_override("font", FONT_MONO)
+		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_font_override("font", FONT_PIXEL_BOLD)
 		_style_segment_button(b)
 		val_col.add_child(b)
 		group.append(b)
@@ -903,32 +952,31 @@ func _segmented_row(n: String, d: String, key: String, opts: Array) -> void:
 		)
 
 
-## Segment-Button: rechteckig, 1-px Border, keine Shadows.
-## Aktiv = magenta Border + dimmed magenta bg.
+## Segment-Button im PixelMenuStyle: aktiv = Amber-Rahmen + warmes Dunkel-Amber.
 func _style_segment_button(b: Button) -> void:
 	var active: bool = b.button_pressed
 	var sb := StyleBoxFlat.new()
-	sb.border_width_left = 1
-	sb.border_width_top = 1
-	sb.border_width_right = 1
-	sb.border_width_bottom = 1
-	sb.content_margin_left = 8.0
-	sb.content_margin_right = 8.0
-	sb.content_margin_top = 4.0
-	sb.content_margin_bottom = 4.0
+	sb.set_border_width_all(2 if active else 1)
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 10.0
+	sb.content_margin_top = 6.0
+	sb.content_margin_bottom = 6.0
 	if active:
-		sb.bg_color = Color(0.071, 0.031, 0.09, 0.92)
-		sb.border_color = C_PRIMARY_D
-		b.add_theme_color_override("font_color", Color.WHITE)
+		sb.bg_color = Color(0.16, 0.09, 0.02, 0.94)
+		sb.border_color = C_PRIMARY
+		b.add_theme_color_override("font_color", C_PRIMARY)
+		b.add_theme_color_override("font_hover_color", Color.WHITE)
 	else:
-		sb.bg_color = Color(0.012, 0.027, 0.047, 0.88)
+		sb.bg_color = Color(0.022, 0.036, 0.060, 0.92)
 		sb.border_color = C_SEC_LINE
 		b.add_theme_color_override("font_color", C_INK_DIM)
+		b.add_theme_color_override("font_hover_color", C_SECONDARY)
 	b.add_theme_stylebox_override("normal", sb)
 	b.add_theme_stylebox_override("pressed", sb)
 	var sb_hover: StyleBoxFlat = sb.duplicate()
 	sb_hover.border_color = C_SECONDARY if not active else C_PRIMARY
 	b.add_theme_stylebox_override("hover", sb_hover)
+	b.add_theme_stylebox_override("focus", sb_hover)
 
 
 func _keybind_row(n: String, d: String, key_id: String) -> void:
@@ -942,36 +990,39 @@ func _keybind_row(n: String, d: String, key_id: String) -> void:
 
 	var btn := Button.new()
 	btn.text = str(settings.get("key_" + key_id, "?"))
-	btn.custom_minimum_size = Vector2(92, 24)
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.custom_minimum_size = Vector2(124, 38)
 	btn.add_theme_color_override("font_color", C_SECONDARY)
-	btn.add_theme_font_size_override("font_size", 24)
-	btn.add_theme_font_override("font", FONT_MONO)
+	btn.add_theme_color_override("font_hover_color", C_PRIMARY)
+	btn.add_theme_font_size_override("font_size", 16)
+	btn.add_theme_font_override("font", FONT_PIXEL_BOLD)
 
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.024, 0.063, 0.094, 0.95)
+	sb.bg_color = Color(0.024, 0.042, 0.072, 0.96)
 	sb.border_color = C_SEC_LINE
-	sb.border_width_left = 1
-	sb.border_width_top = 1
-	sb.border_width_right = 1
-	sb.border_width_bottom = 1
-	sb.content_margin_left = 8.0
-	sb.content_margin_right = 8.0
-	sb.content_margin_top = 4.0
-	sb.content_margin_bottom = 4.0
+	sb.set_border_width_all(2)
+	sb.content_margin_left = 12.0
+	sb.content_margin_right = 12.0
+	sb.content_margin_top = 6.0
+	sb.content_margin_bottom = 6.0
 	btn.add_theme_stylebox_override("normal", sb)
 	var sb_h: StyleBoxFlat = sb.duplicate()
-	sb_h.border_color = C_PRIMARY_D
+	sb_h.bg_color = Color(0.14, 0.08, 0.02, 0.92)
+	sb_h.border_color = C_PRIMARY
 	btn.add_theme_stylebox_override("hover", sb_h)
 	btn.add_theme_stylebox_override("pressed", sb_h)
+	btn.add_theme_stylebox_override("focus", sb_h)
 
 	val_col.add_child(btn)
 	btn.pressed.connect(func():
 		if listening_key == key_id:
 			listening_key = ""
 			btn.text = settings["key_" + key_id]
+			btn.add_theme_color_override("font_color", C_SECONDARY)
 		else:
 			listening_key = key_id
-			btn.text = "..."
+			btn.text = "[ ... ]"
+			btn.add_theme_color_override("font_color", C_PRIMARY)
 	)
 
 
@@ -1027,12 +1078,14 @@ func _bug_severity_dropdown_row() -> void:
 	var readout: Label = parts[1]
 	readout.text = ""
 	var ob := OptionButton.new()
+	ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ob.add_item(Loc.t("OPT_BUG_SEV_CRASH"))
 	ob.add_item(Loc.t("OPT_BUG_SEV_BUG"))
 	ob.add_item(Loc.t("OPT_BUG_SEV_GLITCH"))
 	ob.add_item(Loc.t("OPT_BUG_SEV_SUGGESTION"))
 	ob.selected = 1
 	_bug_severity_value = "Bug"
+	CyberDropdownScript.apply(ob)
 	ob.item_selected.connect(func(idx: int):
 		_bug_severity_value = ["Crash", "Bug", "Glitch", "Suggestion"][idx]
 	)
@@ -1047,7 +1100,7 @@ func _bug_tester_name_row() -> void:
 	_bug_tester_name_edit = LineEdit.new()
 	_bug_tester_name_edit.placeholder_text = Loc.t("OPT_BUG_TESTER_NAME")
 	_bug_tester_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_bug_tester_name_edit.add_theme_font_size_override("font_size", 18)
+	PixelMenuStyle.style_pixel_line_edit(_bug_tester_name_edit, 16)
 	val_col.add_child(_bug_tester_name_edit)
 
 
@@ -1058,10 +1111,10 @@ func _bug_description_row() -> void:
 	readout.text = ""
 	_bug_desc_edit = TextEdit.new()
 	_bug_desc_edit.placeholder_text = Loc.t("OPT_BUG_DESC_PLACEHOLDER")
-	_bug_desc_edit.custom_minimum_size = Vector2(0, 120)
+	_bug_desc_edit.custom_minimum_size = Vector2(0, 124)
 	_bug_desc_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bug_desc_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	_bug_desc_edit.add_theme_font_size_override("font_size", 18)
+	PixelMenuStyle.style_pixel_text_edit(_bug_desc_edit, 16)
 	_bug_desc_edit.text_changed.connect(_refresh_bug_buttons_state)
 	val_col.add_child(_bug_desc_edit)
 
@@ -1070,14 +1123,19 @@ func _bug_screenshot_row() -> void:
 	var parts = _row_shell(Loc.t("OPT_BUG_SCREENSHOT"), "")
 	var val_col: HBoxContainer = parts[0]
 	var readout: Label = parts[1]
-	var cb := CheckBox.new()
-	cb.button_pressed = _bug_attach_screenshot
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	val_col.add_child(spacer)
+	var tg = CyberToggleScene.new()
+	tg.set_on(_bug_attach_screenshot)
 	readout.text = "ON" if _bug_attach_screenshot else "OFF"
-	cb.toggled.connect(func(v: bool):
+	readout.add_theme_color_override("font_color", C_OK if _bug_attach_screenshot else C_INK_FAINT)
+	tg.toggled.connect(func(v: bool):
 		_bug_attach_screenshot = v
 		readout.text = "ON" if v else "OFF"
+		readout.add_theme_color_override("font_color", C_OK if v else C_INK_FAINT)
 	)
-	val_col.add_child(cb)
+	val_col.add_child(tg)
 
 
 func _bug_submit_row() -> void:
@@ -1087,12 +1145,15 @@ func _bug_submit_row() -> void:
 	readout.text = ""
 	_bug_submit_btn = Button.new()
 	_bug_submit_btn.text = Loc.t("OPT_BUG_SUBMIT")
+	_bug_submit_btn.custom_minimum_size = Vector2(260, 48)
+	PixelMenuStyle.apply_pixel_button(_bug_submit_btn, &"amber", 15, 48.0)
 	_bug_submit_btn.disabled = true
 	_bug_submit_btn.pressed.connect(_on_bug_submit_pressed)
 	val_col.add_child(_bug_submit_btn)
 	_bug_toast = Label.new()
 	_bug_toast.text = ""
-	_bug_toast.add_theme_font_size_override("font_size", 18)
+	_bug_toast.add_theme_font_override("font", FONT_MONO)
+	_bug_toast.add_theme_font_size_override("font_size", 15)
 	val_col.add_child(_bug_toast)
 
 
@@ -1103,10 +1164,14 @@ func _bug_open_buttons_row() -> void:
 	readout.text = ""
 	_bug_open_file_btn = Button.new()
 	_bug_open_file_btn.text = Loc.t("OPT_BUG_OPEN_FILE")
+	_bug_open_file_btn.custom_minimum_size = Vector2(230, 46)
+	PixelMenuStyle.apply_pixel_button(_bug_open_file_btn, &"cyan", 14, 46.0)
 	_bug_open_file_btn.pressed.connect(_on_bug_open_file_pressed)
 	val_col.add_child(_bug_open_file_btn)
 	_bug_open_folder_btn = Button.new()
 	_bug_open_folder_btn.text = Loc.t("OPT_BUG_OPEN_FOLDER")
+	_bug_open_folder_btn.custom_minimum_size = Vector2(230, 46)
+	PixelMenuStyle.apply_pixel_button(_bug_open_folder_btn, &"cyan", 14, 46.0)
 	_bug_open_folder_btn.pressed.connect(_on_bug_open_folder_pressed)
 	val_col.add_child(_bug_open_folder_btn)
 
