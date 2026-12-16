@@ -11,10 +11,10 @@
 [ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/bosses/gy_boss_aktionaer_3x3_256.png" id="tex_akt"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]
-radius = 12.0
+radius = 15.0
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
-radius = 14.0
+radius = 18.0
 
 [node name="DieAgoBoss" type="Node2D"]
 script = ExtResource("1_ago")
@@ -37,7 +37,7 @@ shape = SubResource("CircleShape2D_body")
 
 [node name="Sprite" type="Sprite2D" parent="Aktionaer1"]
 texture = ExtResource("tex_akt")
-scale = Vector2(0.32, 0.32)
+scale = Vector2(0.40, 0.40)
 hframes = 3
 vframes = 3
 frame = 0
@@ -72,7 +72,7 @@ shape = SubResource("CircleShape2D_body")
 
 [node name="Sprite" type="Sprite2D" parent="Aktionaer2"]
 texture = ExtResource("tex_akt")
-scale = Vector2(0.32, 0.32)
+scale = Vector2(0.40, 0.40)
 hframes = 3
 vframes = 3
 frame = 0
@@ -107,7 +107,7 @@ shape = SubResource("CircleShape2D_body")
 
 [node name="Sprite" type="Sprite2D" parent="Aktionaer3"]
 texture = ExtResource("tex_akt")
-scale = Vector2(0.32, 0.32)
+scale = Vector2(0.40, 0.40)
 hframes = 3
 vframes = 3
 frame = 0
@@ -142,7 +142,7 @@ shape = SubResource("CircleShape2D_body")
 
 [node name="Sprite" type="Sprite2D" parent="Aktionaer4"]
 texture = ExtResource("tex_akt")
-scale = Vector2(0.32, 0.32)
+scale = Vector2(0.40, 0.40)
 hframes = 3
 vframes = 3
 frame = 0

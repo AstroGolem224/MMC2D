@@ -15,7 +15,7 @@ radius = 18.0
 radius = 20.0
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_kessel_hurt"]
-radius = 26.0
+radius = 36.0
 
 [node name="DerChefkochBoss" type="Node2D"]
 script = ExtResource("1_boss")
@@ -32,7 +32,7 @@ enemy_data = ExtResource("3_data")
 shape = SubResource("CircleShape2D_chef_body")
 
 [node name="Sprite" type="Sprite2D" parent="Chefkoch"]
-scale = Vector2(0.3302, 0.3302)
+scale = Vector2(0.312, 0.312)
 texture = ExtResource("6_cheftex")
 
 [node name="HealthComponent" type="Node" parent="Chefkoch"]
@@ -49,10 +49,10 @@ is_player = false
 shape = SubResource("CircleShape2D_chef_hurt")
 
 [node name="Kessel" type="Node2D" parent="."]
-position = Vector2(110, 40)
+position = Vector2(125, 42)
 
 [node name="Sprite" type="Sprite2D" parent="Kessel"]
-scale = Vector2(0.12, 0.12)
+scale = Vector2(0.24, 0.24)
 texture = ExtResource("7_kesseltex")
 
 [node name="HealthComponent" type="Node" parent="Kessel"]

@@ -7,10 +7,10 @@
 [ext_resource type="Texture2D" path="res://assets/biomes/07_fleshtek_outpost/enemies/bosses/inkubator/incubator_boss3.png" id="5_tex"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
-size = Vector2(112, 112)
+size = Vector2(72, 72)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_hurt"]
-size = Vector2(128, 128)
+size = Vector2(84, 84)
 
 [node name="InkubatorBoss" type="CharacterBody2D"]
 collision_layer = 4
@@ -23,7 +23,7 @@ enemy_data = ExtResource("2_data")
 shape = SubResource("RectangleShape2D_body")
 
 [node name="Sprite" type="Sprite2D" parent="."]
-scale = Vector2(1.76, 1.76)
+scale = Vector2(1.110, 1.110)
 texture = ExtResource("5_tex")
 
 hframes = 4

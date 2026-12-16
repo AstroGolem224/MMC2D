@@ -275,6 +275,26 @@ inklusive gebackener Böden, 3/4-Wände, gebackener Props und Live-Animationen f
   - **Verifikation:** Neue Testsuite `tests/ui/test_remaining_menus.tscn` (`66 passed / 0 failed`), alle 8 geprüften
     Godot-UI-/System-Suiten (`633 passed / 0 failed`), `24/24` statische `pytest`-Regressionschecks bestanden und
     10 Live-1080p-Vulkan-Screenshots in `docs/remaining_menus_v0.4/rem_*.png`.
+- **Größenangleichung aller 13 Spieler-Charaktere & aller 27 Bosse relativ zu Klaus (`72.3 px` sichtbare Höhe):**
+  - **Spieler-Charaktere (`scenes/characters/*.tscn`):** Alle 12 anderen Charaktere anhand ihrer echten sichtbaren
+    Alpha-Bounding-Box und Körper-/Kopfproportionen an **Klaus (`72.3 px` = `1.00×`)** angeglichen (inkl. uniformer
+    Scale-Werte): `kosta` (`0.64× → 0.96×`), `albune` (`0.77× → 1.03×` inkl. Stabspitze), `null` (`0.82× → 1.00×`),
+    `maxim` (`0.82× → 0.95×` im Bürostuhl), `dr_fleisch` (`0.85× → 1.04×`), `jurgen` (`0.86× → 1.08×` inkl. Besen /
+    Kopf auf Klaus-Linie), `unit_404` (`0.86× → 1.02×`), `sabine` (`0.87× → 1.00×`), `roxy` (`0.91× → 0.99×`),
+    `robert` (`1.02× → 1.00×`). `klaus`, `ingrid` (`1.00×`) und `carmen` (`1.01×`) unverändert.
+  - **Alle 27 Bosse (`2.0×` – `3.0×` Klaus = `144.5 px` – `216.8 px`) inkl. proportionaler Collision-/Hurtboxen:**
+    - **Verkleinert (vorher > `3.0×`):** `inkubator_boss` (`4.63× → 2.92×`), `pl_aktenvernichter_boss`
+      (`4.05× → 2.61×`), Server-Rack-Triplex (`server_rack_{speicher,prozessor,kuehlsystem}` `3.64×–3.65× → 2.75×`),
+      `agile_transformation_boss` (`3.05× → 2.86×`), `der_chefkoch_boss` (`3.02× → 2.86×`, `Kessel` `0.60× → 1.21×`),
+      `fleischwolf_ki` (`3.02× → 2.78×` + **Bugfix `DamageSprite`-Scale `2.64` (`4.53×`) → `1.62` (`2.78×`)**),
+      `gewichtheber_boss` (`3.01× → 2.88×`).
+    - **Vergrößert (vorher < `2.0×` / zu kompakt):** `server_cloud_boss_p3` (`1.74× → 2.81×`),
+      `server_cloud_boss_p1` (`1.91× → 2.56×`), `hr_tribunal` (`1.10×–1.78× → 2.09×–2.17×` über lokale Child-Scales,
+      ohne normale Office-Gegner zu verändern), `merger_megalith_boss` (`2.07× → 2.35×`), `die_ago_boss` Aktionäre
+      (`0.84× → 1.05×` um den `2.68×`-Konferenztisch).
+  - **Verifikation:** Neue Testsuite `tests/vfx/test_entity_proportions.tscn` (`47 passed / 0 failed`),
+    `tests/vfx/test_pixel_shadows.tscn` (`133 passed / 0 failed` — alle Bodenschatten automatisch angepasst)
+    sowie Vorher/Nachher-Lineup-Vergleichsbilder in `docs/entity_proportions_v0.4/`.
 
 ### Changed
 

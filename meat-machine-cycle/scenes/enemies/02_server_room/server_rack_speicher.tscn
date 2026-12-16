@@ -12,10 +12,10 @@
 [ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="10_hover"]
 
 [sub_resource type="RectangleShape2D" id="RS_body"]
-size = Vector2(70, 90)
+size = Vector2(54, 70)
 
 [sub_resource type="CircleShape2D" id="CS_hurt"]
-radius = 55.0
+radius = 42.0
 
 [node name="MainframeVolt" type="CharacterBody2D"]
 collision_layer = 4
@@ -28,7 +28,7 @@ enemy_data = ExtResource("2_data")
 shape = SubResource("RS_body")
 
 [node name="Sprite" type="Sprite2D" parent="."]
-scale = Vector2(1.2054, 1.2054)
+scale = Vector2(0.910, 0.910)
 texture = ExtResource("9_tex")
 hframes = 5
 vframes = 4

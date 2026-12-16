@@ -7,10 +7,10 @@
 [ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/bosses/gy_boss_gewichtheber_4x4_256.png" id="5_tex"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]
-radius = 51.0
+radius = 48.0
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
-radius = 60.0
+radius = 56.0
 
 [node name="GewichtheberBoss" type="CharacterBody2D"]
 collision_layer = 4
@@ -23,7 +23,7 @@ enemy_data = ExtResource("2_data")
 shape = SubResource("CircleShape2D_body")
 
 [node name="Sprite" type="Sprite2D" parent="."]
-scale = Vector2(1.3196, 1.3196)
+scale = Vector2(1.260, 1.260)
 texture = ExtResource("5_tex")
 
 hframes = 4

@@ -32,7 +32,7 @@ aim_node = NodePath("AimDirection")
 shape = SubResource("RectangleShape2D_body")
 
 [node name="Sprite" type="Sprite2D" parent="."]
-scale = Vector2(0.66750, 0.66750)
+scale = Vector2(0.82000, 0.82000)
 texture = ExtResource("13_sheet")
 hframes = 4
 vframes = 4
