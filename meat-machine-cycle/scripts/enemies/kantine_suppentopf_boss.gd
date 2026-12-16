@@ -94,6 +94,7 @@ func _on_health_changed(old: float, new_val: float, max_hp: float) -> void:
 
 
 func _on_died() -> void:
+	_cleanup_markers()
 	EventBus.boss_died.emit()
 	super._on_died()
 
@@ -178,8 +179,11 @@ func _steam_strike(pos: Vector2, dmg: float, radius: float, color: Color, flash:
 		_screen_flash(Color(0.8, 0.8, 1.0, 0.25), 0.3)
 
 
+var _active_markers: Array[Node] = []
+
+
 ## Pulsierender Warn-Ring (Muster: server_cloud_boss_p1._spawn_warning_ring); räumt sich
-## über den eigenen Tween selbst auf — leakt auch bei Boss-Tod während des Telegraphs nicht.
+## sowohl sofort beim Boss-Tod als auch über den eigenen Tween selbst auf.
 func _spawn_warning_ring(pos: Vector2, radius: float, color: Color, root: Node) -> void:
 	var ring := Line2D.new()
 	ring.global_position = pos
@@ -192,11 +196,27 @@ func _spawn_warning_ring(pos: Vector2, radius: float, color: Color, root: Node) 
 		pts.append(Vector2(cos(a), sin(a)) * radius)
 	ring.points = pts
 	root.add_child(ring)
-	var tw := ring.create_tween()
+	_active_markers.append(ring)
+	var tw := ring.create_tween().bind_node(ring)
 	for i in 3:
 		tw.tween_property(ring, "modulate:a", 0.2, STEAM_TELEGRAPH / 6.0)
 		tw.tween_property(ring, "modulate:a", 1.0, STEAM_TELEGRAPH / 6.0)
-	tw.tween_callback(ring.queue_free)
+	tw.tween_callback(func():
+		_active_markers.erase(ring)
+		if is_instance_valid(ring):
+			ring.queue_free()
+	)
+
+
+func _cleanup_markers() -> void:
+	for m in _active_markers:
+		if is_instance_valid(m):
+			m.queue_free()
+	_active_markers.clear()
+
+
+func _exit_tree() -> void:
+	_cleanup_markers()
 
 
 func _spawn_minions(count: int, cap: int) -> void:

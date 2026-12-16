@@ -70,7 +70,7 @@ func _test_crt_overlay_quads() -> void:
 					# Positive signed area (clockwise in Y-down screen space) confirms valid non-degenerate winding
 					var area2 := (tr - tl).cross(br - tl) + (br - tl).cross(bl - tl)
 					_assert(area2 > 12.0, "%s %s quad area2=%.1f > 12" % [bid, kind, area2])
-	_assert(total_quads == 18, "all 18 CRT monitor overlays have calibrated quads (got %d)" % total_quads)
+	_assert(total_quads == 27, "all 27 CRT monitor overlays have calibrated quads (got %d)" % total_quads)
 
 	# Verify WrapMapAnimator._get_quad handles both explicit quads and legacy rect-only items cleanly
 	var anim := WrapMapAnimator.new()
@@ -102,6 +102,17 @@ func _test_all_biome_data() -> void:
 				safe_ok = false
 				break
 		_assert(safe_ok, "%s 20x safe spawn walkable" % bid)
+
+		if bid == "02_server":
+			_assert(data.texture_filter_mode == "linear", "02_server uses linear texture_filter for Hybrid-A HD ink")
+			_assert(data.sliding_doors.size() >= 8, "02_server has >=8 self-opening airlocks (got %d)" % data.sliding_doors.size())
+			var all_airlocks := true
+			for sd in data.sliding_doors:
+				if str(sd.get("style", "")) != "airlock":
+					all_airlocks = false
+					break
+			_assert(all_airlocks, "02_server sliding_doors all use style=airlock")
+			_assert(data.destructible_slots.size() >= 4, "02_server has >=4 Hybrid-A destructible slots")
 
 		if bid == "04_kantine":
 			_assert(data.slippery_rects.size() > 0, "kantine has slippery_rects")

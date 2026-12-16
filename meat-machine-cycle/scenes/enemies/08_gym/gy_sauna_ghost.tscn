@@ -27,7 +27,7 @@ enemy_category = 0
 shape = SubResource("CircleShape2D_body")
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
-scale = Vector2(0.4400, 0.4400)
+scale = Vector2(0.3814, 0.3814)
 texture = ExtResource("2_gysaunaghost")
 hframes = 3
 vframes = 3

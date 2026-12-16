@@ -10,13 +10,13 @@
 [ext_resource type="Script" path="res://scripts/components/hitbox.gd" id="hit_script"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]
-radius = 13.0
+radius = 16.0
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
-radius = 15.0
+radius = 18.5
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hit"]
-radius = 15.0
+radius = 18.5
 
 [node name="GyTreadmillVictim" type="CharacterBody2D"]
 script = ExtResource("1_gytreadmillv")
@@ -27,7 +27,7 @@ enemy_category = 0
 shape = SubResource("CircleShape2D_body")
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
-scale = Vector2(0.2933, 0.2933)
+scale = Vector2(0.3610, 0.3610)
 texture = ExtResource("2_gytreadmillv")
 hframes = 3
 vframes = 3

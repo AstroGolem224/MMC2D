@@ -13,10 +13,10 @@
 [ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="90_spr"]
 
 [sub_resource type="CircleShape2D" id="CS_body"]
-radius = 28.0
+radius = 26.0
 
 [sub_resource type="CircleShape2D" id="CS_hurt"]
-radius = 32.0
+radius = 41.9
 
 [node name="CeoKapitalblock" type="CharacterBody2D"]
 collision_layer = 4
@@ -29,7 +29,7 @@ enemy_data = ExtResource("2_data")
 shape = SubResource("CS_body")
 
 [node name="Sprite" type="Sprite2D" parent="."]
-scale = Vector2(0.2944, 0.2944)
+scale = Vector2(0.3854, 0.3854)
 modulate = Color(1.15, 1.05, 0.3, 1.0)
 texture = ExtResource("10_tex")
 hframes = 3

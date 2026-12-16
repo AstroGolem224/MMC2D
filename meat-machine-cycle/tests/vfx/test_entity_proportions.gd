@@ -81,14 +81,14 @@ func _ready() -> void:
 		var r := h / klaus_h
 		_assert(r >= lo and r <= hi, "Char %-10s visible height = %.1f px (%.2fx Klaus, expected %.2f..%.2fx)" % [cname, h, r, lo, hi])
 
-	print("-- 2) All 27 bosses + phases within 2.0x..3.05x Klaus (%.1f..%.1f px) --" % [klaus_h * 2.0, klaus_h * 3.05])
+	print("-- 2) All 27 bosses + phases within 2.0x..3.00x Klaus (%.1f..%.1f px) --" % [klaus_h * 2.0, klaus_h * 3.00])
 	for entry in BOSS_SCENES:
 		var bname: String = entry[0]
 		var path: String = entry[1]
 		var node_path: String = entry[2]
 		var h := _measure_world_h(path, node_path)
 		var r := h / klaus_h
-		_assert(r >= 2.00 and r <= 3.05, "Boss %-32s visible height = %.1f px (%.2fx Klaus)" % [bname, h, r])
+		_assert(r >= 2.00 and r <= 3.00, "Boss %-32s visible height = %.1f px (%.2fx Klaus)" % [bname, h, r])
 
 	# Verify Fleischwolf DamageSprite == Sprite scale
 	var fw := (load("res://scenes/enemies/shared/fleischwolf_ki.tscn") as PackedScene).instantiate()
@@ -103,8 +103,104 @@ func _ready() -> void:
 	var akt_h := _measure_world_h("res://scenes/enemies/08_gym/die_ago_boss.tscn", "Aktionaer1/Sprite")
 	_assert(akt_h / klaus_h >= 0.98 and akt_h / klaus_h <= 1.20, "DieAgoBoss Aktionaer matches Klaus human scale (%.2fx Klaus)" % (akt_h / klaus_h))
 
+	print("-- 3) EliteScaling (1.5x) & all 16 dedicated Elites (1.42x..1.56x Klaus) --")
+	_assert(is_equal_approx(EliteScaling.VISUAL_SCALE, 1.5), "EliteScaling.VISUAL_SCALE == 1.50 (got %.2f)" % EliteScaling.VISUAL_SCALE)
+	const ELITE_SCENES := [
+		["printer_elite", "res://scenes/enemies/01_office/printer_elite.tscn", "Sprite"],
+		["hr_manager", "res://scenes/enemies/01_office/hr_manager.tscn", "Sprite"],
+		["compliance_officer", "res://scenes/enemies/01_office/compliance_officer.tscn", "Sprite"],
+		["performance_reviewer", "res://scenes/enemies/01_office/performance_reviewer.tscn", "Sprite"],
+		["kantine_koch", "res://scenes/enemies/04_cafeteria/kantine_koch.tscn", "Sprite"],
+		["kantine_reinigungskraft", "res://scenes/enemies/04_cafeteria/kantine_reinigungskraft.tscn", "Sprite"],
+		["kt_chef_automaton", "res://scenes/enemies/04_cafeteria/kt_chef_automaton.tscn", "Sprite"],
+		["pl_altlast_manager", "res://scenes/enemies/06_recycling/pl_altlast_manager.tscn", "Sprite"],
+		["pl_daten_maertyrer", "res://scenes/enemies/06_recycling/pl_daten_maertyrer.tscn", "Sprite"],
+		["pl_schrottpresse", "res://scenes/enemies/06_recycling/pl_schrottpresse.tscn", "Sprite"],
+		["ft_elite_hr_symbiont", "res://scenes/enemies/07_fleshtek_outpost/ft_elite_hr_symbiont.tscn", "Sprite"],
+		["ft_elite_quarantaene", "res://scenes/enemies/07_fleshtek_outpost/ft_elite_quarantaene.tscn", "Sprite"],
+		["ft_elite_server_parasit", "res://scenes/enemies/07_fleshtek_outpost/ft_elite_server_parasit.tscn", "Sprite"],
+		["gym_kpi_monster", "res://scenes/enemies/08_gym/gym_kpi_monster.tscn", "Sprite2D"],
+		["gym_personal_trainer", "res://scenes/enemies/08_gym/gym_personal_trainer.tscn", "Sprite2D"],
+		["gym_betriebspruefer", "res://scenes/enemies/08_gym/gym_betriebspruefer.tscn", "Sprite2D"],
+	]
+	for entry in ELITE_SCENES:
+		var h := _measure_world_h(entry[1], entry[2])
+		var r := h / klaus_h
+		_assert(r >= 1.42 and r <= 1.56, "Elite %-28s visible height = %.1f px (%.2fx Klaus)" % [entry[0], h, r])
+
+	print("-- 4) All regular enemies across all 9 biomes (0.58x..1.24x Klaus) --")
+	const SAMPLE_REGULAR := [
+		["cubicle_drone", "res://scenes/enemies/01_office/cubicle_drone.tscn", "Sprite", 0.94, 1.06],
+		["corpo_drone", "res://scenes/enemies/01_office/corpo_drone.tscn", "Sprite", 0.58, 0.70],
+		["firewall", "res://scenes/enemies/01_office/firewall.tscn", "Sprite", 1.12, 1.24],
+		["sr_bit_siphon", "res://scenes/enemies/02_server_room/sr_bit_siphon.tscn", "Sprite", 0.64, 0.76],
+		["sr_bus_pirate", "res://scenes/enemies/02_server_room/sr_bus_pirate.tscn", "Sprite", 0.94, 1.06],
+		["sr_stack_overflow", "res://scenes/enemies/02_server_room/sr_stack_overflow.tscn", "Sprite", 1.12, 1.24],
+		["ceo_tax_evader", "res://scenes/enemies/03_ceo/ceo_tax_evader.tscn", "Sprite", 0.94, 1.06],
+		["ceo_bodyguard", "res://scenes/enemies/03_ceo/ceo_bodyguard.tscn", "Sprite", 0.94, 1.06],
+		["kt_pest_bot", "res://scenes/enemies/04_cafeteria/kt_pest_bot.tscn", "Sprite", 0.72, 0.84],
+		["kantine_tablett_traeger", "res://scenes/enemies/04_cafeteria/kantine_tablett_traeger.tscn", "Sprite", 0.94, 1.06],
+		["hopper_zecke", "res://scenes/enemies/05_fleshtek_lab/hopper_zecke.tscn", "Sprite", 0.70, 0.82],
+		["ft_projektmanager", "res://scenes/enemies/05_fleshtek_lab/ft_projektmanager.tscn", "Sprite", 0.94, 1.06],
+		["pl_mahnschreiben", "res://scenes/enemies/06_recycling/pl_mahnschreiben.tscn", "Sprite", 0.68, 0.80],
+		["pl_akten_zombie", "res://scenes/enemies/06_recycling/pl_akten_zombie.tscn", "Sprite", 0.94, 1.06],
+		["ft_o_synapse_spinne", "res://scenes/enemies/07_fleshtek_outpost/ft_o_synapse_spinne.tscn", "Sprite", 0.72, 0.84],
+		["ft_o_forscher", "res://scenes/enemies/07_fleshtek_outpost/ft_o_forscher.tscn", "Sprite", 0.94, 1.06],
+		["gy_mirror_clone", "res://scenes/enemies/08_gym/gy_mirror_clone.tscn", "Sprite2D", 0.94, 1.06],
+		["gy_lockerroom_brute", "res://scenes/enemies/08_gym/gy_lockerroom_brute.tscn", "Sprite2D", 1.12, 1.24],
+		["ds_integritaet", "res://scenes/enemies/09_cloud/ds_integritaet.tscn", "Sprite", 0.70, 0.82],
+		["cl_ransomware_waechter", "res://scenes/enemies/09_cloud/cl_ransomware_waechter.tscn", "Sprite", 1.12, 1.24],
+	]
+	for entry in SAMPLE_REGULAR:
+		var h := _measure_world_h(entry[1], entry[2])
+		var r := h / klaus_h
+		_assert(r >= float(entry[3]) and r <= float(entry[4]), "Regular %-26s visible height = %.1f px (%.2fx Klaus, expected %.2f..%.2fx)" % [entry[0], h, r, float(entry[3]), float(entry[4])])
+
+	print("-- 5) Boss bomb cleanup on death (CeoMech mid-telegraph) --")
+	await _test_ceo_mech_bomb_cleanup()
+
 	print("=== ENTITY PROPORTIONS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
+
+
+func _test_ceo_mech_bomb_cleanup() -> void:
+	var mech: Node2D = (load("res://scenes/enemies/01_office/ceo_mech.tscn") as PackedScene).instantiate() as Node2D
+	mech.set_physics_process(false)
+	get_tree().current_scene.add_child(mech)
+	await get_tree().process_frame
+	var m: Node = mech.call("_create_bomb_marker", Vector2(100, 100))
+	var fb: Node = mech.call("_create_falling_bomb", Vector2(100, 100))
+	var active_before: Array = mech.get("_active_bomb_nodes")
+	_assert(m != null and fb != null and active_before.size() == 2, "CeoMech tracks spawned bomb marker & falling bomb")
+	# Simulate boss dying mid-telegraph
+	mech.call("_on_died")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(not is_instance_valid(m) and not is_instance_valid(fb), "CeoMech._on_died() immediately frees bomb marker & falling bomb")
+	if is_instance_valid(mech):
+		var active_after: Array = mech.get("_active_bomb_nodes")
+		_assert(active_after.is_empty(), "CeoMech._active_bomb_nodes cleared on death")
+		mech.queue_free()
+		await get_tree().process_frame
+	else:
+		_assert(true, "CeoMech freed cleanly alongside its bomb nodes")
+
+	# Also verify ServerCloudBossP1 corruption bomb warning rings clear immediately on boss death
+	var p1: Node2D = (load("res://scenes/enemies/09_cloud/server_cloud_boss_p1.tscn") as PackedScene).instantiate() as Node2D
+	p1.set_physics_process(false)
+	get_tree().current_scene.add_child(p1)
+	await get_tree().process_frame
+	p1.call("_spawn_warning_ring", Vector2(200, 200), 60.0, Color.CYAN, 10.0)
+	var rings_before: Array = p1.get("_active_warning_rings")
+	var ring_ref: Node = rings_before[0] if not rings_before.is_empty() else null
+	_assert(ring_ref != null and is_instance_valid(ring_ref), "ServerCloudBossP1 tracks spawned warning ring")
+	p1.call("_on_died")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(not is_instance_valid(ring_ref), "ServerCloudBossP1._on_died() immediately frees corruption bomb warning ring")
+	if is_instance_valid(p1):
+		p1.queue_free()
+		await get_tree().process_frame
 
 
 func _measure_world_h(scene_path: String, sprite_path: String) -> float:

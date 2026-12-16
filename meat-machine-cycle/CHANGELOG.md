@@ -8,6 +8,18 @@ inklusive gebackener Böden, 3/4-Wände, gebackener Props und Live-Animationen f
 
 ### Added
 
+- **Biom 2 (`02_server` — Server-Katakomben) Hybrid-A-Redesign „Aus einem Guss", Größen-Kalibrierung aller Gegner/Elites/Bosse & Boss-Bomben-Cleanup (2026-12-16):**
+  - **Biom 2 Hybrid-A-Map & neue handgezeichnete Serverraum-Props (`tools/wrap_maps/hybrid_a_server.py`, `tools/wrap_maps/hybrid_kit/02_server/`):**
+    - Kompletter Neuaufbau der `3072×1152`-Tube-Map (`texture_filter: "linear"`, `reach=100.0%`, 0 Legacy-Props) im einheitlichen Biom-1-Grafikstil mit 3 handgezeichneten Boden-Kits (`tile_server_raised`, `tile_server_grate`, `tile_server_control`) und 17 neu generierten Serverraum-Props (Blade-/Firewall-/Damaged-/Twin-Reel-Tape-Racks, Quantum Core-Switch-Pillar, Cryo-Kühltanks, UPS-Trafobänke, Glasfaser-Patch-Schränke, 3-Monitor-NOC-Desk, Oszilloskop-Werkbank, IT-Crash-Cart, Boden-Abluftlüfter, Boden-Wartungsluken, CO2-Löscher/Warnschild, Kisten/Kabeltrommel sowie 2 neue zerstörbare Automaten unter `assets/wrap_maps/hybrid_02_server/`).
+    - **6 logisch gruppierte, asymmetrische Rechenzentrums-Zonen:** Power-Substation über die X-Wrap-Naht, West Cold-Aisle Blade-Rack-Vault (inkl. funkendem/rauchendem Schadens-Rack + Crash-Cart), zentraler achteckiger Core-Switch-Raum „Der Kern", Nord-Cryo-Kühlhalle mit Edelstahl-Kühlleitungen, Süd-NOC-Operations-Bay (3 schräge Monitore + dampfender Kaffee + Werkbank) und Ost-Firewall- & Magnetband-Archiv.
+    - **8 selbstöffnende Panzerschleusen (`style: "airlock"` in `WrapMapAnimator`):** Annäherungsgesteuerte Stahlschleusen mit Cyan-Sichtschlitz, Gelb-Schwarz-Warnkante, Schwellen-LEDs und Amber→Smaragd-Statusleuchten.
+    - **Pixelgenau kalibrierte Live-Animationen (`WrapMapAnimator`):** 10 perspektivische Monitor-/Funken-`quad`s (`crt_terminal_hybrid`, `crt_smoke_glitch`) + 5 neue zurückhaltende Datacenter-Effekte (`server_rack_leds_hybrid`, `cryo_tank_hybrid`, `floor_fan_hybrid`, `fiber_channel_hybrid`, `tape_reels_hybrid`) sowie `coffee_steam`.
+  - **Größen-Kalibrierung aller Gegner, Elites (`1.5×`) & Bosse (`2.0×–3.0×`) relativ zu Klaus (`74.0 px`):**
+    - Alle 87 regulären Gegner- und Elite-Szenen über alle 9 Biome proportional zu Klaus v2 (`74.0 px`) inkl. Kollisions-/Hurtbox-Skalierung (Durchgangs-Clamp `<= 26 px`) abgeglichen; `HrTribunal` auf `2.32×–2.33×` Klaus nachbalanciert.
+    - `EliteScaling.VISUAL_SCALE` auf **`1.5`** angepasst (`scripts/core/elite_scaling.gd`) und alle 16 dedizierten Elite-Szenen auf `1.45×–1.50×` Klaus (`107–111 px`) kalibriert; alle 27 Bosse verifiziert in `[2.24×, 2.92×]` Klaus.
+  - **Fix für nach Boss-Tod hängenbleibende Bomben & Warnringe:**
+    - `CeoMech` (`scripts/enemies/ceo_mech.gd`), `ServerCloudBossP1` (`server_cloud_boss_p1.gd`), `GewichtheberBoss` (`gewichtheber_boss.gd`) und `KantineSuppentopfBoss` (`kantine_suppentopf_boss.gd`) tracken aktive Bomben/Warnmarker und räumen sie bei `_on_died()`, `_exit_tree()` sowie über unabhängige Safety-Net-TTLs garantiert ab.
+  - **Automatisierte Verifikation (alle 6 Suiten, 781 passed / 0 failed):** `test_wrap_maps` (`156/0`, 27 kalibrierte CRT-Quads + Biom-2-Airlocks), `test_entity_proportions` (`89/0`, inkl. Live-Cleanup-Tests für `CeoMech` & `ServerCloudBossP1`), `test_pixel_shadows` (`133/0`), `test_enemy_wayfinding` (`87/0`), `test_minimap_and_routes` (`153/0`), `test_map_quests` (`163/0`).
 - **Nahtlose Wrap-Around-Maps für alle 9 Biome** (`assets/wrap_maps/*_{base,wall_top}.png`,
   `data/wrap_maps/*.json`) erzeugt über `tools/generate_wrap_maps.py`:
   - **7× 2D-Torus (`3072×3072 px`, X+Y-Wrap):** Büro-Komplex, Penthouse-Etage, Recycling-Anlage,

@@ -13,13 +13,13 @@
 [ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="12_spr"]
 
 [sub_resource type="CircleShape2D" id="CS_body"]
-radius = 18.0
+radius = 21.2
 
 [sub_resource type="CircleShape2D" id="CS_hurt"]
-radius = 20.0
+radius = 23.6
 
 [sub_resource type="CircleShape2D" id="CS_hit"]
-radius = 20.0
+radius = 23.6
 
 [node name="CeoBodyguard" type="CharacterBody2D"]
 collision_layer = 4
@@ -32,7 +32,7 @@ enemy_data = ExtResource("2_data")
 shape = SubResource("CS_body")
 
 [node name="Sprite" type="Sprite2D" parent="."]
-scale = Vector2(0.2944, 0.2944)
+scale = Vector2(0.3474, 0.3474)
 texture = ExtResource("11_tex")
 hframes = 3
 vframes = 3

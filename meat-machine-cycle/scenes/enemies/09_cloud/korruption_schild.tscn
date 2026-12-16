@@ -6,7 +6,7 @@
 [ext_resource type="Texture2D" path="res://assets/biomes/09_cloud/enemies/trash/cl_trash_corrupted_protocol_3x3_256.png" id="4_tex"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
-radius = 22.0
+radius = 39.3
 
 [node name="KorruptionSchild" type="CharacterBody2D"]
 collision_layer = 0
@@ -15,7 +15,7 @@ script = ExtResource("1_script")
 enemy_category = 2
 
 [node name="Sprite" type="Sprite2D" parent="."]
-scale = Vector2(0.22, 0.22)
+scale = Vector2(0.3933, 0.3933)
 modulate = Color(0.55, 0.9, 1.0, 0.95)
 texture = ExtResource("4_tex")
 hframes = 3

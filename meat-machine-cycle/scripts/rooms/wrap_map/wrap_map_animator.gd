@@ -86,6 +86,21 @@ func _draw() -> void:
 			"coffee_steam":
 				_draw_coffee_steam(x, y, w, h, t)
 
+			"server_rack_leds_hybrid":
+				_draw_server_rack_leds_hybrid(x, y, w, h, t, c1, c2)
+
+			"cryo_tank_hybrid":
+				_draw_cryo_tank_hybrid(x, y, w, h, t, c1)
+
+			"floor_fan_hybrid":
+				_draw_floor_fan_hybrid(x, y, w, h, t, c1)
+
+			"fiber_channel_hybrid":
+				_draw_fiber_channel_hybrid(x, y, w, h, t, c1, str(item.get("axis", "h")))
+
+			"tape_reels_hybrid":
+				_draw_tape_reels_hybrid(x, y, w, h, t, c1)
+
 			"hallway_fluorescent":
 				var pulse := 0.84 + 0.16 * sin(t * 2.4)
 				if fposmod(t, 11.5) > 11.34:
@@ -380,6 +395,11 @@ func _draw_sliding_doors() -> void:
 	const GLASS_SHEEN := Color(0.86, 0.96, 0.98, 0.38)
 	const SHADOW_COL := Color(0.05, 0.06, 0.09, 0.32)
 
+	const HAZARD_YEL := Color(0.86, 0.68, 0.16, 0.96)
+	const AIRLOCK_PLATE := Color(0.24, 0.29, 0.35, 0.99)
+	const AIRLOCK_RIB := Color(0.38, 0.44, 0.52, 0.96)
+	const AIRLOCK_PORT := Color(0.18, 0.56, 0.68, 0.90)
+
 	for i in _doors.size():
 		var d: Dictionary = _doors[i]
 		var x: float = float(d.get("x", 0.0))
@@ -387,9 +407,10 @@ func _draw_sliding_doors() -> void:
 		var w: float = float(d.get("w", 272.0))
 		var h: float = float(d.get("h", 48.0))
 		var axis: String = str(d.get("axis", "h"))
+		var is_airlock: bool = (str(d.get("style", "glass")) == "airlock")
 		var open_amt: float = _door_open[i] if i < _door_open.size() else 0.0
 		var is_active: bool = open_amt > 0.04
-		var led_col: Color = Color(0.24, 0.95, 0.56, 0.95) if is_active else Color(0.32, 0.80, 0.88, 0.88)
+		var led_col: Color = Color(0.24, 0.95, 0.56, 0.95) if is_active else (Color(0.95, 0.68, 0.18, 0.92) if is_airlock else Color(0.32, 0.80, 0.88, 0.88))
 
 		if axis == "h":
 			# Brushed metal threshold & recessed guide track across doorway
@@ -397,6 +418,12 @@ func _draw_sliding_doors() -> void:
 			draw_line(Vector2(x, y + h - 6.0), Vector2(x + w, y + h - 6.0), INK, 2.0)
 			draw_line(Vector2(x, y + h - 10.0), Vector2(x + w, y + h - 10.0), STEEL_HI, 1.0)
 			draw_line(Vector2(x, y + h - 1.0), Vector2(x + w, y + h - 1.0), INK, 1.5)
+			if is_airlock:
+				# Recessed cyan floor threshold safety lights along airlock rail
+				var tx := x + 16.0
+				while tx < x + w - 12.0:
+					draw_rect(Rect2(tx, y + h - 8.0, 6.0, 2.0), Color(led_col.r, led_col.g, led_col.b, 0.65))
+					tx += 28.0
 
 			var half_w: float = w * 0.5
 			var retract: float = clampf(open_amt, 0.0, 1.0) * (half_w - 10.0)
@@ -404,47 +431,73 @@ func _draw_sliding_doors() -> void:
 			var leaf_y: float = y + 6.0
 			var leaf_h: float = maxf(24.0, h - 10.0)
 
-			# Left & Right pocket-sliding frosted glass leaves
 			for side in 2:
 				var lx: float = x if side == 0 else (x + w - vis_w)
 				var lr := Rect2(lx, leaf_y, vis_w, leaf_h)
-				# Grounded soft cast shadow & faint cool frosted-glass floor sheen
 				draw_rect(Rect2(lx + 2.0, leaf_y + leaf_h, vis_w, 12.0), SHADOW_COL)
-				draw_rect(Rect2(lx + 4.0, leaf_y + leaf_h + 2.0, maxf(2.0, vis_w - 8.0), 16.0), Color(0.42, 0.68, 0.72, 0.14 * (1.0 - open_amt * 0.6)))
-				# Outer brushed steel frame
-				draw_rect(lr, STEEL_FRAME)
-				# Top bevel cap
-				draw_rect(Rect2(lx + 1.0, leaf_y + 1.0, maxf(2.0, vis_w - 2.0), 6.0), STEEL_HI)
-				# Inner frosted teal glass pane (when wide enough)
-				if vis_w > 18.0:
-					var gx := lx + 6.0
-					var gw := vis_w - 12.0
-					var gy := leaf_y + 9.0
-					var gh := maxf(8.0, leaf_h - 15.0)
-					draw_rect(Rect2(gx, gy, gw, gh), GLASS_FILL)
-					draw_rect(Rect2(gx, gy, gw, minf(4.0, gh * 0.35)), GLASS_HI)
-					# Diagonal frosted specular sheen clipped inside pane
-					var sheen_x := gx + gw * 0.25
-					while sheen_x < gx + gw - 10.0:
-						draw_line(Vector2(sheen_x, gy + gh - 2.0), Vector2(minf(gx + gw - 2.0, sheen_x + 12.0), gy + 2.0), GLASS_SHEEN, 3.0)
-						sheen_x += 34.0
-					draw_rect(Rect2(gx, gy, gw, gh), STEEL_DARK, false, 1.5)
-				# Meeting-edge stainless pull handle & rubber bumper seal
-				var seam_x := (lx + vis_w - 6.0) if side == 0 else (lx + 2.0)
-				draw_rect(Rect2(seam_x, leaf_y + 10.0, 4.0, maxf(6.0, leaf_h - 16.0)), STEEL_HI)
-				draw_rect(lr, INK, false, 2.0)
+				if is_airlock:
+					# Heavy steel blast-door airlock leaf
+					draw_rect(lr, AIRLOCK_PLATE)
+					draw_rect(Rect2(lx + 1.0, leaf_y + 1.0, maxf(2.0, vis_w - 2.0), 6.0), STEEL_HI)
+					draw_rect(Rect2(lx + 2.0, leaf_y + leaf_h - 5.0, maxf(2.0, vis_w - 4.0), 4.0), STEEL_DARK)
+					if vis_w > 22.0:
+						# Armored horizontal reinforcement ribs + recessed cyan security viewport
+						draw_line(Vector2(lx + 4.0, leaf_y + 10.0), Vector2(lx + vis_w - 4.0, leaf_y + 10.0), AIRLOCK_RIB, 2.0)
+						draw_line(Vector2(lx + 4.0, leaf_y + leaf_h - 8.0), Vector2(lx + vis_w - 4.0, leaf_y + leaf_h - 8.0), AIRLOCK_RIB, 2.0)
+						var vx := lx + 10.0
+						var vw := maxf(6.0, vis_w - 22.0)
+						var vy := leaf_y + 13.0
+						var vh := maxf(5.0, leaf_h - 24.0)
+						draw_rect(Rect2(vx, vy, vw, vh), AIRLOCK_PORT)
+						draw_rect(Rect2(vx, vy, vw, 2.0), GLASS_SHEEN)
+						draw_rect(Rect2(vx, vy, vw, vh), INK, false, 1.5)
+					# Yellow-black industrial hazard seam lip
+					var seam_x := (lx + vis_w - 7.0) if side == 0 else (lx + 1.0)
+					draw_rect(Rect2(seam_x, leaf_y + 2.0, 6.0, leaf_h - 4.0), STEEL_DARK)
+					var hy := leaf_y + 4.0
+					var toggle := 0
+					while hy < leaf_y + leaf_h - 6.0:
+						if toggle % 2 == 0:
+							draw_rect(Rect2(seam_x + 1.0, hy, 4.0, minf(4.0, leaf_y + leaf_h - 4.0 - hy)), HAZARD_YEL)
+						hy += 5.0
+						toggle += 1
+					draw_rect(lr, INK, false, 2.0)
+				else:
+					draw_rect(Rect2(lx + 4.0, leaf_y + leaf_h + 2.0, maxf(2.0, vis_w - 8.0), 16.0), Color(0.42, 0.68, 0.72, 0.14 * (1.0 - open_amt * 0.6)))
+					draw_rect(lr, STEEL_FRAME)
+					draw_rect(Rect2(lx + 1.0, leaf_y + 1.0, maxf(2.0, vis_w - 2.0), 6.0), STEEL_HI)
+					if vis_w > 18.0:
+						var gx := lx + 6.0
+						var gw := vis_w - 12.0
+						var gy := leaf_y + 9.0
+						var gh := maxf(8.0, leaf_h - 15.0)
+						draw_rect(Rect2(gx, gy, gw, gh), GLASS_FILL)
+						draw_rect(Rect2(gx, gy, gw, minf(4.0, gh * 0.35)), GLASS_HI)
+						var sheen_x := gx + gw * 0.25
+						while sheen_x < gx + gw - 10.0:
+							draw_line(Vector2(sheen_x, gy + gh - 2.0), Vector2(minf(gx + gw - 2.0, sheen_x + 12.0), gy + 2.0), GLASS_SHEEN, 3.0)
+							sheen_x += 34.0
+						draw_rect(Rect2(gx, gy, gw, gh), STEEL_DARK, false, 1.5)
+					var seam_x := (lx + vis_w - 6.0) if side == 0 else (lx + 2.0)
+					draw_rect(Rect2(seam_x, leaf_y + 10.0, 4.0, maxf(6.0, leaf_h - 16.0)), STEEL_HI)
+					draw_rect(lr, INK, false, 2.0)
 
 			# Wall-jamb motion-sensor pods with glowing status LED
 			for jx in [x - 8.0, x + w + 2.0]:
 				draw_rect(Rect2(jx, y + 4.0, 6.0, 12.0), STEEL_DARK)
 				draw_rect(Rect2(jx, y + 4.0, 6.0, 12.0), INK, false, 1.2)
-				draw_circle(Vector2(jx + 3.0, y + 10.0), 5.5, Color(led_col.r, led_col.g, led_col.b, 0.22))
+				draw_circle(Vector2(jx + 3.0, y + 10.0), 5.5, Color(led_col.r, led_col.g, led_col.b, 0.24))
 				draw_rect(Rect2(jx + 1.5, y + 8.5, 3.0, 3.0), led_col)
 		else:
-			# Vertical E/W doorway sliding glass leaves
+			# Vertical E/W doorway sliding leaves
 			draw_rect(Rect2(x + w * 0.5 - 5.0, y, 10.0, h), TRACK_COL)
 			draw_line(Vector2(x + w * 0.5, y), Vector2(x + w * 0.5, y + h), INK, 2.0)
 			draw_line(Vector2(x + w * 0.5 - 5.0, y), Vector2(x + w * 0.5 - 5.0, y + h), STEEL_HI, 1.0)
+			if is_airlock:
+				var ty := y + 16.0
+				while ty < y + h - 12.0:
+					draw_rect(Rect2(x + w * 0.5 - 3.0, ty, 2.0, 6.0), Color(led_col.r, led_col.g, led_col.b, 0.65))
+					ty += 28.0
 
 			var half_h: float = h * 0.5
 			var retract: float = clampf(open_amt, 0.0, 1.0) * (half_h - 10.0)
@@ -456,28 +509,52 @@ func _draw_sliding_doors() -> void:
 				var ly: float = y if side == 0 else (y + h - vis_h)
 				var lr := Rect2(leaf_x, ly, leaf_w, vis_h)
 				draw_rect(Rect2(leaf_x + leaf_w, ly + 3.0, 10.0, vis_h), SHADOW_COL)
-				draw_rect(lr, STEEL_FRAME)
-				draw_rect(Rect2(leaf_x + 1.0, ly + 1.0, 5.0, maxf(2.0, vis_h - 2.0)), STEEL_HI)
-				if vis_h > 18.0:
-					var gx := leaf_x + 8.0
-					var gw := maxf(8.0, leaf_w - 15.0)
-					var gy := ly + 6.0
-					var gh := vis_h - 12.0
-					draw_rect(Rect2(gx, gy, gw, gh), GLASS_FILL)
-					draw_rect(Rect2(gx, gy, minf(4.0, gw * 0.35), gh), GLASS_HI)
-					var sheen_y := gy + 10.0
-					while sheen_y < gy + gh - 8.0:
-						draw_line(Vector2(gx + 2.0, sheen_y), Vector2(gx + gw - 2.0, minf(gy + gh - 2.0, sheen_y + 10.0)), GLASS_SHEEN, 2.5)
-						sheen_y += 32.0
-					draw_rect(Rect2(gx, gy, gw, gh), STEEL_DARK, false, 1.5)
-				var seam_y := (ly + vis_h - 6.0) if side == 0 else (ly + 2.0)
-				draw_rect(Rect2(leaf_x + 8.0, seam_y, maxf(6.0, leaf_w - 16.0), 4.0), STEEL_HI)
-				draw_rect(lr, INK, false, 2.0)
+				if is_airlock:
+					draw_rect(lr, AIRLOCK_PLATE)
+					draw_rect(Rect2(leaf_x + 1.0, ly + 1.0, 5.0, maxf(2.0, vis_h - 2.0)), STEEL_HI)
+					draw_rect(Rect2(leaf_x + leaf_w - 5.0, ly + 2.0, 4.0, maxf(2.0, vis_h - 4.0)), STEEL_DARK)
+					if vis_h > 22.0:
+						draw_line(Vector2(leaf_x + 9.0, ly + 4.0), Vector2(leaf_x + 9.0, ly + vis_h - 4.0), AIRLOCK_RIB, 2.0)
+						var vx := leaf_x + 12.0
+						var vw := maxf(5.0, leaf_w - 20.0)
+						var vy := ly + 10.0
+						var vh := maxf(6.0, vis_h - 22.0)
+						draw_rect(Rect2(vx, vy, vw, vh), AIRLOCK_PORT)
+						draw_rect(Rect2(vx, vy, 2.0, vh), GLASS_SHEEN)
+						draw_rect(Rect2(vx, vy, vw, vh), INK, false, 1.5)
+					var seam_y := (ly + vis_h - 7.0) if side == 0 else (ly + 1.0)
+					draw_rect(Rect2(leaf_x + 2.0, seam_y, leaf_w - 4.0, 6.0), STEEL_DARK)
+					var hx := leaf_x + 4.0
+					var toggle := 0
+					while hx < leaf_x + leaf_w - 6.0:
+						if toggle % 2 == 0:
+							draw_rect(Rect2(hx, seam_y + 1.0, minf(4.0, leaf_x + leaf_w - 4.0 - hx), 4.0), HAZARD_YEL)
+						hx += 5.0
+						toggle += 1
+					draw_rect(lr, INK, false, 2.0)
+				else:
+					draw_rect(lr, STEEL_FRAME)
+					draw_rect(Rect2(leaf_x + 1.0, ly + 1.0, 5.0, maxf(2.0, vis_h - 2.0)), STEEL_HI)
+					if vis_h > 18.0:
+						var gx := leaf_x + 8.0
+						var gw := maxf(8.0, leaf_w - 15.0)
+						var gy := ly + 6.0
+						var gh := vis_h - 12.0
+						draw_rect(Rect2(gx, gy, gw, gh), GLASS_FILL)
+						draw_rect(Rect2(gx, gy, minf(4.0, gw * 0.35), gh), GLASS_HI)
+						var sheen_y := gy + 10.0
+						while sheen_y < gy + gh - 8.0:
+							draw_line(Vector2(gx + 2.0, sheen_y), Vector2(gx + gw - 2.0, minf(gy + gh - 2.0, sheen_y + 10.0)), GLASS_SHEEN, 2.5)
+							sheen_y += 32.0
+						draw_rect(Rect2(gx, gy, gw, gh), STEEL_DARK, false, 1.5)
+					var seam_y := (ly + vis_h - 6.0) if side == 0 else (ly + 2.0)
+					draw_rect(Rect2(leaf_x + 8.0, seam_y, maxf(6.0, leaf_w - 16.0), 4.0), STEEL_HI)
+					draw_rect(lr, INK, false, 2.0)
 
 			for jy in [y - 8.0, y + h + 2.0]:
 				draw_rect(Rect2(x + 6.0, jy, 12.0, 6.0), STEEL_DARK)
 				draw_rect(Rect2(x + 6.0, jy, 12.0, 6.0), INK, false, 1.2)
-				draw_circle(Vector2(x + 12.0, jy + 3.0), 5.5, Color(led_col.r, led_col.g, led_col.b, 0.22))
+				draw_circle(Vector2(x + 12.0, jy + 3.0), 5.5, Color(led_col.r, led_col.g, led_col.b, 0.24))
 				draw_rect(Rect2(x + 10.5, jy + 1.5, 3.0, 3.0), led_col)
 
 
@@ -701,4 +778,96 @@ func _draw_coffee_steam(x: float, y: float, w: float, h: float, t: float) -> voi
 			Color(0.90, 0.90, 0.88, alpha),
 			Color(0.98, 0.98, 0.96, alpha * 0.75),
 		)
+
+
+func _draw_server_rack_leds_hybrid(x: float, y: float, w: float, h: float, t: float, c1: Color, c2: Color) -> void:
+	# Restrained multi-bay blade-server LED activity pips clipped strictly inside rack front glass
+	var rows := clampi(int(round(h / 7.5)), 2, 7)
+	var cols := clampi(int(round(w / 6.5)), 2, 5)
+	var row_step := h / float(rows)
+	var col_step := w / float(cols)
+	for r in rows:
+		var py := y + float(r) * row_step + row_step * 0.35
+		for c in cols:
+			var px := x + float(c) * col_step + col_step * 0.28
+			var hval := sin(t * (2.6 + float((r + c) % 3) * 1.4) + float(r * 7 + c * 13))
+			var is_alert := ((r * 3 + c) % 7 == 0)
+			var lc := c2 if is_alert else c1
+			var on := hval > (-0.15 if not is_alert else 0.35)
+			if on:
+				draw_rect(Rect2(px, py, 2.2, 1.6), Color(lc.r, lc.g, lc.b, 0.88))
+				draw_rect(Rect2(px - 0.6, py - 0.5, 3.4, 2.6), Color(lc.r, lc.g, lc.b, 0.18))
+			else:
+				draw_rect(Rect2(px, py, 2.0, 1.4), Color(lc.r, lc.g, lc.b, 0.16))
+
+
+func _draw_cryo_tank_hybrid(x: float, y: float, w: float, h: float, t: float, c1: Color) -> void:
+	# Subtle translucent chilled coolant shimmer + rising cryo micro-bubbles strictly inside sight glass
+	var shimmer := 0.72 + 0.28 * sin(t * 2.0)
+	draw_rect(Rect2(x, y, w, h), Color(c1.r, c1.g, c1.b, 0.16 * shimmer))
+	# Crisp horizontal meniscus glint near top of coolant column
+	var men_y := y + 2.5 + sin(t * 2.6) * 0.8
+	draw_rect(Rect2(x + 1.0, men_y, maxf(2.0, w - 2.0), 1.5), Color(0.84, 0.98, 1.0, 0.44 * shimmer))
+	for i in 5:
+		var u := fposmod(t * (0.34 + float(i % 2) * 0.12) + float(i) * 0.21, 1.0)
+		var bx := x + w * (0.18 + float(i) * 0.16) + sin(t * 2.6 + float(i) * 1.9) * 1.6
+		var by := y + h - 2.0 - u * maxf(4.0, h - 5.0)
+		var alpha := sin(u * PI) * 0.68
+		var rad := 1.2 + float(i % 2) * 0.6
+		draw_circle(Vector2(bx, by), rad, Color(0.88, 0.99, 1.0, alpha))
+
+
+func _draw_floor_fan_hybrid(x: float, y: float, w: float, h: float, t: float, c1: Color) -> void:
+	# Smooth rotating 5-blade industrial exhaust fan strictly inside dark circular floor air-handler shroud
+	var cx := x + w * 0.5
+	var cy := y + h * 0.5
+	var rx := w * 0.44
+	var ry := h * 0.44
+	var base_a := t * 4.8
+	for i in 5:
+		var a := base_a + float(i) * TAU / 5.0
+		var tip := Vector2(cx + cos(a) * rx, cy + sin(a) * ry)
+		draw_line(Vector2(cx, cy), tip, Color(0.16, 0.20, 0.24, 0.72), 3.6)
+		draw_line(Vector2(cx, cy), tip, Color(0.54, 0.62, 0.70, 0.56), 1.6)
+	# Subtle center hub + cool cyan airflow ring glint
+	draw_circle(Vector2(cx, cy), minf(rx, ry) * 0.22, Color(0.32, 0.38, 0.44, 0.92))
+	draw_arc(Vector2(cx, cy), minf(rx, ry) * 0.75, base_a, base_a + 1.2, 8, Color(c1.r, c1.g, c1.b, 0.20), 1.2)
+
+
+func _draw_fiber_channel_hybrid(x: float, y: float, w: float, h: float, t: float, c1: Color, axis: String) -> void:
+	# Restrained recessed glass-floor fiber-optic light packets gliding inside conduit rails
+	var count := maxi(2, int((w if axis == "h" else h) / 170.0))
+	if axis == "h":
+		draw_rect(Rect2(x, y, w, h), Color(c1.r, c1.g, c1.b, 0.10))
+		for i in count:
+			var u := fposmod(t * 0.24 + float(i) / float(count), 1.0)
+			var seg_w := minf(26.0, w * 0.25)
+			var px := x + u * maxf(2.0, w - seg_w)
+			draw_rect(Rect2(px, y, seg_w, h), Color(c1.r, c1.g, c1.b, 0.58))
+			draw_rect(Rect2(px + seg_w * 0.65, y + 0.5, seg_w * 0.35, maxf(1.5, h - 1.0)), Color(0.92, 1.0, 1.0, 0.72))
+	else:
+		draw_rect(Rect2(x, y, w, h), Color(c1.r, c1.g, c1.b, 0.10))
+		for i in count:
+			var u := fposmod(t * 0.24 + float(i) / float(count), 1.0)
+			var seg_h := minf(26.0, h * 0.25)
+			var py := y + u * maxf(2.0, h - seg_h)
+			draw_rect(Rect2(x, py, w, seg_h), Color(c1.r, c1.g, c1.b, 0.58))
+			draw_rect(Rect2(x + 0.5, py + seg_h * 0.65, maxf(1.5, w - 1.0), seg_h * 0.35), Color(0.92, 1.0, 1.0, 0.72))
+
+
+func _draw_tape_reels_hybrid(x: float, y: float, w: float, h: float, t: float, c1: Color) -> void:
+	# Subtle spinning spokes on twin retro magnetic tape-backup reels + tiny green drive activity LED
+	var r := minf(w * 0.20, h * 0.40)
+	var cy := y + h * 0.50
+	for side in 2:
+		var cx := x + w * (0.27 if side == 0 else 0.73)
+		var dir := 1.0 if side == 0 else -1.0
+		var ang := t * 2.2 * dir + float(side) * 0.9
+		for s in 3:
+			var a := ang + float(s) * TAU / 3.0
+			draw_line(Vector2(cx, cy), Vector2(cx + cos(a) * r, cy + sin(a) * r), Color(0.84, 0.90, 0.94, 0.42), 1.4)
+		draw_circle(Vector2(cx, cy), 1.6, Color(0.16, 0.20, 0.25, 0.85))
+	# Tiny drive activity pip below reels
+	var on := sin(t * 5.2) > -0.1
+	draw_rect(Rect2(x + w * 0.46, y + h + 2.0, 3.0, 2.0), Color(c1.r, c1.g, c1.b, 0.88 if on else 0.20))
 

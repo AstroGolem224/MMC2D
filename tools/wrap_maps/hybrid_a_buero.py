@@ -374,6 +374,8 @@ class HybridWallPainter:
         gaps: Sequence[tuple[int, int]],
         kind: str = "solid",
         add_doors: bool = True,
+        door_style: str = "glass",
+        trigger_radius: float = 235.0,
     ) -> None:
         cur = x0
         for gx0, gx1 in sorted(gaps):
@@ -382,11 +384,14 @@ class HybridWallPainter:
             if gx0 > cur:
                 self.add_wall(cur, y, gx0 - cur, thickness, kind=kind)
             if add_doors and gx1 > gx0:
-                self._paint_door_threshold(gx0, y, gx1 - gx0, thickness, axis="h")
-                self.b.sliding_doors.append({
+                self._paint_door_threshold(gx0, y, gx1 - gx0, thickness, axis="h", door_style=door_style)
+                door_entry: dict[str, Any] = {
                     "x": gx0, "y": y, "w": gx1 - gx0, "h": thickness,
-                    "axis": "h", "kind": "glass", "trigger_radius": 235.0,
-                })
+                    "axis": "h", "kind": "glass", "trigger_radius": trigger_radius,
+                }
+                if door_style != "glass":
+                    door_entry["style"] = door_style
+                self.b.sliding_doors.append(door_entry)
             cur = max(cur, gx1)
         if x1 > cur:
             self.add_wall(cur, y, x1 - cur, thickness, kind=kind)
@@ -400,6 +405,8 @@ class HybridWallPainter:
         gaps: Sequence[tuple[int, int]],
         kind: str = "solid",
         add_doors: bool = True,
+        door_style: str = "glass",
+        trigger_radius: float = 235.0,
     ) -> None:
         cur = y0
         for gy0, gy1 in sorted(gaps):
@@ -408,24 +415,42 @@ class HybridWallPainter:
             if gy0 > cur:
                 self.add_wall(x, cur, thickness, gy0 - cur, kind=kind)
             if add_doors and gy1 > gy0:
-                self._paint_door_threshold(x, gy0, thickness, gy1 - gy0, axis="v")
-                self.b.sliding_doors.append({
+                self._paint_door_threshold(x, gy0, thickness, gy1 - gy0, axis="v", door_style=door_style)
+                door_entry: dict[str, Any] = {
                     "x": x, "y": gy0, "w": thickness, "h": gy1 - gy0,
-                    "axis": "v", "kind": "glass", "trigger_radius": 235.0,
-                })
+                    "axis": "v", "kind": "glass", "trigger_radius": trigger_radius,
+                }
+                if door_style != "glass":
+                    door_entry["style"] = door_style
+                self.b.sliding_doors.append(door_entry)
             cur = max(cur, gy1)
         if y1 > cur:
             self.add_wall(x, cur, thickness, y1 - cur, kind=kind)
 
-    def _paint_door_threshold(self, x: int, y: int, w: int, h: int, axis: str) -> None:
-        """Paints a clean brushed-steel doorway threshold sill onto the floor decal layer."""
+    def _paint_door_threshold(
+        self, x: int, y: int, w: int, h: int, axis: str, door_style: str = "glass"
+    ) -> None:
+        """Paints a clean brushed-steel (or armored airlock) doorway threshold sill onto the floor decal layer."""
         d = ImageDraw.Draw(self.b.decal_img)
         if axis == "h":
-            d.rectangle([x, y + h - 12, x + w - 1, y + h + 2], fill=(92, 100, 108, 225), outline=self.INK, width=1)
-            d.line([(x + 2, y + h - 10), (x + w - 3, y + h - 10)], fill=(148, 158, 166, 200), width=1)
+            if door_style == "airlock":
+                d.rectangle([x - 2, y + h - 16, x + w + 1, y + h + 5], fill=(58, 66, 76, 240), outline=self.INK, width=2)
+                d.line([(x + 2, y + h - 13), (x + w - 3, y + h - 13)], fill=(142, 158, 172, 210), width=1)
+                for sx in range(x + 8, x + w - 12, 16):
+                    d.rectangle([sx, y + h + 1, min(x + w - 4, sx + 8), y + h + 4], fill=(214, 172, 44, 215))
+            else:
+                d.rectangle([x, y + h - 12, x + w - 1, y + h + 2], fill=(92, 100, 108, 225), outline=self.INK, width=1)
+                d.line([(x + 2, y + h - 10), (x + w - 3, y + h - 10)], fill=(148, 158, 166, 200), width=1)
         else:
-            d.rectangle([x + w // 2 - 7, y, x + w // 2 + 7, y + h - 1], fill=(92, 100, 108, 225), outline=self.INK, width=1)
-            d.line([(x + w // 2 - 5, y + 2), (x + w // 2 - 5, y + h - 3)], fill=(148, 158, 166, 200), width=1)
+            if door_style == "airlock":
+                cx = x + w // 2
+                d.rectangle([cx - 10, y - 2, cx + 10, y + h + 1], fill=(58, 66, 76, 240), outline=self.INK, width=2)
+                d.line([(cx - 8, y + 2), (cx - 8, y + h - 3)], fill=(142, 158, 172, 210), width=1)
+                for sy in range(y + 8, y + h - 12, 16):
+                    d.rectangle([cx + 6, sy, cx + 9, min(y + h - 4, sy + 8)], fill=(214, 172, 44, 215))
+            else:
+                d.rectangle([x + w // 2 - 7, y, x + w // 2 + 7, y + h - 1], fill=(92, 100, 108, 225), outline=self.INK, width=1)
+                d.line([(x + w // 2 - 5, y + 2), (x + w // 2 - 5, y + h - 3)], fill=(148, 158, 166, 200), width=1)
 
 
 # ──────────────────────────────────────────────────────────────────────────────

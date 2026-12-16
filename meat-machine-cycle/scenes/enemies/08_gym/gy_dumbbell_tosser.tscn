@@ -23,7 +23,7 @@ enemy_category = 0
 shape = SubResource("CircleShape2D_body")
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
-scale = Vector2(0.5866, 0.5866)
+scale = Vector2(0.5481, 0.5481)
 texture = ExtResource("2_gydumbbellto")
 hframes = 3
 vframes = 3

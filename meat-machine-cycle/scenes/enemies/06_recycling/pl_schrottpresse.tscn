@@ -14,13 +14,13 @@
 [ext_resource type="Script" path="res://scripts/components/hitbox.gd" id="13_hitbox"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]
-radius = 24.0
+radius = 26.0
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
-radius = 28.5
+radius = 33.1
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hit"]
-radius = 28.5
+radius = 33.1
 
 [node name="PlSchrottpresse" type="CharacterBody2D"]
 collision_layer = 4
@@ -33,7 +33,7 @@ enemy_data = ExtResource("2_enemy_data")
 shape = SubResource("CircleShape2D_body")
 
 [node name="Sprite" type="Sprite2D" parent="."]
-scale = Vector2(0.66, 0.66)
+scale = Vector2(0.7659, 0.7659)
 texture = ExtResource("10_sheet")
 hframes = 3
 vframes = 3

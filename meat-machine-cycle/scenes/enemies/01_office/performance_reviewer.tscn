@@ -12,10 +12,10 @@
 [ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="10_sprite"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]
-radius = 10.0
+radius = 19.1
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
-radius = 12.0
+radius = 22.9
 
 [node name="PerformanceReviewer" type="CharacterBody2D"]
 collision_layer = 4
@@ -28,7 +28,7 @@ enemy_category = 1
 shape = SubResource("CircleShape2D_body")
 
 [node name="Sprite" type="Sprite2D" parent="."]
-scale = Vector2(0.42, 0.42)
+scale = Vector2(0.8003, 0.8003)
 texture = ExtResource("9_sheet")
 hframes = 3
 vframes = 3

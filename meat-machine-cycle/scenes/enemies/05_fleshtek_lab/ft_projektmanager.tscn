@@ -12,10 +12,10 @@
 [ext_resource type="Script" path="res://scripts/enemies/enemy_sprite_static.gd" id="10_sprite"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]
-radius = 11.0
+radius = 12.7
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
-radius = 13.0
+radius = 15.0
 
 [node name="FtProjektmanager" type="CharacterBody2D"]
 collision_layer = 4
@@ -28,7 +28,7 @@ enemy_data = ExtResource("2_enemy_data")
 shape = SubResource("CircleShape2D_body")
 
 [node name="Sprite" type="Sprite2D" parent="."]
-scale = Vector2(0.2932, 0.2932)
+scale = Vector2(0.3379, 0.3379)
 texture = ExtResource("9_sheet")
 script = ExtResource("10_sprite")
 

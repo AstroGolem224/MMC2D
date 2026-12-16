@@ -201,6 +201,11 @@ def build_01_buero() -> dict:
 # BIOM 2 — SERVER-KATAKOMBEN (3072×1152 Tube / X-Wrap)
 # ──────────────────────────────────────────────────────────────────────────────
 def build_02_server() -> dict:
+    from hybrid_a_server import KIT_DIR, build_02_server_hybrid_a
+
+    if (KIT_DIR / "prop_core_switch_pillar.png").exists():
+        return build_02_server_hybrid_a()
+
     W, H = 3072, 1152
     b = WrapMapBuilder("02_server", "Server-Katakomben", "tube", W, H, seed=202, readability_darken=0.86)
 

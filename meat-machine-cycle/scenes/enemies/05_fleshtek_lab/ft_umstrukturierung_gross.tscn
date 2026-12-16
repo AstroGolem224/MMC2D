@@ -15,13 +15,13 @@
 [ext_resource type="Script" path="res://scripts/components/hitbox.gd" id="13_hitbox"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]
-radius = 14.0
+radius = 17.1
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
-radius = 16.0
+radius = 19.5
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hit"]
-radius = 16.0
+radius = 19.5
 
 [node name="FtUmstrukturierungGross" type="CharacterBody2D"]
 collision_layer = 4
@@ -36,7 +36,7 @@ spawn_count = 2
 shape = SubResource("CircleShape2D_body")
 
 [node name="Sprite" type="Sprite2D" parent="."]
-scale = Vector2(0.58640, 0.58640)
+scale = Vector2(0.7149, 0.7149)
 modulate = Color(0.2, 1.0, 0.2, 1.0)
 texture = ExtResource("9_sheet")
 hframes = 3

@@ -11,10 +11,10 @@
 [ext_resource type="Texture2D" path="res://assets/biomes/01_office/enemies/bosses/printer_jam/printer_jam_mini_boss.png" id="9_sheet"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
-size = Vector2(30, 30)
+size = Vector2(52.0, 52.0)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_hurt"]
-size = Vector2(34, 34)
+size = Vector2(59.2, 59.2)
 
 [node name="PrinterJam" type="CharacterBody2D"]
 collision_layer = 4
@@ -27,7 +27,7 @@ enemy_data = ExtResource("2_enemy_data")
 shape = SubResource("RectangleShape2D_body")
 
 [node name="Sprite" type="Sprite2D" parent="."]
-scale = Vector2(0.4692, 0.4692)
+scale = Vector2(0.8173, 0.8173)
 texture = ExtResource("9_sheet")
 
 [node name="StateMachine" type="Node" parent="."]

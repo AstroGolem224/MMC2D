@@ -13,10 +13,10 @@
 [ext_resource type="PackedScene" path="res://scenes/enemies/09_cloud/cl_ddos_kaskade.tscn" id="12_spawn"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]
-radius = 16.0
+radius = 26.0
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
-radius = 18.0
+radius = 33.4
 
 [node name="ClTrojanerHuelle" type="CharacterBody2D"]
 collision_layer = 4
@@ -31,7 +31,7 @@ spawn_count = 3
 shape = SubResource("CircleShape2D_body")
 
 [node name="Sprite" type="Sprite2D" parent="."]
-scale = Vector2(0.2932, 0.2932)
+scale = Vector2(0.5445, 0.5445)
 texture = ExtResource("10_tex")
 hframes = 3
 vframes = 3

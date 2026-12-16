@@ -13,10 +13,10 @@
 [ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="11_sprite"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]
-radius = 12.0
+radius = 14.5
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
-radius = 14.0
+radius = 16.9
 
 [node name="ClBandbreitenVampir" type="CharacterBody2D"]
 collision_layer = 4
@@ -29,7 +29,7 @@ enemy_data = ExtResource("2_enemy_data")
 shape = SubResource("CircleShape2D_body")
 
 [node name="Sprite" type="Sprite2D" parent="."]
-scale = Vector2(0.2932, 0.2932)
+scale = Vector2(0.3549, 0.3549)
 texture = ExtResource("10_tex")
 hframes = 3
 vframes = 3

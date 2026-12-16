@@ -3,7 +3,7 @@ extends RefCounted
 
 const HP_MULT: float = 6.0
 const DMG_MULT: float = 2.0
-const VISUAL_SCALE: float = 1.6
+const VISUAL_SCALE: float = 1.5
 
 
 static func scaled_max_hp(base_max_hp: float) -> float:

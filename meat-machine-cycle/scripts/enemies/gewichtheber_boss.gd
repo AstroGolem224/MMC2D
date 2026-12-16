@@ -135,6 +135,9 @@ func _do_slam_telegraphed(slam_pos: Vector2) -> void:
 ## Pulsierender Warn-Ring am Slam-Punkt (Muster: ceo_mech._create_bomb_marker).
 ## Räumt sich über den eigenen Tween nach SLAM_TELEGRAPH selbst auf — leakt
 ## damit auch dann nicht, wenn der Boss während des Telegraphs stirbt.
+var _active_markers: Array[Node] = []
+
+
 func _spawn_slam_marker(pos: Vector2) -> void:
 	var root := get_tree().current_scene
 	if not root:
@@ -150,11 +153,23 @@ func _spawn_slam_marker(pos: Vector2) -> void:
 		pts.append(Vector2(cos(a), sin(a)) * SLAM_RADIUS)
 	ring.points = pts
 	root.add_child(ring)
-	var tw := ring.create_tween()
+	_active_markers.append(ring)
+	var tw := ring.create_tween().bind_node(ring)
 	for i in 2:
 		tw.tween_property(ring, "modulate:a", 0.2, SLAM_TELEGRAPH * 0.25)
 		tw.tween_property(ring, "modulate:a", 1.0, SLAM_TELEGRAPH * 0.25)
-	tw.tween_callback(ring.queue_free)
+	tw.tween_callback(func():
+		_active_markers.erase(ring)
+		if is_instance_valid(ring):
+			ring.queue_free()
+	)
+
+
+func _cleanup_markers() -> void:
+	for m in _active_markers:
+		if is_instance_valid(m):
+			m.queue_free()
+	_active_markers.clear()
 
 
 ## AoE-Bodenschaden am Slam-Punkt (SLAM_RADIUS war bisher ungenutzt) —
@@ -202,6 +217,11 @@ func _tick_sprite_anim(delta: float) -> void:
 		_boss_sprite.frame = (_boss_sprite.frame + 1) % (_boss_sprite.hframes * _boss_sprite.vframes)
 
 
+func _exit_tree() -> void:
+	_cleanup_markers()
+
+
 func _on_died() -> void:
+	_cleanup_markers()
 	EventBus.boss_died.emit()
 	super._on_died()

@@ -60,7 +60,7 @@ func _test_pure_math() -> void:
 
 	_assert(is_equal_approx(EliteScaling.scaled_max_hp(100.0), 600.0), "Elite HP 6x")
 	_assert(is_equal_approx(EliteScaling.scaled_contact_damage(10.0), 20.0), "Elite DMG 2x")
-	_assert(is_equal_approx(EliteScaling.VISUAL_SCALE, 1.6), "Elite scale 1.6x")
+	_assert(is_equal_approx(EliteScaling.VISUAL_SCALE, 1.5), "Elite scale 1.5x")
 
 	_assert(Loc.t("QUEST_TAG_ZONE") != "QUEST_TAG_ZONE", "Loc QUEST_TAG_ZONE present")
 	_assert(Loc.t("QUEST_TAG_CHEST") != "QUEST_TAG_CHEST", "Loc QUEST_TAG_CHEST present")
@@ -333,7 +333,7 @@ func _test_live_arena_quests() -> void:
 			break
 	_assert(spawned_elite != null, "Quest Elite spawned (enemies %d -> %d)" % [enemies_before, get_tree().get_nodes_in_group("enemy").size()])
 	if spawned_elite:
-		_assert(spawned_elite.scale.x >= 1.55, "Quest Elite visual scale >= 1.6x (got %.2f)" % spawned_elite.scale.x)
+		_assert(spawned_elite.scale.x >= 1.48, "Quest Elite visual scale >= 1.5x (got %.2f)" % spawned_elite.scale.x)
 		_assert(not ("boss" in spawned_elite.scene_file_path.get_file().to_lower()), "Quest Elite is not a boss")
 		if wrap_ctrl and wrap_ctrl.map_data:
 			var ec := wrap_ctrl.map_data.wrap_point(spawned_elite.global_position)

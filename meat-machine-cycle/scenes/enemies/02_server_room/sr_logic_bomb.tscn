@@ -28,7 +28,7 @@ enemy_data = ExtResource("2_data")
 shape = SubResource("CS_body")
 
 [node name="Sprite" type="Sprite2D" parent="."]
-scale = Vector2(0.35, 0.35)
+scale = Vector2(0.4000, 0.4000)
 texture = ExtResource("11_tex")
 hframes = 4
 vframes = 3

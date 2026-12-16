@@ -83,6 +83,7 @@ var _untouchable_tween: Tween = null
 var _untouchable_aura: Node2D = null
 var _dying: bool = false
 var _active_beams: Array[Sprite2D] = []
+var _active_bomb_nodes: Array[Node] = []
 
 @onready var explosion_vfx: Sprite2D = get_node_or_null("ExplosionVFX")
 
@@ -115,6 +116,7 @@ func _is_valid_and_alive() -> bool:
 
 func _exit_tree() -> void:
 	_cleanup_beams()
+	_cleanup_bombs()
 
 
 func _cleanup_beams() -> void:
@@ -122,6 +124,13 @@ func _cleanup_beams() -> void:
 		if is_instance_valid(beam):
 			beam.queue_free()
 	_active_beams.clear()
+
+
+func _cleanup_bombs() -> void:
+	for node in _active_bomb_nodes:
+		if is_instance_valid(node):
+			node.queue_free()
+	_active_bomb_nodes.clear()
 
 
 func _ready() -> void:
@@ -476,33 +485,41 @@ func _do_aerial_wave() -> void:
 			var angle := TAU * j / 6.0 + randf_range(-0.3, 0.3)
 			var bpos := center + Vector2(cos(angle), sin(angle)) * randf_range(60.0, 220.0)
 			bomb_positions.append(bpos)
-			markers.append(_create_bomb_marker(bpos))
-			bombs.append(_create_falling_bomb(bpos))
+			var m := _create_bomb_marker(bpos)
+			if m:
+				markers.append(m)
+			var fb := _create_falling_bomb(bpos)
+			if fb:
+				bombs.append(fb)
 
 		await get_tree().create_timer(BOMB_TELEGRAPH).timeout
-		if not _is_valid_and_alive():
-			if is_instance_valid(self):
-				_end_aerial_wave()
-			return
-
 		for m in markers:
+			_active_bomb_nodes.erase(m)
 			if is_instance_valid(m):
 				m.queue_free()
 		for b in bombs:
+			_active_bomb_nodes.erase(b)
 			if is_instance_valid(b):
-				b.queue_free()  # Bombe ist eingeschlagen
+				b.queue_free()  # Bombe ist eingeschlagen / oder abgebrochen bei Boss-Tod
+		if not _is_valid_and_alive():
+			if is_instance_valid(self):
+				_cleanup_bombs()
+				_end_aerial_wave()
+			return
 		for bpos in bomb_positions:
 			if is_instance_valid(self):
 				_explode_at(bpos)
 		await get_tree().create_timer(0.5).timeout
 		if not _is_valid_and_alive():
 			if is_instance_valid(self):
+				_cleanup_bombs()
 				_end_aerial_wave()
 			return
 
 	# Aerial-Down-Tween entfernt — der Mech war nie oben, es gibt nichts abzusenken.
 	if not _is_valid_and_alive():  # ELEG-09
 		if is_instance_valid(self):
+			_cleanup_bombs()
 			_end_aerial_wave()
 		return
 	_end_aerial_wave()
@@ -578,9 +595,12 @@ func _build_untouchable_aura() -> Node2D:
 
 func _create_bomb_marker(pos: Vector2) -> Node2D:
 	var root := get_tree().current_scene
+	if not root:
+		return null
 	var container := Node2D.new()
 	container.global_position = pos
 	root.add_child(container)
+	_active_bomb_nodes.append(container)
 
 	for ring_r: float in [BOMB_RADIUS, BOMB_RADIUS * 0.4]:
 		var ring := Line2D.new()
@@ -601,15 +621,19 @@ func _create_bomb_marker(pos: Vector2) -> Node2D:
 		line.points = PackedVector2Array([-dir * BOMB_RADIUS * 0.5, dir * BOMB_RADIUS * 0.5])
 		container.add_child(line)
 
-	var tw := container.create_tween().set_loops()
+	var tw := container.create_tween().set_loops().bind_node(container)
 	tw.tween_property(container, "modulate:a", 0.2, 0.28)
 	tw.tween_property(container, "modulate:a", 1.0, 0.28)
+	# Safety-net auto-cleanup so a marker can never hang even if the boss is freed mid-telegraph
+	var ttl := container.create_tween().bind_node(container)
+	ttl.tween_interval(BOMB_TELEGRAPH + 0.25)
+	ttl.tween_callback(container.queue_free)
 	return container
 
 
 ## Lässt die CEO-Bombe über die Telegraph-Dauer langsam von oben auf die Zielposition fallen
 ## und dort einschlagen. Rein visuell — Schaden/AoE macht _explode_at(). Der Sprite wird beim
-## Einschlag (Welle-Ende) vom Aufrufer freigegeben.
+## Einschlag (Welle-Ende), beim Boss-Tod oder spätestens über den Safety-Net-Tween freigegeben.
 func _create_falling_bomb(target_pos: Vector2) -> Node2D:
 	var root := get_tree().current_scene
 	if not root:
@@ -623,13 +647,16 @@ func _create_falling_bomb(target_pos: Vector2) -> Node2D:
 	spr.global_position = target_pos + Vector2(0.0, -BOMB_FALL_HEIGHT)
 	spr.scale = Vector2.ONE * land_scale * 0.5  # weiter oben kleiner (Perspektive)
 	root.add_child(spr)
+	_active_bomb_nodes.append(spr)
 	var tw := spr.create_tween().bind_node(spr)
 	# Langsamer, beschleunigender Fall (Gravitations-Feel) genau über die Telegraph-/Angriffsdauer.
 	tw.tween_property(spr, "global_position", target_pos, BOMB_TELEGRAPH) \
 		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tw.parallel().tween_property(spr, "scale", Vector2.ONE * land_scale, BOMB_TELEGRAPH) \
 		.set_ease(Tween.EASE_IN)
-	# Keine Rotation — die Bombe fällt senkrecht.
+	# Safety-net: falls der Boss während des Falls stirbt/freigegeben wird, nie auf dem Boden einfrieren.
+	tw.tween_interval(0.20)
+	tw.tween_callback(spr.queue_free)
 	return spr
 
 
@@ -729,6 +756,7 @@ func _on_died() -> void:
 		return
 	_dying = true
 	_cleanup_beams()
+	_cleanup_bombs()
 	if _phase3_tween:
 		_phase3_tween.kill()
 		_phase3_tween = null

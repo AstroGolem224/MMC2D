@@ -28,7 +28,9 @@ var _minion_timer: float = 0.0
 var _shield_timer: float = 0.0
 
 var _is_firewalling: bool = false
+var _dying: bool = false
 var _active_beams: Array[Line2D] = []
+var _active_warning_rings: Array[Node] = []
 var _shields: Array[Node] = []
 var _puddles: Array[Node] = []
 
@@ -224,6 +226,8 @@ func _trigger_corruption_bomb() -> void:
 
 
 func _spawn_warning_ring(pos: Vector2, radius: float, color: Color, dmg: float) -> void:
+	if _dying:
+		return
 	var root := get_tree().current_scene
 	if not root:
 		return
@@ -239,15 +243,23 @@ func _spawn_warning_ring(pos: Vector2, radius: float, color: Color, dmg: float) 
 		pts.append(Vector2(cos(a), sin(a)) * (radius * 0.5))
 	ring.points = pts
 	root.add_child(ring)
+	_active_warning_rings.append(ring)
 
-	var pulse_tw := ring.create_tween().set_loops(4)
+	var pulse_tw := ring.create_tween().set_loops(4).bind_node(ring)
 	pulse_tw.tween_property(ring, "modulate:a", 0.2, 0.1)
 	pulse_tw.tween_property(ring, "modulate:a", 1.0, 0.1)
+	var ttl := ring.create_tween().bind_node(ring)
+	ttl.tween_interval(0.95)
+	ttl.tween_callback(ring.queue_free)
 
 	await get_tree().create_timer(0.8).timeout
+	_active_warning_rings.erase(ring)
 	if not is_instance_valid(ring):
 		return
 	pulse_tw.kill()
+	if not is_instance_valid(self) or not is_inside_tree() or _dying:
+		ring.queue_free()
+		return
 
 	_spawn_aoe_ring(pos, radius, color, dmg)
 	## Die Bombe hinterlaesst aetzenden Datenmuell: eine persistente Korruptions-Pfuetze.
@@ -372,16 +384,27 @@ func _on_health_changed(_old: float, new_val: float, max_hp: float) -> void:
 
 
 func _exit_tree() -> void:
+	_dying = true
 	_cleanup_beams()
+	_cleanup_warning_rings()
 	_cleanup_shields()
 
 
 func _on_died() -> void:
+	_dying = true
 	_cleanup_beams()
+	_cleanup_warning_rings()
 	_cleanup_shields()
 	_do_screen_flash(Color(1.0, 1.0, 1.0, 0.95), 1.5)
 	phase_transition_ready.emit()
 	super._on_died()
+
+
+func _cleanup_warning_rings() -> void:
+	for ring in _active_warning_rings:
+		if is_instance_valid(ring):
+			ring.queue_free()
+	_active_warning_rings.clear()
 
 
 func _cleanup_beams() -> void:

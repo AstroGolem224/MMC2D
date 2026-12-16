@@ -14,13 +14,13 @@
 [ext_resource type="Script" path="res://scripts/components/hitbox.gd" id="11_hitbox"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]
-radius = 11.0
+radius = 12.9
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
-radius = 13.0
+radius = 15.2
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hit"]
-radius = 13.0
+radius = 15.2
 
 [node name="PlAktenZombie" type="CharacterBody2D"]
 collision_layer = 4
@@ -33,7 +33,7 @@ enemy_data = ExtResource("2_enemy_data")
 shape = SubResource("CircleShape2D_body")
 
 [node name="Sprite" type="Sprite2D" parent="."]
-scale = Vector2(0.2932, 0.2932)
+scale = Vector2(0.3426, 0.3426)
 texture = ExtResource("10_sheet")
 hframes = 3
 vframes = 3
