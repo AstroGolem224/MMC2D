@@ -54,6 +54,7 @@ var _dash_cooldown_timer: float = 0.0
 @onready var health_component: HealthComponent = get_node_or_null("HealthComponent")
 @onready var hurtbox: Hurtbox = get_node_or_null("Hurtbox")
 @onready var _state_machine: StateMachine = get_node_or_null("StateMachine")
+var _pixel_shadow: PixelShadow = null
 
 
 func _ready() -> void:
@@ -82,6 +83,7 @@ func _ready() -> void:
 		EventBus.stats_recalculated.connect(_on_stats_recalculated)
 	_spawn_passive()
 	_init_dodge_label_pool()
+	_pixel_shadow = PixelShadow.attach_to_actor(self, sprite as Sprite2D)
 
 
 ## Input-basierte Host-Authority (M1): ALLE Player gehören dem Host (Default-Authority
@@ -502,6 +504,8 @@ func start_dash() -> void:
 	start_invincibility(DASH_IFRAMES)
 	if sprite:
 		sprite.modulate.a = 0.5
+	if _pixel_shadow:
+		_pixel_shadow.set_dash_state(true)
 	if GamepadManager:
 		GamepadManager.rumble(0.15, 0.0, 0.1)
 	if EventBus:
@@ -511,6 +515,8 @@ func start_dash() -> void:
 func end_dash() -> void:
 	if sprite:
 		sprite.modulate.a = 1.0
+	if _pixel_shadow:
+		_pixel_shadow.set_dash_state(false)
 
 
 func _update_dash_cooldown(delta: float) -> void:

@@ -165,6 +165,7 @@ func _ready() -> void:
 		hurtbox.hit_received.connect(_on_hit_received)
 	_sync_contact_hitbox()
 	_find_player()
+	PixelShadow.attach_all_for_enemy(self)
 	# Zeit-Scaling: aktuellen Time-Pressure-Faktor nach dem vollständigen _ready-Chain
 	# anwenden. call_deferred läuft NACH etwaigen Boss-HP-Overrides (set_max_hp nach
 	# super._ready()) → erfasst Normal-Gegner UND Bosse uniform, ohne Boss-Script-Edits.

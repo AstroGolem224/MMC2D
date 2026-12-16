@@ -9,7 +9,6 @@ const WALK_FPS: float = 8.0
 const COLS: int = 3
 const ROWS: int = 3
 const TOTAL_FRAMES: int = 9
-const _SHADOW_SHADER := preload("res://assets/shaders/shadow_blur.gdshader")
 const _EXPLOSION_SCENE := preload("res://scenes/effects/patch_tuesday_explosion.tscn")
 ## Bug #16 (2026-05-28): Death-AoE — Patch Tuesday explodiert bei jedem Tod
 ## (egal ob via Suicide oder durch Spieler-Damage gekillt). Player bekommt vollen
@@ -18,14 +17,9 @@ const DEATH_AOE_RADIUS: float = 70.0
 const DEATH_AOE_DAMAGE_PLAYER: float = 25.0
 const DEATH_AOE_DAMAGE_ENEMY: float = 12.5  # half of player damage
 
-## GPU-03: Ein geteiltes ShaderMaterial pro (hframes, vframes)-Kombination statt
-## pro Instanz — gleiche Material-RID erlaubt 2D-Batching bei dichten Wellen.
-static var _shadow_materials: Dictionary = {}
-
 @export var overload_texture: Texture2D
 
 var _frame_timer: float = 0.0
-var _shadow: Sprite2D = null
 var _explosion_spawned: bool = false
 
 
@@ -33,41 +27,9 @@ func _ready() -> void:
 	hframes = COLS
 	vframes = ROWS
 	frame = 0
-	_setup_shadow()
 	var parent := get_parent()
 	if parent and not parent.tree_exiting.is_connected(_on_parent_exiting):
 		parent.tree_exiting.connect(_on_parent_exiting)
-
-
-func _setup_shadow() -> void:
-	if not texture:
-		return
-	var frame_h := float(texture.get_height()) / float(vframes)
-	var s := Sprite2D.new()
-	s.texture = texture
-	s.hframes = hframes
-	s.vframes = vframes
-	s.frame = frame
-	s.scale = Vector2(1.28, 1.03)
-	s.position = Vector2(0.0, -frame_h * 0.05)
-	s.material = _get_shadow_material(hframes, vframes)
-	s.show_behind_parent = true
-	add_child(s)
-	_shadow = s
-
-
-## Cache-Lookup analog _get_frosted_material() (upgrade_selection_controller.gd).
-## frame_uv ist der einzige variierende Shader-Parameter und haengt nur von
-## (hframes, vframes) ab — das Material ist damit pro Grid-Layout wiederverwendbar.
-static func _get_shadow_material(h: int, v: int) -> ShaderMaterial:
-	var key := Vector2i(h, v)
-	var mat: ShaderMaterial = _shadow_materials.get(key)
-	if mat == null:
-		mat = ShaderMaterial.new()
-		mat.shader = _SHADOW_SHADER
-		mat.set_shader_parameter("frame_uv", Vector2(1.0 / float(maxi(h, 1)), 1.0 / float(maxi(v, 1))))
-		_shadow_materials[key] = mat
-	return mat
 
 
 func _physics_process(delta: float) -> void:
@@ -77,8 +39,6 @@ func _physics_process(delta: float) -> void:
 		return
 	_frame_timer -= frame_dur
 	frame = (frame + 1) % TOTAL_FRAMES
-	if _shadow:
-		_shadow.frame = frame
 
 
 func _on_parent_exiting() -> void:

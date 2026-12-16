@@ -30,6 +30,9 @@ func _ready() -> void:
 		_kessel_hc.died.connect(_on_kessel_died)
 	if _kessel_hurtbox and _kessel_hurtbox.has_signal("hit_received"):
 		_kessel_hurtbox.hit_received.connect(_on_kessel_hit)
+	var kessel := get_node_or_null("Kessel") as Node2D
+	if kessel:
+		PixelShadow.attach_to_actor(kessel)
 
 
 func _process(delta: float) -> void:

@@ -66,6 +66,7 @@ func _build_visuals() -> void:
 		var t := float(_level) / float(RANGED_LEVEL)
 		_sprite.modulate = Color(0.4 - t * 0.2, 1.0, 0.5 + t * 0.5)
 	add_child(_sprite)
+	PixelShadow.attach_to_actor(self, _sprite, 0.85, 8.0)
 
 
 func _build_hitbox() -> void:

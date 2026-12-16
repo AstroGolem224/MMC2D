@@ -203,6 +203,28 @@ inklusive gebackener Böden, 3/4-Wände, gebackener Props und Live-Animationen f
     `tests/map_quest/test_map_quests.gd`.
   - **`MagnetPickup` (`scripts/pickups/magnet_pickup.gd`):** Flache Droprate um 50 % reduziert von `0.02` (**2 %**)
     auf `0.01` (**1 %**) pro Gegner-Tod; Regressionstest in `tests/pickups/test_pickup_stability_and_magnet.gd` angepasst.
+- **Neues Hi-Bit-Pixelart-Schattensystem (`PixelShadow`) für alle Spieler, Gegner & Bosse (entfernt alte Blur-Halos):**
+  - **Alte Blur-Schatten entfernt:** Komplette Entfernung der alten Ganzkörper-Gauß-Blur-Halos (`shadow_blur.gdshader`,
+    `scale 1.28×1.03`, `TEXTURE_FILTER_LINEAR` + 25–36× CPU-`ImageTexture`-Extraktion beim Spieler-Spawn) aus allen 7
+    Sprite-Skripten (`player_sprite.gd`, `enemy_sprite.gd`, `walk_loop_sprite.gd`, `hover_loop_sprite.gd`,
+    `hover_bob_sprite.gd`, `office_drone_sprite.gd`, `patch_tuesday_sprite.gd`). Deko-/Prop-Schatten (`R5-VFX-03`) bleiben
+    unberührt.
+  - **Neues [`PixelShadow`](scripts/components/pixel_shadow.gd)-System (`assets/vfx/shadows/pixel_shadow_{sm,md,lg}.png`,
+    `tools/generate_pixel_shadows.py`):**
+    - 3 auflösungsangepasste, integer-gerasterte `NEAREST`-Pixelart-Kontaktschatten (`24×10`, `44×16`, `80×28`) in kühler
+      3-Stufen-Mitternachts-Indigo-Palette — konstante Hi-Bit-Texeldichte vom Spieler bis zum 340-px-Boss, **0 Fragment-Shader**,
+      **1 GPU-Batch** für alle Schatten auf der dedizierten Bodenebene `z_index = -4091` (`WrapMapRenderer -4096 < AoE -4095 <
+      ZoneCapture -4092 < PixelShadow -4091 < Actors`).
+    - Statisch gecachte Frame-0-Fuß-Vermessung (`_metrics_cache`): verankert jeden Schatten exakt unter den realen Schuhen/Rädern/
+      Tentakeln statt im leeren Transparent-Padding (z. B. `chef_biologin_boss` `foot_frac = 0.80`), trennt Hit-Flash & I-Frame-Blink
+      vollständig vom Schatten (Kind am Actor-Root, nicht am `Sprite`), unterstützt Hover-Höhenkompression (`hover_bob_sprite.gd`),
+      Spieler-Dash-Streckung (`Reduced-Motion`-sicher) und automatisches `1.6×`-Elite-Scaling.
+    - **100 % Abdeckung:** Alle 13 Charaktere (`CharacterController`), alle 125+ Gegner & Bosse (`EnemyBase` inkl. `Sprite`,
+      `Sprite2D`, `WalkSprite` & Multi-Bike `GymSpinningKlasse`), Multi-Node-Bosse (`DerChefkochBoss/Kessel`, `DieAgoBoss/Tisch`,
+      `HrTribunal`) sowie Summons (`AllyDrone`, `AktenDaemonAlly`).
+  - **Dokumentation & Verifikation:** Architektur-/Recherche-Doku unter `docs/pixel_shadows_v0.4/SHADOW_ARCHITECTURE.md`,
+    3 Live-Vulkan-Screenshots in `docs/pixel_shadows_v0.4/shadow_*.png`, neue Testsuite `tests/vfx/test_pixel_shadows.tscn`
+    (`133 passed / 0 failed`), gesamt alle 14 Godot-Suiten **1.311 passed / 0 failed**.
 
 ### Changed
 

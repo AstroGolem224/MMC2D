@@ -57,6 +57,8 @@ func _ready() -> void:
 			start_max_hp += aktionaer.health_component.max_hp
 			aktionaer.health_component.health_changed.connect(_on_aktionaer_hp_changed)
 	add_to_group("boss")
+	if _tisch_sprite:
+		PixelShadow.attach_to_actor(self, _tisch_sprite)
 	if EventBus and start_max_hp > 0.0:
 		EventBus.boss_spawned.emit(self, start_max_hp, "DIE AGO")
 

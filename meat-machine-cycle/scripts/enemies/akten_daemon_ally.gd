@@ -64,6 +64,7 @@ func _build_visuals() -> void:
 	var stat_scale := _get_stat_scale()
 	_sprite.scale = Vector2(BASE_SCALE, BASE_SCALE) * stat_scale
 	add_child(_sprite)
+	PixelShadow.attach_to_actor(self, _sprite)
 
 
 func _build_aura() -> void:
