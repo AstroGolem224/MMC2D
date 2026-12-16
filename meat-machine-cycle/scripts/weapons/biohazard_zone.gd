@@ -11,6 +11,7 @@ var _elapsed: float = 0.0
 var _tick_timer: float = 0.0
 var _status_effect: StatusEffectData = null
 var _glow: Sprite2D = null
+var _visual_radius: float = 45.0
 
 
 func _ready() -> void:
@@ -20,7 +21,14 @@ func _ready() -> void:
 	collision_mask = 16
 	monitoring = true
 	_glow = get_node_or_null("Glow") as Sprite2D
+	if _glow:
+		_glow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_glow.modulate.a = 0.82
+	var col := get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if col and col.shape is CircleShape2D:
+		_visual_radius = (col.shape as CircleShape2D).radius
 	_spawn_ground_smoke()
+	queue_redraw()
 
 
 func _spawn_ground_smoke() -> void:
@@ -43,14 +51,27 @@ func setup(status: StatusEffectData) -> void:
 func _process(delta: float) -> void:
 	_elapsed += delta
 	_tick_timer += delta
+	var t := clampf(_elapsed / LIFETIME, 0.0, 1.0)
+	var fade := 1.0 if t < 0.65 else clampf((1.0 - t) / 0.35, 0.0, 1.0)
 	if _glow:
-		var t := _elapsed / LIFETIME
-		_glow.modulate.a = 0.5 * (1.0 - t)
+		var pulse := 0.92 + 0.08 * sin(_elapsed * 7.5)
+		_glow.modulate.a = 0.82 * fade * pulse
+	queue_redraw()
 	if _tick_timer >= TICK_INTERVAL:
 		_tick_timer = 0.0
 		_apply_tick()
 	if _elapsed >= LIFETIME:
 		queue_free()
+
+
+func _draw() -> void:
+	var t := clampf(_elapsed / LIFETIME, 0.0, 1.0)
+	var fade := 1.0 if t < 0.65 else clampf((1.0 - t) / 0.35, 0.0, 1.0)
+	var pulse := 0.85 + 0.15 * sin(_elapsed * 6.5)
+	var fill_col := Color(0.28, 0.95, 0.14, 0.16 * fade * pulse)
+	var ring_col := Color(0.55, 1.0, 0.22, 0.68 * fade * pulse)
+	draw_circle(Vector2.ZERO, _visual_radius, fill_col)
+	draw_arc(Vector2.ZERO, _visual_radius, 0.0, TAU, 36, ring_col, 2.0, false)
 
 
 func _apply_tick() -> void:
@@ -64,6 +85,7 @@ func _apply_tick() -> void:
 		if _status_effect and enemy.has_method("apply_status"):
 			enemy.apply_status(_status_effect, self)
 
+
 func apply_size_scale(sc: float) -> void:
 	if is_equal_approx(sc, 1.0):
 		return
@@ -73,8 +95,10 @@ func apply_size_scale(sc: float) -> void:
 			if col.shape is CircleShape2D:
 				col.shape = col.shape.duplicate()
 				(col.shape as CircleShape2D).radius *= sc
+				_visual_radius = (col.shape as CircleShape2D).radius
 			elif col.shape is RectangleShape2D:
 				col.shape = col.shape.duplicate()
 				(col.shape as RectangleShape2D).size *= sc
 		elif child is Sprite2D:
 			(child as Sprite2D).scale *= Vector2(sc, sc)
+	queue_redraw()

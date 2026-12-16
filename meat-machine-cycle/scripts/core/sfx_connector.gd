@@ -117,7 +117,7 @@ func _on_xp_collected(_value: int) -> void:
 
 
 func _on_healed(_amount: float) -> void:
-	SFX.play("pickup_health", -21.0)
+	SFX.play("pickup_health", -27.0)
 
 
 func _on_level_up(_new_level: int) -> void:

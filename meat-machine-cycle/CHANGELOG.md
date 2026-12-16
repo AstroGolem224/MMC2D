@@ -158,6 +158,41 @@ inklusive gebackener Böden, 3/4-Wände, gebackener Props und Live-Animationen f
   - Automatisierte Verifikation `tests/ui/test_pixel_menus.tscn` (`58 passed / 0 failed`), gesamt alle 10 Godot-Suiten
     **891 passed / 0 failed** + 3/3 `pytest`-Menü-Regressionschecks, plus 4 Live-Vulkan-Screenshots in
     `docs/pixel_menus_v0.4/`.
+- **Heil-SFX −50 %, sichtbare Biohazard-Spitter-Zone (alle Boden-AoEs auf Wrap-Maps) & Pixelart-Redesign für Shop, Charakter- und Biomauswahl:**
+  - **Heil-Sound um 50 % reduziert (`scripts/core/sfx_connector.gd`):** `SFX.play("pickup_health", -21.0)` auf
+    `-27.0 dB` (`-6.0 dB` = 50 % Amplitude) gesenkt.
+  - **Biohazard-Spitter-Zone & alle Boden-AoEs auf Wrap-Maps sichtbar (`scripts/rooms/wrap_map/wrap_map_renderer.gd`,
+    `scripts/weapons/biohazard_zone.gd`, `scripts/weapons/biohazard_spitter_projectile.gd`, `scripts/weapons/biohazard_puddle.gd`):**
+    - Root-Cause behoben: `WrapMapRenderer` setzte bisher `z_index = -100` (und `WrapMapAnimator` `+10`), wodurch der
+      Wrap-Boden sämtliche Boden-AoE-Zonen (`z_index = -4095`, z. B. `BiohazardZone`, `Gas9Cloud`, `MikrowelleZone`,
+      `PagerSlowZone`, `AcidPuddle`, `CoolingFluidZone`, `KantinePfuetze`, `PlTonerPuddle`) vollständig verdeckte.
+      `WrapMapRenderer` rendert nun absolut auf `z_index = -4096` (`z_as_relative = false`), `WrapMapAnimator` auf
+      relativem `0` — identisch zur kanonischen Boden-Ebene aller Legacy-Arenen.
+    - `BiohazardZone` nutzt nun `TEXTURE_FILTER_NEAREST` auf `hz_slime_pool.png`, startet mit `0.82` Alpha (volle
+      Sichtbarkeit über 65 % Laufzeit, sanfter Ausblend-Fade in den letzten 35 %) und zeichnet einen pulsierenden
+      Gift-Grenzring synchron zu `apply_size_scale()`.
+    - `BiohazardSpitterProjectile._despawn()` spawnt die sichtbare `BiohazardZone` + `Gas9Cloud` nun auch bei
+      Max-Range-Bodenaufschlag ohne vorherigen Gegner-/Wandtreffer.
+  - **3 neue Hi-Bit-Pixelart-Menüs im MEAT-CORP-Terminal-Stil (`PixelMenuStyle`, `TEXTURE_FILTER_NEAREST`,
+    `silkscreen_bold/regular` + `jetbrainsmono`, `assets/ui/pixel_menu/{shop,char_select,biome_select}_bg_pixel.png`):**
+    - **Corporate Benefits Unlock-Shop (`scenes/ui/unlock_shop.tscn`, `scripts/ui/unlock_shop_controller.gd`):**
+      Pixelart-Tresor-Hintergrund (`640×360`), zentriertes `panel_terminal`-Terminal mit Hazard-Strip, Amber-`MeatCoins`-Badge
+      (`coin_01.png`), 5 Fortschritts-Tabs (`BONI`, `WAFFEN`, `CHARAKTERE`, `ARTEFAKTE`, `LEISTUNGSPAKET`) inkl. `Q`/`E`-Wechsel
+      und `ESC`-Zurück, `84×84`-`NEAREST`-Icon-Rahmen, Tier-Pips, kompakte Buy/Refund/Owned-Pixel-Buttons (Single-Source-Preise
+      aus `MetaShopCatalog` unverändert).
+    - **Charakterauswahl (`scripts/ui/character_select_new_controller.gd`):**
+      MEAT-CORP-HR-Schleuse mit 3 beleuchteten Stahl-Podesten (animierte `NEAREST`-Walk-Sprites direkt auf den Podesten,
+      klickbare Seiten-Podeste, `<`/`>`-Pfeile, 13 klickbare Pips, `A`/`D`/`Space`/`Enter`/`ESC`) und rechter
+      Pixelart-Mitarbeiterakte (Passiv-Inset, symmetrisches 2×3-Stat-Grid inkl. `DODGE`, `86×86`-Startwaffen-Box,
+      eingerahmte `PERSONALNOTIZ`, HR-Freigabe-/Sperr-Banner, Debug-Panel erhalten).
+    - **Biomauswahl (`scripts/ui/biome_select_controller.gd`):**
+      MEAT-CORP-Lastenaufzugschacht mit 3 pixelgerahmten Etagen-Monitoren (`NEAREST` auf `assets/ui/levels/*.png`),
+      9 klickbaren Etagen-Pips (`01`–`09`), `A`/`D`/`Space`/`Enter`/`ESC` und rechtem Einsatz-Briefing (2×2-Taktik-Grid
+      mit Dauer, Gegnern, Sektor-Typ & Zugang, 5-Segment-Gefahrenbalken inkl. Klassifizierung für Biom 9,
+      `SCHICHT-PROTOKOLL` und aktiver Mitarbeiter-Ausweis mit Porträt).
+  - Automatisierte Verifikation `tests/ui/test_shop_char_biome_and_fixes.tscn` (`34 passed / 0 failed`), gesamt alle
+    12 Godot-Suiten **992 passed / 0 failed** + 10/10 `pytest`-Regressionschecks, plus 5 Live-Vulkan-Screenshots in
+    `docs/pixel_menus_v0.4/v2_*.png`.
 
 ### Changed
 

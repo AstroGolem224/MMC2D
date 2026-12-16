@@ -21,7 +21,8 @@ func setup_from_data(data: WrapMapData) -> void:
 		return
 	add_to_group("arena_floor")
 	add_to_group("wrap_map_renderer")
-	z_index = -100
+	z_as_relative = false
+	z_index = -4096
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 	_base_tex = _load_texture(map_data.base_texture_path)
@@ -73,11 +74,12 @@ func _build_tile_instance(origin: Vector2, ox: int, oy: int) -> void:
 	_tile_sprites.append(spr)
 
 	# 2) Baked-in live animations overlay (synchronized across all wrap copies)
+	#    Stays at z_index = 0 (world -4096) after base tiles so ground AoE zones (-4095) render cleanly above it.
 	if not map_data.animated_props.is_empty():
 		var anim := WrapMapAnimator.new()
 		anim.name = "Anim_%d_%d" % [ox, oy]
 		anim.position = origin
-		anim.z_index = 10  # Relative to renderer (-100) -> world z = -90 (below characters, above floor/props)
+		anim.z_index = 0
 		anim.setup(map_data.animated_props)
 		add_child(anim)
 		_animators.append(anim)

@@ -41,6 +41,8 @@ func setup(radius: float) -> void:
 				col.shape = col.shape.duplicate()
 				(col.shape as CircleShape2D).radius = radius
 	_glow = get_node_or_null("Glow") as Sprite2D
+	if _glow:
+		_glow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 func _on_body_entered(body: Node2D) -> void:

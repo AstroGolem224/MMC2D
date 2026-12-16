@@ -27,6 +27,7 @@ const TEX_BTN_DISABLED   := preload("res://assets/ui/pixel_menu/btn_disabled.png
 # Kanonische Palette (MMC2D v0.4 Pixelart-Cyberpunk, SWARM-UX-05 konform)
 const COL_VOID          := Color("#070a10")
 const COL_PAPER         := Color("#EEF4FA")
+const COL_STEEL         := Color("#B8C9D9")
 const COL_STEEL_DIM     := Color("#8DA2B6")
 const COL_AMBER         := Color("#FF8C00")
 const COL_AMBER_BRIGHT  := Color("#FFB84F")
