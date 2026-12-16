@@ -12,7 +12,7 @@
 [ext_resource type="Script" path="res://scripts/characters/states/dead.gd" id="10_dead"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="11_health"]
 [ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="12_hurtbox"]
-[ext_resource type="Texture2D" path="res://assets/characters/klaus/klaus_walk_15frames.png" id="13_klaus_sheet"]
+[ext_resource type="Texture2D" path="res://assets/characters/klaus/klaus_walk_7x3.png" id="13_klaus_sheet"]
 [ext_resource type="Script" path="res://scripts/characters/player_sprite.gd" id="14_player_sprite"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
@@ -43,14 +43,20 @@ aim_node = NodePath("AimDirection")
 shape = SubResource("RectangleShape2D_body")
 
 [node name="Sprite" type="Sprite2D" parent="."]
-scale = Vector2(0.40146, 0.40146)
+texture_filter = 1
+scale = Vector2(1, 1)
 texture = ExtResource("13_klaus_sheet")
-hframes = 4
-vframes = 4
+hframes = 7
+vframes = 3
 frame = 0
 script = ExtResource("14_player_sprite")
-fps = 12.0
-total_frames = 15
+fps = 10.0
+row_south = 0
+row_east = 1
+row_north = 2
+total_frames = 0
+has_idle_column = true
+faces_right = true
 
 [node name="StateMachine" type="Node" parent="."]
 script = ExtResource("4_sm")

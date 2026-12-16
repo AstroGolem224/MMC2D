@@ -295,6 +295,28 @@ inklusive gebackener Böden, 3/4-Wände, gebackener Props und Live-Animationen f
   - **Verifikation:** Neue Testsuite `tests/vfx/test_entity_proportions.tscn` (`47 passed / 0 failed`),
     `tests/vfx/test_pixel_shadows.tscn` (`133 passed / 0 failed` — alle Bodenschatten automatisch angepasst)
     sowie Vorher/Nachher-Lineup-Vergleichsbilder in `docs/entity_proportions_v0.4/`.
+- **Komplettes Redesign aller 13 spielbaren Charaktere (einheitlicher Hi-Bit-32-Bit-Cyberpunk-Stil, 3-Richtungs-Animationen & neue Porträts):**
+  - **Alle 13 Charaktere (`klaus`, `roxy`, `ingrid`, `carmen`, `sabine`, `kosta`, `robert`, `jurgen`, `null`, `unit_404`, `dr_fleisch`, `maxim`, `albune`):**
+    - Neue einheitliche **`7×3`-Spritesheets (`672×288 px`, native `96×96 px` Zellen, `Scale 1.0`, `TEXTURE_FILTER_NEAREST`)**
+      unter `assets/characters/<id>/<id>_walk_7x3.png`: **Row 0 = Süd (Front)**, **Row 1 = Ost (Rechts; West via `flip_h`)**,
+      **Row 2 = Nord (Rücken)** — jeweils **Col 0 = dedizierte Idle-Pose**, **Cols 1..6 = 6-Frame-Walk-Cycle** (bzw. bei **Maxim**
+      ein 6-Frame-Rollzyklus auf seinem motorisierten Cyberpunk-Bürostuhl mit drehender 5-Stern-Basis, Federung & pulsierenden Amber-Motor-LEDs).
+    - Neue passende **`128×128 px` Hi-Bit-Cyberpunk-Porträts** (`assets/characters/<id>/<id>_portrait_v2.png`) für HUD,
+      Charakterauswahl, Biomauswahl sowie Todes-/Victory-Screens.
+    - Alle 13 Szenen (`scenes/characters/*.tscn`) und `CharacterData`-Ressourcen (`resources/characters/*_data.tres`) auf native
+      `Scale 1.0`, `fps = 10.0`, `has_idle_column = true`, `faces_right = true` und `sprite_has_idle_col = true` umgestellt.
+  - **Engine & Pipeline (`scripts/characters/player_sprite.gd`, `scripts/core/character_data.gd`,
+    `scripts/ui/character_select_new_controller.gd`, `tools/build_character_sprite.py`):**
+    - `PlayerSprite` um `has_idle_column` (still = Col 0 Idle, Bewegung = reiner Walk-Loop über Cols 1..6 ohne Idle-Stottern)
+      und `faces_right` (`flip_h` nur bei West-Lauf) erweitert.
+    - `CharacterSelectNewController._frame_region()` loopt bei `sprite_has_idle_col = true` sauber Cols `1..6` auf dem Podest.
+    - Deterministisches Build- & QA-Tool `tools/build_character_sprite.py` (JPEG-sicheres Chroma-Keying, Multi-Pass- & 1-px-Native-Despill,
+      Speckel-Cleanup, outline-schützender Arena-Readability-Lift, exakter Fuß-Baseline-Lock `y=90`, Contact-Sheet- & GIF-Export).
+  - **Verifikation & Doku:** Neue Testsuite `tests/vfx/test_character_sprites_v2.tscn` (**654 passed / 0 failed** über alle 273 Zellen,
+    0 Magenta-Leak-Pixel, Fuß-Baseline, alle 4 Richtungen & Idle-Snap), gesamt **944 passed / 0 failed** über 6 Godot-Suites
+    (`test_character_sprites_v2`, `test_entity_proportions` `47/0`, `test_pixel_shadows` `133/0`, `test_shop_char_biome_and_fixes` `34/0`,
+    `test_remaining_menus` `66/0`, `test_character_portraits` `10/0`), plus Galerie, 13er-Lineup & 4 Live-1080p-Vulkan-Screenshots in
+    `docs/character_sprites_v0.4/`.
 
 ### Changed
 

@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="CharacterData" load_steps=3 format=3 uid="uid://robert_data_01"]
 
 [ext_resource type="Script" path="res://scripts/core/character_data.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/characters/robert/robert_portrait.png" id="2_portrait"]
+[ext_resource type="Texture2D" path="res://assets/characters/robert/robert_portrait_v2.png" id="2_portrait"]
 
 [resource]
 script = ExtResource("1_script")
@@ -26,9 +26,10 @@ is_unlocked = false
 scene_path = "res://scenes/characters/robert.tscn"
 passive_ability_id = "notfall_bremse"
 starting_weapon_id = "grease_gun"
-spritesheet_path = "res://assets/characters/robert/repairman_robert_spritesheet_2x3+2.png"
-card_sprite_path = "res://assets/characters/robert/robert.png"
-sprite_hframes = 3
+spritesheet_path = "res://assets/characters/robert/robert_walk_7x3.png"
+card_sprite_path = "res://assets/characters/robert/robert_portrait_v2.png"
+sprite_hframes = 7
 sprite_vframes = 3
-sprite_total_frames = 8
+sprite_total_frames = 0
+sprite_has_idle_col = true
 preferred_tags = [1, 4]

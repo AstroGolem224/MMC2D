@@ -38,6 +38,7 @@ class_name CharacterData
 @export var sprite_hframes: int = 6
 @export var sprite_vframes: int = 6
 @export var sprite_total_frames: int = 0  ## >0: non-directional sheet, cycle all frames
+@export var sprite_has_idle_col: bool = false  ## true: Col 0 = Idle, Cols 1..(hframes-1) = Walk loop
 @export var passive_damage_mult: float = 1.0
 @export var passive_luck: float = 0.0
 @export var passive_xp_mult: float = 1.0

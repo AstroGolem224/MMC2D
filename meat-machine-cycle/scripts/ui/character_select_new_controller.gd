@@ -898,11 +898,17 @@ func _frame_region(data: CharacterData, frame: int) -> Rect2:
 	var sheet: Texture2D = SPRITESHEETS.get(data.character_id)
 	var fw := float(sheet.get_width())  / float(data.sprite_hframes)
 	var fh := float(sheet.get_height()) / float(data.sprite_vframes)
-	var total := data.sprite_total_frames if data.sprite_total_frames > 0 else data.sprite_hframes
-	var f := frame % total
-	var col := f % data.sprite_hframes
-	@warning_ignore("integer_division")
-	var row := f / data.sprite_hframes
+	var col: int
+	var row: int
+	if data.sprite_total_frames == 0 and data.sprite_has_idle_col and data.sprite_hframes > 1:
+		col = 1 + (frame % (data.sprite_hframes - 1))
+		row = 0
+	else:
+		var total := data.sprite_total_frames if data.sprite_total_frames > 0 else data.sprite_hframes
+		var f := frame % total
+		col = f % data.sprite_hframes
+		@warning_ignore("integer_division")
+		row = f / data.sprite_hframes
 	var bb: Rect2i = _content_bbox.get(data.character_id, Rect2i(0, 0, int(fw), int(fh)))
 	return Rect2(col * fw + bb.position.x, row * fh + bb.position.y, bb.size.x, bb.size.y)
 

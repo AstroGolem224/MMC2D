@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="CharacterData" load_steps=3 format=3 uid="uid://jurgen_data_01"]
 
 [ext_resource type="Script" path="res://scripts/core/character_data.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/characters/jurgen/juergen_profile.png" id="2_portrait"]
+[ext_resource type="Texture2D" path="res://assets/characters/jurgen/jurgen_portrait_v2.png" id="2_portrait"]
 
 [resource]
 script = ExtResource("1_script")
@@ -26,9 +26,10 @@ is_unlocked = false
 scene_path = "res://scenes/characters/jurgen.tscn"
 passive_ability_id = "gebaeudemanagement"
 starting_weapon_id = "der_wischmopp"
-spritesheet_path = "res://assets/characters/jurgen/juergen_spritesheet5x5.png"
-card_sprite_path = "res://assets/characters/jurgen/juergen.png"
-sprite_hframes = 5
-sprite_vframes = 5
-sprite_total_frames = 25
+spritesheet_path = "res://assets/characters/jurgen/jurgen_walk_7x3.png"
+card_sprite_path = "res://assets/characters/jurgen/jurgen_portrait_v2.png"
+sprite_hframes = 7
+sprite_vframes = 3
+sprite_total_frames = 0
+sprite_has_idle_col = true
 preferred_tags = []

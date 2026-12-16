@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="CharacterData" load_steps=3 format=3 uid="uid://sabine_data_01"]
 
 [ext_resource type="Script" path="res://scripts/core/character_data.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/characters/sabine/sabine_profile.png" id="2_portrait"]
+[ext_resource type="Texture2D" path="res://assets/characters/sabine/sabine_portrait_v2.png" id="2_portrait"]
 
 [resource]
 script = ExtResource("1_script")
@@ -26,9 +26,10 @@ is_unlocked = false
 scene_path = "res://scenes/characters/sabine.tscn"
 passive_ability_id = "regulatorisch"
 starting_weapon_id = "der_locher"
-spritesheet_path = "res://assets/characters/sabine/sabine_comp_spriteheet14.png"
-card_sprite_path = "res://assets/characters/sabine/sabine_comp.png"
-sprite_hframes = 4
-sprite_vframes = 4
-sprite_total_frames = 14
+spritesheet_path = "res://assets/characters/sabine/sabine_walk_7x3.png"
+card_sprite_path = "res://assets/characters/sabine/sabine_portrait_v2.png"
+sprite_hframes = 7
+sprite_vframes = 3
+sprite_total_frames = 0
+sprite_has_idle_col = true
 preferred_tags = []

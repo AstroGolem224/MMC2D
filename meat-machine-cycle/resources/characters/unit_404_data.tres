@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="CharacterData" load_steps=3 format=3 uid="uid://dgjm8xpl1tve8"]
 
 [ext_resource type="Script" path="res://scripts/core/character_data.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/characters/unit_404/unit404_profile.png" id="2_portrait"]
+[ext_resource type="Texture2D" path="res://assets/characters/unit_404/unit_404_portrait_v2.png" id="2_portrait"]
 
 [resource]
 script = ExtResource("1_script")
@@ -26,9 +26,10 @@ is_unlocked = false
 scene_path = "res://scenes/characters/unit_404.tscn"
 passive_ability_id = "404_error"
 starting_weapon_id = "mikrowelle"
-spritesheet_path = "res://assets/characters/unit_404/unit_404_spritesheet28.png"
-card_sprite_path = "res://assets/characters/unit_404/unit_404.png"
-sprite_hframes = 6
-sprite_vframes = 5
-sprite_total_frames = 28
+spritesheet_path = "res://assets/characters/unit_404/unit_404_walk_7x3.png"
+card_sprite_path = "res://assets/characters/unit_404/unit_404_portrait_v2.png"
+sprite_hframes = 7
+sprite_vframes = 3
+sprite_total_frames = 0
+sprite_has_idle_col = true
 preferred_tags = []

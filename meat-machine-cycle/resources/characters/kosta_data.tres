@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="CharacterData" load_steps=3 format=3 uid="uid://kosta_data_01"]
 
 [ext_resource type="Script" path="res://scripts/core/character_data.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/characters/kosta/kosta_profile.png" id="2_portrait"]
+[ext_resource type="Texture2D" path="res://assets/characters/kosta/kosta_portrait_v2.png" id="2_portrait"]
 
 [resource]
 script = ExtResource("1_script")
@@ -26,9 +26,10 @@ is_unlocked = false
 scene_path = "res://scenes/characters/kosta.tscn"
 passive_ability_id = "praktikanten_glueck"
 starting_weapon_id = "spreadsheet"
-spritesheet_path = "res://assets/characters/kosta/kosta_der_praktikant_spritesheet15.png"
-card_sprite_path = "res://assets/characters/kosta/kosta_der_praktikant.png"
-sprite_hframes = 4
-sprite_vframes = 4
-sprite_total_frames = 15
+spritesheet_path = "res://assets/characters/kosta/kosta_walk_7x3.png"
+card_sprite_path = "res://assets/characters/kosta/kosta_portrait_v2.png"
+sprite_hframes = 7
+sprite_vframes = 3
+sprite_total_frames = 0
+sprite_has_idle_col = true
 preferred_tags = []
