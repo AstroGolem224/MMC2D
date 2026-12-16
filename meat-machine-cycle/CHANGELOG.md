@@ -225,6 +225,24 @@ inklusive gebackener Böden, 3/4-Wände, gebackener Props und Live-Animationen f
   - **Dokumentation & Verifikation:** Architektur-/Recherche-Doku unter `docs/pixel_shadows_v0.4/SHADOW_ARCHITECTURE.md`,
     3 Live-Vulkan-Screenshots in `docs/pixel_shadows_v0.4/shadow_*.png`, neue Testsuite `tests/vfx/test_pixel_shadows.tscn`
     (`133 passed / 0 failed`), gesamt alle 14 Godot-Suiten **1.311 passed / 0 failed**.
+- **Pixelart-Redesign für Todesscreen & Success/Victory-Screen + 9 biom-spezifische Hi-Bit-Pixelart-Grafiken:**
+  - **9 biom-spezifische `640×360` Hi-Bit-Pixelart-Backdrops (`assets/ui/pixel_menu/biome_results/biome_result_01_buero.png` ..
+    `09_cloud.png`):** Eigenes, rechts-fokussiertes Pixelart-Szenario für jede der 9 Etagen (Büro-Komplex, Server-Katakomben,
+    Penthouse-Etage, Die Kantine, Recycling-Anlage, FleshTek Labor, FleshTek Außenstelle, Firmenfitnessstudio, Die Cloud),
+    crisp `TEXTURE_FILTER_NEAREST` im exakten `menu_bg_pixel.png`-Stil.
+  - **Gemeinsames Dual-Mood-Atmosphäre-System (`scripts/ui/result_pixel_atmosphere.gd`):** Zentrale Biom-Backdrop-Registry
+    (`resolve_biome_index()`, `load_biome_backdrop()`, Charakter-Resolver) + `Reduced-Motion`-sichere Ergebnis-Atmosphäre
+    (Notbeleuchtungs-Wash, Crimson-Beacon, Funken & CRT-Glitch im Death-Modus; Amber/Cyan-Glanz & Daten-Funken im Victory-/Finale-Modus).
+  - **Todesscreen (`scripts/ui/death_screen_controller.gd`):** Vollständig auf `PixelMenuStyle` (9-Slice-Terminal,
+    Hazard-Strip, `silkscreen_bold` + `jetbrainsmono`, 16:9-Wrapper) umgestellt — 2×3 Post-Mortem-Stat-Karten inkl.
+    `NEW RECORD`-Badges & Damage-Stat, Fail-Forward `NEXT UNLOCK`-Leiste, `W`/`S`-Tastaturnavigation für Pixel-Buttons,
+    schwebende Mitarbeiter-/Sektor-Ausfallplakette mit Porträt und animierter Live-Flatline-EKG-Monitor.
+  - **Success-/Victory-Screen (`scripts/ui/victory_screen_controller.gd`):** Vollständig auf `PixelMenuStyle` umgestellt —
+    Leistungs-Stempel, strukturiertes Combat-Log mit Bestwerten & `★ REC`-Badges, Inter-Arena-Vorschau auf PUSS-Shop & nächste
+    Etage (veraltetes `VIC_BTN_NEXT`-Label in `loc.gd` in allen 5 Sprachen von `NEXT: EVENT ROOM` auf `WEITER: PUSS-SHOP` korrigiert),
+    Final-Charakter-Zitat, Sektor-Freigabe-Plakette und `PixelMenuStyle`-Abspann-Dialog (`ESC`-schließbar).
+  - **Verifikation:** Neue Testsuite `tests/ui/test_result_screens.tscn` (`85 passed / 0 failed`), plus 6 Live-Vulkan-Screenshots
+    & 9-Biom-Übersicht in `docs/result_screens_v0.4/res_*.png`.
 
 ### Changed
 

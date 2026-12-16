@@ -1,36 +1,36 @@
-## Victory Screen — Amber Cyberpunk "PERFORMANCE REVIEW COMPLETE"
-## Programmatisch gebaut (kein .tscn Layout noetig).
-## Modi: INTER_ARENA (Continue → PUSS-Shop → Next Arena) | FINAL (Continue → Credits).
-## GDD-Formel: floor((rooms×2) + (kills×0.3) + (bosses×15) + (biomes×25) + time_bonus + streak_bonus)
+## Victory / Success Screen — Pixelart-Terminal "PERFORMANCE REVIEW COMPLETE" (MMC2D v0.4).
+## Einheitlicher PixelMenuStyle ueber biom-spezifischem Hi-Bit-Pixelart-Backdrop
+## mit Sektor-Freigabe-Plakette, Leistungs-Stempel, Combat-Log & Bestwerten.
+## Modi: INTER_ARENA (Weiter -> PUSS-Shop -> Naechstes Biom, ohne Formular 27B/6) | FINAL (Abspann).
+## GDD-Formel: floor((rooms*2) + (kills*0.3) + (bosses*15) + (biomes*25) + time_bonus + streak_bonus)
 extends Control
 
-const FONT_BOLD := preload("res://assets/fonts/genos_bold.ttf")
-const FONT_REG  := preload("res://assets/fonts/genos_regular.ttf")
-const JETBRAINS := preload("res://assets/fonts/jetbrainsmono_regular.woff2")
-const ORBITRON  := preload("res://assets/fonts/orbitron_bold.woff2")
+const _DESIGN_W: float = 1920.0
+const _DESIGN_H: float = 1080.0
 
-const VOID       := Color("#050508")
-const CHARCOAL   := Color("#111118")
-const AMBER      := Color("#FF8C00")
-const AMBER_GLOW := Color("#FFB347")
-const TOXIC      := Color("#39FF14")
-const HAZARD     := Color(1.0, 0.168, 0.352)  # = UITheme.DANGER (SWARM-UX-05: ein kanonisches Danger-Rot)
-const SIGNAL_C   := Color("#00BFFF")
-const SMOKE      := Color("#666677")
-const PAPER      := Color("#E8E8D8")
-
-
+var _ui_root: Control = null
+var _biome_idx: int = 0
 var _is_final: bool = true
 var _meatcoins: int = 0
-var _stat_labels: Dictionary = {}  # key -> Label for record badges
+var _stat_labels: Dictionary = {}  # key -> Row Control for record badges
 var _old_kills: int = 0
 var _old_level: int = 0
 var _old_damage: float = 0.0
 var _old_time: float = 0.0
 var _old_endless: int = 0
+var _continue_btn: Button = null
 
 
 func _ready() -> void:
+	if SettingsManager:
+		SettingsManager.apply_menu_fps_cap()
+	if MMCFxOverlay and MMCFxOverlay.has_method("set_menu_mode"):
+		MMCFxOverlay.set_menu_mode(true)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	anchor_right = 1.0
+	anchor_bottom = 1.0
+
+	_biome_idx = ResultPixelAtmosphere.resolve_biome_index()
 	_is_final = true
 	if RunManager:
 		_is_final = RunManager.is_final_arena()
@@ -59,8 +59,8 @@ func _ready() -> void:
 		"streak": MetaProgression.boss_kill_streak if MetaProgression else 0,
 		"arena_index": RunManager.arena_index if RunManager else 0,
 	})
-	# Delta-Modell: angezeigt wird, was DIESER Screen tatsächlich auszahlt
-	# (Zuwachs gegenüber bereits gebuchten Biomen), nicht die kumulative Formel.
+	# Delta-Modell: angezeigt wird, was DIESER Screen tatsaechlich auszahlt
+	# (Zuwachs gegenueber bereits gebuchten Biomen), nicht die kumulative Formel.
 	if MetaProgression and RunManager:
 		_meatcoins = MetaProgression.book_run_reward(_reward, RunManager.run_id)
 	else:
@@ -82,102 +82,173 @@ func _ready() -> void:
 				_add_record_badge(_stat_labels[key])
 
 
+func _exit_tree() -> void:
+	if SettingsManager:
+		SettingsManager.restore_user_fps()
+	if MMCFxOverlay and MMCFxOverlay.has_method("set_menu_mode"):
+		MMCFxOverlay.set_menu_mode(false)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if has_node("CreditsConfirm") and event.is_action_pressed(&"ui_cancel"):
+		var dlg := get_node_or_null("CreditsConfirm")
+		if is_instance_valid(dlg):
+			dlg.queue_free()
+		if is_instance_valid(_continue_btn):
+			_continue_btn.grab_focus.call_deferred()
+		get_viewport().set_input_as_handled()
+
+
 func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, endless_waves: int) -> void:
-	# Background
-	var bg := ColorRect.new()
-	bg.color = VOID
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
+	var biome_meta := ResultPixelAtmosphere.get_biome_meta(_biome_idx)
+	var biome_floor: String = String(biome_meta.get("floor", "01"))
+	var biome_accent: Color = biome_meta.get("accent", PixelMenuStyle.COL_CYAN)
+	var biome_name: String = ResultPixelAtmosphere.get_biome_display_name(_biome_idx).to_upper()
+	var biome_sub: String = ResultPixelAtmosphere.get_biome_subtitle(_biome_idx)
+	var char_info := ResultPixelAtmosphere.resolve_character_info()
 
-	# Kein lokales Scanlines-Overlay: das ColorRect war ohne Shader nur ein weißer
-	# 10%-Schleier — CRT/Scanlines kommen global vom MMCFxOverlay-Autoload.
+	# 1) Letterbox-Untergrund
+	var letterbox := ColorRect.new()
+	letterbox.color = PixelMenuStyle.COL_VOID
+	letterbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	letterbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(letterbox)
 
-	# Top bar
-	var top_bar := Panel.new()
-	top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top_bar.offset_bottom = 56.0
-	var tb_s := StyleBoxFlat.new()
-	tb_s.bg_color = Color(VOID.r, VOID.g, VOID.b, 0.9)
-	tb_s.border_color = AMBER
-	tb_s.border_width_bottom = 2
-	tb_s.set_corner_radius_all(0)
-	top_bar.add_theme_stylebox_override("panel", tb_s)
-	add_child(top_bar)
+	# 2) Biom-spezifischer Hi-Bit-Pixelart-Backdrop (640x360 NEAREST)
+	# Kein lokales Scanlines-ColorRect — globales Postprocess-Stack kommt vom MMCFxOverlay.
+	var bg_tex := TextureRect.new()
+	bg_tex.name = "BiomeBackdrop"
+	bg_tex.texture = ResultPixelAtmosphere.load_biome_backdrop(_biome_idx)
+	bg_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bg_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg_tex)
 
-	var tb_lbl := _lbl("MEAT MACHINE CYCLE", 24, AMBER)
-	tb_lbl.add_theme_font_override("font", ORBITRON)
-	tb_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tb_lbl.offset_left = 24
-	tb_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	top_bar.add_child(tb_lbl)
+	# 3) Dual-Mood Pixelart-Atmosphaere (Warm Amber/Cyan Triumph-Glanz & Daten-Funken)
+	var atmo := ResultPixelAtmosphere.new()
+	atmo.name = "ResultAtmosphere"
+	atmo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	atmo.setup(
+		ResultPixelAtmosphere.Mode.FINAL_VICTORY if _is_final else ResultPixelAtmosphere.Mode.VICTORY,
+		biome_accent
+	)
+	add_child(atmo)
 
-	# Main content
-	var scroll := ScrollContainer.new()
-	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroll.offset_top = 64; scroll.offset_bottom = -48
-	scroll.offset_left = 40; scroll.offset_right = -40
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
+	# 4) 16:9 Aspect-Ratio-Wrapper fuer alle Pixel-UI-Elemente
+	var aspect := AspectRatioContainer.new()
+	aspect.name = "AspectWrapper"
+	aspect.ratio = _DESIGN_W / _DESIGN_H
+	aspect.stretch_mode = AspectRatioContainer.STRETCH_FIT
+	aspect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(aspect)
 
-	var content := VBoxContainer.new()
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 24)
-	scroll.add_child(content)
+	_ui_root = Control.new()
+	_ui_root.name = "UIRoot"
+	_ui_root.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_ui_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ui_root.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	aspect.add_child(_ui_root)
 
-	# Header
-	var header := _lbl(Loc.t("VIC_PERF_HEADER"), 32, AMBER_GLOW)
-	header.add_theme_font_override("font", FONT_BOLD)
-	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	content.add_child(header)
+	# ── Kopfzeile (Top Badge Bar) ──
+	var top_bar := PanelContainer.new()
+	top_bar.name = "TopHeaderBar"
+	top_bar.anchor_left = 0.028; top_bar.anchor_right = 0.972
+	top_bar.anchor_top = 0.024; top_bar.anchor_bottom = 0.090
+	top_bar.add_theme_stylebox_override("panel", PixelMenuStyle.make_badge_panel(true, 28.0, 22.0, 10.0))
+	_ui_root.add_child(top_bar)
 
-	var session_id := _lbl("SESSION_ID: 882-MM-CYCLE-PROD // TIMESTAMP: %02d:%02d" % [mins, secs], 12, SMOKE)
-	session_id.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	content.add_child(session_id)
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 18)
+	top_bar.add_child(top_row)
 
-	# Stats panel
-	var stats_panel := Panel.new()
-	stats_panel.custom_minimum_size = Vector2(0, 380)
-	var sp_s := StyleBoxFlat.new()
-	sp_s.bg_color = CHARCOAL
-	sp_s.border_color = AMBER
-	sp_s.set_border_width_all(2)
-	sp_s.set_corner_radius_all(0)
-	sp_s.content_margin_left = 0; sp_s.content_margin_right = 0
-	stats_panel.add_theme_stylebox_override("panel", sp_s)
-	content.add_child(stats_panel)
+	var top_brand_txt := "// MEAT CORP · ZYKLUS ABGESCHLOSSEN //" if _is_final else "// MEAT CORP · LEISTUNGSPRUEFUNG //"
+	var top_brand := _lbl(top_brand_txt, 18, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD)
+	top_brand.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	top_row.add_child(top_brand)
 
-	# Stats header
-	var sh := Panel.new()
-	sh.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	sh.offset_bottom = 40
-	var sh_s := StyleBoxFlat.new()
-	sh_s.bg_color = Color(AMBER.r, AMBER.g, AMBER.b, 0.1)
-	sh_s.border_color = AMBER
-	sh_s.border_width_bottom = 1
-	sh_s.set_corner_radius_all(0)
-	sh.add_theme_stylebox_override("panel", sh_s)
-	stats_panel.add_child(sh)
+	var top_sector := _lbl("ETAGE %s · %s" % [biome_floor, biome_name], 16, PixelMenuStyle.COL_CYAN, PixelMenuStyle.FONT_PIXEL)
+	top_sector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_sector.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	top_row.add_child(top_sector)
 
-	var sh_lbl := _lbl(Loc.t("VIC_DATA_HEADER"), 14, AMBER)
-	sh_lbl.add_theme_font_override("font", FONT_BOLD)
-	sh_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	sh_lbl.offset_left = 24
-	sh_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	sh.add_child(sh_lbl)
+	var top_sess := _lbl("SESSION 882-MMC // [%02d:%02d]" % [mins, secs], 15, PixelMenuStyle.COL_GREEN_BRIGHT, PixelMenuStyle.FONT_MONO)
+	top_sess.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	top_row.add_child(top_sess)
 
-	var sh_time := _lbl("[%02d:%02d]" % [mins, secs], 12, AMBER)
-	sh_time.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	sh_time.offset_right = -24
-	sh_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	sh_time.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	sh.add_child(sh_time)
+	# ── Linkes Haupt-Terminal-Panel (~51% Breite, rechts bleibt das Biom-Artwork frei!) ──
+	var term := PanelContainer.new()
+	term.name = "VictoryTerminalPanel"
+	term.anchor_left = 0.028; term.anchor_right = 0.545
+	term.anchor_top = 0.108; term.anchor_bottom = 0.918
+	term.add_theme_stylebox_override("panel", PixelMenuStyle.make_terminal_panel(30.0, 26.0))
+	_ui_root.add_child(term)
 
-	# Stats rows
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 14)
+	term.add_child(tv)
+
+	tv.add_child(PixelMenuStyle.make_hazard_bar(12.0))
+
+	# Data Log Tag Row
+	var tag_row := HBoxContainer.new()
+	tag_row.add_theme_constant_override("separation", 10)
+	tv.add_child(tag_row)
+
+	var sh_lbl := _lbl("// %s //" % Loc.t("VIC_DATA_HEADER"), 15, PixelMenuStyle.COL_CYAN, PixelMenuStyle.FONT_PIXEL_BOLD)
+	sh_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tag_row.add_child(sh_lbl)
+
+	tag_row.add_child(_lbl("[%02d:%02d]" % [mins, secs], 15, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_MONO))
+
+	# Hero Title: PERFORMANCE REVIEW COMPLETE
+	var header := _lbl(Loc.t("VIC_PERF_HEADER"), 28, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD)
+	header.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	header.add_theme_constant_override("outline_size", 4)
+	header.add_theme_color_override("font_outline_color", Color(0.015, 0.02, 0.035, 0.95))
+	tv.add_child(header)
+
+	# Grade Stamp Banner
+	var grade_text := Loc.t("VIC_GRADE_A") if kills > 100 else (Loc.t("VIC_GRADE_B") if kills > 30 else Loc.t("VIC_GRADE_C"))
+	var grade_color := PixelMenuStyle.COL_AMBER_BRIGHT if kills > 100 else (PixelMenuStyle.COL_GREEN_BRIGHT if kills > 30 else PixelMenuStyle.COL_DANGER_SOFT)
+	var grade_box := PanelContainer.new()
+	var gsb := StyleBoxFlat.new()
+	gsb.bg_color = Color(grade_color.r * 0.14, grade_color.g * 0.14, grade_color.b * 0.14, 0.92)
+	gsb.border_color = grade_color
+	gsb.border_width_left = 4
+	gsb.border_width_top = 1
+	gsb.border_width_right = 1
+	gsb.border_width_bottom = 1
+	gsb.content_margin_left = 16.0; gsb.content_margin_right = 16.0
+	gsb.content_margin_top = 10.0; gsb.content_margin_bottom = 10.0
+	grade_box.add_theme_stylebox_override("panel", gsb)
+	tv.add_child(grade_box)
+
+	var grade_row := HBoxContainer.new()
+	grade_row.add_theme_constant_override("separation", 10)
+	grade_box.add_child(grade_row)
+
+	var grade_tag := _lbl("BEWERTUNG:", 15, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO)
+	grade_tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	grade_row.add_child(grade_tag)
+
+	var grade := _lbl(grade_text, 22, grade_color, PixelMenuStyle.FONT_PIXEL_BOLD)
+	grade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grade.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	grade_row.add_child(grade)
+
+	# Combat Stats Inset Panel
+	var stats_box := PanelContainer.new()
+	stats_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stats_box.add_theme_stylebox_override("panel", PixelMenuStyle.make_inset_panel(24.0, 20.0))
+	tv.add_child(stats_box)
+
 	var rows_vbox := VBoxContainer.new()
-	rows_vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	rows_vbox.offset_top = 44
-	rows_vbox.add_theme_constant_override("separation", 0)
-	stats_panel.add_child(rows_vbox)
+	rows_vbox.add_theme_constant_override("separation", 4)
+	rows_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stats_box.add_child(rows_vbox)
 
 	var pb_kills := ("pb: %d" % _old_kills) if _old_kills > 0 else ""
 	@warning_ignore("integer_division")
@@ -185,29 +256,38 @@ func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, endl
 	var pb_dmg  := ("pb: %d" % int(_old_damage)) if _old_damage > 0.0 else ""
 	var pb_lvl  := ("pb: %d" % _old_level) if _old_level > 1 else ""
 	var pb_end  := ("pb: %d" % _old_endless) if _old_endless > 0 else ""
-	_add_stat(rows_vbox, Loc.t("VIC_STAT_KILLS"), "%d" % kills, PAPER, "kills", pb_kills)
-	_add_stat(rows_vbox, Loc.t("VIC_STAT_DURATION"), "%d:%02d" % [mins, secs], PAPER, "time", pb_time)
-	_add_stat(rows_vbox, Loc.t("VIC_STAT_DAMAGE"), "%d" % int(damage), PAPER, "damage", pb_dmg)
-	_add_stat(rows_vbox, Loc.t("VIC_STAT_CREDITS"), "%d MC" % _meatcoins, TOXIC, "")
-	_add_stat(rows_vbox, Loc.t("VIC_STAT_LEVEL"), "%d" % level, PAPER, "level", pb_lvl)
+	_add_stat(rows_vbox, Loc.t("VIC_STAT_KILLS"), "%d" % kills, PixelMenuStyle.COL_PAPER, "kills", pb_kills)
+	_add_stat(rows_vbox, Loc.t("VIC_STAT_DURATION"), "%d:%02d" % [mins, secs], PixelMenuStyle.COL_PAPER, "time", pb_time)
+	_add_stat(rows_vbox, Loc.t("VIC_STAT_DAMAGE"), "%d" % int(damage), PixelMenuStyle.COL_PAPER, "damage", pb_dmg)
+	_add_stat(rows_vbox, Loc.t("VIC_STAT_CREDITS"), "+%d MC" % _meatcoins, PixelMenuStyle.COL_GREEN_BRIGHT, "")
+	_add_stat(rows_vbox, Loc.t("VIC_STAT_LEVEL"), "%d" % level, PixelMenuStyle.COL_AMBER_BRIGHT, "level", pb_lvl)
 	if endless_waves > 0:
-		_add_stat(rows_vbox, Loc.t("VIC_STAT_ENDLESS"), "%d" % endless_waves, Color(1.0, 0.5, 0.0), "endless", pb_end)
+		_add_stat(rows_vbox, Loc.t("VIC_STAT_ENDLESS"), "%d" % endless_waves, PixelMenuStyle.COL_AMBER, "endless", pb_end)
 
-	# Grade + arena label
-	var grade_text := Loc.t("VIC_GRADE_A") if kills > 100 else (Loc.t("VIC_GRADE_B") if kills > 30 else Loc.t("VIC_GRADE_C"))
-	var grade_color := AMBER_GLOW if kills > 100 else (PAPER if kills > 30 else HAZARD)
-	var grade := _lbl(grade_text, 36, grade_color)
-	grade.add_theme_font_override("font", FONT_BOLD)
-	grade.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	content.add_child(grade)
-
-	# Arena label (inter-arena mode)
+	# Inter-Arena: Naechste Station (PUSS-Shop -> Naechstes Biom)
 	if not _is_final and RunManager:
-		var arena_lbl := _lbl(Loc.t("VIC_NEXT_STATION") + " " + _get_next_arena_name(), 18, SIGNAL_C)
-		arena_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		content.add_child(arena_lbl)
+		var next_box := PanelContainer.new()
+		var nsb := StyleBoxFlat.new()
+		nsb.bg_color = Color(0.036, 0.068, 0.112, 0.92)
+		nsb.border_color = PixelMenuStyle.COL_CYAN
+		nsb.border_width_left = 4
+		nsb.border_width_top = 1
+		nsb.border_width_right = 1
+		nsb.border_width_bottom = 1
+		nsb.content_margin_left = 16.0; nsb.content_margin_right = 16.0
+		nsb.content_margin_top = 10.0; nsb.content_margin_bottom = 10.0
+		next_box.add_theme_stylebox_override("panel", nsb)
+		tv.add_child(next_box)
 
-	# Final quote
+		var nv := VBoxContainer.new()
+		nv.add_theme_constant_override("separation", 4)
+		next_box.add_child(nv)
+
+		var next_name := _get_next_arena_name().to_upper()
+		nv.add_child(_lbl("%s  %s" % [Loc.t("VIC_NEXT_STATION").to_upper(), next_name], 16, PixelMenuStyle.COL_CYAN_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD))
+		nv.add_child(_lbl("▸ ZWISCHENSTOPP: PUSS-MATERIALAUSGABE (SCRAP AUSGEBEN / WAFFE TAUSCHEN)", 14, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO))
+
+	# Finale: Charakter-Zitat
 	if _is_final and RunManager:
 		var char_id := RunManager.selected_character_id
 		var quote_key := "QUOTE_" + str(char_id).strip_edges().to_upper()
@@ -215,110 +295,178 @@ func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, endl
 		if quote == quote_key:
 			quote = ""
 		if not quote.is_empty():
-			var q_lbl := _lbl('"' + quote + '"', 18, SIGNAL_C)
-			q_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			var q_box := PanelContainer.new()
+			var qsb := StyleBoxFlat.new()
+			qsb.bg_color = Color(0.045, 0.062, 0.095, 0.92)
+			qsb.border_color = PixelMenuStyle.COL_AMBER
+			qsb.border_width_left = 4
+			qsb.border_width_top = 1
+			qsb.border_width_right = 1
+			qsb.border_width_bottom = 1
+			qsb.content_margin_left = 16.0; qsb.content_margin_right = 16.0
+			qsb.content_margin_top = 10.0; qsb.content_margin_bottom = 10.0
+			q_box.add_theme_stylebox_override("panel", qsb)
+			tv.add_child(q_box)
+
+			var q_lbl := _lbl('"%s"' % quote, 16, PixelMenuStyle.COL_CYAN_BRIGHT, PixelMenuStyle.FONT_MONO)
 			q_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			content.add_child(q_lbl)
+			q_box.add_child(q_lbl)
 
-	# Continue button
-	var btn_center := HBoxContainer.new()
-	btn_center.alignment = BoxContainer.ALIGNMENT_CENTER
-	content.add_child(btn_center)
+	# Continue Button (PixelMenuStyle)
+	_continue_btn = Button.new()
+	_continue_btn.name = "ContinueButton"
+	_continue_btn.text = "ABSPANN" if _is_final else Loc.t("VIC_BTN_NEXT")
+	PixelMenuStyle.apply_pixel_button(_continue_btn, &"amber", 22, 66.0)
+	_continue_btn.pressed.connect(_on_continue_pressed)
+	tv.add_child(_continue_btn)
+	_continue_btn.grab_focus.call_deferred()
 
-	var continue_btn := Button.new()
-	continue_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	continue_btn.text = "ABSPANN" if _is_final else Loc.t("VIC_BTN_NEXT")
-	continue_btn.add_theme_font_override("font", FONT_BOLD)
-	continue_btn.add_theme_font_size_override("font_size", 24)
-	continue_btn.custom_minimum_size = Vector2(300, 56)
-	var btn_s := StyleBoxFlat.new()
-	btn_s.bg_color = AMBER
-	btn_s.set_corner_radius_all(0)
-	btn_s.content_margin_left = 32; btn_s.content_margin_right = 32
-	btn_s.content_margin_top = 12; btn_s.content_margin_bottom = 12
-	continue_btn.add_theme_stylebox_override("normal", btn_s)
-	var btn_h := btn_s.duplicate() as StyleBoxFlat
-	btn_h.bg_color = AMBER_GLOW
-	continue_btn.add_theme_stylebox_override("hover", btn_h)
-	continue_btn.add_theme_color_override("font_color", VOID)
-	continue_btn.add_theme_color_override("font_hover_color", VOID)
-	continue_btn.pressed.connect(_on_continue_pressed)
-	btn_center.add_child(continue_btn)
-	continue_btn.grab_focus.call_deferred()
+	# ── Rechte Seite: Offene Biom-Buehne + schwebende Sektor-Freigabe ──
+	# 1) Oben rechts: Mitarbeiter & Etagen-Freigabe-Plakette
+	var plaque := PanelContainer.new()
+	plaque.name = "SectorClearedPlaque"
+	plaque.anchor_left = 0.625; plaque.anchor_right = 0.972
+	plaque.anchor_top = 0.108; plaque.anchor_bottom = 0.252
+	plaque.add_theme_stylebox_override("panel", PixelMenuStyle.make_inset_panel(24.0, 22.0))
+	_ui_root.add_child(plaque)
 
-	# Footer
-	var footer := Panel.new()
-	footer.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	footer.offset_top = -44.0
-	var ft_s := StyleBoxFlat.new()
-	ft_s.bg_color = Color(VOID.r, VOID.g, VOID.b, 0.9)
-	ft_s.border_color = AMBER
-	ft_s.border_width_top = 2
-	ft_s.set_corner_radius_all(0)
-	footer.add_theme_stylebox_override("panel", ft_s)
-	add_child(footer)
+	var prow := HBoxContainer.new()
+	prow.add_theme_constant_override("separation", 16)
+	plaque.add_child(prow)
 
-	var ft_lbl := _lbl("ERR_MOTIVATION_NOT_FOUND // OVERTIME_LIMIT_EXCEEDED", 10, TOXIC)
-	ft_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	ft_lbl.offset_left = 16
+	var char_portrait: Texture2D = char_info.get("portrait", null)
+	if char_portrait != null:
+		var p_frame := PanelContainer.new()
+		p_frame.custom_minimum_size = Vector2(78, 78)
+		p_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var pfb := StyleBoxFlat.new()
+		pfb.bg_color = Color(0.025, 0.04, 0.07, 1.0)
+		pfb.border_color = PixelMenuStyle.COL_AMBER_BRIGHT if _is_final else PixelMenuStyle.COL_CYAN
+		pfb.set_border_width_all(2)
+		pfb.content_margin_left = 3; pfb.content_margin_right = 3
+		pfb.content_margin_top = 3; pfb.content_margin_bottom = 3
+		p_frame.add_theme_stylebox_override("panel", pfb)
+		prow.add_child(p_frame)
+
+		var ptr := TextureRect.new()
+		ptr.texture = char_portrait
+		ptr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ptr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ptr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		p_frame.add_child(ptr)
+
+	var pcol := VBoxContainer.new()
+	pcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pcol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pcol.add_theme_constant_override("separation", 5)
+	prow.add_child(pcol)
+
+	var clear_tag := "// KAMPAGNE ABGESCHLOSSEN //" if _is_final else "// ETAGE GESAEUBERT //"
+	var clear_col := PixelMenuStyle.COL_AMBER_BRIGHT if _is_final else PixelMenuStyle.COL_GREEN_BRIGHT
+	pcol.add_child(_lbl(clear_tag, 14, clear_col, PixelMenuStyle.FONT_PIXEL_BOLD))
+	pcol.add_child(_lbl(String(char_info.get("name", "KLAUS")), 22, PixelMenuStyle.COL_PAPER, PixelMenuStyle.FONT_PIXEL_BOLD))
+	var sec_line := "ETAGE %s · %s" % [biome_floor, biome_name]
+	if not biome_sub.is_empty():
+		sec_line += " — " + biome_sub
+	var sec_lbl := _lbl(sec_line, 13, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO)
+	sec_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pcol.add_child(sec_lbl)
+
+	# 2) Unten rechts: Corporate Freigabe-Telemetrie
+	var telem := PanelContainer.new()
+	telem.name = "ClearanceTelemetry"
+	telem.anchor_left = 0.640; telem.anchor_right = 0.972
+	telem.anchor_top = 0.768; telem.anchor_bottom = 0.918
+	telem.add_theme_stylebox_override("panel", PixelMenuStyle.make_inset_panel(24.0, 20.0))
+	_ui_root.add_child(telem)
+
+	var tlv := VBoxContainer.new()
+	tlv.add_theme_constant_override("separation", 7)
+	tlv.alignment = BoxContainer.ALIGNMENT_CENTER
+	telem.add_child(tlv)
+
+	tlv.add_child(_lbl("// SEKTOR-PROTOKOLL //", 14, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD))
+	var elev_txt := "AUFZUG: DACHGESCHOSS ERREICHT" if _is_final else "AUFZUG: FREIGEGEBEN → PUSS-SHOP"
+	tlv.add_child(_lbl("● COMPLIANCE: 100%  ·  QUOTA: ERFUELLT", 14, PixelMenuStyle.COL_GREEN_BRIGHT, PixelMenuStyle.FONT_MONO))
+	tlv.add_child(_lbl("▸ %s" % elev_txt, 14, PixelMenuStyle.COL_CYAN_BRIGHT, PixelMenuStyle.FONT_MONO))
+
+	# ── Fusszeile ──
+	var foot := PanelContainer.new()
+	foot.name = "FooterBar"
+	foot.anchor_left = 0.028; foot.anchor_right = 0.972
+	foot.anchor_top = 0.934; foot.anchor_bottom = 0.980
+	var fsb := StyleBoxFlat.new()
+	fsb.bg_color = Color(0.025, 0.036, 0.055, 0.94)
+	fsb.border_color = Color(PixelMenuStyle.COL_AMBER.r, PixelMenuStyle.COL_AMBER.g, PixelMenuStyle.COL_AMBER.b, 0.62)
+	fsb.border_width_top = 2
+	fsb.content_margin_left = 16.0; fsb.content_margin_right = 16.0
+	fsb.content_margin_top = 6.0; fsb.content_margin_bottom = 6.0
+	foot.add_theme_stylebox_override("panel", fsb)
+	_ui_root.add_child(foot)
+
+	var frow := HBoxContainer.new()
+	frow.add_theme_constant_override("separation", 18)
+	foot.add_child(frow)
+
+	var ft_lbl := _lbl("ERR_MOTIVATION_NOT_FOUND // OVERTIME_LIMIT_EXCEEDED", 13, PixelMenuStyle.COL_GREEN, PixelMenuStyle.FONT_MONO)
+	ft_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ft_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	footer.add_child(ft_lbl)
+	frow.add_child(ft_lbl)
+
+	var nav_hint := _lbl("[SPACE / ENTER] WEITER", 13, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO)
+	nav_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	frow.add_child(nav_hint)
 
 
 func _add_stat(vbox: VBoxContainer, label_text: String, value_text: String, value_color: Color, record_key: String, prev_best_text: String = "") -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
-	row.custom_minimum_size = Vector2(0, 48)
+	row.custom_minimum_size = Vector2(0, 46)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
-	var lbl := _lbl(label_text, 14, SMOKE)
+	var lbl := _lbl(label_text, 16, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO)
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(lbl)
 
 	if prev_best_text != "":
-		var pb := _lbl(prev_best_text, 11, Color(SMOKE.r, SMOKE.g, SMOKE.b, 0.65))
+		var pb := _lbl(prev_best_text, 14, PixelMenuStyle.COL_STEEL_DIM, PixelMenuStyle.FONT_MONO)
 		pb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(pb)
 
-	var val := _lbl(value_text, 22, value_color)
-	val.add_theme_font_override("font", FONT_BOLD)
+	var val := _lbl(value_text, 24, value_color, PixelMenuStyle.FONT_PIXEL_BOLD)
 	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	val.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(val)
 
-	# Separator line
-	var sep := ColorRect.new()
-	sep.color = Color(AMBER.r, AMBER.g, AMBER.b, 0.12)
-	sep.custom_minimum_size = Vector2(0, 1)
-
 	vbox.add_child(row)
-	vbox.add_child(sep)
+	vbox.add_child(PixelMenuStyle.make_pixel_divider(Color(PixelMenuStyle.COL_CYAN.r, PixelMenuStyle.COL_CYAN.g, PixelMenuStyle.COL_CYAN.b, 0.16)))
 
 	if record_key != "":
 		_stat_labels[record_key] = row
 
 
 func _add_record_badge(row: Node) -> void:
-	var badge := _lbl("REC", 12, SIGNAL_C)
-	badge.add_theme_font_override("font", FONT_BOLD)
+	var badge := _lbl("★ REC", 14, PixelMenuStyle.COL_CYAN, PixelMenuStyle.FONT_PIXEL_BOLD)
 	badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(badge)
 
 
-func _lbl(text: String, font_size: int, col: Color) -> Label:
+func _lbl(text: String, font_size: int, col: Color, font_res: Font = null) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_override("font", JETBRAINS)
+	l.add_theme_font_override("font", font_res if font_res != null else PixelMenuStyle.FONT_MONO)
 	l.add_theme_font_size_override("font_size", font_size)
 	l.add_theme_color_override("font_color", col)
 	return l
 
 
 func _get_next_arena_name() -> String:
-	if not RunManager: return "unknown zone"
+	if not RunManager:
+		return "unknown zone"
 	var next_idx := RunManager.arena_index + 1
 	if next_idx < RunManager.ARENA_NAMES.size():
-		return RunManager.ARENA_NAMES[next_idx].to_lower()
+		return RunManager.ARENA_NAMES[next_idx]
 	return "unknown zone"
 
 
@@ -328,50 +476,44 @@ func _on_continue_pressed() -> void:
 		# Finale: Sicherheitsabfrage, dann Abspann. ESC im Abspann -> Menue (wie gehabt).
 		_show_credits_confirm()
 	else:
-		if RunManager: RunManager.advance_arena()
+		if RunManager:
+			RunManager.advance_arena()
 		get_tree().change_scene_to_file("res://scenes/ui/post_biome_selection.tscn")
 
 
-## Sicherheitsabfrage vor dem Abspann (nur Finale). Modaler Overlay ueber dem Screen.
+## Sicherheitsabfrage vor dem Abspann (nur Finale). Modaler PixelMenuStyle-Overlay.
 func _show_credits_confirm() -> void:
 	if has_node("CreditsConfirm"):
 		return
 	var overlay := ColorRect.new()
 	overlay.name = "CreditsConfirm"
-	overlay.color = Color(0.0, 0.0, 0.0, 0.8)
+	overlay.color = Color(0.015, 0.022, 0.036, 0.84)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(overlay)
 
-	var panel := Panel.new()
+	var panel := PanelContainer.new()
+	panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	panel.offset_left = -270.0; panel.offset_right = 270.0
-	panel.offset_top = -130.0; panel.offset_bottom = 130.0
-	var ps := StyleBoxFlat.new()
-	ps.bg_color = CHARCOAL
-	ps.border_color = AMBER
-	ps.set_border_width_all(2)
-	ps.set_corner_radius_all(0)
-	panel.add_theme_stylebox_override("panel", ps)
+	panel.offset_left = -350.0; panel.offset_right = 350.0
+	panel.offset_top = -175.0; panel.offset_bottom = 175.0
+	panel.add_theme_stylebox_override("panel", PixelMenuStyle.make_terminal_panel(32.0, 26.0))
 	overlay.add_child(panel)
 
 	var vb := VBoxContainer.new()
-	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vb.offset_left = 28.0; vb.offset_right = -28.0
-	vb.offset_top = 26.0; vb.offset_bottom = -26.0
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_theme_constant_override("separation", 18)
 	panel.add_child(vb)
 
-	var title := _lbl("ZYKLUS ABGESCHLOSSEN", 24, AMBER_GLOW)
-	title.add_theme_font_override("font", FONT_BOLD)
+	vb.add_child(PixelMenuStyle.make_hazard_bar(12.0))
+
+	var title := _lbl("ZYKLUS ABGESCHLOSSEN", 24, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(title)
 
-	var msg := _lbl("Abspann ansehen? Danach geht es ueber ESC zurueck ins Hauptmenue.", 15, PAPER)
+	var msg := _lbl("Abspann ansehen? Danach geht es ueber ESC zurueck ins Hauptmenue.", 16, PixelMenuStyle.COL_PAPER, PixelMenuStyle.FONT_MONO)
 	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	msg.custom_minimum_size = Vector2(480.0, 0.0)
 	vb.add_child(msg)
 
 	var row := HBoxContainer.new()
@@ -379,43 +521,34 @@ func _show_credits_confirm() -> void:
 	row.add_theme_constant_override("separation", 20)
 	vb.add_child(row)
 
-	var yes := _make_confirm_button("ABSPANN ANSEHEN", AMBER)
+	var yes := Button.new()
+	yes.text = "ABSPANN ANSEHEN"
+	yes.custom_minimum_size = Vector2(280.0, 56.0)
+	PixelMenuStyle.apply_pixel_button(yes, &"amber", 16, 56.0)
 	yes.pressed.connect(func() -> void:
 		if SFX: SFX.play("menu_select", -5.0)
 		overlay.queue_free()
 		_show_credits())
 	row.add_child(yes)
 
-	var no := _make_confirm_button("ZURUECK", SMOKE)
+	var no := Button.new()
+	no.text = "ZURUECK"
+	no.custom_minimum_size = Vector2(190.0, 56.0)
+	PixelMenuStyle.apply_pixel_button(no, &"cyan", 16, 56.0)
 	no.pressed.connect(func() -> void:
 		if SFX: SFX.play("menu_select", -8.0)
-		overlay.queue_free())
+		overlay.queue_free()
+		if is_instance_valid(_continue_btn):
+			_continue_btn.grab_focus.call_deferred())
 	row.add_child(no)
 
+	yes.focus_neighbor_right = no.get_path()
+	no.focus_neighbor_left = yes.get_path()
 	yes.grab_focus.call_deferred()
 
 
-func _make_confirm_button(text: String, col: Color) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.add_theme_font_override("font", FONT_BOLD)
-	b.add_theme_font_size_override("font_size", 18)
-	b.custom_minimum_size = Vector2(210.0, 48.0)
-	var s := StyleBoxFlat.new()
-	s.bg_color = col
-	s.set_corner_radius_all(0)
-	var h := s.duplicate() as StyleBoxFlat
-	h.bg_color = AMBER_GLOW
-	b.add_theme_stylebox_override("normal", s)
-	b.add_theme_stylebox_override("hover", h)
-	b.add_theme_color_override("font_color", VOID)
-	b.add_theme_color_override("font_hover_color", VOID)
-	return b
-
-
 ## Abspann einblenden — CreditsScreen ist ein CanvasLayer. skip_to_title: ESC/Klick
-## wechselt zum Titelbildschirm statt das Overlay zu schließen (sonst landet man
+## wechselt zum Titelbildschirm statt das Overlay zu schliessen (sonst landet man
 ## wieder auf dem verbrauchten Victory-Screen und der Abspann loopt).
 func _show_credits() -> void:
 	var credits := CreditsScreen.new()
