@@ -22,8 +22,16 @@ var _active_poi: Node2D = null
 var _active_type: int = -1
 var _pulse_t: float = 0.0
 var _bob_t: float = 0.0
+var _redraw_acc: float = 0.0
 var _router: WrapMapRouter = null
 var _minimap: WrapMinimap = null
+var _scratch_tri: PackedVector2Array = PackedVector2Array()
+
+const _REDRAW_INTERVAL: float = 1.0 / 30.0
+
+
+func _init() -> void:
+	_scratch_tri.resize(3)
 
 
 func setup_navigation(p_router: WrapMapRouter, p_minimap: WrapMinimap = null) -> void:
@@ -51,6 +59,7 @@ func _on_poi_spawned(poi: Node, type: int) -> void:
 	if poi is Node2D and type >= 0 and type < LABELS.size():
 		_active_poi = poi as Node2D
 		_active_type = type
+		_redraw_acc = 0.0
 		queue_redraw()
 
 
@@ -58,6 +67,7 @@ func _on_poi_completed(poi: Node, _type: int) -> void:
 	if poi == _active_poi:
 		_active_poi = null
 		_active_type = -1
+		_redraw_acc = 0.0
 		queue_redraw()
 
 
@@ -70,7 +80,10 @@ func _process(delta: float) -> void:
 		return
 	_pulse_t += delta * PULSE_SPEED
 	_bob_t += delta
-	queue_redraw()
+	_redraw_acc += delta
+	if _redraw_acc >= _REDRAW_INTERVAL:
+		_redraw_acc = 0.0
+		queue_redraw()
 
 
 ## Height of the bobbing arrowhead above an on-screen target after t seconds.
@@ -124,10 +137,10 @@ func _avoid_hud_corners(edge_pos: Vector2, viewport_size: Vector2) -> Vector2:
 		var mms := get_tree().get_nodes_in_group("wrap_minimap")
 		if not mms.is_empty() and mms[0] is WrapMinimap:
 			mm = mms[0] as WrapMinimap
+			_minimap = mm
 	if is_instance_valid(mm):
 		var mm_rect := mm.get_hud_rect().grow(22.0)
 		if mm_rect.has_point(p):
-			# Push arrow below the minimap if sitting on the right edge, else left of it.
 			if p.x >= viewport_size.x - EDGE_MARGIN - 24.0:
 				p.y = maxf(p.y, mm_rect.end.y + 12.0)
 			else:
@@ -179,7 +192,6 @@ func _draw() -> void:
 			aim_screen = center + heading * 1000.0
 
 	var edge_pos := _avoid_hud_corners(_clamp_to_edge(aim_screen, viewport_size), viewport_size)
-	# Avoid overlapping an active off-screen boss arrow on the same corridor ray.
 	if get_tree().get_node_count_in_group("boss") > 0:
 		for boss in get_tree().get_nodes_in_group("boss"):
 			if not (boss is Node2D):
@@ -210,16 +222,14 @@ func _draw_pointer(tip: Vector2, angle: float, color: Color, alpha: float) -> vo
 	var ink := Color(color.r, color.g, color.b, alpha)
 	draw_line(tail, tip - direction * 8.0, outline, 8.0, true)
 	draw_line(tail, tip - direction * 8.0, ink, 3.5, true)
-	draw_colored_polygon(PackedVector2Array([
-		tip + direction * 2.0,
-		tip - direction * 20.0 + side * 11.0,
-		tip - direction * 20.0 - side * 11.0,
-	]), outline)
-	draw_colored_polygon(PackedVector2Array([
-		tip,
-		tip - direction * 16.0 + side * 7.0,
-		tip - direction * 16.0 - side * 7.0,
-	]), ink)
+	_scratch_tri[0] = tip + direction * 2.0
+	_scratch_tri[1] = tip - direction * 20.0 + side * 11.0
+	_scratch_tri[2] = tip - direction * 20.0 - side * 11.0
+	draw_colored_polygon(_scratch_tri, outline)
+	_scratch_tri[0] = tip
+	_scratch_tri[1] = tip - direction * 16.0 + side * 7.0
+	_scratch_tri[2] = tip - direction * 16.0 - side * 7.0
+	draw_colored_polygon(_scratch_tri, ink)
 
 
 func _draw_tag(text: String, center: Vector2, color: Color, alpha: float) -> void:

@@ -21,6 +21,7 @@ extends Area2D
 
 var _active: bool = true
 var _tick_accum: float = 0.0
+var _hurtbox_overlaps: int = 0
 
 
 func _ready() -> void:
@@ -32,7 +33,8 @@ func _ready() -> void:
 		collision_layer = 1 << 6  # Layer 7: Enemy Hitbox
 		collision_mask = 1 << 3   # Layer 4: Player Hurtbox
 	area_entered.connect(_on_area_entered)
-	set_physics_process(not source_is_player and contact_tick_interval > 0.0)
+	area_exited.connect(_on_area_exited)
+	set_physics_process(false)
 
 
 func set_active(active: bool) -> void:
@@ -42,18 +44,27 @@ func set_active(active: bool) -> void:
 	# Frisch aktivierte Hitbox soll nicht sofort mit vollem Akku ticken (sonst
 	# Treffer im selben Frame wie area_entered → Doppelschaden auf einen Eintritt).
 	_tick_accum = 0.0
+	if not active:
+		_hurtbox_overlaps = 0
+		set_physics_process(false)
 
 
 func _physics_process(delta: float) -> void:
-	if not _active or not monitoring:
+	if not _active or not monitoring or _hurtbox_overlaps <= 0:
+		set_physics_process(false)
 		return
 	_tick_accum += delta
 	if _tick_accum < contact_tick_interval:
 		return
 	_tick_accum = 0.0
+	var found_hurtbox := false
 	for area in get_overlapping_areas():
 		if area is Hurtbox:
+			found_hurtbox = true
 			_deal_hit(area as Hurtbox)
+	if not found_hurtbox:
+		_hurtbox_overlaps = 0
+		set_physics_process(false)
 
 
 func _on_area_entered(area: Area2D) -> void:
@@ -63,7 +74,17 @@ func _on_area_entered(area: Area2D) -> void:
 		# Tick-Akku zurücksetzen, damit der Nachprüf-Tick nicht direkt nach dem
 		# Eintritts-Treffer nochmal feuert.
 		_tick_accum = 0.0
+		if not source_is_player and contact_tick_interval > 0.0:
+			_hurtbox_overlaps += 1
+			set_physics_process(true)
 		_deal_hit(area as Hurtbox)
+
+
+func _on_area_exited(area: Area2D) -> void:
+	if area is Hurtbox:
+		_hurtbox_overlaps = maxi(0, _hurtbox_overlaps - 1)
+		if _hurtbox_overlaps == 0:
+			set_physics_process(false)
 
 
 func _deal_hit(hurtbox: Hurtbox) -> void:

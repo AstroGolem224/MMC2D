@@ -390,9 +390,11 @@ func set_next_boss_ms(ms: int) -> void:
 		_last_boss_sec = -1
 		_last_boss_warn = -1
 		return
-	# Sichtbarkeit + statisches "NEXT BOSS"-Label jedes Mal setzen (billig, kein Alloc-Hotspot).
-	nextboss_chip.visible = true
-	(nextboss_chip.get_node("VB/L") as Label).text = "NEXT BOSS"
+	if not nextboss_chip.visible:
+		nextboss_chip.visible = true
+		var l_lbl := nextboss_chip.get_node_or_null("VB/L") as Label
+		if l_lbl and l_lbl.text != "NEXT BOSS":
+			l_lbl.text = "NEXT BOSS"
 
 	# R2-PERF-02: _fmt_time-String nur bei Sekundenwechsel rerendern (mm:ss-Auflösung).
 	var sec: int = int(ms / 1000.0)
@@ -421,16 +423,19 @@ func hide_boss_countdown() -> void:
 
 ## Legacy-Shim: Endless-Mode-Welle; spiegelt in den NextBoss-Chip als WAVE-Badge.
 func set_endless_wave(wave: int) -> void:
-	_endless_wave = wave
 	if wave <= 0:
+		_endless_wave = wave
 		return
+	if wave == _endless_wave and nextboss_chip.visible and _last_boss_sec == -2:
+		return
+	_endless_wave = wave
 	nextboss_chip.visible = true
 	(nextboss_chip.get_node("VB/L") as Label).text = "ENDLESS"
 	(nextboss_chip.get_node("VB/V") as Label).text = "W%02d" % wave
 	(nextboss_chip.get_node("VB/S") as Label).text = "OVERTIME"
 	# R2-PERF-02: Endless überschreibt V/S direkt → Boss-Gates invalidieren, damit
 	# ein späterer set_next_boss_ms den korrekten Timer/Warn-Text garantiert neu setzt.
-	_last_boss_sec = -1
+	_last_boss_sec = -2
 	_last_boss_warn = -1
 
 
@@ -981,18 +986,31 @@ class _DirectionIndicators extends Control:
 	const ARROW_WIDTH: float = 10.0
 	const MAX_ENEMY_ARROWS: int = 6      ## Performance-Cap
 	const ENEMY_PROXIMITY_CAP: float = 1400.0   ## Nur Enemies in Reichweite zeigen
+	const ENEMY_PROXIMITY_CAP_SQ: float = ENEMY_PROXIMITY_CAP * ENEMY_PROXIMITY_CAP
 	const ENEMY_COLOR := Color(1.0, 0.812, 0.227, 0.85)
+	const OUTLINE_COLOR := Color(0.0, 0.0, 0.0, 0.6)
 
 	var _redraw_tick: int = 0
+	var _candidates: Array[Node2D] = []
+	var _dists_sq: PackedFloat32Array = PackedFloat32Array()
+	var _arrow_pts: PackedVector2Array = PackedVector2Array()
+	var _outline_pts: PackedVector2Array = PackedVector2Array()
+
+	func _init() -> void:
+		_arrow_pts.resize(3)
+		_outline_pts.resize(4)
+
 	func _ready() -> void:
 		set_process(true)
+
 	func _process(_delta: float) -> void:
 		# Redraw every 3rd frame — off-screen direction arrows don't need 60fps precision
 		_redraw_tick += 1
 		if _redraw_tick >= 3:
 			_redraw_tick = 0
-			if not EnemyQueryCache.get_enemies().is_empty():
+			if not EnemyQueryCache.get_enemy_nodes_2d().is_empty():
 				queue_redraw()
+
 	func _draw() -> void:
 		var cam: Camera2D = get_viewport().get_camera_2d()
 		if not cam:
@@ -1009,72 +1027,72 @@ class _DirectionIndicators extends Control:
 		_draw_enemy_arrows(player.global_position, view_rect, vp_size)
 
 	func _draw_enemy_arrows(player_pos: Vector2, view_rect: Rect2, vp_size: Vector2) -> void:
-		var enemies := EnemyQueryCache.get_enemies()
-		## Zwei parallele Arrays statt Dictionary-Literalen pro Kandidat — vermeidet
-		## Alloc-Druck bei vielen Gegnern; nur MAX_ENEMY_ARROWS werden am Ende gebraucht.
-		var candidates: Array[Node2D] = []
-		var dists: Array[float] = []
-		for e in enemies:
-			if not is_instance_valid(e) or not (e is Node2D):
+		var enemies := EnemyQueryCache.get_enemy_nodes_2d()
+		var has_bosses := get_tree().get_node_count_in_group(&"boss") > 0
+		_candidates.clear()
+		_dists_sq.clear()
+		for n in enemies:
+			if not is_instance_valid(n):
 				continue
-			if e.is_in_group("boss"):
+			if has_bosses and n.is_in_group(&"boss"):
 				continue  ## Bosse werden separat gezeichnet
-			var n := e as Node2D
-			var dist := player_pos.distance_to(n.global_position)
-			if dist > ENEMY_PROXIMITY_CAP:
+			var npos := n.global_position
+			var dsq := player_pos.distance_squared_to(npos)
+			if dsq > ENEMY_PROXIMITY_CAP_SQ:
 				continue
-			if view_rect.has_point(n.global_position):
+			if view_rect.has_point(npos):
 				continue  ## on-screen → kein Arrow nötig
-			candidates.append(n)
-			dists.append(dist)
-		## Partial-Selection: nur die MAX_ENEMY_ARROWS nächsten werden gebraucht,
-		## daher kein Vollsort über alle Kandidaten — lineare Min-Suche + Swap-Remove.
-		var arrow_count := mini(candidates.size(), MAX_ENEMY_ARROWS)
+			_candidates.append(n)
+			_dists_sq.append(dsq)
+		## Partial-Selection: nur die MAX_ENEMY_ARROWS nächsten werden gebraucht.
+		var count := _candidates.size()
+		var arrow_count := mini(count, MAX_ENEMY_ARROWS)
 		for i in arrow_count:
 			var min_idx := i
-			for j in range(i + 1, candidates.size()):
-				if dists[j] < dists[min_idx]:
+			var min_d := _dists_sq[i]
+			for j in range(i + 1, count):
+				var dj := _dists_sq[j]
+				if dj < min_d:
+					min_d = dj
 					min_idx = j
 			if min_idx != i:
-				var tmp_n := candidates[i]
-				candidates[i] = candidates[min_idx]
-				candidates[min_idx] = tmp_n
-				var tmp_d := dists[i]
-				dists[i] = dists[min_idx]
-				dists[min_idx] = tmp_d
-			_draw_arrow_to(candidates[i], player_pos, view_rect, vp_size,
+				var tmp_n := _candidates[i]
+				_candidates[i] = _candidates[min_idx]
+				_candidates[min_idx] = tmp_n
+				_dists_sq[min_idx] = _dists_sq[i]
+				_dists_sq[i] = min_d
+			_draw_arrow_to(_candidates[i], player_pos, view_rect, vp_size,
 				ENEMY_COLOR, ARROW_LEN, ARROW_WIDTH)
 
 	func _draw_arrow_to(target: Node2D, player_pos: Vector2, view_rect: Rect2,
 			vp_size: Vector2, col: Color, arrow_len: float, arrow_w: float) -> void:
-		if view_rect.has_point(target.global_position):
+		var tpos := target.global_position
+		if view_rect.has_point(tpos):
 			return
-		var dir: Vector2 = (target.global_position - player_pos).normalized()
+		var dir: Vector2 = (tpos - player_pos).normalized()
 		if dir == Vector2.ZERO:
 			return
-		## Screen-Position der Arrow-Spitze: Strahl vom Screen-Mittelpunkt in dir,
-		## begrenzt auf Viewport minus EDGE_INSET.
 		var cx: float = vp_size.x * 0.5
 		var cy: float = vp_size.y * 0.5
 		var half_w: float = cx - EDGE_INSET
 		var half_h: float = cy - EDGE_INSET
-		## Skaliere dir so, dass x oder y den Rand genau trifft.
 		var sx: float = INF if is_zero_approx(dir.x) else absf(half_w / dir.x)
 		var sy: float = INF if is_zero_approx(dir.y) else absf(half_h / dir.y)
 		var s: float = minf(sx, sy)
 		var tip := Vector2(cx + dir.x * s, cy + dir.y * s)
-		## Dreieck-Pfeil: tip + zwei hintere Ecken 90° zur Richtung.
 		var back: Vector2 = tip - dir * arrow_len
 		var side: Vector2 = Vector2(-dir.y, dir.x) * (arrow_w * 0.5)
-		var pts := PackedVector2Array([
-			tip,
-			back + side,
-			back - side,
-		])
-		draw_colored_polygon(pts, col)
-		## Outline für Kontrast auf hellen Hintergründen.
-		var outline := Color(0.0, 0.0, 0.0, 0.6)
-		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[0]]), outline, 1.5, true)
+		var p1 := back + side
+		var p2 := back - side
+		_arrow_pts[0] = tip
+		_arrow_pts[1] = p1
+		_arrow_pts[2] = p2
+		draw_colored_polygon(_arrow_pts, col)
+		_outline_pts[0] = tip
+		_outline_pts[1] = p1
+		_outline_pts[2] = p2
+		_outline_pts[3] = tip
+		draw_polyline(_outline_pts, OUTLINE_COLOR, 1.5, true)
 
 
 ## HDR-Modulate auf alle wichtigen Labels — sorgt dafür dass Bloom/Glow im

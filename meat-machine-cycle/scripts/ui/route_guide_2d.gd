@@ -32,7 +32,15 @@ var _enabled: bool = false
 var _elapsed: float = 0.0
 var _phase_px: float = 0.0
 var _rebuild_acc: float = 0.0
+var _redraw_acc: float = 0.0
 var _last_player_pos: Vector2 = Vector2.INF
+var _scratch_chev: PackedVector2Array = PackedVector2Array()
+
+const REDRAW_INTERVAL: float = 1.0 / 30.0
+
+
+func _init() -> void:
+	_scratch_chev.resize(6)
 
 
 func _ready() -> void:
@@ -82,6 +90,7 @@ func show_routes() -> void:
 	if not was_enabled:
 		_elapsed = 0.0
 	_rebuild_acc = 0.0
+	_redraw_acc = 0.0
 	_rebuild_routes(true)
 	queue_redraw()
 	if not was_enabled:
@@ -92,6 +101,7 @@ func clear_routes() -> void:
 	var was_enabled := _enabled
 	_enabled = false
 	_elapsed = 0.0
+	_redraw_acc = 0.0
 	routes.clear()
 	queue_redraw()
 	if was_enabled:
@@ -177,11 +187,17 @@ func _process(delta: float) -> void:
 			jumped = true
 		_last_player_pos = p.global_position
 
+	var rebuilt := false
 	_rebuild_acc += delta
 	if jumped or _rebuild_acc >= REBUILD_INTERVAL:
 		_rebuild_acc = 0.0
 		_rebuild_routes(jumped)
-	queue_redraw()
+		rebuilt = true
+
+	_redraw_acc += delta
+	if rebuilt or _redraw_acc >= REDRAW_INTERVAL:
+		_redraw_acc = 0.0
+		queue_redraw()
 
 
 func _rebuild_routes(force_fresh: bool = false) -> void:
@@ -265,19 +281,30 @@ func _draw() -> void:
 	var alpha := _current_alpha()
 	if alpha <= 0.005:
 		return
+	var has_cull := false
+	var view_rect := Rect2()
+	var vp := get_viewport()
+	if vp != null:
+		var cam := vp.get_camera_2d()
+		if cam != null:
+			var vp_size := vp.get_visible_rect().size
+			var half_w := (vp_size.x * 0.5) / maxf(0.1, cam.zoom.x) + 80.0
+			var half_h := (vp_size.y * 0.5) / maxf(0.1, cam.zoom.y) + 80.0
+			var c := cam.get_screen_center_position()
+			view_rect = Rect2(c.x - half_w, c.y - half_h, half_w * 2.0, half_h * 2.0)
+			has_cull = true
+
 	for idx in routes.size():
 		var route: Dictionary = routes[idx]
 		var pts: PackedVector2Array = route["points"]
 		var col: Color = route["color"]
-		# Stagger second route by half spacing so overlapping corridors alternate cleanly.
 		var stagger := (0.5 * CHEVRON_EVERY) if (idx % 2 == 1) else 0.0
-		_draw_route_chevrons(pts, col, alpha, stagger)
+		_draw_route_chevrons(pts, col, alpha, stagger, has_cull, view_rect)
 
 
-func _draw_route_chevrons(pts: PackedVector2Array, color: Color, alpha: float, stagger: float) -> void:
+func _draw_route_chevrons(pts: PackedVector2Array, color: Color, alpha: float, stagger: float, has_cull: bool, view_rect: Rect2) -> void:
 	if pts.size() < 2:
 		return
-	# Compute cumulative distances along the polyline.
 	var total_len := 0.0
 	var seg_lens := PackedFloat32Array()
 	seg_lens.resize(pts.size() - 1)
@@ -294,6 +321,8 @@ func _draw_route_chevrons(pts: PackedVector2Array, color: Color, alpha: float, s
 	while dist < START_CLEARANCE:
 		dist += CHEVRON_EVERY
 
+	var main_col := color.lightened(0.12)
+	var core_col := color.lightened(0.55)
 	var seg_i := 0
 	var seg_start_d := 0.0
 	while dist < usable_end:
@@ -304,48 +333,40 @@ func _draw_route_chevrons(pts: PackedVector2Array, color: Color, alpha: float, s
 		if seg_l > 0.01:
 			var local_t := clampf((dist - seg_start_d) / seg_l, 0.0, 1.0)
 			var pos := pts[seg_i].lerp(pts[seg_i + 1], local_t)
-			var dir := (pts[seg_i + 1] - pts[seg_i]) / seg_l
-			# Soft fade near start & end so chevrons emerge smoothly from player and dissolve into target.
-			var edge_fade := clampf((dist - START_CLEARANCE) / 52.0, 0.0, 1.0)
-			edge_fade = minf(edge_fade, clampf((usable_end - dist) / 52.0, 0.0, 1.0))
-			_draw_chevron(pos, dir, color, alpha * (0.35 + 0.65 * edge_fade))
+			if not has_cull or view_rect.has_point(pos):
+				var dir := (pts[seg_i + 1] - pts[seg_i]) / seg_l
+				var edge_fade := clampf((dist - START_CLEARANCE) / 52.0, 0.0, 1.0)
+				edge_fade = minf(edge_fade, clampf((usable_end - dist) / 52.0, 0.0, 1.0))
+				_draw_chevron(pos, dir, color, main_col, core_col, alpha * (0.35 + 0.65 * edge_fade))
 		dist += CHEVRON_EVERY
 
 
-func _draw_chevron(center: Vector2, dir: Vector2, color: Color, alpha: float) -> void:
+func _draw_chevron(center: Vector2, dir: Vector2, color: Color, main_col: Color, core_col: Color, alpha: float) -> void:
 	var perp := Vector2(-dir.y, dir.x)
 
-	# Outer soft glow halo
-	var glow_pts := _chevron_polygon(center, dir, perp, 1.24, 2.5)
-	draw_colored_polygon(glow_pts, Color(color.r, color.g, color.b, alpha * 0.24))
+	_fill_chevron_polygon(center, dir, perp, 1.24, 2.5)
+	draw_colored_polygon(_scratch_chev, Color(color.r, color.g, color.b, alpha * 0.24))
 
-	# Crisp dark ink outline (reads cleanly on both bright floors and dark chasms)
-	var ink_pts := _chevron_polygon(center, dir, perp, 1.16, 1.2)
-	draw_colored_polygon(ink_pts, Color(COLOR_INK.r, COLOR_INK.g, COLOR_INK.b, alpha * 0.92))
+	_fill_chevron_polygon(center, dir, perp, 1.16, 1.2)
+	draw_colored_polygon(_scratch_chev, Color(COLOR_INK.r, COLOR_INK.g, COLOR_INK.b, alpha * 0.92))
 
-	# Main glowing chevron body
-	var main_col := color.lightened(0.12)
-	var body_pts := _chevron_polygon(center, dir, perp, 1.0, 0.0)
-	draw_colored_polygon(body_pts, Color(main_col.r, main_col.g, main_col.b, alpha * 0.96))
+	_fill_chevron_polygon(center, dir, perp, 1.0, 0.0)
+	draw_colored_polygon(_scratch_chev, Color(main_col.r, main_col.g, main_col.b, alpha * 0.96))
 
-	# Bright hot inner spine for arcade readability
-	var core_col := color.lightened(0.55)
-	var core_pts := _chevron_polygon(center + dir * 2.0, dir, perp, 0.54, 0.0)
-	draw_colored_polygon(core_pts, Color(core_col.r, core_col.g, core_col.b, alpha * 0.68))
+	_fill_chevron_polygon(center + dir * 2.0, dir, perp, 0.54, 0.0)
+	draw_colored_polygon(_scratch_chev, Color(core_col.r, core_col.g, core_col.b, alpha * 0.68))
 
 
-func _chevron_polygon(center: Vector2, dir: Vector2, perp: Vector2, scale_k: float, pad: float) -> PackedVector2Array:
+func _fill_chevron_polygon(center: Vector2, dir: Vector2, perp: Vector2, scale_k: float, pad: float) -> void:
 	var tip := 21.0 * scale_k + pad
 	var wing_x := -10.0 * scale_k - pad * 0.4
 	var wing_y := 22.0 * scale_k + pad
 	var back_x := -21.0 * scale_k - pad
 	var back_y := 14.5 * scale_k + pad * 0.5
 	var notch := 4.5 * scale_k - pad * 0.6
-	return PackedVector2Array([
-		center + dir * tip,
-		center + dir * wing_x + perp * wing_y,
-		center + dir * back_x + perp * back_y,
-		center + dir * notch,
-		center + dir * back_x - perp * back_y,
-		center + dir * wing_x - perp * wing_y,
-	])
+	_scratch_chev[0] = center + dir * tip
+	_scratch_chev[1] = center + dir * wing_x + perp * wing_y
+	_scratch_chev[2] = center + dir * back_x + perp * back_y
+	_scratch_chev[3] = center + dir * notch
+	_scratch_chev[4] = center + dir * back_x - perp * back_y
+	_scratch_chev[5] = center + dir * wing_x - perp * wing_y

@@ -34,6 +34,10 @@ func physics_update(delta: float) -> void:
 		finished.emit("Run", {})
 
 
+func wants_input() -> bool:
+	return true
+
+
 func handle_input(event: InputEvent) -> void:
 	if not _player:
 		return

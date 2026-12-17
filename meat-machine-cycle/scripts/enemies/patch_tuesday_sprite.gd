@@ -6,6 +6,7 @@ extends Sprite2D
 ## auch ohne Änderung an enemy_suicide.gd, das den Enemy sofort queue_freed.
 
 const WALK_FPS: float = 8.0
+const _FRAME_DUR: float = 1.0 / WALK_FPS
 const COLS: int = 3
 const ROWS: int = 3
 const TOTAL_FRAMES: int = 9
@@ -34,10 +35,9 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_frame_timer += delta
-	var frame_dur: float = 1.0 / WALK_FPS
-	if _frame_timer < frame_dur:
+	if _frame_timer < _FRAME_DUR:
 		return
-	_frame_timer -= frame_dur
+	_frame_timer -= _FRAME_DUR
 	frame = (frame + 1) % TOTAL_FRAMES
 
 
@@ -78,21 +78,27 @@ func _on_parent_exiting() -> void:
 func _apply_death_aoe(tree: SceneTree, center: Vector2) -> void:
 	var r_sq: float = DEATH_AOE_RADIUS * DEATH_AOE_RADIUS
 	# 1) Spieler
-	for player: Node in tree.get_nodes_in_group("player"):
-		if not (player is Node2D):
-			continue
-		var p := player as Node2D
-		if p.global_position.distance_squared_to(center) > r_sq:
-			continue
-		if p.has_method("take_damage"):
+	if not CoopManager or not CoopManager.is_coop():
+		var p: Node2D = PlayerQueryCache.get_player() if PlayerQueryCache else null
+		if is_instance_valid(p) and p.global_position.distance_squared_to(center) <= r_sq and p.has_method("take_damage"):
 			p.take_damage(DEATH_AOE_DAMAGE_PLAYER, get_parent())
+	else:
+		for player: Node in tree.get_nodes_in_group("player"):
+			if not (player is Node2D):
+				continue
+			var p := player as Node2D
+			if p.global_position.distance_squared_to(center) > r_sq:
+				continue
+			if p.has_method("take_damage"):
+				p.take_damage(DEATH_AOE_DAMAGE_PLAYER, get_parent())
 	# 2) Andere Enemies (nicht der sterbende selbst)
 	var self_parent := get_parent()
-	for enemy: Node in tree.get_nodes_in_group("enemy"):
+	var enemies: Array = EnemyQueryCache.get_enemy_nodes_2d() if EnemyQueryCache else tree.get_nodes_in_group("enemy")
+	for enemy in enemies:
 		if enemy == self_parent or not is_instance_valid(enemy) or not (enemy is Node2D):
 			continue
 		if (enemy as Node2D).global_position.distance_squared_to(center) > r_sq:
 			continue
-		var hb := enemy.get_node_or_null("Hurtbox") as Hurtbox
+		var hb := (enemy as EnemyBase).hurtbox if enemy is EnemyBase else enemy.get_node_or_null("Hurtbox") as Hurtbox
 		if hb and hb.has_method("receive_hit"):
 			hb.receive_hit(DEATH_AOE_DAMAGE_ENEMY, 0.0, Vector2.ZERO, self_parent)

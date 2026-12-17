@@ -5,13 +5,21 @@ const AFTERIMAGE_INTERVAL: float = 0.07
 const AFTERIMAGE_ALPHA_START: float = 0.35
 const AFTERIMAGE_FADE_DURATION: float = 0.22
 const SPEED_THRESHOLD: float = 90.0
+const _SPEED_THRESHOLD_SQ: float = SPEED_THRESHOLD * SPEED_THRESHOLD
+const _AFTERIMAGE_GROUP := &"corpo_afterimage"
+const _MAX_AFTERIMAGES: int = 24
 
 var _afterimage_timer: float = 0.0
 
 
+func _ready() -> void:
+	super._ready()
+	set_process(false)
+
+
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
-	if velocity.length() < SPEED_THRESHOLD:
+	if velocity.length_squared() < _SPEED_THRESHOLD_SQ:
 		return
 	_afterimage_timer -= delta
 	if _afterimage_timer > 0.0:
@@ -23,8 +31,12 @@ func _physics_process(delta: float) -> void:
 func _spawn_afterimage() -> void:
 	if not sprite or not sprite is Sprite2D:
 		return
+	var tree := get_tree()
+	if tree and tree.get_node_count_in_group(_AFTERIMAGE_GROUP) >= _MAX_AFTERIMAGES:
+		return
 	var spr := sprite as Sprite2D
 	var ghost := Sprite2D.new()
+	ghost.add_to_group(_AFTERIMAGE_GROUP)
 	ghost.texture = spr.texture
 	ghost.hframes = spr.hframes
 	ghost.vframes = spr.vframes

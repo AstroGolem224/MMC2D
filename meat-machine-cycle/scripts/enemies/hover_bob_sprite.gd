@@ -18,23 +18,33 @@ const _FLIP_THRESHOLD: float = 10.0
 
 var _t: float = 0.0
 var _base_y: float = 0.0
+var _parent_body: CharacterBody2D = null
+var _pixel_shadow: PixelShadow = null
+var _shadow_lookup_attempts: int = 0
 
 
 func _ready() -> void:
 	flip_h = default_flip_h
 	_base_y = position.y
+	var p := get_parent()
+	if p is CharacterBody2D:
+		_parent_body = p as CharacterBody2D
+	if p:
+		_pixel_shadow = p.get_node_or_null("PixelShadow") as PixelShadow
 
 
 func _physics_process(delta: float) -> void:
-	var parent := get_parent()
-	if parent is CharacterBody2D:
-		var vel: Vector2 = (parent as CharacterBody2D).velocity
-		if absf(vel.x) > _FLIP_THRESHOLD:
-			flip_h = default_flip_h != (vel.x < 0.0)
+	if _parent_body != null:
+		var vx: float = _parent_body.velocity.x
+		if absf(vx) > _FLIP_THRESHOLD:
+			flip_h = default_flip_h != (vx < 0.0)
 	_t += delta
 	var bob: float = sin(_t * bob_speed) * bob_amplitude
 	position.y = _base_y + bob
-	if parent:
-		var ps := parent.get_node_or_null("PixelShadow") as PixelShadow
-		if ps:
-			ps.set_hover_height(bob, bob_amplitude)
+	if _pixel_shadow == null and _shadow_lookup_attempts < 4:
+		_shadow_lookup_attempts += 1
+		var p := get_parent()
+		if p:
+			_pixel_shadow = p.get_node_or_null("PixelShadow") as PixelShadow
+	if _pixel_shadow != null and is_instance_valid(_pixel_shadow):
+		_pixel_shadow.set_hover_height(bob, bob_amplitude)

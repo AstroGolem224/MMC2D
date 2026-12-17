@@ -83,24 +83,25 @@ func _physics_process(delta: float) -> void:
 ## (z.B. nach Wrap-Shift, Radius-Upgrade oder Spawn direkt unter dem Spieler).
 func _sweep_pickups_by_distance(owner_node: Node2D) -> void:
 	var tree := get_tree()
-	if not tree:
+	if not tree or tree.get_node_count_in_group(&"pickup") == 0:
 		return
 	var ppos := owner_node.global_position
 	if not is_finite(ppos.x) or not is_finite(ppos.y):
 		return
 	var radius_sq := magnet_radius * magnet_radius
-	for p: Node in tree.get_nodes_in_group("pickup"):
+	for p: Node in tree.get_nodes_in_group(&"pickup"):
 		if not is_instance_valid(p) or not (p is Node2D) or p.is_queued_for_deletion():
+			continue
+		var pos := (p as Node2D).global_position
+		if not is_finite(pos.x) or not is_finite(pos.y):
+			continue
+		if pos.distance_squared_to(ppos) > radius_sq:
 			continue
 		if not p.has_method("start_magnetize"):
 			continue
 		if bool(p.get("_being_magnetized")) or bool(p.get("_being_collected")):
 			continue
-		var pos := (p as Node2D).global_position
-		if not is_finite(pos.x) or not is_finite(pos.y):
-			continue
-		if pos.distance_squared_to(ppos) <= radius_sq:
-			p.start_magnetize(owner_node)
+		p.start_magnetize(owner_node)
 
 
 ## Für Upgrades: Radius vergrößern

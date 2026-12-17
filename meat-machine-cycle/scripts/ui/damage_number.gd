@@ -20,6 +20,10 @@ var _label: Label
 var _timer: float = 0.0
 var _glitch_jitter: bool = false
 var _base_label_position: Vector2 = Vector2.ZERO
+var _style_mode: int = 0   # 0=unset, 1=normal, 2=crit, 3=custom
+var _pop_from: float = 0.5
+var _pop_to: float = 1.0
+var _pop_dur: float = 0.1
 
 
 func _ready() -> void:
@@ -67,23 +71,26 @@ func _setup(amount: float, is_crit: bool) -> void:
 	modulate.a = 1.0
 	_label.position = Vector2(-20, -10)
 	_base_label_position = Vector2.ZERO
-	_label.text = str(roundi(amount))
-	if is_crit:
-		_label.add_theme_font_override("font", _BOLD_FONT)
-		_label.add_theme_font_size_override("font_size", 22)
-		_label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.0))
-		_label.add_theme_constant_override("outline_size", 2)
-		_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-		_label.text += "!"
-	else:
-		_label.remove_theme_font_override("font")
-		_label.add_theme_font_size_override("font_size", 14)
-		_label.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.95))
-		_label.add_theme_constant_override("outline_size", 2)
-		_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_label.text = (str(roundi(amount)) + "!") if is_crit else str(roundi(amount))
+	var target_mode := 2 if is_crit else 1
+	if _style_mode != target_mode:
+		_style_mode = target_mode
+		if is_crit:
+			_label.add_theme_font_override("font", _BOLD_FONT)
+			_label.add_theme_font_size_override("font_size", 22)
+			_label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.0))
+			_label.add_theme_constant_override("outline_size", 2)
+			_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+		else:
+			_label.remove_theme_font_override("font")
+			_label.add_theme_font_size_override("font_size", 14)
+			_label.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.95))
+			_label.add_theme_constant_override("outline_size", 2)
+			_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_pop_from = 0.5
+	_pop_to = 1.0
+	_pop_dur = 0.1
 	scale = Vector2(0.5, 0.5)
-	var tween := create_tween()
-	tween.tween_property(self, "scale", Vector2(1.0, 1.0), 0.1).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 
 func _setup_custom(text: String, color: Color, target_scale: float, glitch_jitter: bool) -> void:
@@ -93,20 +100,31 @@ func _setup_custom(text: String, color: Color, target_scale: float, glitch_jitte
 	_label.position = Vector2(-28, -14)
 	_base_label_position = _label.position
 	_label.text = text
-	_label.add_theme_font_override("font", _BOLD_FONT)
-	_label.add_theme_font_size_override("font_size", CUSTOM_FONT_SIZE)
+	if _style_mode != 3:
+		_style_mode = 3
+		_label.add_theme_font_override("font", _BOLD_FONT)
+		_label.add_theme_font_size_override("font_size", CUSTOM_FONT_SIZE)
+		_label.add_theme_constant_override("outline_size", 4)
+		_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_label.add_theme_color_override("font_color", color)
-	_label.add_theme_constant_override("outline_size", 4)
-	_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_pop_from = 0.35
+	_pop_to = target_scale
+	_pop_dur = 0.16
 	scale = Vector2(0.35, 0.35)
-	var tween := create_tween()
-	tween.tween_property(self, "scale", Vector2.ONE * target_scale, 0.16)\
-		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 
 func _process(delta: float) -> void:
 	_timer += delta
 	position.y -= FLOAT_SPEED * delta
+	if _timer < _pop_dur:
+		var u := _timer / _pop_dur
+		# Ease-out Back curve matching Tween.TRANS_BACK (c1=1.70158)
+		var um := u - 1.0
+		var eased := 1.0 + 2.70158 * um * um * um + 1.70158 * um * um
+		var sc := _pop_from + (_pop_to - _pop_from) * eased
+		scale = Vector2(sc, sc)
+	elif scale.x != _pop_to:
+		scale = Vector2(_pop_to, _pop_to)
 	if _glitch_jitter and _label:
 		_label.position = _base_label_position + Vector2(
 			randf_range(-GLITCH_JITTER_PX, GLITCH_JITTER_PX),

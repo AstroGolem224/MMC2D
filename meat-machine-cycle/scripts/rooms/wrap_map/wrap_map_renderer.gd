@@ -4,10 +4,16 @@
 class_name WrapMapRenderer
 extends Node2D
 
+const _VIEW_CULL_PADDING: float = 220.0
+const _DOOR_ENEMY_INTERVAL: float = 1.0 / 15.0
+
 var map_data: WrapMapData = null
 var _base_tex: Texture2D = null
 var _animators: Array[WrapMapAnimator] = []
 var _tile_sprites: Array[Sprite2D] = []
+var _tile_origins: Array[Vector2] = []
+var _tile_plants: Array[Array] = []
+var _tile_visible: PackedByteArray = PackedByteArray()
 var _corruption_level: float = 0.0
 var _linear_filter: bool = false
 
@@ -15,6 +21,9 @@ var _linear_filter: bool = false
 var _door_centers: Array[Vector2] = []
 var _door_radii: PackedFloat32Array = PackedFloat32Array()
 var _door_open: PackedFloat32Array = PackedFloat32Array()
+var _door_moving: PackedByteArray = PackedByteArray()
+var _door_enemy_near: PackedByteArray = PackedByteArray()
+var _door_enemy_accum: float = _DOOR_ENEMY_INTERVAL
 
 ## Synchronized swaying plant foliage materials (shared across all 9 wrap tiles per plant).
 var _plant_shader: Shader = null
@@ -55,6 +64,10 @@ func setup_from_data(data: WrapMapData) -> void:
 		y_offsets = [0]
 	var x_offsets: Array[int] = [-1, 0, 1]
 
+	_tile_origins.clear()
+	_tile_plants.clear()
+	_tile_visible.clear()
+
 	for oy in y_offsets:
 		for ox in x_offsets:
 			var tile_origin := Vector2(float(ox) * map_data.width, float(oy) * map_data.height)
@@ -67,15 +80,21 @@ func setup_from_data(data: WrapMapData) -> void:
 
 func _init_door_state() -> void:
 	_door_centers.clear()
-	_door_radii.resize(map_data.sliding_doors.size())
-	_door_open.resize(map_data.sliding_doors.size())
-	for i in map_data.sliding_doors.size():
+	var n := map_data.sliding_doors.size()
+	_door_radii.resize(n)
+	_door_open.resize(n)
+	_door_moving.resize(n)
+	_door_enemy_near.resize(n)
+	for i in n:
 		var d: Dictionary = map_data.sliding_doors[i]
 		var cx := float(d.get("x", 0.0)) + float(d.get("w", 272.0)) * 0.5
 		var cy := float(d.get("y", 0.0)) + float(d.get("h", 48.0)) * 0.5
 		_door_centers.append(Vector2(cx, cy))
 		_door_radii[i] = float(d.get("trigger_radius", 235.0))
 		_door_open[i] = 0.0
+		_door_moving[i] = 0
+		_door_enemy_near[i] = 0
+	_door_enemy_accum = _DOOR_ENEMY_INTERVAL
 
 
 func _init_plant_materials() -> void:
@@ -133,6 +152,8 @@ func _get_cached_plant_tex(res_path: String) -> Texture2D:
 
 func _build_tile_instance(origin: Vector2, ox: int, oy: int) -> void:
 	var filt := CanvasItem.TEXTURE_FILTER_LINEAR if _linear_filter else CanvasItem.TEXTURE_FILTER_NEAREST
+	_tile_origins.append(origin)
+	_tile_visible.append(1)
 
 	# 1) Base baked floor + walls + props sprite
 	var spr := Sprite2D.new()
@@ -157,6 +178,7 @@ func _build_tile_instance(origin: Vector2, ox: int, oy: int) -> void:
 		_animators.append(anim)
 
 	# 2b) Swaying plant foliage sprites (sharing per-plant ShaderMaterial across all 9 wrap copies)
+	var plants_in_tile: Array = []
 	if not map_data.swaying_plants.is_empty():
 		for i in map_data.swaying_plants.size():
 			var p: Dictionary = map_data.swaying_plants[i]
@@ -176,6 +198,8 @@ func _build_tile_instance(origin: Vector2, ox: int, oy: int) -> void:
 			if i < _plant_materials.size():
 				ps.material = _plant_materials[i]
 			add_child(ps)
+			plants_in_tile.append(ps)
+	_tile_plants.append(plants_in_tile)
 
 	# 3) Solid architectural walls -> Layer 1, group "map_wall" (blocks player, enemies, bosses, AND ALL projectiles!)
 	if not map_data.wall_rects.is_empty():
@@ -240,6 +264,11 @@ func is_slippery_world_pos(world_pos: Vector2) -> bool:
 func _ensure_player() -> bool:
 	if is_instance_valid(_player):
 		return true
+	if PlayerQueryCache:
+		var cached := PlayerQueryCache.get_player()
+		if is_instance_valid(cached):
+			_player = cached
+			return true
 	var players := get_tree().get_nodes_in_group("player")
 	if players.size() > 0 and players[0] is Node2D:
 		_player = players[0] as Node2D
@@ -247,64 +276,204 @@ func _ensure_player() -> bool:
 	return false
 
 
+func _update_frustum_culling() -> void:
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var cam := vp.get_camera_2d()
+	var tile_size := Vector2(map_data.width, map_data.height)
+	if cam == null:
+		for i in _tile_sprites.size():
+			if _tile_visible[i] == 0:
+				_tile_visible[i] = 1
+				if is_instance_valid(_tile_sprites[i]):
+					_tile_sprites[i].visible = true
+				for ps in _tile_plants[i]:
+					if is_instance_valid(ps):
+						(ps as Sprite2D).visible = true
+		for anim in _animators:
+			if is_instance_valid(anim):
+				anim.clear_view_cull()
+		return
+
+	var vp_size := vp.get_visible_rect().size
+	var zx := maxf(0.1, cam.zoom.x)
+	var zy := maxf(0.1, cam.zoom.y)
+	var half_w := (vp_size.x * 0.5) / zx + _VIEW_CULL_PADDING
+	var half_h := (vp_size.y * 0.5) / zy + _VIEW_CULL_PADDING
+	var cam_center := cam.get_screen_center_position()
+	var view_rect := Rect2(cam_center.x - half_w, cam_center.y - half_h, half_w * 2.0, half_h * 2.0)
+
+	for i in _tile_origins.size():
+		var tile_rect := Rect2(_tile_origins[i], tile_size)
+		var vis: int = 1 if view_rect.intersects(tile_rect) else 0
+		if vis != _tile_visible[i]:
+			_tile_visible[i] = vis
+			var show := (vis != 0)
+			if i < _tile_sprites.size() and is_instance_valid(_tile_sprites[i]):
+				_tile_sprites[i].visible = show
+			if i < _tile_plants.size():
+				for ps in _tile_plants[i]:
+					if is_instance_valid(ps):
+						(ps as Sprite2D).visible = show
+
+	for anim in _animators:
+		if is_instance_valid(anim):
+			anim.set_view_cull_rect(view_rect, tile_size)
+
+
+func _refresh_door_enemy_proximity() -> void:
+	var n_doors := _door_centers.size()
+	for i in n_doors:
+		_door_enemy_near[i] = 0
+	var enemies: Array = EnemyQueryCache.get_enemy_nodes_2d() if EnemyQueryCache else get_tree().get_nodes_in_group("enemy")
+	if enemies.is_empty():
+		return
+
+	var w := map_data.width
+	var h := map_data.height
+	var hw := w * 0.5
+	var hh := h * 0.5
+	var wrap_y := map_data.wrap_y
+
+	# Wrap enemy positions into canonical [0, W) x [0, H) once, then test against doors with fast axis reject.
+	for e in enemies:
+		if not is_instance_valid(e) or not (e is Node2D):
+			continue
+		var ep := (e as Node2D).global_position
+		var ex := ep.x
+		if ex < 0.0 or ex >= w:
+			ex = fposmod(ex, w)
+		var ey := ep.y
+		if wrap_y and (ey < 0.0 or ey >= h):
+			ey = fposmod(ey, h)
+
+		for i in n_doors:
+			if _door_enemy_near[i] != 0:
+				continue
+			var c: Vector2 = _door_centers[i]
+			var r := _door_radii[i] * 0.78
+			var dx := c.x - ex
+			if dx > hw:
+				dx -= w
+			elif dx < -hw:
+				dx += w
+			if absf(dx) > r:
+				continue
+			var dy := c.y - ey
+			if wrap_y:
+				if dy > hh:
+					dy -= h
+				elif dy < -hh:
+					dy += h
+			if absf(dy) > r:
+				continue
+			if dx * dx + dy * dy <= r * r:
+				_door_enemy_near[i] = 1
+
+
 func _process(delta: float) -> void:
 	if map_data == null:
 		return
+
+	# Always cull offscreen 3x3 / 3x1 wrap tiles, animators, and swaying plants first.
+	_update_frustum_culling()
+
 	var has_doors := not _door_centers.is_empty()
 	var has_plants := not _plant_centers.is_empty()
 	if not has_doors and not has_plants:
 		return
 
 	var has_player := _ensure_player()
-	var ppos := _player.global_position if has_player else Vector2(-99999.0, -99999.0)
+	var w := map_data.width
+	var h := map_data.height
+	var hw := w * 0.5
+	var hh := h * 0.5
+	var wrap_y := map_data.wrap_y
 
-	# 1) Update automatic proximity sliding doors (triggered by player OR nearby enemies across wrap seams)
+	var px := -99999.0
+	var py := -99999.0
+	if has_player:
+		var ppos := _player.global_position
+		px = fposmod(ppos.x, w) if (ppos.x < 0.0 or ppos.x >= w) else ppos.x
+		py = (fposmod(ppos.y, h) if (ppos.y < 0.0 or ppos.y >= h) else ppos.y) if wrap_y else ppos.y
+
+	# 1) Update automatic proximity sliding doors (player checked every frame; enemies throttled to 15 Hz)
 	if has_doors:
-		var enemies := get_tree().get_nodes_in_group("enemy")
+		_door_enemy_accum += delta
+		if _door_enemy_accum >= _DOOR_ENEMY_INTERVAL:
+			_door_enemy_accum = 0.0
+			_refresh_door_enemy_proximity()
+
 		var any_moving := false
 		for i in _door_centers.size():
 			var c: Vector2 = _door_centers[i]
 			var trig_r: float = _door_radii[i]
 			var cur: float = _door_open[i]
-			# Mild hysteresis so doors never chatter on threshold boundary
 			var eff_r: float = trig_r + (28.0 if cur > 0.25 else 0.0)
-			var eff_r_sq := eff_r * eff_r
-			var want_open := false
-			if has_player and map_data.shortest_delta(ppos, c).length_squared() <= eff_r_sq:
-				want_open = true
-			else:
-				var enemy_r_sq := (trig_r * 0.78) * (trig_r * 0.78)
-				for e in enemies:
-					if is_instance_valid(e) and e is Node2D:
-						if map_data.shortest_delta((e as Node2D).global_position, c).length_squared() <= enemy_r_sq:
-							want_open = true
-							break
+			var want_open := (_door_enemy_near[i] != 0)
+			if not want_open and has_player:
+				var dx := c.x - px
+				if dx > hw:
+					dx -= w
+				elif dx < -hw:
+					dx += w
+				if absf(dx) <= eff_r:
+					var dy := c.y - py
+					if wrap_y:
+						if dy > hh:
+							dy -= h
+						elif dy < -hh:
+							dy += h
+					if absf(dy) <= eff_r and (dx * dx + dy * dy <= eff_r * eff_r):
+						want_open = true
+
 			var target := 1.0 if want_open else 0.0
 			var spd := 6.8 if want_open else 3.4
 			var nxt := move_toward(cur, target, delta * spd)
-			# Smooth visual ease applied via cubic smoothstep at draw/state transition
-			if absf(nxt - cur) > 0.0005:
+			var moved := absf(nxt - cur) > 0.0005
+			_door_moving[i] = 1 if moved else 0
+			if moved:
 				any_moving = true
 			_door_open[i] = nxt
 
 		for anim in _animators:
 			if is_instance_valid(anim):
-				anim.update_door_states(_door_open, any_moving)
+				anim.update_door_states(_door_open, any_moving, _door_moving)
 
 	# 2) Subtle interactive plant rustle when player brushes past a planter
 	if has_plants and has_player:
-		const RUSTLE_RADIUS_SQ := 92.0 * 92.0
+		const RUSTLE_RADIUS := 92.0
+		const RUSTLE_RADIUS_SQ := RUSTLE_RADIUS * RUSTLE_RADIUS
 		for i in _plant_centers.size():
-			var d := map_data.shortest_delta(ppos, _plant_centers[i])
-			var d_sq := d.length_squared()
-			var r_cur := _plant_rustle[i]
-			if d_sq <= RUSTLE_RADIUS_SQ:
-				var strength := clampf(1.0 - sqrt(d_sq) / 92.0, 0.2, 1.0)
-				r_cur = maxf(r_cur, strength)
-				_plant_rustle_dir[i] = 1.0 if d.x >= 0.0 else -1.0
-			else:
+			var c: Vector2 = _plant_centers[i]
+			var dx := c.x - px
+			if dx > hw:
+				dx -= w
+			elif dx < -hw:
+				dx += w
+			var r_prev := _plant_rustle[i]
+			var r_cur := r_prev
+			var near := false
+			if absf(dx) <= RUSTLE_RADIUS:
+				var dy := c.y - py
+				if wrap_y:
+					if dy > hh:
+						dy -= h
+					elif dy < -hh:
+						dy += h
+				if absf(dy) <= RUSTLE_RADIUS:
+					var d_sq := dx * dx + dy * dy
+					if d_sq <= RUSTLE_RADIUS_SQ:
+						near = true
+						var strength := clampf(1.0 - sqrt(d_sq) / RUSTLE_RADIUS, 0.2, 1.0)
+						r_cur = maxf(r_cur, strength)
+						_plant_rustle_dir[i] = 1.0 if dx >= 0.0 else -1.0
+			if not near:
+				if r_cur <= 0.0:
+					continue
 				r_cur = maxf(0.0, r_cur - delta * 2.4)
-			if absf(r_cur - _plant_rustle[i]) > 0.002 or r_cur > 0.0:
+			if absf(r_cur - r_prev) > 0.002 or (r_cur == 0.0 and r_prev > 0.0):
 				_plant_rustle[i] = r_cur
 				if i < _plant_materials.size():
 					_plant_materials[i].set_shader_parameter("rustle_strength", r_cur)

@@ -9,6 +9,8 @@ extends Node
 
 var state: State = null
 var _initialized: bool = false
+var _needs_process: bool = false
+var _needs_input: bool = false
 
 
 func _ready() -> void:
@@ -16,9 +18,16 @@ func _ready() -> void:
 	# Alle State-Children bekommen Referenz und verbinden ihr finished-Signal
 	for child in get_children():
 		if child is State:
-			child.finished.connect(_transition_to)
-			child.character = char_body
+			var st := child as State
+			st.finished.connect(_transition_to)
+			st.character = char_body
+			if st.wants_update():
+				_needs_process = true
+			if st.wants_input():
+				_needs_input = true
 	state = initial_state if initial_state else get_child(0) as State
+	set_process(_needs_process)
+	set_process_unhandled_input(_needs_input)
 	# Deferred, damit _ready aller Children abgeschlossen ist
 	call_deferred("_initialize_state")
 

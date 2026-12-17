@@ -288,6 +288,8 @@ func _capture_scale_baseline() -> void:
 
 
 ## Skalierung auf erfasste Baseline zurücksetzen (Idempotenz für Pool-Reuse).
+var _shape_duplicated: bool = false
+
 func _restore_scale_baseline() -> void:
 	if not _scale_baseline_captured:
 		return
@@ -295,7 +297,9 @@ func _restore_scale_baseline() -> void:
 		if child is CollisionShape2D:
 			var col := child as CollisionShape2D
 			if col.shape is CircleShape2D and _baseline_collision_radius >= 0.0:
-				col.shape = col.shape.duplicate()
+				if not _shape_duplicated:
+					col.shape = col.shape.duplicate()
+					_shape_duplicated = true
 				(col.shape as CircleShape2D).radius = _baseline_collision_radius
 		elif child is Sprite2D:
 			(child as Sprite2D).scale = _baseline_sprite_scale
@@ -428,7 +432,9 @@ func apply_size_scale(sc: float) -> void:
 		if child is CollisionShape2D:
 			var col := child as CollisionShape2D
 			if col.shape is CircleShape2D:
-				col.shape = col.shape.duplicate()
+				if not _shape_duplicated:
+					col.shape = col.shape.duplicate()
+					_shape_duplicated = true
 				(col.shape as CircleShape2D).radius *= sc
 		elif child is Sprite2D:
 			(child as Sprite2D).scale *= sc
@@ -719,9 +725,9 @@ func _append_trail_point() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var move := _direction * speed * delta
-	global_position += move
-	_traveled += move.length()
+	var step_dist := speed * delta
+	global_position += _direction * step_dist
+	_traveled += absf(step_dist)
 	## PERF-206: gecachte Sprite-Referenz (kein get_node_or_null pro Frame).
 	if _sprite:
 		if sprite_spin_rate_deg != 0.0:

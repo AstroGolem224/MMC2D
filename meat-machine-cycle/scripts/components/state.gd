@@ -13,6 +13,14 @@ signal finished(next_state_path: String, data: Dictionary)
 var character: CharacterBody2D
 
 
+func wants_input() -> bool:
+	return false
+
+
+func wants_update() -> bool:
+	return false
+
+
 func handle_input(_event: InputEvent) -> void:
 	pass
 

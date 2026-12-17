@@ -42,6 +42,8 @@ const MAGNET_SPEED: float = 400.0
 const COLLECT_DISTANCE: float = 20.0
 const DROP_SPREAD: float = 30.0
 
+const _PULSE_MAT := preload("res://shaders/xp_gem_pulse.tres")
+
 ## Pool-Limits: hält maximal 200 freie Gems cross-scene. Über Limit hinaus werden Gems
 ## normal freigegeben, damit idle-leaks nicht für hunderte Nodes sorgen.
 const _POOL_MAX_SIZE: int = 200
@@ -143,10 +145,10 @@ func _reset_for_reuse(size: GemSize) -> void:
 		(_collision_shape.shape as CircleShape2D).radius = GEM_SIZES.get(size, 18.0) * 0.6 + 6.0
 	monitoring = true
 	monitorable = true
-	set_process(true)
-	## LOAD-404: Idle-Gem braucht KEIN _physics_process — die Magnet-Bewegung läuft
+	## LOAD-404: Idle-Gem braucht KEIN _process/_physics_process — die Magnet-Bewegung läuft
 	## erst nach start_magnetize(). Pickup-by-contact läuft über body_entered (monitoring),
 	## nicht über _physics_process. Physics wird in start_magnetize() reaktiviert.
+	set_process(false)
 	set_physics_process(false)
 	visible = true
 	scale = Vector2.ONE
@@ -172,6 +174,7 @@ func _ready() -> void:
 		body_entered.connect(_on_body_entered)
 		_signal_connected = true
 	## LOAD-404: Frisches Gem startet idle — _physics_process erst bei start_magnetize().
+	set_process(false)
 	set_physics_process(false)
 	## First-spawn: spread + effects (enter_tree skippt das beim ersten Mal weil _visuals_built false).
 	_apply_spawn_spread()
@@ -211,16 +214,11 @@ func _start_spawn_effects() -> void:
 	_kill_tween(_spawn_tween)
 	_spawn_tween = create_tween()
 	_spawn_tween.tween_property(self, "scale", Vector2.ONE, 0.2).from(Vector2(0.5, 0.5)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
-	_start_glow_loop()
 
 
 func _start_glow_loop() -> void:
-	if not _sprite:
-		return
-	_kill_tween(_glow_tween)
-	_glow_tween = create_tween().set_loops()
-	_glow_tween.tween_property(_sprite, "modulate", Color(1.4, 1.4, 1.4, 1.0), 0.5)
-	_glow_tween.tween_property(_sprite, "modulate", Color.WHITE, 0.5)
+	## Glow-Puls laeuft jetzt ueber das geteilte GPU-ShaderMaterial (_PULSE_MAT) — 0 CPU-Tweens.
+	pass
 
 
 ## Berechnet den einheitlichen Scale-Vektor für ein Gem (target_px / tex.width).
@@ -238,6 +236,7 @@ func _create_visual() -> void:
 	_sprite = Sprite2D.new()
 	_sprite.texture = tex
 	_sprite.scale = _scale_for(gem_size, tex)
+	_sprite.material = _PULSE_MAT
 	add_child(_sprite)
 
 

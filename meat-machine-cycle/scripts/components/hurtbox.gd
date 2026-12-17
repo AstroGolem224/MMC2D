@@ -16,6 +16,7 @@ var last_is_crit: bool = false
 
 func _ready() -> void:
 	# mask=0: Hurtbox sucht keine Kollisionen, wird von Hitbox (mask auf uns) getroffen
+	monitoring = false
 	if is_player:
 		collision_layer = 1 << 3  # Layer 4: Player Hurtbox
 		collision_mask = 0

@@ -3,7 +3,7 @@
 class_name WrapMinimap
 extends Control
 
-const MAP_INTERVAL: float = 1.0 / 30.0 # 30 Hz redraw cadence
+const MAP_INTERVAL: float = 1.0 / 20.0 # 20 Hz HUD redraw cadence (smooth radar, lower draw-cmd churn)
 const TEX_WORLD_PER_PX: float = 8.0    # 3072 -> 384 px, 1152 -> 144 px
 const HUD_WORLD_SPAN: float = 1920.0   # Visible world width around player in HUD minimap
 
@@ -51,6 +51,7 @@ var _map_data: WrapMapData = null
 var _route_guide: RouteGuide2D = null
 var _hud: Node = null
 var _map_tex: ImageTexture = null
+var _dot_tex: ImageTexture = null
 
 var _hud_frame: PanelContainer = null
 var _hud_title_lbl: Label = null
@@ -63,6 +64,27 @@ var _full_canvas: _FullMapCanvas = null
 var _full_open: bool = false
 var _redraw_acc: float = 0.0
 var _pulse_t: float = 0.0
+var _scratch_enemy_pts: PackedVector2Array = PackedVector2Array()
+var _scratch_elite_pts: PackedVector2Array = PackedVector2Array()
+var _scratch_route_pts: PackedVector2Array = PackedVector2Array()
+
+
+func _get_dot_texture() -> ImageTexture:
+	if _dot_tex != null:
+		return _dot_tex
+	const S := 16
+	var img := Image.create(S, S, false, Image.FORMAT_RGBA8)
+	var c := (float(S) - 1.0) * 0.5
+	var r := c - 0.6
+	for y in S:
+		var dy := float(y) - c
+		for x in S:
+			var dx := float(x) - c
+			var d := sqrt(dx * dx + dy * dy)
+			var a := clampf(r + 0.6 - d, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
+	_dot_tex = ImageTexture.create_from_image(img)
+	return _dot_tex
 
 
 func _ready() -> void:
@@ -452,12 +474,15 @@ func _draw_map_contents(canvas: Control, is_full: bool) -> void:
 	var raw_ppos := player.global_position if is_instance_valid(player) else _map_data.player_spawn
 	var w := _map_data.width
 	var h := _map_data.height
+	var hw := w * 0.5
+	var hh := h * 0.5
+	var wrap_y := _map_data.wrap_y
 	var scale_k: float
 	var view_center_world: Vector2
 
 	if is_full:
 		scale_k = minf(sz.x / maxf(1.0, w), sz.y / maxf(1.0, h))
-		if _map_data.wrap_y:
+		if wrap_y:
 			view_center_world = raw_ppos
 		else:
 			view_center_world = Vector2(raw_ppos.x, h * 0.5)
@@ -468,16 +493,18 @@ func _draw_map_contents(canvas: Control, is_full: bool) -> void:
 	var center := sz * 0.5
 	var wrapped_view := _map_data.wrap_point(view_center_world)
 	var tile_sz := Vector2(w * scale_k, h * scale_k)
+	var canvas_rect := Rect2(Vector2.ZERO, sz)
 
-	# 1) Periodic map tiles (3x3 for Torus, 3x1 for Tube)
-	var ty_vals: Array[int] = [0]
-	if _map_data.wrap_y:
-		ty_vals = [-1, 0, 1]
-	for ty in ty_vals:
-		for tx in [-1, 0, 1]:
+	# 1) Periodic map tiles (3x3 for Torus, 3x1 for Tube) — skip off-canvas tiles
+	var ty_min := -1 if wrap_y else 0
+	var ty_max := 2 if wrap_y else 1
+	for ty in range(ty_min, ty_max):
+		for tx in range(-1, 2):
 			var origin_world := Vector2(float(tx) * w, float(ty) * h)
 			var rect_pos := center + (origin_world - wrapped_view) * scale_k
-			canvas.draw_texture_rect(_map_tex, Rect2(rect_pos, tile_sz), false)
+			var tile_rect := Rect2(rect_pos, tile_sz)
+			if tile_rect.intersects(canvas_rect):
+				canvas.draw_texture_rect(_map_tex, tile_rect, false)
 
 	# 2) Active Q-routes (drawn in periodic offsets so wrapping routes never clip awkwardly)
 	if is_instance_valid(_route_guide) and not _route_guide.routes.is_empty():
@@ -485,66 +512,123 @@ func _draw_map_contents(canvas: Control, is_full: bool) -> void:
 		var line_col := 3.4 if is_full else 2.4
 		for route in _route_guide.routes:
 			var pts: PackedVector2Array = route["points"]
-			if pts.size() < 2:
+			var pcount := pts.size()
+			if pcount < 2:
 				continue
 			var rcol: Color = route["color"]
-			for ty in ty_vals:
-				for tx in [-1, 0, 1]:
+			if _scratch_route_pts.size() != pcount:
+				_scratch_route_pts.resize(pcount)
+			for ty in range(ty_min, ty_max):
+				for tx in range(-1, 2):
 					var shift := Vector2(float(tx) * w, float(ty) * h)
-					var ui_pts := PackedVector2Array()
-					ui_pts.resize(pts.size())
 					var any_near := false
-					for i in pts.size():
+					for i in pcount:
 						var rel := (pts[i] - view_center_world) + shift
 						var up := center + rel * scale_k
-						ui_pts[i] = up
+						_scratch_route_pts[i] = up
 						if up.x >= -24.0 and up.x <= sz.x + 24.0 and up.y >= -24.0 and up.y <= sz.y + 24.0:
 							any_near = true
 					if any_near:
-						canvas.draw_polyline(ui_pts, COL_INK, line_ink, true)
-						canvas.draw_polyline(ui_pts, rcol, line_col, true)
+						canvas.draw_polyline(_scratch_route_pts, COL_INK, line_ink, true)
+						canvas.draw_polyline(_scratch_route_pts, rcol, line_col, true)
 
-	# 3) Enemies (excluding bosses drawn separately on top)
-	var boss_ids: Dictionary = {}
-	var bosses := get_tree().get_nodes_in_group("boss")
-	for b in bosses:
-		if is_instance_valid(b):
-			boss_ids[b.get_instance_id()] = true
+	# 3) Enemies — batched via single shared circle texture (2 draw calls instead of 180+ draw_circle calls!)
+	var tree := get_tree()
+	var has_bosses := tree.get_node_count_in_group(&"boss") > 0
+	var bosses: Array = tree.get_nodes_in_group(&"boss") if has_bosses else []
 
 	var enemy_r := 4.0 if is_full else 2.7
 	var elite_r := 6.0 if is_full else 4.2
-	for e in get_tree().get_nodes_in_group("enemy"):
+	var enemies: Array = EnemyQueryCache.get_enemy_nodes_2d() if EnemyQueryCache else tree.get_nodes_in_group(&"enemy")
+
+	_scratch_enemy_pts.clear()
+	_scratch_elite_pts.clear()
+	var vcx := view_center_world.x
+	var vcy := view_center_world.y
+	var cx := center.x
+	var cy := center.y
+	var max_x := sz.x + 12.0
+	var max_y := sz.y + 12.0
+
+	for e in enemies:
 		if not is_instance_valid(e) or not (e is Node2D) or e.is_queued_for_deletion():
 			continue
-		if boss_ids.has(e.get_instance_id()):
+		if has_bosses and e.is_in_group(&"boss"):
 			continue
 		var en := e as Node2D
-		var pt := _world_to_canvas(en.global_position, view_center_world, center, scale_k)
-		if pt.x < -12.0 or pt.x > sz.x + 12.0 or pt.y < -12.0 or pt.y > sz.y + 12.0:
+		var ep := en.global_position
+		var dx := ep.x - vcx
+		if dx > hw:
+			dx -= w
+			if dx > hw or dx < -hw:
+				dx = fposmod(ep.x - vcx + hw, w) - hw
+		elif dx < -hw:
+			dx += w
+			if dx > hw or dx < -hw:
+				dx = fposmod(ep.x - vcx + hw, w) - hw
+		var dy := ep.y - vcy
+		if wrap_y:
+			if dy > hh:
+				dy -= h
+				if dy > hh or dy < -hh:
+					dy = fposmod(ep.y - vcy + hh, h) - hh
+			elif dy < -hh:
+				dy += h
+				if dy > hh or dy < -hh:
+					dy = fposmod(ep.y - vcy + hh, h) - hh
+		var px := cx + dx * scale_k
+		var py := cy + dy * scale_k
+		if px < -12.0 or px > max_x or py < -12.0 or py > max_y:
 			continue
 		if en.get_meta("map_quest_elite", false):
-			canvas.draw_circle(pt, elite_r + 1.8, COL_INK)
-			canvas.draw_circle(pt, elite_r, COL_ELITE)
-			canvas.draw_circle(pt, elite_r * 0.45, COL_GOLD)
+			_scratch_elite_pts.append(Vector2(px, py))
 		else:
-			canvas.draw_circle(pt, enemy_r + 1.0, COL_INK)
-			canvas.draw_circle(pt, enemy_r, COL_ENEMY)
+			_scratch_enemy_pts.append(Vector2(px, py))
+
+	var dot_tex := _get_dot_texture()
+	if not _scratch_enemy_pts.is_empty():
+		var r_out := enemy_r + 1.0
+		var d_out := r_out * 2.0
+		var r_in := enemy_r
+		var d_in := r_in * 2.0
+		# Pass 1: all ink outlines in one batch
+		for pt in _scratch_enemy_pts:
+			canvas.draw_texture_rect(dot_tex, Rect2(pt.x - r_out, pt.y - r_out, d_out, d_out), false, COL_INK)
+		# Pass 2: all red enemy cores in one batch
+		for pt in _scratch_enemy_pts:
+			canvas.draw_texture_rect(dot_tex, Rect2(pt.x - r_in, pt.y - r_in, d_in, d_in), false, COL_ENEMY)
+
+	if not _scratch_elite_pts.is_empty():
+		var er_out := elite_r + 1.8
+		var ed_out := er_out * 2.0
+		var er_in := elite_r
+		var ed_in := er_in * 2.0
+		var er_core := elite_r * 0.45
+		var ed_core := er_core * 2.0
+		for pt in _scratch_elite_pts:
+			canvas.draw_texture_rect(dot_tex, Rect2(pt.x - er_out, pt.y - er_out, ed_out, ed_out), false, COL_INK)
+		for pt in _scratch_elite_pts:
+			canvas.draw_texture_rect(dot_tex, Rect2(pt.x - er_in, pt.y - er_in, ed_in, ed_in), false, COL_ELITE)
+		for pt in _scratch_elite_pts:
+			canvas.draw_texture_rect(dot_tex, Rect2(pt.x - er_core, pt.y - er_core, ed_core, ed_core), false, COL_GOLD)
 
 	# 4) Active MapQuest POIs
 	var pulse := 0.5 + 0.5 * sin(_pulse_t)
-	for poi in get_tree().get_nodes_in_group("quest_poi"):
-		if not is_instance_valid(poi) or not (poi is Node2D) or poi.is_queued_for_deletion():
-			continue
-		var p2 := poi as Node2D
-		var pt := _world_to_canvas(p2.global_position, view_center_world, center, scale_k)
-		var qcol := _poi_color(p2)
-		var ring_r := (14.0 if is_full else 9.5) + pulse * (4.0 if is_full else 2.5)
-		var dot_r := 7.0 if is_full else 4.8
-		canvas.draw_arc(pt, ring_r, 0.0, TAU, 24, Color(qcol.r, qcol.g, qcol.b, 0.65), 2.0, true)
-		canvas.draw_circle(pt, dot_r + 2.2, COL_INK)
-		canvas.draw_circle(pt, dot_r, qcol)
-		if is_full:
-			_draw_mini_tag(canvas, _poi_tag_text(p2), pt - Vector2(0.0, 22.0), qcol)
+	if tree.get_node_count_in_group(&"quest_poi") > 0:
+		for poi in tree.get_nodes_in_group(&"quest_poi"):
+			if not is_instance_valid(poi) or not (poi is Node2D) or poi.is_queued_for_deletion():
+				continue
+			var p2 := poi as Node2D
+			var pt := _world_to_canvas(p2.global_position, view_center_world, center, scale_k)
+			var qcol := _poi_color(p2)
+			var ring_r := (14.0 if is_full else 9.5) + pulse * (4.0 if is_full else 2.5)
+			var dot_r := 7.0 if is_full else 4.8
+			canvas.draw_arc(pt, ring_r, 0.0, TAU, 20, Color(qcol.r, qcol.g, qcol.b, 0.65), 2.0, true)
+			var dr_o := dot_r + 2.2
+			canvas.draw_texture_rect(dot_tex, Rect2(pt.x - dr_o, pt.y - dr_o, dr_o * 2.0, dr_o * 2.0), false, COL_INK)
+			canvas.draw_texture_rect(dot_tex, Rect2(pt.x - dot_r, pt.y - dot_r, dot_r * 2.0, dot_r * 2.0), false, qcol)
+			if is_full:
+				_draw_mini_tag(canvas, _poi_tag_text(p2), pt - Vector2(0.0, 22.0), qcol)
 
 	# 5) Bosses
 	for b in bosses:
@@ -553,10 +637,12 @@ func _draw_map_contents(canvas: Control, is_full: bool) -> void:
 		var b2 := b as Node2D
 		var pt := _world_to_canvas(b2.global_position, view_center_world, center, scale_k)
 		var b_r := 8.5 if is_full else 5.8
-		canvas.draw_arc(pt, b_r + 4.5 + pulse * 2.5, 0.0, TAU, 24, Color(COL_BOSS.r, COL_BOSS.g, COL_BOSS.b, 0.72), 2.2, true)
-		canvas.draw_circle(pt, b_r + 2.4, COL_INK)
-		canvas.draw_circle(pt, b_r, COL_BOSS)
-		canvas.draw_circle(pt, b_r * 0.42, Color(1.0, 0.94, 0.78))
+		canvas.draw_arc(pt, b_r + 4.5 + pulse * 2.5, 0.0, TAU, 20, Color(COL_BOSS.r, COL_BOSS.g, COL_BOSS.b, 0.72), 2.2, true)
+		var br_o := b_r + 2.4
+		var br_c := b_r * 0.42
+		canvas.draw_texture_rect(dot_tex, Rect2(pt.x - br_o, pt.y - br_o, br_o * 2.0, br_o * 2.0), false, COL_INK)
+		canvas.draw_texture_rect(dot_tex, Rect2(pt.x - b_r, pt.y - b_r, b_r * 2.0, b_r * 2.0), false, COL_BOSS)
+		canvas.draw_texture_rect(dot_tex, Rect2(pt.x - br_c, pt.y - br_c, br_c * 2.0, br_c * 2.0), false, Color(1.0, 0.94, 0.78))
 		if is_full:
 			_draw_mini_tag(canvas, Loc.t("ROOM_BOSS"), pt - Vector2(0.0, 24.0), COL_BOSS)
 

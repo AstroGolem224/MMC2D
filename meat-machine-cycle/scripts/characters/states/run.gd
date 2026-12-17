@@ -37,6 +37,10 @@ func physics_update(delta: float) -> void:
 	_player.move_and_slide()
 
 
+func wants_input() -> bool:
+	return true
+
+
 func handle_input(event: InputEvent) -> void:
 	if not _player:
 		return

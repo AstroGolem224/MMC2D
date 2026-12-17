@@ -166,13 +166,28 @@ func _ready() -> void:
 	_sync_contact_hitbox()
 	_find_player()
 	PixelShadow.attach_all_for_enemy(self)
+	_sep_phase = get_instance_id() % _SEPARATION_STAGGER_TICKS
 	# Zeit-Scaling: aktuellen Time-Pressure-Faktor nach dem vollständigen _ready-Chain
 	# anwenden. call_deferred läuft NACH etwaigen Boss-HP-Overrides (set_max_hp nach
 	# super._ready()) → erfasst Normal-Gegner UND Bosse uniform, ohne Boss-Script-Edits.
 	call_deferred("_apply_spawn_time_scale")
+	call_deferred("_sync_perf_flags")
 	# PERF-207 (MEM-5): StatusEffectComponent wird NICHT mehr am Spawn erzeugt,
 	# sondern lazy beim ersten apply_status() via _ensure_status_component().
 	# Alle Reader prüfen bereits auf null (short-circuit / is_instance_valid).
+
+
+func _sync_perf_flags() -> void:
+	if not is_inside_tree():
+		return
+	_deco_passthrough_cached = _wants_decoration_passthrough()
+	_wants_sep_cached = _wants_separation_steering()
+	_auto_flip_sprite = sprite != null and ("flip_h" in sprite) and not ("default_flip_h" in sprite)
+	_perf_flags_synced = true
+	# Only disable _process on direct EnemyBase instances (no GDScript subclass that could override _process).
+	var scr: Script = get_script()
+	if scr != null and scr.get_base_script() == null and not _deco_passthrough_cached:
+		set_process(false)
 
 
 ## Kontakt-Hitbox-Schaden zentral aus enemy_data (= CSV) speisen, statt ihn pro
@@ -303,6 +318,11 @@ func _exit_tree() -> void:
 ## Bug #22: NaN-Recovery — Boss/Gegner mit korrupter Position (z.B. .normalized()
 ## auf Null-Vektor) wiederherstellen, bevor move_and_slide sie unsichtbar macht.
 var _last_finite_position: Vector2 = Vector2.ZERO
+var _sep_phase: int = 0
+var _wants_sep_cached: bool = true
+var _auto_flip_sprite: bool = false
+var _deco_passthrough_cached: bool = false
+var _perf_flags_synced: bool = false
 
 
 func _physics_process(delta: float) -> void:
@@ -323,7 +343,10 @@ func _physics_process(delta: float) -> void:
 	# jetzt NACH Sprite-Kindern mit eigenem default_flip_h-Flip laufen (hover_loop_sprite.gd
 	# etc.) statt davor — ohne "default_flip_h" in sprite wuerde dieser pauschale Fallback
 	# deren praezisere Berechnung jeden Tick ueberschreiben (Bug: Bit-Siphon flog rueckwaerts).
-	if sprite and "flip_h" in sprite and not ("default_flip_h" in sprite) and absf(velocity.x) > 10.0:
+	if _perf_flags_synced:
+		if _auto_flip_sprite and absf(velocity.x) > 10.0:
+			sprite.flip_h = velocity.x < 0.0
+	elif sprite and "flip_h" in sprite and not ("default_flip_h" in sprite) and absf(velocity.x) > 10.0:
 		sprite.flip_h = velocity.x < 0.0
 	# R5-PHYS-01: Separation-Steering LAEUFT NACH move_and_slide() dieses Tick (siehe
 	# process_physics_priority in _ready) — direkte Positions-Korrektur statt zweitem
@@ -401,14 +424,16 @@ func _wants_separation_steering() -> bool:
 
 
 func _apply_separation_steering(_delta: float) -> void:
-	if not _wants_separation_steering():
-		return
-	if not EnemyQueryCache:
+	if _perf_flags_synced:
+		if not _wants_sep_cached:
+			return
+	elif not _wants_separation_steering():
 		return
 	# Round-Robin-Stagger: jeder Gegner rechnet nur an "seinem" Tick — verteilt die
 	# O(N)-Scankosten ueber _SEPARATION_STAGGER_TICKS Physics-Frames statt alle auf einmal.
-	var phase := get_instance_id() % _SEPARATION_STAGGER_TICKS
-	if int(Engine.get_physics_frames()) % _SEPARATION_STAGGER_TICKS != phase:
+	if (int(Engine.get_physics_frames()) & (_SEPARATION_STAGGER_TICKS - 1)) != _sep_phase:
+		return
+	if not EnemyQueryCache:
 		return
 	var my_pos := global_position
 	var push := Vector2.ZERO
@@ -441,7 +466,8 @@ func _apply_separation_steering(_delta: float) -> void:
 	var effective_delta := _delta * float(_SEPARATION_STAGGER_TICKS)
 	var offset := push * _SEPARATION_STRENGTH * effective_delta
 	if is_finite(offset.x) and is_finite(offset.y):
-		if WrapFlowField.active == null or WrapFlowField.active.is_pos_clear(my_pos + offset, _wants_decoration_passthrough()):
+		var deco_pass := _deco_passthrough_cached if _perf_flags_synced else _wants_decoration_passthrough()
+		if WrapFlowField.active == null or WrapFlowField.active.is_pos_clear(my_pos + offset, deco_pass):
 			global_position += offset
 
 
@@ -609,7 +635,10 @@ func stun(duration: float) -> void:
 			if not is_instance_valid(sm):
 				return
 			sm.set_physics_process(true)
-			sm.set_process(true)
+			if sm is StateMachine:
+				sm.set_process((sm as StateMachine)._needs_process)
+			else:
+				sm.set_process(true)
 		)
 		add_child(_stun_timer)
 	if _stun_timer.is_stopped() or _stun_timer.time_left < duration:
@@ -911,6 +940,12 @@ func get_distance_squared_to_player() -> float:
 
 var _nav_slide_sign: float = 0.0
 var _nav_slide_until_ms: int = 0
+var _nav_cached_dir: Vector2 = Vector2.ZERO
+var _nav_cache_next_tick: int = -1
+var _nav_cache_gen: int = -1
+
+const _NAV_CACHE_TICKS: int = 4
+const _NAV_CLOSE_RANGE_SQ: float = 110.0 * 110.0
 
 
 func get_direction_to_player() -> Vector2:
@@ -929,8 +964,24 @@ func get_navigation_direction_to_player() -> Vector2:
 	if not t:
 		return Vector2.ZERO
 	var dir: Vector2
-	if is_instance_valid(WrapFlowField.active):
-		dir = WrapFlowField.active.sample_direction(global_position, t.global_position, _wants_decoration_passthrough())
+	var ff := WrapFlowField.active
+	var wall_hit := is_on_wall() and get_slide_collision_count() > 0
+	if is_instance_valid(ff):
+		var cur_tick := int(Engine.get_physics_frames())
+		var tpos := t.global_position
+		var my_pos := global_position
+		var dsq := my_pos.distance_squared_to(tpos)
+		if wall_hit or dsq <= _NAV_CLOSE_RANGE_SQ or cur_tick >= _nav_cache_next_tick or _nav_cache_gen != ff.flow_gen:
+			var deco_pass := _deco_passthrough_cached if _perf_flags_synced else _wants_decoration_passthrough()
+			dir = ff.sample_direction(my_pos, tpos, deco_pass)
+			_nav_cached_dir = dir
+			_nav_cache_gen = ff.flow_gen
+			if _nav_cache_next_tick < 0:
+				_nav_cache_next_tick = cur_tick + 1 + (get_instance_id() & (_NAV_CACHE_TICKS - 1))
+			else:
+				_nav_cache_next_tick = cur_tick + _NAV_CACHE_TICKS
+		else:
+			dir = _nav_cached_dir
 	else:
 		dir = global_position.direction_to(t.global_position)
 
@@ -939,7 +990,7 @@ func get_navigation_direction_to_player() -> Vector2:
 
 	# Local slip assist: if a dynamic destructible (water cooler / vending machine) or doorway corner
 	# still blocks head-on despite flow-field guidance, slip cleanly along the better tangent.
-	if is_on_wall() and get_slide_collision_count() > 0:
+	if wall_hit:
 		var n := get_slide_collision(0).get_normal()
 		if dir.dot(n) < -0.35:
 			var t1 := Vector2(-n.y, n.x)

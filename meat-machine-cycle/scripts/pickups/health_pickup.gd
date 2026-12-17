@@ -33,14 +33,17 @@ func _ready() -> void:
 	tween.tween_property(self, "scale", Vector2.ONE, 0.25).from(Vector2(0.2, 0.2)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 	position += Vector2(randf_range(-20, 20), randf_range(-20, 20))
+	set_physics_process(false)
 
 
 func _physics_process(delta: float) -> void:
 	if _being_collected or not _being_magnetized:
+		set_physics_process(false)
 		return
 	if not is_instance_valid(_target):
 		_target = null
 		_being_magnetized = false
+		set_physics_process(false)
 		return
 	var diff := _target.global_position - global_position
 	if not is_finite(diff.x) or not is_finite(diff.y):
@@ -63,6 +66,7 @@ func start_magnetize(player: Node2D) -> void:
 		return
 	_being_magnetized = true
 	_target = player
+	set_physics_process(true)
 
 
 func _create_visual() -> void:

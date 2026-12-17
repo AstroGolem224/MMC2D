@@ -17,6 +17,7 @@ var player: CharacterBody2D = null
 var renderer: WrapMapRenderer = null
 
 var _destructibles: Array[Node2D] = []
+var _wrap_tick: int = 0
 
 
 func setup(p_room: Node2D, p_player: CharacterBody2D, p_data: WrapMapData, p_renderer: WrapMapRenderer) -> void:
@@ -91,78 +92,165 @@ func _physics_process(_delta: float) -> void:
 	if not map_data or not is_instance_valid(room):
 		return
 	if not is_instance_valid(player):
-		var players := get_tree().get_nodes_in_group("player")
-		if players.size() > 0 and players[0] is CharacterBody2D:
-			player = players[0] as CharacterBody2D
+		var p_node: Node2D = PlayerQueryCache.get_player() if PlayerQueryCache else null
+		if p_node is CharacterBody2D:
+			player = p_node as CharacterBody2D
 			_configure_camera(player)
 		else:
-			return
+			var players := get_tree().get_nodes_in_group("player")
+			if players.size() > 0 and players[0] is CharacterBody2D:
+				player = players[0] as CharacterBody2D
+				_configure_camera(player)
+			else:
+				return
 
 	var w := map_data.width
 	var h := map_data.height
+	var wrap_y := map_data.wrap_y
 	var ppos := player.global_position
 	if not is_finite(ppos.x) or not is_finite(ppos.y):
 		return
 
-	# 1) Atomic World-Shift when local player crosses canonical [0, W) x [0, H) seam
-	var shift := Vector2.ZERO
+	# 1) Atomic World-Shift when local player crosses canonical [0, W) x [0, H) seam (always 60 Hz)
+	var shift_x := 0.0
+	var shift_y := 0.0
 	if ppos.x < 0.0:
-		shift.x = w * ceilf(-ppos.x / w)
+		shift_x = w * ceilf(-ppos.x / w)
 	elif ppos.x >= w:
-		shift.x = -w * floorf(ppos.x / w)
+		shift_x = -w * floorf(ppos.x / w)
 
-	if map_data.wrap_y:
+	if wrap_y:
 		if ppos.y < 0.0:
-			shift.y = h * ceilf(-ppos.y / h)
+			shift_y = h * ceilf(-ppos.y / h)
 		elif ppos.y >= h:
-			shift.y = -h * floorf(ppos.y / h)
+			shift_y = -h * floorf(ppos.y / h)
 
-	if shift != Vector2.ZERO:
-		_apply_world_shift(shift)
+	var shifted := (shift_x != 0.0 or shift_y != 0.0)
+	if shifted:
+		_apply_world_shift(Vector2(shift_x, shift_y))
 		ppos = player.global_position
 		if not is_finite(ppos.x) or not is_finite(ppos.y):
 			return
 
-	# 2) Offscreen relative entity wrapping so enemies & pickups stay within [-W/2, +W/2) of player
+	# 2) Offscreen relative entity wrapping so enemies & pickups stay within [-W/2, +W/2) of player.
+	# Staggered cadence: QuestPOIs (at most 1 node) every tick; enemies @ 30 Hz (2-tick max);
+	# pickups (single deduplicated "pickup" group) + destructibles @ 15 Hz (4-tick max) or on shift.
+	var tick := _wrap_tick
+	_wrap_tick = tick + 1
 	var half_w := w * 0.5
 	var half_h := h * 0.5
-	var wrapped_any_enemy := false
+	var px := ppos.x
+	var py := ppos.y
+	var tree := get_tree()
 
-	for e in get_tree().get_nodes_in_group("enemy"):
-		if not is_instance_valid(e) or not (e is Node2D):
-			continue
-		var en := e as Node2D
-		if not is_finite(en.global_position.x) or not is_finite(en.global_position.y):
-			continue
-		var d := _wrap_delta_into_window(en.global_position - ppos, w, h, half_w, half_h)
-		if d != Vector2.ZERO:
-			en.global_position += d
-			wrapped_any_enemy = true
+	if shifted or (tick & 1) == 0:
+		var wrapped_any_enemy := false
+		var enemies: Array = EnemyQueryCache.get_enemy_nodes_2d() if EnemyQueryCache else tree.get_nodes_in_group(&"enemy")
+		for e in enemies:
+			if not is_instance_valid(e):
+				continue
+			var en := e as Node2D
+			if en == null:
+				continue
+			var ep := en.global_position
+			var ex := ep.x
+			var ey := ep.y
+			if not is_finite(ex) or not is_finite(ey):
+				continue
+			var adj_x := 0.0
+			var rx := ex - px
+			if rx > half_w:
+				adj_x = -w
+			elif rx < -half_w:
+				adj_x = w
+			var adj_y := 0.0
+			if wrap_y:
+				var ry := ey - py
+				if ry > half_h:
+					adj_y = -h
+				elif ry < -half_h:
+					adj_y = h
+			if adj_x != 0.0 or adj_y != 0.0:
+				en.global_position = Vector2(ex + adj_x, ey + adj_y)
+				wrapped_any_enemy = true
+		if wrapped_any_enemy and EnemyQueryCache:
+			EnemyQueryCache.invalidate()
 
-	for grp in ["xp_gem", "pickup", "meatcoin", "magnet_pickup", "quest_poi"]:
-		for n in get_tree().get_nodes_in_group(grp):
+	# Active QuestPOIs (typically 0-1 node): keep 60 Hz so single-tick queries stay exact.
+	if tree.get_node_count_in_group(&"quest_poi") > 0:
+		for n in tree.get_nodes_in_group(&"quest_poi"):
 			if not is_instance_valid(n) or not (n is Node2D):
 				continue
 			var n2 := n as Node2D
-			if not is_finite(n2.global_position.x) or not is_finite(n2.global_position.y):
+			var np := n2.global_position
+			if not is_finite(np.x) or not is_finite(np.y):
 				continue
-			var d := _wrap_delta_into_window(n2.global_position - ppos, w, h, half_w, half_h)
-			if d != Vector2.ZERO:
-				n2.global_position += d
+			var adj_x := 0.0
+			var rx := np.x - px
+			if rx > half_w:
+				adj_x = -w
+			elif rx < -half_w:
+				adj_x = w
+			var adj_y := 0.0
+			if wrap_y:
+				var ry := np.y - py
+				if ry > half_h:
+					adj_y = -h
+				elif ry < -half_h:
+					adj_y = h
+			if adj_x != 0.0 or adj_y != 0.0:
+				n2.global_position = Vector2(np.x + adj_x, np.y + adj_y)
 
-	var idx := _destructibles.size() - 1
-	while idx >= 0:
-		var dest := _destructibles[idx]
-		if not is_instance_valid(dest):
-			_destructibles.remove_at(idx)
-		elif is_finite(dest.global_position.x) and is_finite(dest.global_position.y):
-			var d := _wrap_delta_into_window(dest.global_position - ppos, w, h, half_w, half_h)
-			if d != Vector2.ZERO:
-				dest.global_position += d
-		idx -= 1
+	# All pickups (XPGem, MeatcoinPickup, HealthPickup, MagnetPickup, RedactedFile) share group "pickup".
+	if shifted or (tick & 3) == 1:
+		if tree.get_node_count_in_group(&"pickup") > 0:
+			for n in tree.get_nodes_in_group(&"pickup"):
+				if not is_instance_valid(n) or not (n is Node2D):
+					continue
+				var n2 := n as Node2D
+				var np := n2.global_position
+				if not is_finite(np.x) or not is_finite(np.y):
+					continue
+				var adj_x := 0.0
+				var rx := np.x - px
+				if rx > half_w:
+					adj_x = -w
+				elif rx < -half_w:
+					adj_x = w
+				var adj_y := 0.0
+				if wrap_y:
+					var ry := np.y - py
+					if ry > half_h:
+						adj_y = -h
+					elif ry < -half_h:
+						adj_y = h
+				if adj_x != 0.0 or adj_y != 0.0:
+					n2.global_position = Vector2(np.x + adj_x, np.y + adj_y)
 
-	if wrapped_any_enemy and EnemyQueryCache:
-		EnemyQueryCache.invalidate()
+		var idx := _destructibles.size() - 1
+		while idx >= 0:
+			var dest := _destructibles[idx]
+			if not is_instance_valid(dest):
+				_destructibles.remove_at(idx)
+			else:
+				var dp := dest.global_position
+				if is_finite(dp.x) and is_finite(dp.y):
+					var adj_x := 0.0
+					var rx := dp.x - px
+					if rx > half_w:
+						adj_x = -w
+					elif rx < -half_w:
+						adj_x = w
+					var adj_y := 0.0
+					if wrap_y:
+						var ry := dp.y - py
+						if ry > half_h:
+							adj_y = -h
+						elif ry < -half_h:
+							adj_y = h
+					if adj_x != 0.0 or adj_y != 0.0:
+						dest.global_position = Vector2(dp.x + adj_x, dp.y + adj_y)
+			idx -= 1
 
 
 func _wrap_delta_into_window(rel: Vector2, w: float, h: float, half_w: float, half_h: float) -> Vector2:
