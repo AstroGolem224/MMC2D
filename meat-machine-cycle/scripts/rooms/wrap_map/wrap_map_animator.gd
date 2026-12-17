@@ -404,6 +404,86 @@ func _draw() -> void:
 				draw_line(Vector2(x + 1.0, sy), Vector2(x + w - 1.0, sy), Color(0.86, 1.0, 0.84, 0.42 * pulse), 1.5)
 				draw_rect(Rect2(x, y, w, h), Color(0.10, 0.14, 0.12, 0.65), false, 1.2)
 
+			"holo_crystal_orbit":
+				# MMC-3D Quantum Crystal Core: cyan pulse + 2 tilted rotating magenta orbital rings
+				var center := Vector2(x + w * 0.5, y + h * 0.5)
+				var rx := w * 0.44
+				var ry := h * 0.24
+				var pulse := 0.72 + 0.28 * sin(t * 2.4)
+				draw_circle(center, minf(w, h) * 0.26, Color(c1.r, c1.g, c1.b, 0.18 * pulse))
+				for ring_idx in 2:
+					var tilt := 0.42 if ring_idx == 0 else -0.46
+					var pts := PackedVector2Array()
+					for s in 25:
+						var a := float(s) / 24.0 * TAU + t * (1.2 if ring_idx == 0 else -1.0)
+						var lx := cos(a) * rx
+						var ly := sin(a) * ry
+						var px := center.x + lx * cos(tilt) - ly * sin(tilt)
+						var py := center.y + lx * sin(tilt) + ly * cos(tilt)
+						pts.append(Vector2(px, py))
+					draw_polyline(pts, Color(c2.r, c2.g, c2.b, 0.78 * pulse), 2.2)
+					var orb := pts[0]
+					draw_circle(orb, 3.5, Color(1.0, 0.78, 0.94, 0.94))
+
+			"holo_cloud_lightning":
+				# MMC-3D Floating Wireframe Holo-Cloud: pulsing cyan pad glow + jagged crackling cyan lightning arcs
+				var cx := x + w * 0.5
+				var pulse := 0.68 + 0.32 * sin(t * 3.4)
+				draw_circle(Vector2(cx, y + h * 0.82), w * 0.34, Color(c1.r, c1.g, c1.b, 0.18 * pulse))
+				for bolt in 2:
+					var bx := cx + (-w * 0.14 if bolt == 0 else w * 0.14)
+					var j1 := sin(t * 14.0 + float(bolt) * 3.1) * 5.0
+					var j2 := cos(t * 17.0 + float(bolt) * 2.3) * 5.0
+					var pts := PackedVector2Array([
+						Vector2(bx, y + h * 0.18),
+						Vector2(bx + j1, y + h * 0.42),
+						Vector2(bx - j2 * 0.8, y + h * 0.64),
+						Vector2(bx + j1 * 0.4, y + h * 0.82),
+					])
+					draw_polyline(pts, Color(0.68, 0.98, 1.0, 0.85 * pulse), 2.0)
+
+			"cloud_stream_floor":
+				# MMC-3D flowing cyan/white/magenta binary bit-stream channels embedded in the floor
+				var axis: String = str(item.get("axis", "h"))
+				var step := 68.0
+				var lanes := 5
+				if axis == "h":
+					var lane_h := h / float(lanes)
+					for l in lanes:
+						var is_mag := (l == 0 or l == lanes - 1)
+						var spd := (92.0 + float(l % 3) * 26.0) * (1.0 if l % 2 == 0 else -1.0)
+						var off := fposmod(t * spd + float(l) * 19.0, step)
+						var ly := y + (float(l) + 0.5) * lane_h - 1.5
+						var lc := c2 if is_mag else (Color(0.88, 0.98, 1.0) if l == 2 else c1)
+						var px := x + off
+						while px < x + w - 26.0:
+							var seg_w := 18.0 + float((int(px) + l * 7) % 16)
+							draw_rect(Rect2(px, ly, minf(seg_w, x + w - px - 4.0), 3.0), Color(lc.r, lc.g, lc.b, 0.72))
+							px += step
+				else:
+					var lane_w := w / float(lanes)
+					for l in lanes:
+						var is_mag := (l == 0 or l == lanes - 1)
+						var spd := (92.0 + float(l % 3) * 26.0) * (1.0 if l % 2 == 0 else -1.0)
+						var off := fposmod(t * spd + float(l) * 19.0, step)
+						var lx := x + (float(l) + 0.5) * lane_w - 1.5
+						var lc := c2 if is_mag else (Color(0.88, 0.98, 1.0) if l == 2 else c1)
+						var py := y + off
+						while py < y + h - 26.0:
+							var seg_h := 18.0 + float((int(py) + l * 7) % 16)
+							draw_rect(Rect2(lx, py, 3.0, minf(seg_h, y + h - py - 4.0)), Color(lc.r, lc.g, lc.b, 0.72))
+							py += step
+
+			"bio_stasis_bubble":
+				# MMC-3D Biom 7 cyan-turquoise stasis cylinder fluid shimmer & rising bubbles
+				var glow := 0.62 + 0.28 * sin(t * 2.2)
+				draw_rect(Rect2(x, y, w, h), Color(c1.r, c1.g, c1.b, 0.22 * glow))
+				for i in 5:
+					var u := fposmod(t * 0.42 + float(i) * 0.21, 1.0)
+					var bx := x + 4.0 + fposmod(float(i) * 13.0 + sin(t * 1.4 + float(i)) * 3.0, maxf(6.0, w - 8.0))
+					var by := y + h - u * h
+					draw_circle(Vector2(bx, by), 2.2 + float(i % 2), Color(0.82, 1.0, 0.98, 0.74 * (1.0 - u)))
+
 
 # ──────────────────────────────────────────────────────────────────────────────
 # HYBRID-A PROXIMITY SLIDING DOORS & RESTRAINED OFFICE ANIMATIONS
@@ -433,8 +513,8 @@ func _draw_sliding_doors() -> void:
 		var h: float = float(d.get("h", 48.0))
 		var axis: String = str(d.get("axis", "h"))
 		var style: String = str(d.get("style", "glass"))
-		var is_airlock: bool = (style == "airlock" or style == "rust_gate" or style == "kitchen_steel")
-		var has_hazard_lip: bool = (style == "airlock" or style == "rust_gate")
+		var is_airlock: bool = (style == "airlock" or style == "rust_gate" or style == "kitchen_steel" or style == "bio_bulkhead")
+		var has_hazard_lip: bool = (style == "airlock" or style == "rust_gate" or style == "bio_bulkhead")
 		var open_amt: float = _door_open[i] if i < _door_open.size() else 0.0
 		var is_active: bool = open_amt > 0.04
 
@@ -470,6 +550,34 @@ func _draw_sliding_doors() -> void:
 			rib_col = Color(0.48, 0.31, 0.20, 0.96)
 			port_col = Color(0.74, 0.42, 0.18, 0.78)
 			led_idle = Color(0.92, 0.54, 0.18, 0.92)
+		elif style == "lab_glass":
+			frame_col = Color(0.58, 0.66, 0.70, 0.98)
+			frame_hi = Color(0.82, 0.89, 0.92, 0.96)
+			frame_dark = Color(0.28, 0.34, 0.38, 0.96)
+			glass_col = Color(0.46, 0.74, 0.78, 0.80)
+			glass_hi_col = Color(0.76, 0.94, 0.96, 0.58)
+			led_idle = Color(0.28, 0.86, 0.92, 0.92)
+		elif style == "bio_bulkhead":
+			plate_col = Color(0.30, 0.29, 0.27, 0.99)
+			frame_hi = Color(0.58, 0.22, 0.24, 0.96)
+			frame_dark = Color(0.18, 0.08, 0.09, 0.96)
+			rib_col = Color(0.54, 0.16, 0.18, 0.96)
+			port_col = Color(0.20, 0.86, 0.78, 0.86)
+			led_idle = Color(0.62, 0.92, 0.24, 0.94)
+		elif style == "gym_glass":
+			frame_col = Color(0.22, 0.26, 0.32, 0.98)
+			frame_hi = Color(0.48, 0.54, 0.62, 0.96)
+			frame_dark = Color(0.12, 0.14, 0.18, 0.96)
+			glass_col = Color(0.42, 0.58, 0.68, 0.78)
+			glass_hi_col = Color(0.76, 0.86, 0.92, 0.54)
+			led_idle = Color(0.84, 0.34, 0.74, 0.90)
+		elif style == "cloud_gate":
+			frame_col = Color(0.08, 0.14, 0.26, 0.98)
+			frame_hi = Color(0.92, 0.30, 0.72, 0.96)
+			frame_dark = Color(0.05, 0.09, 0.18, 0.96)
+			glass_col = Color(0.14, 0.74, 0.90, 0.82)
+			glass_hi_col = Color(0.64, 0.96, 1.0, 0.62)
+			led_idle = Color(0.94, 0.32, 0.76, 0.94)
 
 		var led_col: Color = Color(0.24, 0.95, 0.56, 0.95) if is_active else led_idle
 

@@ -136,6 +136,51 @@ func _test_all_biome_data() -> void:
 			_assert(data.sliding_doors.size() >= 12, "05_recycling has >=12 rust_gate sliding doors across 5 zones (got %d)" % data.sliding_doors.size())
 			_assert(data.destructible_slots.size() >= 4, "05_recycling has >=4 Hybrid-A destructible slots")
 
+		if bid == "06_fleshtek":
+			_assert(data.texture_filter_mode == "linear", "06_fleshtek uses linear texture_filter for Hybrid-A HD ink")
+			_assert(data.sliding_doors.size() >= 16, "06_fleshtek has >=16 lab_glass sliding doors across 5 rooms (got %d)" % data.sliding_doors.size())
+			var all_lab_glass := true
+			for sd in data.sliding_doors:
+				if str(sd.get("style", "")) != "lab_glass":
+					all_lab_glass = false
+					break
+			_assert(all_lab_glass, "06_fleshtek sliding_doors all use style=lab_glass")
+			_assert(data.destructible_slots.size() >= 4, "06_fleshtek has >=4 Hybrid-A destructible slots")
+
+		if bid == "07_fleshtek_outpost":
+			_assert(data.texture_filter_mode == "linear", "07_fleshtek_outpost uses linear texture_filter for Hybrid-A HD ink")
+			_assert(data.sliding_doors.size() >= 12, "07_fleshtek_outpost has >=12 bio_bulkhead sliding doors across 5 bunker zones (got %d)" % data.sliding_doors.size())
+			var all_bulkhead := true
+			for sd in data.sliding_doors:
+				if str(sd.get("style", "")) != "bio_bulkhead":
+					all_bulkhead = false
+					break
+			_assert(all_bulkhead, "07_fleshtek_outpost sliding_doors all use style=bio_bulkhead")
+			_assert(data.destructible_slots.size() >= 4, "07_fleshtek_outpost has >=4 Hybrid-A destructible slots")
+
+		if bid == "08_gym":
+			_assert(data.texture_filter_mode == "linear", "08_gym uses linear texture_filter for Hybrid-A HD ink")
+			_assert(data.sliding_doors.size() >= 12, "08_gym has >=12 gym_glass sliding doors across 4 studios (got %d)" % data.sliding_doors.size())
+			var all_gym_glass := true
+			for sd in data.sliding_doors:
+				if str(sd.get("style", "")) != "gym_glass":
+					all_gym_glass = false
+					break
+			_assert(all_gym_glass, "08_gym sliding_doors all use style=gym_glass")
+			_assert(data.swaying_plants.size() >= 4, "08_gym has >=4 swaying slate planters (got %d)" % data.swaying_plants.size())
+			_assert(data.destructible_slots.size() >= 4, "08_gym has >=4 Hybrid-A destructible slots")
+
+		if bid == "09_cloud":
+			_assert(data.texture_filter_mode == "linear", "09_cloud uses linear texture_filter for Hybrid-A HD ink")
+			_assert(data.sliding_doors.size() >= 12, "09_cloud has >=12 cloud_gate sliding doors across 4 pavilions (got %d)" % data.sliding_doors.size())
+			var all_cloud_gate := true
+			for sd in data.sliding_doors:
+				if str(sd.get("style", "")) != "cloud_gate":
+					all_cloud_gate = false
+					break
+			_assert(all_cloud_gate, "09_cloud sliding_doors all use style=cloud_gate")
+			_assert(data.destructible_slots.size() >= 4, "09_cloud has >=4 Hybrid-A destructible slots")
+
 
 func _test_world_shift_and_wrap() -> void:
 	var data := WrapMapData.load_for_biome("01_buero")

@@ -67,6 +67,66 @@ class ThemedHybridWallPainter:
             self.mullion_col = (148, 154, 152, 255)
             self.mullion_hi = (212, 218, 216, 210)
             self.baseboard = (98, 68, 46, 240)
+        elif theme == "fleshtek":
+            self.bevel_hi = (214, 228, 232, 215)
+            self.bevel_lo = (62, 74, 80, 215)
+            self.inner_trim = (72, 196, 212, 200)
+            self.rivet_dark = (46, 56, 62, 255)
+            self.rivet_hi = (224, 236, 240, 255)
+            self.glass_rgb = (126, 184, 194)
+            self.mullion_col = (124, 140, 148, 255)
+            self.mullion_hi = (204, 220, 226, 220)
+            self.baseboard = (78, 92, 98, 242)
+        elif theme == "outpost":
+            self.bevel_hi = (136, 98, 84, 195)
+            self.bevel_lo = (30, 24, 22, 230)
+            self.inner_trim = (132, 54, 50, 215)
+            self.rivet_dark = (28, 22, 20, 255)
+            self.rivet_hi = (158, 114, 96, 255)
+            self.glass_rgb = (92, 132, 90)
+            self.mullion_col = (78, 66, 58, 255)
+            self.mullion_hi = (136, 112, 96, 205)
+            self.baseboard = (48, 36, 32, 246)
+        elif theme == "gym":
+            self.bevel_hi = (152, 164, 178, 200)
+            self.bevel_lo = (26, 30, 38, 225)
+            self.inner_trim = (196, 82, 168, 195)
+            self.rivet_dark = (24, 28, 34, 255)
+            self.rivet_hi = (168, 182, 196, 255)
+            self.glass_rgb = (134, 168, 184)
+            self.mullion_col = (56, 64, 76, 255)
+            self.mullion_hi = (134, 148, 164, 215)
+            self.baseboard = (38, 44, 54, 244)
+        elif theme == "outpost_flesh":
+            self.bevel_hi = (224, 58, 64, 215)
+            self.bevel_lo = (44, 8, 12, 240)
+            self.inner_trim = (176, 26, 36, 225)
+            self.rivet_dark = (34, 6, 10, 255)
+            self.rivet_hi = (238, 92, 88, 255)
+            self.glass_rgb = (68, 212, 198)
+            self.mullion_col = (88, 22, 26, 255)
+            self.mullion_hi = (196, 54, 58, 215)
+            self.baseboard = (52, 10, 14, 248)
+        elif theme == "cloud_holo":
+            self.bevel_hi = (56, 224, 248, 225)
+            self.bevel_lo = (12, 20, 40, 238)
+            self.inner_trim = (232, 72, 178, 220)
+            self.rivet_dark = (14, 22, 42, 255)
+            self.rivet_hi = (88, 236, 255, 255)
+            self.glass_rgb = (36, 192, 228)
+            self.mullion_col = (26, 38, 62, 255)
+            self.mullion_hi = (76, 226, 248, 225)
+            self.baseboard = (18, 28, 50, 248)
+        elif theme == "cloud":
+            self.bevel_hi = (126, 194, 216, 205)
+            self.bevel_lo = (20, 30, 44, 230)
+            self.inner_trim = (210, 166, 62, 215)
+            self.rivet_dark = (22, 32, 46, 255)
+            self.rivet_hi = (232, 196, 98, 255)
+            self.glass_rgb = (96, 174, 198)
+            self.mullion_col = (68, 88, 110, 255)
+            self.mullion_hi = (158, 212, 228, 215)
+            self.baseboard = (34, 48, 66, 246)
         else:  # recycling (heavy rust & earthy brown)
             self.bevel_hi = (168, 112, 72, 185)
             self.bevel_lo = (42, 26, 18, 225)
@@ -111,6 +171,39 @@ class ThemedHybridWallPainter:
         wt = ImageDraw.Draw(self.b.wall_top_img)
 
         for d in (wb, wt):
+            if self.theme == "outpost_flesh":
+                # MMC-3D inspired crimson organic/Giger walls: ribbed organic crown with wet crimson vein highlights (no flat metal rivets)
+                d.rectangle([x + 2, y + 2, x + w - 3, y + 4], fill=self.bevel_hi)
+                d.rectangle([x + 2, y + cap_h - 4, x + w - 3, y + cap_h - 2], fill=self.bevel_lo)
+                step_org = 36
+                if is_horiz:
+                    for sx in range(x + 12, x + w - 12, step_org):
+                        d.arc([sx - 10, y + 1, sx + 10, y + cap_h - 2], 190, 350, fill=(232, 68, 74, 185), width=2)
+                        d.line([(sx, y + 2), (sx + 4, y + cap_h - 3)], fill=(38, 6, 10, 220), width=2)
+                else:
+                    for sy in range(y + 12, y + cap_h - 12, step_org):
+                        d.arc([x + 1, sy - 10, x + w - 2, sy + 10], 100, 260, fill=(232, 68, 74, 185), width=2)
+                        d.line([(x + 2, sy), (x + w - 3, sy + 4)], fill=(38, 6, 10, 220), width=2)
+                d.rectangle([x, y, x + w - 1, y + cap_h - 1], outline=(28, 6, 10, 255), width=2)
+                continue
+
+            if self.theme == "cloud_holo":
+                # MMC-3D translucent cyan-indigo hologram wall cap with crisp cyan/magenta energy rails
+                d.rectangle([x, y, x + w - 1, y + cap_h - 1], fill=(12, 24, 46, 232))
+                d.rectangle([x + 2, y + 2, x + w - 3, y + 4], fill=self.bevel_hi)
+                d.rectangle([x + 2, y + cap_h - 4, x + w - 3, y + cap_h - 2], fill=self.inner_trim)
+                step_ch = 96
+                if is_horiz:
+                    for sx in range(x + step_ch, x + w - 16, step_ch):
+                        d.rectangle([sx - 3, y + 1, sx + 3, y + cap_h - 2], fill=(22, 34, 56, 255), outline=self.INK, width=1)
+                        d.line([(sx, y + 3), (sx, y + cap_h - 4)], fill=self.bevel_hi, width=1)
+                else:
+                    for sy in range(y + step_ch, y + cap_h - 16, step_ch):
+                        d.rectangle([x + 1, sy - 3, x + w - 2, sy + 3], fill=(22, 34, 56, 255), outline=self.INK, width=1)
+                        d.line([(x + 3, sy), (x + w - 4, sy)], fill=self.bevel_hi, width=1)
+                d.rectangle([x, y, x + w - 1, y + cap_h - 1], outline=self.INK, width=2)
+                continue
+
             d.rectangle([x + 2, y + 2, x + w - 3, y + 4], fill=self.bevel_hi)
             d.rectangle([x + 2, y + cap_h - 4, x + w - 3, y + cap_h - 2], fill=self.bevel_lo)
             if w >= 16 and cap_h >= 14:
@@ -142,7 +235,43 @@ class ThemedHybridWallPainter:
         fy1 = y + h - 1
         face_h = fy1 - fy0 + 1
 
-        if kind == "mesh" and is_horiz and face_h >= 12:
+        if self.theme == "cloud_holo" and is_horiz and face_h >= 12:
+            # MMC-3D translucent cyan hex-grid hologram partition wall with dark posts & magenta energy trim
+            pane = Image.new("RGBA", (w, face_h), (0, 0, 0, 0))
+            pd = ImageDraw.Draw(pane)
+            for row in range(face_h):
+                u = row / max(1, face_h - 1)
+                pd.line([(0, row), (w - 1, row)], fill=(int(18 + (1.0 - u) * 26), int(124 + (1.0 - u) * 62), int(166 + (1.0 - u) * 58), 214))
+            # Crisp subtle honeycomb/hex diagonal lattice
+            for gx in range(-face_h, w + face_h, 12):
+                pd.line([(gx, 0), (gx + face_h, face_h)], fill=(122, 240, 255, 86), width=1)
+                pd.line([(gx + face_h, 0), (gx, face_h)], fill=(122, 240, 255, 72), width=1)
+            for gy in range(4, face_h - 3, 6):
+                pd.line([(0, gy), (w - 1, gy)], fill=(168, 246, 255, 54), width=1)
+            # Top cyan beam + bottom magenta accent strip
+            pd.rectangle([0, 0, w - 1, 2], fill=(82, 236, 255, 240))
+            pd.rectangle([0, face_h - 4, w - 1, face_h - 2], fill=(236, 76, 184, 232))
+            pd.rectangle([0, face_h - 1, w - 1, face_h - 1], fill=self.baseboard)
+            for mx in range(0, w, 96):
+                m_end = min(w - 1, mx + 6)
+                pd.rectangle([mx, 0, m_end, face_h - 1], fill=self.mullion_col, outline=self.INK, width=1)
+                pd.line([(mx + 2, 2), (mx + 2, face_h - 3)], fill=self.mullion_hi, width=1)
+            pd.rectangle([w - 7, 0, w - 1, face_h - 1], fill=self.mullion_col, outline=self.INK, width=1)
+            pd.rectangle([0, 0, w - 1, face_h - 1], outline=self.INK, width=2)
+            self.b.wall_base_img.alpha_composite(pane, (x, fy0))
+            if glass_south_sheen and y + h + 26 < self.b.height:
+                sheen_h = 26
+                yy, xx = np.mgrid[0:sheen_h, 0:w]
+                fade_y = (1.0 - yy / float(sheen_h)) ** 1.7
+                fade_x = np.clip(np.minimum(xx, w - 1 - xx) / 14.0, 0.0, 1.0)
+                alpha_s = (fade_y * fade_x * 40.0).astype(np.uint8)
+                s_arr = np.zeros((sheen_h, w, 4), dtype=np.uint8)
+                s_arr[:, :, 0] = 44
+                s_arr[:, :, 1] = 210
+                s_arr[:, :, 2] = 242
+                s_arr[:, :, 3] = alpha_s
+                self.b.decal_img.alpha_composite(Image.fromarray(s_arr, mode="RGBA"), (x, y + h))
+        elif kind == "mesh" and is_horiz and face_h >= 12:
             # Industrial rusty wire-mesh fence partition (Biom 5!)
             pane = Image.new("RGBA", (w, face_h), (48, 36, 28, 215))
             pd = ImageDraw.Draw(pane)
@@ -198,6 +327,12 @@ class ThemedHybridWallPainter:
                     wb.line([(x + 2, ty), (x + w - 2, ty)], fill=(72, 56, 48, 145), width=1)
                 for tx in range(x + ts, x + w - 4, ts):
                     wb.line([(tx, fy0 + 2), (tx, fy1 - 3)], fill=(72, 56, 48, 135), width=1)
+            elif self.theme == "outpost_flesh":
+                # Organic muscular crimson tendon ribs along vertical wall face
+                for rx in range(x + 24, x + w - 10, 32):
+                    wb.line([(rx, fy0 + 2), (rx + 3, fy1 - 3)], fill=(38, 6, 10, 215), width=2)
+                    wb.line([(rx + 2, fy0 + 2), (rx + 5, fy1 - 3)], fill=(214, 54, 62, 165), width=1)
+                wb.line([(x + 2, fy0 + 2), (x + w - 3, fy0 + 2)], fill=(224, 64, 68, 180), width=2)
             else:
                 for rx in range(x + 64, x + w - 12, 64):
                     wb.line([(rx, fy0 + 2), (rx, fy1 - 3)], fill=(34, 28, 24, 200), width=2)
@@ -274,15 +409,26 @@ class ThemedHybridWallPainter:
             sill, hi = (128, 134, 132, 232), (194, 200, 198, 210)
         elif door_style == "rust_gate":
             sill, hi = (86, 56, 38, 238), (154, 102, 64, 210)
+        elif door_style == "lab_glass":
+            sill, hi = (118, 138, 144, 232), (196, 224, 230, 215)
+        elif door_style == "bio_bulkhead":
+            sill, hi = (64, 58, 56, 240), (62, 216, 194, 220)
+        elif door_style == "gym_glass":
+            sill, hi = (64, 72, 84, 232), (178, 92, 162, 210)
+        elif door_style == "cloud_gate":
+            sill, hi = (16, 28, 52, 238), (236, 78, 186, 226)
         else:
             sill, hi = (82, 90, 98, 225), (144, 154, 164, 200)
 
         if axis == "h":
             d.rectangle([x - 2, y + h - 14, x + w + 1, y + h + 3], fill=sill, outline=self.INK, width=2)
             d.line([(x + 2, y + h - 11), (x + w - 3, y + h - 11)], fill=hi, width=1)
-            if door_style == "rust_gate":
+            if door_style in ("rust_gate", "bio_bulkhead"):
+                stripe_c = (156, 224, 58, 220) if door_style == "bio_bulkhead" else (204, 152, 38, 215)
                 for sx in range(x + 8, x + w - 12, 16):
-                    d.rectangle([sx, y + h - 1, min(x + w - 4, sx + 8), y + h + 2], fill=(204, 152, 38, 215))
+                    d.rectangle([sx, y + h - 1, min(x + w - 4, sx + 8), y + h + 2], fill=stripe_c)
+            elif door_style == "cloud_gate":
+                d.line([(x + 4, y + h), (x + w - 5, y + h)], fill=(48, 222, 248, 215), width=2)
         else:
             cx = x + w // 2
             d.rectangle([cx - 8, y - 2, cx + 8, y + h + 1], fill=sill, outline=self.INK, width=2)
