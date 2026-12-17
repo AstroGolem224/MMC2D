@@ -5,8 +5,8 @@
   "width": 3072,
   "height": 1152,
   "player_spawn": [
-    1140,
-    620
+    1156,
+    616
   ],
   "base_texture": "res://assets/wrap_maps/04_kantine_base.png",
   "wall_top_texture": "res://assets/wrap_maps/04_kantine_wall_top.png",
@@ -26,471 +26,833 @@
       "kind": "solid"
     },
     {
-      "x": 896,
-      "y": 404,
-      "w": 64,
+      "x": 912,
+      "y": 396,
+      "w": 56,
       "h": 44,
       "kind": "solid"
     },
     {
-      "x": 1184,
-      "y": 404,
-      "w": 704,
+      "x": 1164,
+      "y": 396,
+      "w": 744,
       "h": 44,
       "kind": "solid"
     },
     {
-      "x": 2112,
-      "y": 404,
-      "w": 64,
+      "x": 2104,
+      "y": 396,
+      "w": 56,
       "h": 44,
       "kind": "solid"
     },
     {
-      "x": 896,
+      "x": 912,
       "y": 72,
-      "w": 36,
-      "h": 120,
+      "w": 40,
+      "h": 100,
       "kind": "solid"
     },
     {
-      "x": 896,
-      "y": 340,
-      "w": 36,
+      "x": 912,
+      "y": 332,
+      "w": 40,
       "h": 64,
       "kind": "solid"
     },
     {
-      "x": 2140,
+      "x": 2120,
       "y": 72,
-      "w": 36,
-      "h": 120,
+      "w": 40,
+      "h": 100,
       "kind": "solid"
     },
     {
-      "x": 2140,
-      "y": 340,
-      "w": 36,
+      "x": 2120,
+      "y": 332,
+      "w": 40,
+      "h": 64,
+      "kind": "solid"
+    },
+    {
+      "x": 912,
+      "y": 440,
+      "w": 40,
+      "h": 80,
+      "kind": "solid"
+    },
+    {
+      "x": 912,
+      "y": 696,
+      "w": 40,
+      "h": 140,
+      "kind": "solid"
+    },
+    {
+      "x": 912,
+      "y": 1012,
+      "w": 40,
+      "h": 76,
+      "kind": "solid"
+    },
+    {
+      "x": 2120,
+      "y": 440,
+      "w": 40,
+      "h": 80,
+      "kind": "solid"
+    },
+    {
+      "x": 2120,
+      "y": 696,
+      "w": 40,
+      "h": 140,
+      "kind": "solid"
+    },
+    {
+      "x": 2120,
+      "y": 1012,
+      "w": 40,
+      "h": 76,
+      "kind": "solid"
+    },
+    {
+      "x": 2160,
+      "y": 396,
+      "w": 272,
+      "h": 44,
+      "kind": "solid"
+    },
+    {
+      "x": 2624,
+      "y": 396,
+      "w": 240,
+      "h": 44,
+      "kind": "solid"
+    },
+    {
+      "x": 2824,
+      "y": 72,
+      "w": 40,
+      "h": 100,
+      "kind": "solid"
+    },
+    {
+      "x": 2824,
+      "y": 332,
+      "w": 40,
       "h": 64,
       "kind": "solid"
     }
   ],
   "low_prop_rects": [
     {
-      "x": 1240,
-      "y": 448,
-      "w": 592,
-      "h": 60,
-      "kind": "serving_counter"
-    },
-    {
-      "x": 1224,
-      "y": 526,
-      "w": 210,
-      "h": 14,
-      "kind": "railing"
-    },
-    {
-      "x": 1638,
-      "y": 526,
-      "w": 210,
-      "h": 14,
-      "kind": "railing"
-    },
-    {
-      "x": 986,
-      "y": 110,
-      "w": 88,
-      "h": 88,
+      "x": 991,
+      "y": 108,
+      "w": 69,
+      "h": 63,
       "kind": "soup_cauldron"
     },
     {
-      "x": 1116,
-      "y": 110,
-      "w": 88,
-      "h": 88,
+      "x": 1109,
+      "y": 108,
+      "w": 69,
+      "h": 63,
       "kind": "soup_cauldron"
     },
     {
-      "x": 1329,
-      "y": 134,
-      "w": 63,
-      "h": 60,
+      "x": 1262,
+      "y": 101,
+      "w": 98,
+      "h": 86,
       "kind": "kitchen_stove"
     },
     {
-      "x": 1489,
-      "y": 134,
-      "w": 63,
-      "h": 60,
+      "x": 1416,
+      "y": 101,
+      "w": 98,
+      "h": 86,
       "kind": "kitchen_stove"
     },
     {
-      "x": 1683,
-      "y": 136,
-      "w": 74,
-      "h": 56,
+      "x": 1603,
+      "y": 115,
+      "w": 56,
+      "h": 66,
       "kind": "meat_grinder"
     },
     {
-      "x": 1863,
-      "y": 138,
-      "w": 35,
-      "h": 45,
-      "kind": "prop"
+      "x": 1748,
+      "y": 110,
+      "w": 84,
+      "h": 66,
+      "kind": "dish_rack"
     },
     {
-      "x": 1987,
-      "y": 138,
-      "w": 47,
-      "h": 45,
-      "kind": "prop"
+      "x": 1898,
+      "y": 110,
+      "w": 84,
+      "h": 66,
+      "kind": "dish_rack"
     },
     {
-      "x": 1260,
-      "y": 268,
-      "w": 210,
-      "h": 58,
+      "x": 2049,
+      "y": 126,
+      "w": 28,
+      "h": 50,
+      "kind": "waste_barrel"
+    },
+    {
+      "x": 1279,
+      "y": 258,
+      "w": 137,
+      "h": 70,
       "kind": "prep_island"
     },
     {
-      "x": 1600,
-      "y": 268,
-      "w": 210,
-      "h": 58,
+      "x": 1655,
+      "y": 258,
+      "w": 137,
+      "h": 70,
       "kind": "prep_island"
     },
     {
-      "x": 1376,
-      "y": 696,
-      "w": 320,
-      "h": 82,
+      "x": 1298,
+      "y": 451,
+      "w": 226,
+      "h": 95,
+      "kind": "serving_counter"
+    },
+    {
+      "x": 1562,
+      "y": 451,
+      "w": 226,
+      "h": 95,
+      "kind": "serving_counter"
+    },
+    {
+      "x": 1191,
+      "y": 469,
+      "w": 72,
+      "h": 60,
+      "kind": "cash_register"
+    },
+    {
+      "x": 1272,
+      "y": 566,
+      "w": 206,
+      "h": 14,
+      "kind": "tray_railing"
+    },
+    {
+      "x": 1602,
+      "y": 566,
+      "w": 206,
+      "h": 14,
+      "kind": "tray_railing"
+    },
+    {
+      "x": 1426,
+      "y": 684,
+      "w": 219,
+      "h": 133,
       "kind": "salad_bar"
     },
     {
-      "x": 1344,
-      "y": 996,
-      "w": 384,
-      "h": 72,
+      "x": 1324,
+      "y": 1004,
+      "w": 424,
+      "h": 76,
       "kind": "tray_conveyor"
     },
     {
-      "x": 277,
-      "y": 220,
-      "w": 127,
-      "h": 64,
-      "kind": "dining_table"
+      "x": 1128,
+      "y": 1040,
+      "w": 96,
+      "h": 43,
+      "kind": "planter"
     },
     {
-      "x": 577,
-      "y": 220,
-      "w": 127,
-      "h": 64,
-      "kind": "dining_table"
+      "x": 1848,
+      "y": 1040,
+      "w": 96,
+      "h": 43,
+      "kind": "planter"
     },
     {
-      "x": 2357,
-      "y": 220,
-      "w": 127,
-      "h": 64,
-      "kind": "dining_table"
+      "x": 84,
+      "y": 114,
+      "w": 96,
+      "h": 43,
+      "kind": "planter"
     },
     {
-      "x": 2657,
-      "y": 220,
-      "w": 127,
-      "h": 64,
-      "kind": "dining_table"
-    },
-    {
-      "x": 277,
-      "y": 674,
-      "w": 127,
-      "h": 64,
-      "kind": "dining_table"
-    },
-    {
-      "x": 677,
-      "y": 674,
-      "w": 127,
-      "h": 64,
-      "kind": "dining_table"
-    },
-    {
-      "x": 2257,
-      "y": 674,
-      "w": 127,
-      "h": 64,
-      "kind": "dining_table"
-    },
-    {
-      "x": 2657,
-      "y": 674,
-      "w": 127,
-      "h": 64,
-      "kind": "dining_table"
-    },
-    {
-      "x": 277,
-      "y": 918,
-      "w": 127,
-      "h": 64,
-      "kind": "dining_table"
-    },
-    {
-      "x": 677,
-      "y": 918,
-      "w": 127,
-      "h": 64,
-      "kind": "dining_table"
-    },
-    {
-      "x": 2257,
-      "y": 918,
-      "w": 127,
-      "h": 64,
-      "kind": "dining_table"
-    },
-    {
-      "x": 2657,
-      "y": 918,
-      "w": 127,
-      "h": 64,
-      "kind": "dining_table"
-    },
-    {
-      "x": 635,
-      "y": 438,
-      "w": 50,
-      "h": 45,
-      "kind": "prop"
-    },
-    {
-      "x": 2393,
-      "y": 438,
-      "w": 54,
-      "h": 45,
-      "kind": "prop"
-    },
-    {
-      "x": 539,
-      "y": 437,
+      "x": 774,
+      "y": 106,
       "w": 42,
-      "h": 48,
-      "kind": "prop"
+      "h": 70,
+      "kind": "soft_serve"
     },
     {
-      "x": 1157,
-      "y": 460,
-      "w": 47,
-      "h": 38,
-      "kind": "prop"
+      "x": 202,
+      "y": 248,
+      "w": 167,
+      "h": 92,
+      "kind": "diner_booth"
     },
     {
-      "x": 2511,
-      "y": 437,
+      "x": 538,
+      "y": 239,
+      "w": 151,
+      "h": 111,
+      "kind": "dining_table"
+    },
+    {
+      "x": 205,
+      "y": 618,
+      "w": 161,
+      "h": 108,
+      "kind": "dining_table"
+    },
+    {
+      "x": 564,
+      "y": 626,
+      "w": 167,
+      "h": 92,
+      "kind": "diner_booth"
+    },
+    {
+      "x": 210,
+      "y": 867,
+      "w": 151,
+      "h": 111,
+      "kind": "dining_table"
+    },
+    {
+      "x": 567,
+      "y": 868,
+      "w": 161,
+      "h": 108,
+      "kind": "dining_table"
+    },
+    {
+      "x": 96,
+      "y": 1015,
+      "w": 30,
+      "h": 52,
+      "kind": "waste_barrel"
+    },
+    {
+      "x": 420,
+      "y": 1040,
+      "w": 96,
+      "h": 43,
+      "kind": "planter"
+    },
+    {
+      "x": 2213,
+      "y": 110,
+      "w": 68,
+      "h": 77,
+      "kind": "pantry_rack"
+    },
+    {
+      "x": 2333,
+      "y": 110,
+      "w": 68,
+      "h": 77,
+      "kind": "pantry_rack"
+    },
+    {
+      "x": 2462,
+      "y": 112,
+      "w": 84,
+      "h": 66,
+      "kind": "dish_rack"
+    },
+    {
+      "x": 2601,
+      "y": 110,
+      "w": 68,
+      "h": 77,
+      "kind": "pantry_rack"
+    },
+    {
+      "x": 2734,
+      "y": 125,
+      "w": 30,
+      "h": 52,
+      "kind": "waste_barrel"
+    },
+    {
+      "x": 2898,
+      "y": 114,
+      "w": 96,
+      "h": 43,
+      "kind": "planter"
+    },
+    {
+      "x": 2244,
+      "y": 476,
       "w": 59,
-      "h": 47,
-      "kind": "prop"
+      "h": 59,
+      "kind": "toxic_microwave"
     },
     {
-      "x": 2894,
-      "y": 955,
-      "w": 53,
-      "h": 36,
-      "kind": "prop"
+      "x": 2296,
+      "y": 634,
+      "w": 167,
+      "h": 92,
+      "kind": "diner_booth"
     },
     {
-      "x": 132,
-      "y": 955,
-      "w": 56,
-      "h": 37,
-      "kind": "prop"
+      "x": 2709,
+      "y": 626,
+      "w": 161,
+      "h": 108,
+      "kind": "dining_table"
+    },
+    {
+      "x": 2304,
+      "y": 867,
+      "w": 151,
+      "h": 111,
+      "kind": "dining_table"
+    },
+    {
+      "x": 2706,
+      "y": 876,
+      "w": 167,
+      "h": 92,
+      "kind": "diner_booth"
+    },
+    {
+      "x": 2540,
+      "y": 1040,
+      "w": 96,
+      "h": 43,
+      "kind": "planter"
+    },
+    {
+      "x": 2948,
+      "y": 1015,
+      "w": 30,
+      "h": 52,
+      "kind": "waste_barrel"
     }
   ],
   "destructible_slots": [
     {
-      "x": 760,
-      "y": 448,
+      "x": 686,
+      "y": 134,
       "kind": "water",
-      "tex": "res://assets/biomes/04_cafeteria/destructibles/decoration_cafeteria_drink_vending_machine.png"
+      "tex": "res://assets/wrap_maps/hybrid_04_kantine/kantine_soda_vending.png",
+      "size": 98.0
     },
     {
-      "x": 2300,
-      "y": 448,
+      "x": 2680,
+      "y": 316,
       "kind": "snack",
-      "tex": "res://assets/biomes/04_cafeteria/destructibles/decoration_cafeteria_toxic_cauldron.png"
+      "tex": "res://assets/wrap_maps/hybrid_04_kantine/kantine_toxic_cauldron.png",
+      "size": 86.0
+    },
+    {
+      "x": 1036,
+      "y": 1030,
+      "kind": "water",
+      "tex": "res://assets/wrap_maps/hybrid_04_kantine/kantine_soda_vending.png",
+      "size": 98.0
+    },
+    {
+      "x": 2036,
+      "y": 1032,
+      "kind": "snack",
+      "tex": "res://assets/wrap_maps/hybrid_04_kantine/kantine_toxic_cauldron.png",
+      "size": 86.0
     }
   ],
   "slippery_rects": [
     {
-      "x": 446,
-      "y": 748,
-      "w": 148,
-      "h": 104
-    },
-    {
-      "x": 1058,
-      "y": 734,
-      "w": 164,
-      "h": 112
-    },
-    {
-      "x": 1860,
-      "y": 766,
-      "w": 160,
-      "h": 108
-    },
-    {
-      "x": 2484,
-      "y": 508,
-      "w": 152,
-      "h": 104
-    },
-    {
-      "x": 112,
-      "y": 212,
+      "x": 408,
+      "y": 754,
       "w": 136,
+      "h": 92
+    },
+    {
+      "x": 1072,
+      "y": 744,
+      "w": 144,
       "h": 96
+    },
+    {
+      "x": 1856,
+      "y": 756,
+      "w": 144,
+      "h": 96
+    },
+    {
+      "x": 2548,
+      "y": 468,
+      "w": 136,
+      "h": 92
+    },
+    {
+      "x": 54,
+      "y": 444,
+      "w": 124,
+      "h": 88
     }
   ],
   "animated_props": [
     {
-      "x": 996,
-      "y": 118,
-      "w": 68,
-      "h": 68,
+      "x": 998,
+      "y": 100,
+      "w": 56,
+      "h": 51,
       "kind": "soup_cauldron",
       "color": [
-        0.4627450980392157,
-        0.8,
+        0.47843137254901963,
+        0.807843137254902,
         0.24313725490196078
       ],
-      "speed": 2.0,
+      "speed": 1.9,
       "phase": 0.549
     },
     {
-      "x": 1126,
-      "y": 118,
-      "w": 68,
-      "h": 68,
+      "x": 1116,
+      "y": 100,
+      "w": 56,
+      "h": 51,
       "kind": "soup_cauldron",
       "color": [
-        0.8392156862745098,
-        0.5725490196078431,
-        0.1803921568627451
+        0.8470588235294118,
+        0.5411764705882353,
+        0.17254901960784313
       ],
-      "speed": 2.0,
+      "speed": 1.7,
       "phase": 2.549
     },
     {
-      "x": 1440,
-      "y": 82,
+      "x": 1446,
+      "y": 80,
       "w": 180,
-      "h": 12,
+      "h": 10,
       "kind": "fluorescent_hum",
       "color": [
         0.9725490196078431,
-        0.9411764705882353,
-        0.7764705882352941
+        0.9333333333333333,
+        0.7686274509803922
       ],
-      "speed": 1.3,
+      "speed": 1.2,
       "phase": 0.02
     },
     {
-      "x": 1354,
-      "y": 1006,
-      "w": 364,
-      "h": 50,
-      "kind": "conveyor_belt",
+      "x": 1319,
+      "y": 438,
+      "w": 48,
+      "h": 28,
+      "kind": "coffee_steam",
       "color": [
-        0.4392156862745098,
-        0.47843137254901963,
-        0.5176470588235295
+        0.9490196078431372,
+        0.9411764705882353,
+        0.9176470588235294
       ],
-      "speed": 1.8,
-      "phase": 0.587,
-      "color2": [
-        0.7764705882352941,
-        0.7372549019607844,
-        0.6588235294117647
-      ]
+      "speed": 0.85,
+      "phase": 0.587
     },
     {
-      "x": 446,
-      "y": 748,
-      "w": 148,
-      "h": 104,
-      "kind": "puddle_shimmer",
+      "x": 1715,
+      "y": 438,
+      "w": 48,
+      "h": 28,
+      "kind": "coffee_steam",
       "color": [
-        0.6352941176470588,
-        0.8862745098039215,
-        0.2235294117647059
+        0.9490196078431372,
+        0.9411764705882353,
+        0.9176470588235294
       ],
-      "speed": 1.4,
+      "speed": 0.95,
       "phase": 3.748
     },
     {
-      "x": 1058,
-      "y": 734,
-      "w": 164,
-      "h": 112,
-      "kind": "puddle_shimmer",
+      "x": 1338,
+      "y": 1016,
+      "w": 396,
+      "h": 50,
+      "kind": "conveyor_belt",
       "color": [
-        0.9607843137254902,
-        0.6588235294117647,
-        0.1803921568627451
+        0.47843137254901963,
+        0.5098039215686274,
+        0.5333333333333333
       ],
-      "speed": 1.4,
-      "phase": 2.09
+      "speed": 1.65,
+      "phase": 2.09,
+      "color2": [
+        0.8,
+        0.7607843137254902,
+        0.6980392156862745
+      ]
     },
     {
-      "x": 1860,
-      "y": 766,
-      "w": 160,
-      "h": 108,
-      "kind": "puddle_shimmer",
+      "x": 2250,
+      "y": 463,
+      "w": 32,
+      "h": 21,
+      "kind": "microwave_hum",
       "color": [
-        0.6352941176470588,
-        0.8862745098039215,
-        0.2235294117647059
+        0.4392156862745098,
+        0.9098039215686274,
+        0.4627450980392157
       ],
       "speed": 1.4,
       "phase": 2.487
     },
     {
-      "x": 2484,
-      "y": 508,
-      "w": 152,
-      "h": 104,
+      "x": 408,
+      "y": 754,
+      "w": 136,
+      "h": 92,
       "kind": "puddle_shimmer",
       "color": [
-        0.6352941176470588,
+        0.6705882352941176,
         0.8862745098039215,
-        0.2235294117647059
+        0.2784313725490196
       ],
       "speed": 1.4,
       "phase": 0.629
     },
     {
-      "x": 112,
-      "y": 212,
-      "w": 136,
+      "x": 1072,
+      "y": 744,
+      "w": 144,
       "h": 96,
       "kind": "puddle_shimmer",
       "color": [
-        0.6352941176470588,
         0.8862745098039215,
+        0.592156862745098,
         0.2235294117647059
       ],
       "speed": 1.4,
       "phase": 5.542
+    },
+    {
+      "x": 1856,
+      "y": 756,
+      "w": 144,
+      "h": 96,
+      "kind": "puddle_shimmer",
+      "color": [
+        0.6705882352941176,
+        0.8862745098039215,
+        0.2784313725490196
+      ],
+      "speed": 1.4,
+      "phase": 4.194
+    },
+    {
+      "x": 2548,
+      "y": 468,
+      "w": 136,
+      "h": 92,
+      "kind": "puddle_shimmer",
+      "color": [
+        0.8862745098039215,
+        0.592156862745098,
+        0.2235294117647059
+      ],
+      "speed": 1.4,
+      "phase": 3.014
+    },
+    {
+      "x": 54,
+      "y": 444,
+      "w": 124,
+      "h": 88,
+      "kind": "puddle_shimmer",
+      "color": [
+        0.6705882352941176,
+        0.8862745098039215,
+        0.2784313725490196
+      ],
+      "speed": 1.4,
+      "phase": 3.341
     }
   ],
   "validation": {
-    "open_pct": 61.6,
+    "open_pct": 54.1,
     "reachable_pct": 100.0,
     "ew_wrap_cells": 30,
     "ns_wrap_cells": 0
-  }
+  },
+  "texture_filter": "linear",
+  "sliding_doors": [
+    {
+      "x": 968,
+      "y": 396,
+      "w": 196,
+      "h": 44,
+      "axis": "h",
+      "kind": "glass",
+      "style": "kitchen_steel",
+      "trigger_radius": 235.0
+    },
+    {
+      "x": 1908,
+      "y": 396,
+      "w": 196,
+      "h": 44,
+      "axis": "h",
+      "kind": "glass",
+      "style": "kitchen_steel",
+      "trigger_radius": 235.0
+    },
+    {
+      "x": 912,
+      "y": 172,
+      "w": 40,
+      "h": 160,
+      "axis": "v",
+      "kind": "glass",
+      "style": "kitchen_steel",
+      "trigger_radius": 235.0
+    },
+    {
+      "x": 2120,
+      "y": 172,
+      "w": 40,
+      "h": 160,
+      "axis": "v",
+      "kind": "glass",
+      "style": "kitchen_steel",
+      "trigger_radius": 235.0
+    },
+    {
+      "x": 912,
+      "y": 520,
+      "w": 40,
+      "h": 176,
+      "axis": "v",
+      "kind": "glass",
+      "style": "kitchen_steel",
+      "trigger_radius": 235.0
+    },
+    {
+      "x": 912,
+      "y": 836,
+      "w": 40,
+      "h": 176,
+      "axis": "v",
+      "kind": "glass",
+      "style": "kitchen_steel",
+      "trigger_radius": 235.0
+    },
+    {
+      "x": 2120,
+      "y": 520,
+      "w": 40,
+      "h": 176,
+      "axis": "v",
+      "kind": "glass",
+      "style": "kitchen_steel",
+      "trigger_radius": 235.0
+    },
+    {
+      "x": 2120,
+      "y": 836,
+      "w": 40,
+      "h": 176,
+      "axis": "v",
+      "kind": "glass",
+      "style": "kitchen_steel",
+      "trigger_radius": 235.0
+    },
+    {
+      "x": 2432,
+      "y": 396,
+      "w": 192,
+      "h": 44,
+      "axis": "h",
+      "kind": "glass",
+      "style": "kitchen_steel",
+      "trigger_radius": 235.0
+    },
+    {
+      "x": 2824,
+      "y": 172,
+      "w": 40,
+      "h": 160,
+      "axis": "v",
+      "kind": "glass",
+      "style": "kitchen_steel",
+      "trigger_radius": 235.0
+    }
+  ],
+  "swaying_plants": [
+    {
+      "x": 1122,
+      "y": 995,
+      "w": 108,
+      "h": 90,
+      "tex": "res://assets/wrap_maps/hybrid_04_kantine/kantine_planter_wood.png",
+      "anchor_y": 0.52,
+      "phase": 0.549,
+      "speed": 1.362,
+      "amp": 3.0
+    },
+    {
+      "x": 1842,
+      "y": 995,
+      "w": 108,
+      "h": 90,
+      "tex": "res://assets/wrap_maps/hybrid_04_kantine/kantine_planter_wood.png",
+      "anchor_y": 0.52,
+      "phase": 0.587,
+      "speed": 1.439,
+      "amp": 3.33
+    },
+    {
+      "x": 78,
+      "y": 69,
+      "w": 108,
+      "h": 90,
+      "tex": "res://assets/wrap_maps/hybrid_04_kantine/kantine_planter_wood.png",
+      "anchor_y": 0.52,
+      "phase": 2.488,
+      "speed": 1.24,
+      "amp": 3.88
+    },
+    {
+      "x": 414,
+      "y": 995,
+      "w": 108,
+      "h": 90,
+      "tex": "res://assets/wrap_maps/hybrid_04_kantine/kantine_planter_wood.png",
+      "anchor_y": 0.52,
+      "phase": 4.196,
+      "speed": 1.392,
+      "amp": 3.53
+    },
+    {
+      "x": 2892,
+      "y": 69,
+      "w": 108,
+      "h": 90,
+      "tex": "res://assets/wrap_maps/hybrid_04_kantine/kantine_planter_wood.png",
+      "anchor_y": 0.52,
+      "phase": 1.125,
+      "speed": 1.434,
+      "amp": 3.75
+    },
+    {
+      "x": 2534,
+      "y": 995,
+      "w": 108,
+      "h": 90,
+      "tex": "res://assets/wrap_maps/hybrid_04_kantine/kantine_planter_wood.png",
+      "anchor_y": 0.52,
+      "phase": 1.154,
+      "speed": 1.257,
+      "amp": 3.51
+    }
+  ]
 }

@@ -105,7 +105,7 @@ func _test_all_biome_data() -> void:
 
 		if bid == "02_server":
 			_assert(data.texture_filter_mode == "linear", "02_server uses linear texture_filter for Hybrid-A HD ink")
-			_assert(data.sliding_doors.size() >= 8, "02_server has >=8 self-opening airlocks (got %d)" % data.sliding_doors.size())
+			_assert(data.sliding_doors.size() >= 14, "02_server has >=14 self-opening airlocks across 5 rooms (got %d)" % data.sliding_doors.size())
 			var all_airlocks := true
 			for sd in data.sliding_doors:
 				if str(sd.get("style", "")) != "airlock":
@@ -114,12 +114,27 @@ func _test_all_biome_data() -> void:
 			_assert(all_airlocks, "02_server sliding_doors all use style=airlock")
 			_assert(data.destructible_slots.size() >= 4, "02_server has >=4 Hybrid-A destructible slots")
 
+		if bid == "03_ceo":
+			_assert(data.texture_filter_mode == "linear", "03_ceo uses linear texture_filter for Hybrid-A HD ink")
+			_assert(data.sliding_doors.size() >= 16, "03_ceo has >=16 brass_glass sliding doors across 4 suites (got %d)" % data.sliding_doors.size())
+			_assert(data.swaying_plants.size() >= 12, "03_ceo has >=12 swaying marble planters (got %d)" % data.swaying_plants.size())
+			_assert(data.destructible_slots.size() >= 4, "03_ceo has >=4 Hybrid-A destructible slots")
+
 		if bid == "04_kantine":
+			_assert(data.texture_filter_mode == "linear", "04_kantine uses linear texture_filter for Hybrid-A HD ink")
+			_assert(data.sliding_doors.size() >= 8, "04_kantine has >=8 kitchen_steel sliding doors across 5 rooms (got %d)" % data.sliding_doors.size())
+			_assert(data.swaying_plants.size() >= 6, "04_kantine has >=6 swaying wooden planters (got %d)" % data.swaying_plants.size())
+			_assert(data.destructible_slots.size() >= 4, "04_kantine has >=4 Hybrid-A destructible slots")
 			_assert(data.slippery_rects.size() > 0, "kantine has slippery_rects")
 			var r0 := data.slippery_rects[0]
 			var c := r0.get_center()
 			_assert(data.is_slippery(c), "kantine puddle center slippery")
 			_assert(data.is_slippery(c + Vector2(data.width, 0.0)), "kantine wrapped puddle slippery")
+
+		if bid == "05_recycling":
+			_assert(data.texture_filter_mode == "linear", "05_recycling uses linear texture_filter for Hybrid-A HD ink")
+			_assert(data.sliding_doors.size() >= 12, "05_recycling has >=12 rust_gate sliding doors across 5 zones (got %d)" % data.sliding_doors.size())
+			_assert(data.destructible_slots.size() >= 4, "05_recycling has >=4 Hybrid-A destructible slots")
 
 
 func _test_world_shift_and_wrap() -> void:

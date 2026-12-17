@@ -306,6 +306,11 @@ def build_02_server() -> dict:
 # BIOM 3 — PENTHOUSE-ETAGE / CEO (3072×3072 Torus)
 # ──────────────────────────────────────────────────────────────────────────────
 def build_03_ceo() -> dict:
+    from hybrid_a_ceo import KIT_DIR, build_03_ceo_hybrid_a
+
+    if (KIT_DIR / "prop_ceo_boardroom_table.png").exists():
+        return build_03_ceo_hybrid_a()
+
     W, H = 3072, 3072
     b = WrapMapBuilder("03_ceo", "Penthouse-Etage", "torus", W, H, seed=303, readability_darken=0.88)
 
@@ -447,6 +452,11 @@ def build_03_ceo() -> dict:
 # BIOM 4 — DIE KANTINE (3072×1152 Tube / X-Wrap)
 # ──────────────────────────────────────────────────────────────────────────────
 def build_04_kantine() -> dict:
+    from hybrid_a_kantine import KIT_DIR, build_04_kantine_hybrid_a
+
+    if (KIT_DIR / "prop_kantine_dining_tables.png").exists():
+        return build_04_kantine_hybrid_a()
+
     W, H = 3072, 1152
     b = WrapMapBuilder("04_kantine", "Die Kantine", "tube", W, H, seed=404, readability_darken=0.80)
 
@@ -583,6 +593,11 @@ def build_04_kantine() -> dict:
 # BIOM 5 — RECYCLING-ANLAGE / DIE PAPIERLOSEN (3072×3072 Torus)
 # ──────────────────────────────────────────────────────────────────────────────
 def build_05_recycling() -> dict:
+    from hybrid_a_recycling import KIT_DIR, build_05_recycling_hybrid_a
+
+    if (KIT_DIR / "prop_recycling_heavy_machines.png").exists():
+        return build_05_recycling_hybrid_a()
+
     W, H = 3072, 3072
     b = WrapMapBuilder("05_recycling", "Recycling-Anlage", "torus", W, H, seed=505, readability_darken=0.86)
 

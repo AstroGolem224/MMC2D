@@ -379,6 +379,31 @@ func _draw() -> void:
 				draw_colored_polygon(pts.slice(0, 4), Color(c1.r, c1.g, c1.b, 0.24))
 				draw_polyline(pts, Color(c1.r, c1.g, c1.b, 0.86), 2.0)
 
+			"burn_barrel_fire":
+				var center := Vector2(x + w * 0.5, y + h * 0.5)
+				var r_base := minf(w, h) * 0.34
+				var flick := 0.78 + 0.22 * sin(t * 7.5 + sin(t * 3.1))
+				draw_circle(center, r_base * 1.25 * flick, Color(c1.r, c1.g, c1.b, 0.22 * flick))
+				for i in 3:
+					var ang := t * 2.2 + float(i) * TAU / 3.0
+					var fp := center + Vector2(cos(ang) * r_base * 0.28, sin(ang) * r_base * 0.22 - 2.0)
+					draw_circle(fp, r_base * (0.48 - float(i) * 0.08) * flick, Color(c1.r, c1.g, c1.b, 0.62))
+				draw_circle(center + Vector2(sin(t * 6.0) * 1.5, -2.0), r_base * 0.26 * flick, Color(c2.r, c2.g, c2.b, 0.78))
+				for i in 4:
+					var su := fposmod(t * 0.55 + float(i) * 0.25, 1.0)
+					var sx := center.x + sin(t * 3.0 + float(i) * 2.1) * r_base * 0.7
+					var sy := center.y - su * (h * 0.95)
+					draw_rect(Rect2(sx - 1.5, sy - 1.5, 3.0, 3.0), Color(c2.r, c2.g, c2.b, 0.88 * (1.0 - su)))
+
+			"microwave_hum":
+				var pulse := 0.65 + 0.35 * sin(t * 8.0)
+				if fposmod(t, 4.7) > 4.45:
+					pulse *= 0.45
+				draw_rect(Rect2(x, y, w, h), Color(c1.r, c1.g, c1.b, 0.34 * pulse))
+				var sy := y + fposmod(t * 14.0, maxf(4.0, h))
+				draw_line(Vector2(x + 1.0, sy), Vector2(x + w - 1.0, sy), Color(0.86, 1.0, 0.84, 0.42 * pulse), 1.5)
+				draw_rect(Rect2(x, y, w, h), Color(0.10, 0.14, 0.12, 0.65), false, 1.2)
+
 
 # ──────────────────────────────────────────────────────────────────────────────
 # HYBRID-A PROXIMITY SLIDING DOORS & RESTRAINED OFFICE ANIMATIONS
@@ -407,19 +432,54 @@ func _draw_sliding_doors() -> void:
 		var w: float = float(d.get("w", 272.0))
 		var h: float = float(d.get("h", 48.0))
 		var axis: String = str(d.get("axis", "h"))
-		var is_airlock: bool = (str(d.get("style", "glass")) == "airlock")
+		var style: String = str(d.get("style", "glass"))
+		var is_airlock: bool = (style == "airlock" or style == "rust_gate" or style == "kitchen_steel")
+		var has_hazard_lip: bool = (style == "airlock" or style == "rust_gate")
 		var open_amt: float = _door_open[i] if i < _door_open.size() else 0.0
 		var is_active: bool = open_amt > 0.04
-		var led_col: Color = Color(0.24, 0.95, 0.56, 0.95) if is_active else (Color(0.95, 0.68, 0.18, 0.92) if is_airlock else Color(0.32, 0.80, 0.88, 0.88))
+
+		# Per-style material palette (default = 01_buero glass / 02_server airlock)
+		var frame_col: Color = STEEL_FRAME
+		var frame_hi: Color = STEEL_HI
+		var frame_dark: Color = STEEL_DARK
+		var glass_col: Color = GLASS_FILL
+		var glass_hi_col: Color = GLASS_HI
+		var plate_col: Color = AIRLOCK_PLATE
+		var rib_col: Color = AIRLOCK_RIB
+		var port_col: Color = AIRLOCK_PORT
+		var led_idle: Color = Color(0.95, 0.68, 0.18, 0.92) if is_airlock else Color(0.32, 0.80, 0.88, 0.88)
+
+		if style == "brass_glass":
+			frame_col = Color(0.56, 0.44, 0.22, 0.98)
+			frame_hi = Color(0.82, 0.68, 0.36, 0.96)
+			frame_dark = Color(0.28, 0.21, 0.12, 0.96)
+			glass_col = Color(0.62, 0.68, 0.66, 0.80)
+			glass_hi_col = Color(0.88, 0.84, 0.72, 0.56)
+			led_idle = Color(0.92, 0.74, 0.32, 0.90)
+		elif style == "kitchen_steel":
+			plate_col = Color(0.54, 0.55, 0.53, 0.99)
+			frame_hi = Color(0.76, 0.78, 0.76, 0.96)
+			frame_dark = Color(0.32, 0.26, 0.22, 0.96)
+			rib_col = Color(0.42, 0.34, 0.28, 0.96)
+			port_col = Color(0.68, 0.74, 0.72, 0.86)
+			led_idle = Color(0.86, 0.68, 0.38, 0.88)
+		elif style == "rust_gate":
+			plate_col = Color(0.36, 0.24, 0.17, 0.99)
+			frame_hi = Color(0.56, 0.38, 0.24, 0.96)
+			frame_dark = Color(0.20, 0.14, 0.10, 0.96)
+			rib_col = Color(0.48, 0.31, 0.20, 0.96)
+			port_col = Color(0.74, 0.42, 0.18, 0.78)
+			led_idle = Color(0.92, 0.54, 0.18, 0.92)
+
+		var led_col: Color = Color(0.24, 0.95, 0.56, 0.95) if is_active else led_idle
 
 		if axis == "h":
 			# Brushed metal threshold & recessed guide track across doorway
 			draw_rect(Rect2(x, y + h - 10.0, w, 10.0), TRACK_COL)
 			draw_line(Vector2(x, y + h - 6.0), Vector2(x + w, y + h - 6.0), INK, 2.0)
-			draw_line(Vector2(x, y + h - 10.0), Vector2(x + w, y + h - 10.0), STEEL_HI, 1.0)
+			draw_line(Vector2(x, y + h - 10.0), Vector2(x + w, y + h - 10.0), frame_hi, 1.0)
 			draw_line(Vector2(x, y + h - 1.0), Vector2(x + w, y + h - 1.0), INK, 1.5)
 			if is_airlock:
-				# Recessed cyan floor threshold safety lights along airlock rail
 				var tx := x + 16.0
 				while tx < x + w - 12.0:
 					draw_rect(Rect2(tx, y + h - 8.0, 6.0, 2.0), Color(led_col.r, led_col.g, led_col.b, 0.65))
@@ -436,55 +496,55 @@ func _draw_sliding_doors() -> void:
 				var lr := Rect2(lx, leaf_y, vis_w, leaf_h)
 				draw_rect(Rect2(lx + 2.0, leaf_y + leaf_h, vis_w, 12.0), SHADOW_COL)
 				if is_airlock:
-					# Heavy steel blast-door airlock leaf
-					draw_rect(lr, AIRLOCK_PLATE)
-					draw_rect(Rect2(lx + 1.0, leaf_y + 1.0, maxf(2.0, vis_w - 2.0), 6.0), STEEL_HI)
-					draw_rect(Rect2(lx + 2.0, leaf_y + leaf_h - 5.0, maxf(2.0, vis_w - 4.0), 4.0), STEEL_DARK)
+					draw_rect(lr, plate_col)
+					draw_rect(Rect2(lx + 1.0, leaf_y + 1.0, maxf(2.0, vis_w - 2.0), 6.0), frame_hi)
+					draw_rect(Rect2(lx + 2.0, leaf_y + leaf_h - 5.0, maxf(2.0, vis_w - 4.0), 4.0), frame_dark)
 					if vis_w > 22.0:
-						# Armored horizontal reinforcement ribs + recessed cyan security viewport
-						draw_line(Vector2(lx + 4.0, leaf_y + 10.0), Vector2(lx + vis_w - 4.0, leaf_y + 10.0), AIRLOCK_RIB, 2.0)
-						draw_line(Vector2(lx + 4.0, leaf_y + leaf_h - 8.0), Vector2(lx + vis_w - 4.0, leaf_y + leaf_h - 8.0), AIRLOCK_RIB, 2.0)
+						draw_line(Vector2(lx + 4.0, leaf_y + 10.0), Vector2(lx + vis_w - 4.0, leaf_y + 10.0), rib_col, 2.0)
+						draw_line(Vector2(lx + 4.0, leaf_y + leaf_h - 8.0), Vector2(lx + vis_w - 4.0, leaf_y + leaf_h - 8.0), rib_col, 2.0)
 						var vx := lx + 10.0
 						var vw := maxf(6.0, vis_w - 22.0)
 						var vy := leaf_y + 13.0
 						var vh := maxf(5.0, leaf_h - 24.0)
-						draw_rect(Rect2(vx, vy, vw, vh), AIRLOCK_PORT)
+						draw_rect(Rect2(vx, vy, vw, vh), port_col)
 						draw_rect(Rect2(vx, vy, vw, 2.0), GLASS_SHEEN)
 						draw_rect(Rect2(vx, vy, vw, vh), INK, false, 1.5)
-					# Yellow-black industrial hazard seam lip
 					var seam_x := (lx + vis_w - 7.0) if side == 0 else (lx + 1.0)
-					draw_rect(Rect2(seam_x, leaf_y + 2.0, 6.0, leaf_h - 4.0), STEEL_DARK)
-					var hy := leaf_y + 4.0
-					var toggle := 0
-					while hy < leaf_y + leaf_h - 6.0:
-						if toggle % 2 == 0:
-							draw_rect(Rect2(seam_x + 1.0, hy, 4.0, minf(4.0, leaf_y + leaf_h - 4.0 - hy)), HAZARD_YEL)
-						hy += 5.0
-						toggle += 1
+					draw_rect(Rect2(seam_x, leaf_y + 2.0, 6.0, leaf_h - 4.0), frame_dark)
+					if has_hazard_lip:
+						var hy := leaf_y + 4.0
+						var toggle := 0
+						while hy < leaf_y + leaf_h - 6.0:
+							if toggle % 2 == 0:
+								draw_rect(Rect2(seam_x + 1.0, hy, 4.0, minf(4.0, leaf_y + leaf_h - 4.0 - hy)), HAZARD_YEL)
+							hy += 5.0
+							toggle += 1
+					else:
+						draw_rect(Rect2(seam_x + 1.0, leaf_y + 6.0, 4.0, maxf(4.0, leaf_h - 12.0)), frame_hi)
 					draw_rect(lr, INK, false, 2.0)
 				else:
-					draw_rect(Rect2(lx + 4.0, leaf_y + leaf_h + 2.0, maxf(2.0, vis_w - 8.0), 16.0), Color(0.42, 0.68, 0.72, 0.14 * (1.0 - open_amt * 0.6)))
-					draw_rect(lr, STEEL_FRAME)
-					draw_rect(Rect2(lx + 1.0, leaf_y + 1.0, maxf(2.0, vis_w - 2.0), 6.0), STEEL_HI)
+					draw_rect(Rect2(lx + 4.0, leaf_y + leaf_h + 2.0, maxf(2.0, vis_w - 8.0), 16.0), Color(glass_col.r, glass_col.g, glass_col.b, 0.14 * (1.0 - open_amt * 0.6)))
+					draw_rect(lr, frame_col)
+					draw_rect(Rect2(lx + 1.0, leaf_y + 1.0, maxf(2.0, vis_w - 2.0), 6.0), frame_hi)
 					if vis_w > 18.0:
 						var gx := lx + 6.0
 						var gw := vis_w - 12.0
 						var gy := leaf_y + 9.0
 						var gh := maxf(8.0, leaf_h - 15.0)
-						draw_rect(Rect2(gx, gy, gw, gh), GLASS_FILL)
-						draw_rect(Rect2(gx, gy, gw, minf(4.0, gh * 0.35)), GLASS_HI)
+						draw_rect(Rect2(gx, gy, gw, gh), glass_col)
+						draw_rect(Rect2(gx, gy, gw, minf(4.0, gh * 0.35)), glass_hi_col)
 						var sheen_x := gx + gw * 0.25
 						while sheen_x < gx + gw - 10.0:
 							draw_line(Vector2(sheen_x, gy + gh - 2.0), Vector2(minf(gx + gw - 2.0, sheen_x + 12.0), gy + 2.0), GLASS_SHEEN, 3.0)
 							sheen_x += 34.0
-						draw_rect(Rect2(gx, gy, gw, gh), STEEL_DARK, false, 1.5)
+						draw_rect(Rect2(gx, gy, gw, gh), frame_dark, false, 1.5)
 					var seam_x := (lx + vis_w - 6.0) if side == 0 else (lx + 2.0)
-					draw_rect(Rect2(seam_x, leaf_y + 10.0, 4.0, maxf(6.0, leaf_h - 16.0)), STEEL_HI)
+					draw_rect(Rect2(seam_x, leaf_y + 10.0, 4.0, maxf(6.0, leaf_h - 16.0)), frame_hi)
 					draw_rect(lr, INK, false, 2.0)
 
 			# Wall-jamb motion-sensor pods with glowing status LED
 			for jx in [x - 8.0, x + w + 2.0]:
-				draw_rect(Rect2(jx, y + 4.0, 6.0, 12.0), STEEL_DARK)
+				draw_rect(Rect2(jx, y + 4.0, 6.0, 12.0), frame_dark)
 				draw_rect(Rect2(jx, y + 4.0, 6.0, 12.0), INK, false, 1.2)
 				draw_circle(Vector2(jx + 3.0, y + 10.0), 5.5, Color(led_col.r, led_col.g, led_col.b, 0.24))
 				draw_rect(Rect2(jx + 1.5, y + 8.5, 3.0, 3.0), led_col)
@@ -492,7 +552,7 @@ func _draw_sliding_doors() -> void:
 			# Vertical E/W doorway sliding leaves
 			draw_rect(Rect2(x + w * 0.5 - 5.0, y, 10.0, h), TRACK_COL)
 			draw_line(Vector2(x + w * 0.5, y), Vector2(x + w * 0.5, y + h), INK, 2.0)
-			draw_line(Vector2(x + w * 0.5 - 5.0, y), Vector2(x + w * 0.5 - 5.0, y + h), STEEL_HI, 1.0)
+			draw_line(Vector2(x + w * 0.5 - 5.0, y), Vector2(x + w * 0.5 - 5.0, y + h), frame_hi, 1.0)
 			if is_airlock:
 				var ty := y + 16.0
 				while ty < y + h - 12.0:
@@ -510,49 +570,52 @@ func _draw_sliding_doors() -> void:
 				var lr := Rect2(leaf_x, ly, leaf_w, vis_h)
 				draw_rect(Rect2(leaf_x + leaf_w, ly + 3.0, 10.0, vis_h), SHADOW_COL)
 				if is_airlock:
-					draw_rect(lr, AIRLOCK_PLATE)
-					draw_rect(Rect2(leaf_x + 1.0, ly + 1.0, 5.0, maxf(2.0, vis_h - 2.0)), STEEL_HI)
-					draw_rect(Rect2(leaf_x + leaf_w - 5.0, ly + 2.0, 4.0, maxf(2.0, vis_h - 4.0)), STEEL_DARK)
+					draw_rect(lr, plate_col)
+					draw_rect(Rect2(leaf_x + 1.0, ly + 1.0, 5.0, maxf(2.0, vis_h - 2.0)), frame_hi)
+					draw_rect(Rect2(leaf_x + leaf_w - 5.0, ly + 2.0, 4.0, maxf(2.0, vis_h - 4.0)), frame_dark)
 					if vis_h > 22.0:
-						draw_line(Vector2(leaf_x + 9.0, ly + 4.0), Vector2(leaf_x + 9.0, ly + vis_h - 4.0), AIRLOCK_RIB, 2.0)
+						draw_line(Vector2(leaf_x + 9.0, ly + 4.0), Vector2(leaf_x + 9.0, ly + vis_h - 4.0), rib_col, 2.0)
 						var vx := leaf_x + 12.0
 						var vw := maxf(5.0, leaf_w - 20.0)
 						var vy := ly + 10.0
 						var vh := maxf(6.0, vis_h - 22.0)
-						draw_rect(Rect2(vx, vy, vw, vh), AIRLOCK_PORT)
+						draw_rect(Rect2(vx, vy, vw, vh), port_col)
 						draw_rect(Rect2(vx, vy, 2.0, vh), GLASS_SHEEN)
 						draw_rect(Rect2(vx, vy, vw, vh), INK, false, 1.5)
 					var seam_y := (ly + vis_h - 7.0) if side == 0 else (ly + 1.0)
-					draw_rect(Rect2(leaf_x + 2.0, seam_y, leaf_w - 4.0, 6.0), STEEL_DARK)
-					var hx := leaf_x + 4.0
-					var toggle := 0
-					while hx < leaf_x + leaf_w - 6.0:
-						if toggle % 2 == 0:
-							draw_rect(Rect2(hx, seam_y + 1.0, minf(4.0, leaf_x + leaf_w - 4.0 - hx), 4.0), HAZARD_YEL)
-						hx += 5.0
-						toggle += 1
+					draw_rect(Rect2(leaf_x + 2.0, seam_y, leaf_w - 4.0, 6.0), frame_dark)
+					if has_hazard_lip:
+						var hx := leaf_x + 4.0
+						var toggle := 0
+						while hx < leaf_x + leaf_w - 6.0:
+							if toggle % 2 == 0:
+								draw_rect(Rect2(hx, seam_y + 1.0, minf(4.0, leaf_x + leaf_w - 4.0 - hx), 4.0), HAZARD_YEL)
+							hx += 5.0
+							toggle += 1
+					else:
+						draw_rect(Rect2(leaf_x + 6.0, seam_y + 1.0, maxf(4.0, leaf_w - 12.0), 4.0), frame_hi)
 					draw_rect(lr, INK, false, 2.0)
 				else:
-					draw_rect(lr, STEEL_FRAME)
-					draw_rect(Rect2(leaf_x + 1.0, ly + 1.0, 5.0, maxf(2.0, vis_h - 2.0)), STEEL_HI)
+					draw_rect(lr, frame_col)
+					draw_rect(Rect2(leaf_x + 1.0, ly + 1.0, 5.0, maxf(2.0, vis_h - 2.0)), frame_hi)
 					if vis_h > 18.0:
 						var gx := leaf_x + 8.0
 						var gw := maxf(8.0, leaf_w - 15.0)
 						var gy := ly + 6.0
 						var gh := vis_h - 12.0
-						draw_rect(Rect2(gx, gy, gw, gh), GLASS_FILL)
-						draw_rect(Rect2(gx, gy, minf(4.0, gw * 0.35), gh), GLASS_HI)
+						draw_rect(Rect2(gx, gy, gw, gh), glass_col)
+						draw_rect(Rect2(gx, gy, minf(4.0, gw * 0.35), gh), glass_hi_col)
 						var sheen_y := gy + 10.0
 						while sheen_y < gy + gh - 8.0:
 							draw_line(Vector2(gx + 2.0, sheen_y), Vector2(gx + gw - 2.0, minf(gy + gh - 2.0, sheen_y + 10.0)), GLASS_SHEEN, 2.5)
 							sheen_y += 32.0
-						draw_rect(Rect2(gx, gy, gw, gh), STEEL_DARK, false, 1.5)
+						draw_rect(Rect2(gx, gy, gw, gh), frame_dark, false, 1.5)
 					var seam_y := (ly + vis_h - 6.0) if side == 0 else (ly + 2.0)
-					draw_rect(Rect2(leaf_x + 8.0, seam_y, maxf(6.0, leaf_w - 16.0), 4.0), STEEL_HI)
+					draw_rect(Rect2(leaf_x + 8.0, seam_y, maxf(6.0, leaf_w - 16.0), 4.0), frame_hi)
 					draw_rect(lr, INK, false, 2.0)
 
 			for jy in [y - 8.0, y + h + 2.0]:
-				draw_rect(Rect2(x + 6.0, jy, 12.0, 6.0), STEEL_DARK)
+				draw_rect(Rect2(x + 6.0, jy, 12.0, 6.0), frame_dark)
 				draw_rect(Rect2(x + 6.0, jy, 12.0, 6.0), INK, false, 1.2)
 				draw_circle(Vector2(x + 12.0, jy + 3.0), 5.5, Color(led_col.r, led_col.g, led_col.b, 0.24))
 				draw_rect(Rect2(x + 10.5, jy + 1.5, 3.0, 3.0), led_col)
