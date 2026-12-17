@@ -328,6 +328,8 @@ def build_07_fleshtek_outpost_hybrid_a() -> dict[str, Any]:
     slime_crate.save(RUNTIME_HYBRID_DIR / "outpost_dna_monitor.png", optimize=True)
     outpost_bio_bin_dest.save(RUNTIME_HYBRID_DIR / "outpost_bio_bin.png", optimize=True)
 
+    PROP_SCALE = 0.66  # 1:1 human scale vs playable characters (31x74 px = ~41 px/m)
+
     def place_prop(
         spr: Image.Image,
         cx_p: int,
@@ -337,11 +339,11 @@ def build_07_fleshtek_outpost_hybrid_a() -> dict[str, Any]:
         col_inset: tuple[float, float, float, float] = (0.10, 0.24, 0.10, 0.08),
         kind: str = "prop",
         flip_x: bool = False,
-        shadow_offset: tuple[int, int] = (4, 7),
+        shadow_offset: tuple[int, int] = (3, 5),
     ) -> tuple[int, int, int, int]:
         s = spr.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if flip_x else spr
-        nw = target_w
-        nh = max(8, int(round(s.height * (target_w / max(1, s.width)))))
+        nw = max(14, int(round(target_w * PROP_SCALE)))
+        nh = max(8, int(round(s.height * (nw / max(1, s.width)))))
         resized = s.resize((nw, nh), Image.Resampling.LANCZOS)
         x0 = cx_p - nw // 2
         y0 = cy_p - nh // 2
@@ -352,8 +354,8 @@ def build_07_fleshtek_outpost_hybrid_a() -> dict[str, Any]:
             il, it, ir, ib = col_inset
             rx = int(x0 + nw * il)
             ry = int(y0 + nh * it)
-            rw = max(18, int(nw * (1.0 - il - ir)))
-            rh = max(16, int(nh * (1.0 - it - ib)))
+            rw = max(14, int(nw * (1.0 - il - ir)))
+            rh = max(12, int(nh * (1.0 - it - ib)))
             b.low_prop_rects.append({"x": rx, "y": ry, "w": rw, "h": rh, "kind": kind})
         return (x0, y0, nw, nh)
 
@@ -367,10 +369,10 @@ def build_07_fleshtek_outpost_hybrid_a() -> dict[str, Any]:
             u_eff = (1.0 - u0 - 0.14) if flip_x else u0
             b.add_animated_prop(
                 box[0] + int(box[2] * u_eff), box[1] + int(box[3] * v0),
-                int(box[2] * 0.14), int(box[3] * 0.36),
+                max(10, int(box[2] * 0.14)), max(14, int(box[3] * 0.36)),
                 "bio_stasis_bubble", color=(48, 232, 224), speed=1.4,
             )
-        b.paint_light_pool(cx_p, cy_p + 10, int(target_w * 1.45), int(target_w * 1.2), (44, 226, 218), peak_alpha=30)
+        b.paint_light_pool(cx_p, cy_p + 8, int(box[2] * 1.45), int(box[2] * 1.2), (44, 226, 218), peak_alpha=30)
 
     def place_control(cx_p: int, cy_p: int, target_w: int = 196, flip_x: bool = False) -> None:
         box = place_prop(
@@ -379,7 +381,7 @@ def build_07_fleshtek_outpost_hybrid_a() -> dict[str, Any]:
         )
         b.add_animated_prop(
             box[0] + int(box[2] * 0.22), box[1] + int(box[3] * 0.16),
-            int(box[2] * 0.56), 12,
+            max(16, int(box[2] * 0.56)), 10,
             "server_leds", color=(56, 232, 238), color2=(168, 228, 62), speed=1.9,
         )
 
@@ -405,11 +407,11 @@ def build_07_fleshtek_outpost_hybrid_a() -> dict[str, Any]:
         int(bm_box[2] * 0.40), int(bm_box[3] * 0.34),
         "incubator_pit", color=(158, 228, 52), color2=(218, 250, 128), speed=1.45,
     )
-    b.paint_light_pool(1536, 1550, 320, 280, (164, 232, 54), peak_alpha=26)
+    b.paint_light_pool(1536, 1546, 240, 210, (164, 232, 54), peak_alpha=26)
 
     # NW Infected CRT Lab Desk — EXACTLY ONE calibrated 'crt_flicker' quad (preserves 27-quad test invariant!)
     crt_box = place_prop(
-        infested_bench, 1244, 1252, target_w=162,
+        infested_bench, 1208, 1212, target_w=162,
         col_inset=(0.08, 0.24, 0.08, 0.08), kind="infested_bench",
     )
     qx0 = crt_box[0] + int(crt_box[2] * 0.46)
@@ -419,50 +421,86 @@ def build_07_fleshtek_outpost_hybrid_a() -> dict[str, Any]:
     b.add_animated_prop(
         qx0, qy0, qx1 - qx0, qy1 - qy0, "crt_flicker",
         color=(72, 234, 212), speed=2.1,
-        extra={"quad": [[qx0, qy0 + 3], [qx1, qy0], [qx1, qy1 - 3], [qx0, qy1]]},
+        extra={"quad": [[qx0, qy0 + 2], [qx1, qy0], [qx1, qy1 - 2], [qx0, qy1]]},
     )
-    b.paint_light_pool((qx0 + qx1) // 2, (qy0 + qy1) // 2 + 12, 110, 90, (68, 226, 208), peak_alpha=18)
+    b.paint_light_pool((qx0 + qx1) // 2, (qy0 + qy1) // 2 + 10, 88, 72, (68, 226, 208), peak_alpha=18)
 
-    # Other 3 corners of Central Brood Chamber
-    place_prop(slime_crate, 1824, 1248, target_w=108, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate")
-    place_prop(slime_crate, 1244, 1824, target_w=108, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate", flip_x=True)
-    place_prop(toxic_drums, 1828, 1816, target_w=126, col_inset=(0.10, 0.24, 0.10, 0.08), kind="toxic_drums")
-    place_prop(egg_cluster, 1344, 1692, target_w=106, collision=False, kind="egg_cluster")
-    place_prop(egg_cluster, 1744, 1396, target_w=102, collision=False, kind="egg_cluster", flip_x=True)
+    # Central Chamber corners & organic hive clutter
+    place_prop(chem_shelf, 1148, 1324, target_w=114, col_inset=(0.10, 0.28, 0.10, 0.08), kind="chem_shelf")
+    place_prop(slime_crate, 1872, 1196, target_w=108, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate")
+    place_prop(slime_crate, 1776, 1196, target_w=108, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate", flip_x=True)
+    place_flesh_mass(1892, 1316, target_w=128, animated=False, flip_x=True)
+
+    place_prop(slime_crate, 1200, 1868, target_w=108, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate", flip_x=True)
+    place_prop(toxic_drums, 1304, 1872, target_w=126, col_inset=(0.10, 0.24, 0.10, 0.08), kind="toxic_drums")
+    place_flesh_mass(1168, 1744, target_w=128, animated=False)
+
+    place_prop(toxic_drums, 1876, 1864, target_w=126, col_inset=(0.10, 0.24, 0.10, 0.08), kind="toxic_drums")
+    place_prop(slime_crate, 1768, 1872, target_w=108, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate")
+    place_control(1848, 1748, target_w=192, flip_x=True)
+
+    place_prop(egg_cluster, 1364, 1684, target_w=106, collision=False, kind="egg_cluster")
+    place_prop(egg_cluster, 1712, 1404, target_w=102, collision=False, kind="egg_cluster", flip_x=True)
+    place_prop(egg_cluster, 1368, 1388, target_w=96, collision=False, kind="egg_cluster", flip_x=True)
+    place_prop(egg_cluster, 1704, 1684, target_w=96, collision=False, kind="egg_cluster")
 
     # ── 6) ROOM 1 · NW CYAN STASIS CYLINDER & LAB WING (48..900, 48..900) ────
-    place_stasis_cluster(476, 464, target_w=216, flip_x=False)
-    place_prop(chem_shelf, 224, 212, target_w=114, col_inset=(0.10, 0.28, 0.10, 0.08), kind="chem_shelf")
-    place_control(708, 216, target_w=192, flip_x=False)
-    place_prop(slime_crate, 196, 728, target_w=106, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate")
-    place_prop(egg_cluster, 736, 736, target_w=112, collision=False, kind="egg_cluster")
+    place_stasis_cluster(340, 464, target_w=212, flip_x=False)
+    place_stasis_cluster(624, 464, target_w=212, flip_x=True)
+    place_prop(chem_shelf, 156, 176, target_w=114, col_inset=(0.10, 0.28, 0.10, 0.08), kind="chem_shelf")
+    place_prop(chem_shelf, 256, 176, target_w=114, col_inset=(0.10, 0.28, 0.10, 0.08), kind="chem_shelf", flip_x=True)
+    place_prop(infested_bench, 476, 176, target_w=162, col_inset=(0.08, 0.24, 0.08, 0.08), kind="infested_bench", flip_x=True)
+    place_control(716, 176, target_w=192, flip_x=False)
+    place_prop(toxic_drums, 156, 560, target_w=126, col_inset=(0.10, 0.24, 0.10, 0.08), kind="toxic_drums")
+    place_prop(slime_crate, 156, 744, target_w=106, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate")
+    place_prop(slime_crate, 256, 748, target_w=106, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate", flip_x=True)
+    place_prop(egg_cluster, 512, 748, target_w=104, collision=False, kind="egg_cluster")
+    place_prop(egg_cluster, 748, 744, target_w=112, collision=False, kind="egg_cluster", flip_x=True)
 
     # ── 7) ROOM 2 · NE CRIMSON INFESTATION HATCHERY (2172..3024, 48..900) ────
-    place_stasis_cluster(2596, 456, target_w=216, flip_x=True)
-    place_flesh_mass(2316, 228, target_w=134, animated=True)
-    place_prop(egg_cluster, 2864, 232, target_w=116, collision=False, kind="egg_cluster", flip_x=True)
-    place_prop(slime_crate, 2312, 728, target_w=108, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate")
-    place_prop(toxic_drums, 2864, 724, target_w=126, col_inset=(0.10, 0.24, 0.10, 0.08), kind="toxic_drums")
+    place_stasis_cluster(2452, 464, target_w=212, flip_x=True)
+    place_stasis_cluster(2736, 464, target_w=212, flip_x=False)
+    place_flesh_mass(2288, 184, target_w=134, animated=True)
+    place_prop(bunk_flesh_rack, 2588, 184, target_w=162, col_inset=(0.08, 0.24, 0.08, 0.08), kind="bunk_flesh_rack")
+    place_prop(egg_cluster, 2884, 184, target_w=116, collision=False, kind="egg_cluster", flip_x=True)
+    place_flesh_mass(2896, 336, target_w=124, animated=False, flip_x=True)
+    place_prop(slime_crate, 2292, 748, target_w=108, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate")
+    place_prop(slime_crate, 2392, 748, target_w=108, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate", flip_x=True)
+    place_prop(egg_cluster, 2568, 748, target_w=106, collision=False, kind="egg_cluster")
+    place_prop(toxic_drums, 2888, 744, target_w=126, col_inset=(0.10, 0.24, 0.10, 0.08), kind="toxic_drums")
+    place_prop(toxic_drums, 2888, 608, target_w=126, col_inset=(0.10, 0.24, 0.10, 0.08), kind="toxic_drums", flip_x=True)
 
     # ── 8) ROOM 3 · SW QUARANTINE BUNK & FLESH STORAGE ROOM (48..900, 2172..3024)
-    place_prop(bunk_flesh_rack, 284, 2380, target_w=162, col_inset=(0.08, 0.24, 0.08, 0.08), kind="bunk_flesh_rack")
-    place_prop(bunk_flesh_rack, 692, 2380, target_w=162, col_inset=(0.08, 0.24, 0.08, 0.08), kind="bunk_flesh_rack", flip_x=True)
-    place_prop(toxic_drums, 236, 2812, target_w=128, col_inset=(0.10, 0.24, 0.10, 0.08), kind="toxic_drums")
-    place_prop(slime_crate, 512, 2824, target_w=108, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate")
-    place_flesh_mass(764, 2816, target_w=132, animated=True, flip_x=True)
+    place_prop(bunk_flesh_rack, 212, 2336, target_w=162, col_inset=(0.08, 0.24, 0.08, 0.08), kind="bunk_flesh_rack")
+    place_prop(bunk_flesh_rack, 468, 2336, target_w=162, col_inset=(0.08, 0.24, 0.08, 0.08), kind="bunk_flesh_rack", flip_x=True)
+    place_prop(bunk_flesh_rack, 724, 2336, target_w=162, col_inset=(0.08, 0.24, 0.08, 0.08), kind="bunk_flesh_rack")
+    place_prop(chem_shelf, 156, 2580, target_w=114, col_inset=(0.10, 0.28, 0.10, 0.08), kind="chem_shelf")
+    place_prop(egg_cluster, 340, 2600, target_w=104, collision=False, kind="egg_cluster")
+    place_flesh_mass(748, 2612, target_w=126, animated=False, flip_x=True)
+    place_prop(toxic_drums, 184, 2864, target_w=128, col_inset=(0.10, 0.24, 0.10, 0.08), kind="toxic_drums")
+    place_prop(toxic_drums, 296, 2864, target_w=128, col_inset=(0.10, 0.24, 0.10, 0.08), kind="toxic_drums", flip_x=True)
+    place_prop(slime_crate, 464, 2868, target_w=108, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate")
+    place_prop(slime_crate, 568, 2868, target_w=108, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate", flip_x=True)
+    place_flesh_mass(764, 2860, target_w=132, animated=True, flip_x=True)
 
     # ── 9) ROOM 4 · SE CONTROL & SPECIMEN ARCHIVE WING (2172..3024, 2172..3024)
-    place_control(2388, 2356, target_w=192, flip_x=True)
-    place_prop(chem_shelf, 2824, 2348, target_w=114, col_inset=(0.10, 0.28, 0.10, 0.08), kind="chem_shelf", flip_x=True)
-    place_prop(slime_crate, 2324, 2816, target_w=108, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate")
-    place_prop(egg_cluster, 2596, 2828, target_w=112, collision=False, kind="egg_cluster")
-    place_flesh_mass(2848, 2812, target_w=130, animated=True)
+    place_control(2360, 2336, target_w=192, flip_x=True)
+    place_control(2620, 2336, target_w=192, flip_x=False)
+    place_prop(chem_shelf, 2876, 2324, target_w=114, col_inset=(0.10, 0.28, 0.10, 0.08), kind="chem_shelf", flip_x=True)
+    place_prop(chem_shelf, 2876, 2480, target_w=114, col_inset=(0.10, 0.28, 0.10, 0.08), kind="chem_shelf")
+    place_prop(infested_bench, 2332, 2600, target_w=162, col_inset=(0.08, 0.24, 0.08, 0.08), kind="infested_bench")
+    place_prop(egg_cluster, 2620, 2604, target_w=106, collision=False, kind="egg_cluster", flip_x=True)
+    place_prop(slime_crate, 2292, 2864, target_w=108, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate")
+    place_prop(slime_crate, 2396, 2864, target_w=108, col_inset=(0.08, 0.22, 0.08, 0.08), kind="slime_crate", flip_x=True)
+    place_prop(toxic_drums, 2536, 2864, target_w=126, col_inset=(0.10, 0.24, 0.10, 0.08), kind="toxic_drums")
+    place_prop(egg_cluster, 2692, 2868, target_w=112, collision=False, kind="egg_cluster")
+    place_flesh_mass(2872, 2856, target_w=130, animated=True)
 
-    # ── 10) Interactive Destructible Specials (Corridor Wall-Backed!) ─────────
-    b.destructible_slots.append({"x": 1184, "y": 968, "kind": "bio_bin", "tex": f"{RES_HYBRID_PREFIX}/outpost_bio_bin.png", "size": 74.0})
-    b.destructible_slots.append({"x": 1888, "y": 968, "kind": "slime_crate", "tex": f"{RES_HYBRID_PREFIX}/outpost_dna_monitor.png", "size": 84.0})
-    b.destructible_slots.append({"x": 1184, "y": 2104, "kind": "slime_crate", "tex": f"{RES_HYBRID_PREFIX}/outpost_dna_monitor.png", "size": 84.0})
-    b.destructible_slots.append({"x": 1888, "y": 2104, "kind": "bio_bin", "tex": f"{RES_HYBRID_PREFIX}/outpost_bio_bin.png", "size": 74.0})
+    # ── 10) Interactive Destructible Specials (Corridor Wall-Backed & 1:1 Scale!) ─
+    b.destructible_slots.append({"x": 1184, "y": 968, "kind": "bio_bin", "tex": f"{RES_HYBRID_PREFIX}/outpost_bio_bin.png", "size": 48.0})
+    b.destructible_slots.append({"x": 1888, "y": 968, "kind": "slime_crate", "tex": f"{RES_HYBRID_PREFIX}/outpost_dna_monitor.png", "size": 54.0})
+    b.destructible_slots.append({"x": 1184, "y": 2104, "kind": "slime_crate", "tex": f"{RES_HYBRID_PREFIX}/outpost_dna_monitor.png", "size": 54.0})
+    b.destructible_slots.append({"x": 1888, "y": 2104, "kind": "bio_bin", "tex": f"{RES_HYBRID_PREFIX}/outpost_bio_bin.png", "size": 48.0})
 
     b.player_spawn = (1536, 1216)
     res = b.export()

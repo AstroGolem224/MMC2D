@@ -382,6 +382,8 @@ def build_02_server_hybrid_a() -> dict[str, Any]:
     water_disp.save(RUNTIME_HYBRID_DIR / "hybrid_server_water.png", optimize=True)
     vending_mach.save(RUNTIME_HYBRID_DIR / "hybrid_server_vending.png", optimize=True)
 
+    PROP_SCALE = 0.72  # Calibrated 1:1 to playable character height (~74px = 1.80m -> ~41px/m)
+
     # ── Placement & Pixel-Calibrated Animation Helpers ────────────────────────
     def place_prop(
         spr: Image.Image,
@@ -392,12 +394,12 @@ def build_02_server_hybrid_a() -> dict[str, Any]:
         col_inset: tuple[float, float, float, float] = (0.12, 0.22, 0.12, 0.08),
         kind: str = "prop",
         flip_x: bool = False,
-        shadow_offset: tuple[int, int] = (3, 6),
+        shadow_offset: tuple[int, int] = (2, 4),
         floor_flat: bool = False,
     ) -> tuple[int, int, int, int]:
         s = spr.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if flip_x else spr
-        nw = target_w
-        nh = max(8, int(round(s.height * (target_w / max(1, s.width)))))
+        nw = max(16, int(round(target_w * PROP_SCALE)))
+        nh = max(8, int(round(s.height * (nw / max(1, s.width)))))
         resized = s.resize((nw, nh), Image.Resampling.LANCZOS)
         x0 = cx - nw // 2
         y0 = cy - nh // 2
@@ -411,8 +413,8 @@ def build_02_server_hybrid_a() -> dict[str, Any]:
             il, it, ir, ib = col_inset
             rx = int(x0 + nw * il)
             ry = int(y0 + nh * it)
-            rw = max(18, int(nw * (1.0 - il - ir)))
-            rh = max(16, int(nh * (1.0 - it - ib)))
+            rw = max(14, int(nw * (1.0 - il - ir)))
+            rh = max(12, int(nh * (1.0 - it - ib)))
             b.low_prop_rects.append({"x": rx, "y": ry, "w": rw, "h": rh, "kind": kind})
         return (x0, y0, nw, nh)
 
@@ -428,8 +430,8 @@ def build_02_server_hybrid_a() -> dict[str, Any]:
         x0, y0, nw, nh = box
         ax = int(round(x0 + nw * u0))
         ay = int(round(y0 + nh * v0))
-        aw = max(6, int(round(nw * (u1 - u0))))
-        ah = max(6, int(round(nh * (v1 - v0))))
+        aw = max(5, int(round(nw * (u1 - u0))))
+        ah = max(5, int(round(nh * (v1 - v0))))
         b.add_animated_prop(ax, ay, aw, ah, kind, color=color, color2=color2, speed=speed, extra=extra)
 
     def add_screen_quad(
@@ -462,7 +464,7 @@ def build_02_server_hybrid_a() -> dict[str, Any]:
             (1.0 - br[0], br[1]),
         )
 
-    # ── Reusable Animated Prop Placers (Calibrated to ig_*.png Geometry!) ────
+    # ── Reusable Animated Prop Placers (1:1 Human Scale!) ────────────────────
     def place_blade_rack(cx: int, cy: int, color: tuple[int, int, int] = (54, 224, 238)) -> tuple[int, int, int, int]:
         box = place_prop(rack_blade, cx, cy, target_w=54, col_inset=(0.08, 0.30, 0.08, 0.04), kind="server_rack")
         add_screen_anim(box, 0.22, 0.26, 0.78, 0.84, "server_rack_leds_hybrid", color, (242, 86, 62), speed=1.15)
@@ -473,16 +475,17 @@ def build_02_server_hybrid_a() -> dict[str, Any]:
         add_screen_anim(box, 0.20, 0.50, 0.42, 0.64, "server_rack_leds_hybrid", (245, 168, 52), (242, 68, 62), speed=1.35)
         return box
 
-    def place_damaged_rack(cx: int, cy: int) -> tuple[int, int, int, int]:
+    def place_damaged_rack(cx: int, cy: int, add_crt: bool = True) -> tuple[int, int, int, int]:
         box = place_prop(rack_damaged, cx, cy, target_w=56, col_inset=(0.08, 0.30, 0.08, 0.04), kind="damaged_rack")
-        add_screen_quad(
-            box,
-            ((0.52, 0.26), (0.84, 0.26), (0.84, 0.78), (0.52, 0.78)),
-            "crt_smoke_glitch",
-            (248, 120, 44),
-            (255, 210, 74),
-            speed=1.15,
-        )
+        if add_crt:
+            add_screen_quad(
+                box,
+                ((0.52, 0.26), (0.84, 0.26), (0.84, 0.78), (0.52, 0.78)),
+                "crt_smoke_glitch",
+                (248, 120, 44),
+                (255, 210, 74),
+                speed=1.15,
+            )
         return box
 
     def place_tape_rack(cx: int, cy: int) -> tuple[int, int, int, int]:
@@ -493,48 +496,51 @@ def build_02_server_hybrid_a() -> dict[str, Any]:
     def place_cryo_vat(cx: int, cy: int, color: tuple[int, int, int] = (72, 224, 246), target_w: int = 68) -> tuple[int, int, int, int]:
         box = place_prop(cryo_vat, cx, cy, target_w=target_w, col_inset=(0.14, 0.34, 0.14, 0.06), kind="cryo_vat")
         add_screen_anim(box, 0.24, 0.36, 0.76, 0.78, "cryo_tank_hybrid", color, speed=1.05)
-        b.paint_light_pool(cx, cy + 14, 62, 48, color, peak_alpha=20)
+        b.paint_light_pool(cx, cy + 10, 50, 40, color, peak_alpha=20)
         return box
 
     def place_floor_fan(cx: int, cy: int, collision: bool = True) -> tuple[int, int, int, int]:
-        box = place_prop(floor_fan, cx, cy, target_w=68, collision=collision, col_inset=(0.12, 0.16, 0.12, 0.12), kind="floor_fan", shadow_offset=(2, 4))
+        box = place_prop(floor_fan, cx, cy, target_w=68, collision=collision, col_inset=(0.12, 0.16, 0.12, 0.12), kind="floor_fan", shadow_offset=(2, 3))
         add_screen_anim(box, 0.16, 0.15, 0.84, 0.85, "floor_fan_hybrid", (92, 218, 238), speed=1.15)
         return box
 
-    def place_noc_desk(cx: int, cy: int) -> tuple[int, int, int, int]:
+    def place_noc_desk(cx: int, cy: int, add_crt: bool = True) -> tuple[int, int, int, int]:
         box = place_prop(noc_desk, cx, cy, target_w=160, col_inset=(0.06, 0.20, 0.06, 0.12), kind="noc_console")
-        add_screen_quad(
-            box,
-            ((0.085, 0.085), (0.310, 0.035), (0.310, 0.220), (0.085, 0.275)),
-            "crt_terminal_hybrid", (72, 224, 238), speed=1.10,
-        )
-        add_screen_quad(
-            box,
-            ((0.365, 0.025), (0.635, 0.025), (0.635, 0.215), (0.365, 0.215)),
-            "crt_terminal_hybrid", (82, 232, 146), speed=1.20,
-        )
-        add_screen_quad(
-            box,
-            ((0.685, 0.035), (0.910, 0.085), (0.910, 0.275), (0.685, 0.220)),
-            "crt_terminal_hybrid", (78, 216, 236), speed=1.02,
-        )
+        if add_crt:
+            add_screen_quad(
+                box,
+                ((0.085, 0.085), (0.310, 0.035), (0.310, 0.220), (0.085, 0.275)),
+                "crt_terminal_hybrid", (72, 224, 238), speed=1.10,
+            )
+            add_screen_quad(
+                box,
+                ((0.365, 0.025), (0.635, 0.025), (0.635, 0.215), (0.365, 0.215)),
+                "crt_terminal_hybrid", (82, 232, 146), speed=1.20,
+            )
+            add_screen_quad(
+                box,
+                ((0.685, 0.035), (0.910, 0.085), (0.910, 0.275), (0.685, 0.220)),
+                "crt_terminal_hybrid", (78, 216, 236), speed=1.02,
+            )
         add_screen_anim(box, 0.21, 0.34, 0.28, 0.43, "coffee_steam", (236, 236, 232), speed=0.90)
         return box
 
-    def place_workbench(cx: int, cy: int, flip_x: bool = False) -> tuple[int, int, int, int]:
+    def place_workbench(cx: int, cy: int, flip_x: bool = False, add_crt: bool = True) -> tuple[int, int, int, int]:
         box = place_prop(workbench, cx, cy, target_w=148, col_inset=(0.06, 0.18, 0.06, 0.10), kind="diag_workbench", flip_x=flip_x)
-        osc_uv = ((0.505, 0.215), (0.635, 0.245), (0.635, 0.365), (0.505, 0.335))
-        if flip_x:
-            osc_uv = mirror_quad(osc_uv)
-        add_screen_quad(box, osc_uv, "crt_terminal_hybrid", (88, 236, 142), speed=1.30)
+        if add_crt:
+            osc_uv = ((0.505, 0.215), (0.635, 0.245), (0.635, 0.365), (0.505, 0.335))
+            if flip_x:
+                osc_uv = mirror_quad(osc_uv)
+            add_screen_quad(box, osc_uv, "crt_terminal_hybrid", (88, 236, 142), speed=1.30)
         return box
 
-    def place_crash_cart(cx: int, cy: int, flip_x: bool = False) -> tuple[int, int, int, int]:
+    def place_crash_cart(cx: int, cy: int, flip_x: bool = False, add_crt: bool = True) -> tuple[int, int, int, int]:
         box = place_prop(crash_cart, cx, cy, target_w=72, col_inset=(0.12, 0.22, 0.12, 0.08), kind="crash_cart", flip_x=flip_x)
-        lap_uv = ((0.180, 0.080), (0.430, 0.030), (0.470, 0.210), (0.220, 0.260))
-        if flip_x:
-            lap_uv = mirror_quad(lap_uv)
-        add_screen_quad(box, lap_uv, "crt_terminal_hybrid", (74, 224, 240), speed=1.15)
+        if add_crt:
+            lap_uv = ((0.180, 0.080), (0.430, 0.030), (0.470, 0.210), (0.220, 0.260))
+            if flip_x:
+                lap_uv = mirror_quad(lap_uv)
+            add_screen_quad(box, lap_uv, "crt_terminal_hybrid", (74, 224, 240), speed=1.15)
         return box
 
     # ── 5) ROOM 2 · CENTRAL CORE-SWITCH CHAMBER ("DER KERN") ──────────────────
@@ -546,92 +552,121 @@ def build_02_server_hybrid_a() -> dict[str, Any]:
         (68, 230, 248),
         speed=1.25,
     )
-    place_floor_fan(1352, 444)
-    place_floor_fan(1720, 708)
-    place_prop(floor_hatch, 1720, 444, target_w=80, collision=False, floor_flat=True, kind="floor_hatch")
-    place_prop(floor_hatch, 1352, 708, target_w=80, collision=False, floor_flat=True, kind="floor_hatch")
+    place_blade_rack(1328, 434, color=(56, 224, 240))
+    place_firewall_rack(1744, 434)
+    place_firewall_rack(1328, 718)
+    place_blade_rack(1744, 718, color=(68, 232, 162))
+    place_floor_fan(1400, 444)
+    place_floor_fan(1672, 708)
+    place_prop(floor_hatch, 1672, 444, target_w=80, collision=False, floor_flat=True, kind="floor_hatch")
+    place_prop(floor_hatch, 1400, 708, target_w=80, collision=False, floor_flat=True, kind="floor_hatch")
 
     # ── 6) ROOM 3 · NORTH CRYO LIQUID-COOLING ROOM (x=1280..1792, y=80..336) ──
-    place_cryo_vat(1326, 138, color=(64, 224, 246), target_w=66)
-    place_cryo_vat(1412, 138, color=(76, 232, 226), target_w=66)
-    place_cryo_vat(1660, 138, color=(76, 232, 226), target_w=66)
-    place_cryo_vat(1746, 138, color=(64, 224, 246), target_w=66)
+    for cx_v, col_v in [
+        (1312, (64, 224, 246)), (1372, (76, 232, 226)), (1432, (64, 224, 246)),
+        (1640, (64, 224, 246)), (1700, (76, 232, 226)), (1760, (64, 224, 246)),
+    ]:
+        place_cryo_vat(cx_v, 130, color=col_v, target_w=66)
+    place_floor_fan(1372, 286, collision=False)
+    place_floor_fan(1700, 286, collision=False)
     # Fiber breaker cabinets outside Cryo room flanks along North wall
-    place_prop(fiber_cabinet, 1142, 140, target_w=62, col_inset=(0.12, 0.34, 0.12, 0.06), kind="fiber_cabinet")
-    place_prop(fiber_cabinet, 1930, 140, target_w=62, col_inset=(0.12, 0.34, 0.12, 0.06), kind="fiber_cabinet", flip_x=True)
+    place_prop(fiber_cabinet, 1108, 130, target_w=62, col_inset=(0.12, 0.34, 0.12, 0.06), kind="fiber_cabinet")
+    place_prop(fiber_cabinet, 1168, 130, target_w=62, col_inset=(0.12, 0.34, 0.12, 0.06), kind="fiber_cabinet")
+    place_prop(fiber_cabinet, 1904, 130, target_w=62, col_inset=(0.12, 0.34, 0.12, 0.06), kind="fiber_cabinet", flip_x=True)
+    place_prop(fiber_cabinet, 1964, 130, target_w=62, col_inset=(0.12, 0.34, 0.12, 0.06), kind="fiber_cabinet", flip_x=True)
     draw_taped_cable_run(b.decal_img, [(1174, 118), (1204, 122), (1232, 118)], 2, (0,))
     draw_taped_cable_run(b.decal_img, [(1898, 118), (1868, 122), (1840, 118)], 2, (0,))
 
     # ── 7) ROOM 4 · SOUTH NOC ADMIN & NIGHT-SHIFT ROOM (x=1280..1792, y=816..1072)
-    place_noc_desk(1378, 994)
-    coffee_box = place_prop(coffee_counter, 1712, 1002, target_w=108, col_inset=(0.08, 0.24, 0.08, 0.06), kind="coffee_counter")
+    place_noc_desk(1376, 1004)
+    coffee_box = place_prop(coffee_counter, 1716, 1008, target_w=108, col_inset=(0.08, 0.24, 0.08, 0.06), kind="coffee_counter")
     add_screen_anim(coffee_box, 0.16, 0.10, 0.34, 0.34, "coffee_steam", (236, 236, 232), speed=0.88)
-    place_prop(coat_rack_bin, 1756, 862, target_w=46, collision=False, kind="coat_rack")
-    place_prop(co2_sign, 1318, 864, target_w=46, collision=False, kind="co2_sign")
-    # Optical uplink cables linking NOC Desk into South Core Junction Box (1536, 924)
+    place_prop(equip_locker, 1628, 1006, target_w=64, col_inset=(0.10, 0.30, 0.10, 0.06), kind="equip_locker")
+    place_prop(coat_rack_bin, 1764, 858, target_w=46, collision=False, kind="coat_rack")
+    place_prop(co2_sign, 1312, 858, target_w=46, collision=False, kind="co2_sign")
+    place_prop(crates_spool, 1364, 862, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="crates_spool")
     draw_taped_cable_run(b.decal_img, [(1454, 960), (1488, 924), (1522, 924)], 2, (1,))
 
     # ── 8) ROOM 1 · WEST COLD-AISLE BLADE-RACK VAULT (x=464..1040, y=240..912)
-    place_blade_rack(556, 358, color=(56, 224, 240))
-    place_firewall_rack(624, 358)
-    place_blade_rack(882, 358, color=(68, 232, 162))
-    place_damaged_rack(948, 358)  # Overheating sparking rack!
+    # Dense 3-rack + 3-rack cold-aisle rows (12 racks total!)
+    place_blade_rack(540, 344, color=(56, 224, 240))
+    place_firewall_rack(590, 344)
+    place_blade_rack(640, 344, color=(68, 232, 162))
+    place_blade_rack(862, 344, color=(68, 232, 162))
+    place_blade_rack(912, 344, color=(56, 224, 240))
+    place_damaged_rack(962, 344)  # Overheating sparking rack!
 
-    place_crash_cart(876, 446)
-    place_floor_fan(588, 448)
-    place_floor_fan(588, 704)
+    place_crash_cart(888, 434)
+    place_floor_fan(588, 434)
+    place_floor_fan(588, 718)
+    place_floor_fan(888, 718)
 
-    place_blade_rack(556, 790, color=(68, 232, 162))
-    place_blade_rack(624, 790, color=(56, 224, 240))
-    place_firewall_rack(882, 790)
-    place_blade_rack(948, 790, color=(56, 224, 240))
+    place_blade_rack(540, 804, color=(68, 232, 162))
+    place_blade_rack(590, 804, color=(56, 224, 240))
+    place_firewall_rack(640, 804)
+    place_firewall_rack(862, 804)
+    place_blade_rack(912, 804, color=(56, 224, 240))
+    place_blade_rack(962, 804, color=(68, 232, 162))
 
     # West Vault Outer North & South Maintenance Corridors
-    place_prop(fiber_cabinet, 536, 140, target_w=62, col_inset=(0.12, 0.34, 0.12, 0.06), kind="fiber_cabinet")
-    place_prop(crates_spool, 622, 152, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="crates_spool")
+    place_prop(fiber_cabinet, 520, 130, target_w=62, col_inset=(0.12, 0.34, 0.12, 0.06), kind="fiber_cabinet")
+    place_prop(fiber_cabinet, 578, 130, target_w=62, col_inset=(0.12, 0.34, 0.12, 0.06), kind="fiber_cabinet")
+    place_prop(crates_spool, 646, 144, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="crates_spool")
     place_prop(floor_hatch, 752, 162, target_w=82, collision=False, floor_flat=True, kind="floor_hatch")
-    place_prop(co2_sign, 892, 148, target_w=52, col_inset=(0.14, 0.36, 0.14, 0.08), kind="co2_sign")
-    place_prop(fiber_cabinet, 968, 140, target_w=62, col_inset=(0.12, 0.34, 0.12, 0.06), kind="fiber_cabinet", flip_x=True)
+    place_prop(co2_sign, 864, 140, target_w=52, col_inset=(0.14, 0.36, 0.14, 0.08), kind="co2_sign")
+    place_prop(equip_locker, 922, 132, target_w=64, col_inset=(0.10, 0.30, 0.10, 0.06), kind="equip_locker")
+    place_prop(fiber_cabinet, 982, 130, target_w=62, col_inset=(0.12, 0.34, 0.12, 0.06), kind="fiber_cabinet", flip_x=True)
     draw_taped_cable_run(b.decal_img, [(536, 190), (546, 222), (554, 240)], 2, (0,))
     draw_taped_cable_run(b.decal_img, [(968, 190), (956, 222), (948, 240)], 2, (0,))
 
     # South Hardware-Repair Maintenance Alcove (outside West Vault)
-    place_prop(crates_spool, 558, 1002, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="crates_spool", flip_x=True)
-    place_workbench(914, 1000)
+    place_prop(crates_spool, 528, 1006, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="crates_spool", flip_x=True)
+    place_prop(equip_locker, 608, 1006, target_w=64, col_inset=(0.10, 0.30, 0.10, 0.06), kind="equip_locker")
+    place_workbench(904, 1006)
+    place_crash_cart(1012, 1010, flip_x=True, add_crt=False)
     place_prop(floor_hatch, 752, 990, target_w=82, collision=False, floor_flat=True, kind="floor_hatch")
 
     # ── 9) ROOM 5 · EAST FIREWALL, TAPE ARCHIVE & LOCKER VAULT ────────────────
-    place_tape_rack(2334, 358)
-    place_tape_rack(2412, 358)
-    place_tape_rack(2490, 358)
-    place_crash_cart(2412, 446, flip_x=True)
-    place_prop(coat_rack_bin, 2112, 344, target_w=46, collision=False, kind="coat_rack")
+    for tx in (2310, 2364, 2418, 2472, 2526):
+        place_tape_rack(tx, 344)
+    place_crash_cart(2418, 434, flip_x=True)
+    place_prop(coat_rack_bin, 2104, 336, target_w=46, collision=False, kind="coat_rack")
+    place_prop(co2_sign, 2104, 412, target_w=46, collision=False, kind="co2_sign")
 
-    place_firewall_rack(2136, 790)
-    place_firewall_rack(2214, 790)
-    place_prop(equip_locker, 2298, 792, target_w=64, col_inset=(0.10, 0.30, 0.10, 0.06), kind="equip_locker")
-    place_floor_fan(2144, 696)
+    for fx in (2112, 2166, 2220):
+        place_firewall_rack(fx, 804)
+    place_prop(equip_locker, 2278, 804, target_w=64, col_inset=(0.10, 0.30, 0.10, 0.06), kind="equip_locker")
+    place_prop(equip_locker, 2334, 804, target_w=64, col_inset=(0.10, 0.30, 0.10, 0.06), kind="equip_locker")
+    place_floor_fan(2144, 712)
+    place_floor_fan(2496, 712)
     place_prop(floor_hatch, 2254, 446, target_w=82, collision=False, floor_flat=True, kind="floor_hatch")
 
-    # East Vault Outer North (Reserve Cryo) & South (Diagnostics Workbench & Locker) Corridors
-    place_cryo_vat(2348, 140, color=(72, 226, 242), target_w=68)
-    place_cryo_vat(2452, 140, color=(82, 236, 198), target_w=68)
-    place_prop(crates_spool, 2546, 152, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="crates_spool")
-    place_workbench(2176, 1000, flip_x=True)
-    place_prop(equip_locker, 2310, 1002, target_w=64, col_inset=(0.10, 0.30, 0.10, 0.06), kind="equip_locker")
+    # East Vault Outer North (Reserve Cryo) & South (Diagnostics Workbench & Lockers) Corridors
+    for cx_e, col_e in [(2324, (72, 226, 242)), (2390, (82, 236, 198)), (2456, (72, 226, 242))]:
+        place_cryo_vat(cx_e, 130, color=col_e, target_w=68)
+    place_prop(crates_spool, 2544, 144, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="crates_spool")
+    place_workbench(2148, 1006, flip_x=True)
+    place_prop(equip_locker, 2260, 1006, target_w=64, col_inset=(0.10, 0.30, 0.10, 0.06), kind="equip_locker")
+    place_prop(equip_locker, 2318, 1006, target_w=64, col_inset=(0.10, 0.30, 0.10, 0.06), kind="equip_locker")
+    place_prop(crates_spool, 2576, 1006, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="crates_spool")
 
     # ── 10) X-WRAP HIGH-VOLTAGE POWER SUBSTATION & UPS CORRIDOR ───────────────
-    place_prop(ups_bank, 112, 152, target_w=104, col_inset=(0.10, 0.28, 0.10, 0.06), kind="ups_bank")
-    place_prop(ups_bank, 2960, 152, target_w=104, col_inset=(0.10, 0.28, 0.10, 0.06), kind="ups_bank", flip_x=True)
-    place_prop(fiber_cabinet, 246, 144, target_w=62, col_inset=(0.12, 0.34, 0.12, 0.06), kind="fiber_cabinet")
-    place_prop(fiber_cabinet, 2826, 144, target_w=62, col_inset=(0.12, 0.34, 0.12, 0.06), kind="fiber_cabinet", flip_x=True)
-    place_prop(co2_sign, 342, 152, target_w=52, col_inset=(0.14, 0.36, 0.14, 0.08), kind="co2_sign")
+    place_prop(ups_bank, 96, 144, target_w=104, col_inset=(0.10, 0.28, 0.10, 0.06), kind="ups_bank")
+    place_prop(ups_bank, 184, 144, target_w=104, col_inset=(0.10, 0.28, 0.10, 0.06), kind="ups_bank")
+    place_prop(ups_bank, 2976, 144, target_w=104, col_inset=(0.10, 0.28, 0.10, 0.06), kind="ups_bank", flip_x=True)
+    place_prop(ups_bank, 2888, 144, target_w=104, col_inset=(0.10, 0.28, 0.10, 0.06), kind="ups_bank", flip_x=True)
+    place_prop(fiber_cabinet, 272, 134, target_w=62, col_inset=(0.12, 0.34, 0.12, 0.06), kind="fiber_cabinet")
+    place_prop(fiber_cabinet, 2800, 134, target_w=62, col_inset=(0.12, 0.34, 0.12, 0.06), kind="fiber_cabinet", flip_x=True)
+    place_prop(co2_sign, 344, 144, target_w=52, col_inset=(0.14, 0.36, 0.14, 0.08), kind="co2_sign")
 
-    place_prop(ups_bank, 112, 992, target_w=104, col_inset=(0.10, 0.28, 0.10, 0.06), kind="ups_bank")
-    place_prop(ups_bank, 2960, 992, target_w=104, col_inset=(0.10, 0.28, 0.10, 0.06), kind="ups_bank", flip_x=True)
-    place_prop(crates_spool, 252, 1002, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="crates_spool")
-    place_prop(crates_spool, 2820, 1002, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="crates_spool", flip_x=True)
-    place_floor_fan(366, 998)
+    place_prop(ups_bank, 96, 1000, target_w=104, col_inset=(0.10, 0.28, 0.10, 0.06), kind="ups_bank")
+    place_prop(ups_bank, 184, 1000, target_w=104, col_inset=(0.10, 0.28, 0.10, 0.06), kind="ups_bank")
+    place_prop(ups_bank, 2976, 1000, target_w=104, col_inset=(0.10, 0.28, 0.10, 0.06), kind="ups_bank", flip_x=True)
+    place_prop(ups_bank, 2888, 1000, target_w=104, col_inset=(0.10, 0.28, 0.10, 0.06), kind="ups_bank", flip_x=True)
+    place_prop(crates_spool, 284, 1006, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="crates_spool")
+    place_prop(crates_spool, 2796, 1006, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="crates_spool", flip_x=True)
+    place_floor_fan(366, 1004)
+    place_floor_fan(2710, 1004)
 
     draw_taped_cable_run(b.decal_img, [(112, 224), (112, 394), (112, 562)], 3, (0, 1))
     draw_taped_cable_run(b.decal_img, [(2960, 224), (2960, 394), (2960, 562)], 3, (0, 1))
@@ -641,11 +676,11 @@ def build_02_server_hybrid_a() -> dict[str, Any]:
     place_prop(floor_hatch, 244, 434, target_w=84, collision=False, floor_flat=True, kind="floor_hatch")
     place_prop(floor_hatch, 2828, 718, target_w=84, collision=False, floor_flat=True, kind="floor_hatch")
 
-    # ── 11) Interactive Destructible Specials (Unified Hybrid-A Scale!) ───────
-    b.destructible_slots.append({"x": 1536, "y": 140, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/hybrid_server_water.png", "size": 84.0})
-    b.destructible_slots.append({"x": 1536, "y": 1006, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/hybrid_server_vending.png", "size": 100.0})
-    b.destructible_slots.append({"x": 2722, "y": 144, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/hybrid_server_water.png", "size": 84.0})
-    b.destructible_slots.append({"x": 2722, "y": 1002, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/hybrid_server_vending.png", "size": 100.0})
+    # ── 11) Interactive Destructible Specials (1:1 Human Scale!) ──────────────
+    b.destructible_slots.append({"x": 1536, "y": 134, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/hybrid_server_water.png", "size": 56.0})
+    b.destructible_slots.append({"x": 1536, "y": 1008, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/hybrid_server_vending.png", "size": 68.0})
+    b.destructible_slots.append({"x": 2704, "y": 138, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/hybrid_server_water.png", "size": 56.0})
+    b.destructible_slots.append({"x": 2668, "y": 1004, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/hybrid_server_vending.png", "size": 68.0})
 
     b.player_spawn = (1136, 576)
     res = b.export()

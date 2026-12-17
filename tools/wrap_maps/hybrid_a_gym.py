@@ -245,6 +245,8 @@ def build_08_gym_hybrid_a() -> dict[str, Any]:
     gym_water_cooler.save(RUNTIME_HYBRID_DIR / "gym_water_cooler.png", optimize=True)
     gym_protein_shaker.save(RUNTIME_HYBRID_DIR / "gym_protein_shaker.png", optimize=True)
 
+    PROP_SCALE = 0.64  # 1:1 human scale vs playable characters (31x74 px = ~41 px/m)
+
     def place_prop(
         spr: Image.Image,
         cx_p: int,
@@ -254,11 +256,11 @@ def build_08_gym_hybrid_a() -> dict[str, Any]:
         col_inset: tuple[float, float, float, float] = (0.10, 0.22, 0.10, 0.08),
         kind: str = "prop",
         flip_x: bool = False,
-        shadow_offset: tuple[int, int] = (3, 6),
+        shadow_offset: tuple[int, int] = (2, 4),
     ) -> tuple[int, int, int, int]:
         s = spr.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if flip_x else spr
-        nw = target_w
-        nh = max(8, int(round(s.height * (target_w / max(1, s.width)))))
+        nw = max(14, int(round(target_w * PROP_SCALE)))
+        nh = max(8, int(round(s.height * (nw / max(1, s.width)))))
         resized = s.resize((nw, nh), Image.Resampling.LANCZOS)
         x0 = cx_p - nw // 2
         y0 = cy_p - nh // 2
@@ -269,102 +271,134 @@ def build_08_gym_hybrid_a() -> dict[str, Any]:
             il, it, ir, ib = col_inset
             rx = int(x0 + nw * il)
             ry = int(y0 + nh * it)
-            rw = max(18, int(nw * (1.0 - il - ir)))
-            rh = max(16, int(nh * (1.0 - it - ib)))
+            rw = max(14, int(nw * (1.0 - il - ir)))
+            rh = max(12, int(nh * (1.0 - it - ib)))
             b.low_prop_rects.append({"x": rx, "y": ry, "w": rw, "h": rh, "kind": kind})
         return (x0, y0, nw, nh)
 
     def place_swaying_plant(cx_p: int, cy_p: int, target_w: int = 112) -> None:
-        nw = target_w
-        nh = max(16, int(round(gym_planter.height * (target_w / max(1, gym_planter.width)))))
+        nw = max(24, int(round(target_w * PROP_SCALE)))
+        nh = max(16, int(round(gym_planter.height * (nw / max(1, gym_planter.width)))))
         resized = gym_planter.resize((nw, nh), Image.Resampling.LANCZOS)
         x0 = cx_p - nw // 2
         y0 = cy_p - nh // 2
-        ao, px_pad, py_pad = make_contact_ao_shadow(resized, offset=(3, 5), soft_alpha=0.38, tight_alpha=0.44)
+        ao, px_pad, py_pad = make_contact_ao_shadow(resized, offset=(2, 4), soft_alpha=0.38, tight_alpha=0.44)
         b._alpha_composite_wrapped(b.shadow_img, ao, x0 - px_pad, y0 - py_pad)
         box_y = int(y0 + nh * 0.54)
-        box_h = max(20, int(nh * 0.44))
-        b.low_prop_rects.append({"x": x0 + 6, "y": box_y, "w": nw - 12, "h": box_h, "kind": "planter"})
+        box_h = max(14, int(nh * 0.44))
+        b.low_prop_rects.append({"x": x0 + 4, "y": box_y, "w": max(14, nw - 8), "h": box_h, "kind": "planter"})
         b.swaying_plants.append({
             "x": x0, "y": y0, "w": nw, "h": nh,
             "tex": f"{RES_HYBRID_PREFIX}/gym_planter_slate.png",
             "anchor_y": 0.54,
             "phase": round(rng.uniform(0.0, math.tau), 3),
             "speed": round(rng.uniform(1.15, 1.55), 3),
-            "amp": round(rng.uniform(3.0, 4.0), 2),
+            "amp": round(rng.uniform(2.2, 3.0), 2),
         })
 
     # ── 4) CENTRAL KETTLEBELL MONUMENT & EAST FREE-WEIGHTS ARENA ─────────────
     kx, ky = 980, 1536
     place_prop(kettle_monument, kx, ky, target_w=204, col_inset=(0.12, 0.24, 0.12, 0.08), kind="neon_kettlebell")
-    b.add_animated_prop(kx - 110, ky - 110, 220, 220, "neon_kettlebell", color=(224, 78, 198), color2=(72, 214, 232), speed=1.7)
-    b.paint_light_pool(kx, ky, 240, 240, (216, 74, 192), peak_alpha=24)
+    b.add_animated_prop(kx - 76, ky - 76, 152, 152, "neon_kettlebell", color=(224, 78, 198), color2=(72, 214, 232), speed=1.7)
+    b.paint_light_pool(kx, ky, 180, 180, (216, 74, 192), peak_alpha=24)
 
     # Central Hub Flanking Free-Weight Stations
-    place_prop(dumbbell_rack, 1280, 1344, target_w=134, col_inset=(0.06, 0.22, 0.06, 0.08), kind="dumbbell_rack")
-    place_prop(bench_press, 1280, 1728, target_w=156, col_inset=(0.08, 0.22, 0.08, 0.08), kind="bench_press")
+    place_prop(dumbbell_rack, 1212, 1344, target_w=134, col_inset=(0.06, 0.22, 0.06, 0.08), kind="dumbbell_rack")
+    place_prop(dumbbell_rack, 1348, 1344, target_w=134, col_inset=(0.06, 0.22, 0.06, 0.08), kind="dumbbell_rack", flip_x=True)
+    place_prop(bench_press, 1208, 1728, target_w=156, col_inset=(0.08, 0.22, 0.08, 0.08), kind="bench_press")
+    place_prop(bench_press, 1352, 1728, target_w=156, col_inset=(0.08, 0.22, 0.08, 0.08), kind="bench_press", flip_x=True)
 
-    # East Steel Free-Weights Zone (1920..2752, 1216..1856)
-    for bx in (2068, 2324, 2580):
-        place_prop(bench_press, bx, 1340, target_w=154, col_inset=(0.08, 0.22, 0.08, 0.08), kind="bench_press")
-        place_prop(dumbbell_rack, bx, 1732, target_w=134, col_inset=(0.06, 0.22, 0.06, 0.08), kind="dumbbell_rack")
-    place_prop(weight_tree, 2704, 1348, target_w=64, col_inset=(0.14, 0.30, 0.14, 0.06), kind="weight_tree")
-    place_prop(weight_tree, 2704, 1732, target_w=64, col_inset=(0.14, 0.30, 0.14, 0.06), kind="weight_tree", flip_x=True)
+    # East Steel Free-Weights Zone (1920..2752, 1216..1856) — 4-wide bench & dumbbell rows!
+    for bx in (2036, 2224, 2412, 2600):
+        place_prop(bench_press, bx, 1336, target_w=154, col_inset=(0.08, 0.22, 0.08, 0.08), kind="bench_press")
+        place_prop(dumbbell_rack, bx, 1736, target_w=134, col_inset=(0.06, 0.22, 0.06, 0.08), kind="dumbbell_rack")
+    place_prop(weight_tree, 2712, 1344, target_w=64, col_inset=(0.14, 0.30, 0.14, 0.06), kind="weight_tree")
+    place_prop(weight_tree, 2712, 1736, target_w=64, col_inset=(0.14, 0.30, 0.14, 0.06), kind="weight_tree", flip_x=True)
+    place_prop(gym_trash_bin, 1948, 1344, target_w=36, collision=False, kind="trash_bin")
+    place_prop(gym_trash_bin, 1948, 1736, target_w=36, collision=False, kind="trash_bin")
 
     # ── 5) ROOM 1 · NW FUNCTIONAL, HAMSTER-WHEEL & VR STUDIO (164..1052, 164..924)
-    place_prop(hamster_wheel, 344, 316, target_w=138, col_inset=(0.10, 0.28, 0.10, 0.06), kind="hamster_wheel")
-    place_prop(vr_pod, 844, 320, target_w=122, col_inset=(0.10, 0.24, 0.10, 0.10), kind="vr_pod")
-    place_prop(yoga_cluster, 384, 728, target_w=154, collision=False, kind="yoga_mats")
-    place_prop(poster_easel, 624, 272, target_w=82, col_inset=(0.12, 0.30, 0.12, 0.08), kind="poster_easel")
-    place_prop(gym_mirror, 976, 304, target_w=68, col_inset=(0.12, 0.34, 0.12, 0.06), kind="gym_mirror")
-    place_swaying_plant(226, 856, target_w=108)
-    place_prop(towel_hamper, 954, 834, target_w=54, col_inset=(0.14, 0.34, 0.14, 0.06), kind="towel_hamper")
-    place_prop(gym_trash_bin, 1012, 848, target_w=36, collision=False, kind="trash_bin")
+    place_prop(hamster_wheel, 288, 280, target_w=138, col_inset=(0.10, 0.28, 0.10, 0.06), kind="hamster_wheel")
+    place_prop(hamster_wheel, 436, 280, target_w=138, col_inset=(0.10, 0.28, 0.10, 0.06), kind="hamster_wheel", flip_x=True)
+    place_prop(poster_easel, 600, 264, target_w=82, col_inset=(0.12, 0.30, 0.12, 0.08), kind="poster_easel")
+    place_prop(vr_pod, 768, 280, target_w=122, col_inset=(0.10, 0.24, 0.10, 0.10), kind="vr_pod")
+    place_prop(vr_pod, 904, 280, target_w=122, col_inset=(0.10, 0.24, 0.10, 0.10), kind="vr_pod", flip_x=True)
+    place_prop(gym_mirror, 996, 276, target_w=68, col_inset=(0.12, 0.34, 0.12, 0.06), kind="gym_mirror")
+    place_prop(gym_mirror, 996, 376, target_w=68, col_inset=(0.12, 0.34, 0.12, 0.06), kind="gym_mirror")
+
+    place_prop(weight_tree, 232, 524, target_w=64, col_inset=(0.14, 0.30, 0.14, 0.06), kind="weight_tree")
+    place_prop(yoga_cluster, 356, 688, target_w=154, collision=False, kind="yoga_mats")
+    place_prop(yoga_cluster, 560, 688, target_w=154, collision=False, kind="yoga_mats", flip_x=True)
+    place_prop(weight_tree, 720, 692, target_w=64, col_inset=(0.14, 0.30, 0.14, 0.06), kind="weight_tree", flip_x=True)
+
+    place_swaying_plant(220, 868, target_w=108)
+    place_swaying_plant(592, 868, target_w=108)
+    place_prop(towel_hamper, 968, 848, target_w=54, col_inset=(0.14, 0.34, 0.14, 0.06), kind="towel_hamper")
+    place_prop(gym_trash_bin, 1016, 860, target_w=36, collision=False, kind="trash_bin")
 
     # ── 6) ROOM 2 · NE BOXING & PARQUET STUDIO (2020..2908, 164..924) ────────
-    for px in (2196, 2464, 2732):
-        place_prop(punching_bag, px, 294, target_w=104, col_inset=(0.16, 0.32, 0.16, 0.06), kind="punching_bag")
-    place_prop(yoga_cluster, 2208, 532, target_w=150, collision=False, kind="yoga_mats", flip_x=True)
-    place_prop(gym_mirror, 2116, 738, target_w=68, col_inset=(0.12, 0.34, 0.12, 0.06), kind="gym_mirror")
-    place_prop(weight_tree, 2248, 756, target_w=64, col_inset=(0.14, 0.30, 0.14, 0.06), kind="weight_tree")
-    place_swaying_plant(2838, 856, target_w=108)
+    for px in (2164, 2312, 2460, 2608, 2756):
+        place_prop(punching_bag, px, 268, target_w=104, col_inset=(0.16, 0.32, 0.16, 0.06), kind="punching_bag")
+    place_prop(towel_hamper, 2072, 264, target_w=54, col_inset=(0.14, 0.34, 0.14, 0.06), kind="towel_hamper")
+    place_prop(gym_trash_bin, 2072, 340, target_w=36, collision=False, kind="trash_bin")
+    place_prop(gym_mirror, 2856, 268, target_w=68, col_inset=(0.12, 0.34, 0.12, 0.06), kind="gym_mirror", flip_x=True)
+    place_prop(poster_easel, 2848, 412, target_w=82, col_inset=(0.12, 0.30, 0.12, 0.08), kind="poster_easel", flip_x=True)
+
+    place_prop(yoga_cluster, 2184, 520, target_w=150, collision=False, kind="yoga_mats", flip_x=True)
+    place_prop(yoga_cluster, 2184, 656, target_w=150, collision=False, kind="yoga_mats")
+    place_prop(gym_mirror, 2076, 772, target_w=68, col_inset=(0.12, 0.34, 0.12, 0.06), kind="gym_mirror")
+    place_prop(weight_tree, 2180, 800, target_w=64, col_inset=(0.14, 0.30, 0.14, 0.06), kind="weight_tree")
+    place_prop(weight_tree, 2300, 800, target_w=64, col_inset=(0.14, 0.30, 0.14, 0.06), kind="weight_tree", flip_x=True)
+    place_swaying_plant(2484, 868, target_w=108)
+    place_swaying_plant(2848, 868, target_w=108)
 
     # ── 7) ROOM 3 · SW CARDIO & TREADMILL HALL (164..1052, 2148..2908) ───────
-    for cx_p in (312, 536, 760):
-        tm = place_prop(treadmill, cx_p, 2324, target_w=100, col_inset=(0.10, 0.22, 0.10, 0.08), kind="treadmill")
-        b.add_animated_prop(tm[0] + 32, tm[1] + 18, 36, 10, "server_leds", color=(68, 224, 238), color2=(228, 76, 186), speed=1.8)
-        place_prop(spin_bike, cx_p, 2720, target_w=104, col_inset=(0.12, 0.26, 0.12, 0.08), kind="spin_bike")
-    place_prop(hamster_wheel, 948, 2336, target_w=134, col_inset=(0.10, 0.28, 0.10, 0.06), kind="hamster_wheel", flip_x=True)
-    place_swaying_plant(226, 2844, target_w=108)
-    place_prop(towel_hamper, 956, 2824, target_w=54, col_inset=(0.14, 0.34, 0.14, 0.06), kind="towel_hamper")
-    place_prop(gym_trash_bin, 1014, 2838, target_w=36, collision=False, kind="trash_bin")
+    for cx_p in (268, 412, 556, 700, 844):
+        tm = place_prop(treadmill, cx_p, 2292, target_w=100, col_inset=(0.10, 0.22, 0.10, 0.08), kind="treadmill")
+        b.add_animated_prop(
+            tm[0] + int(tm[2] * 0.30), tm[1] + int(tm[3] * 0.16),
+            max(14, int(tm[2] * 0.40)), 6,
+            "server_leds", color=(68, 224, 238), color2=(228, 76, 186), speed=1.8,
+        )
+        place_prop(spin_bike, cx_p, 2728, target_w=104, col_inset=(0.12, 0.26, 0.12, 0.08), kind="spin_bike")
+    place_prop(hamster_wheel, 976, 2296, target_w=134, col_inset=(0.10, 0.28, 0.10, 0.06), kind="hamster_wheel", flip_x=True)
+    place_prop(poster_easel, 976, 2684, target_w=82, col_inset=(0.12, 0.30, 0.12, 0.08), kind="poster_easel")
+    place_swaying_plant(220, 2852, target_w=108)
+    place_swaying_plant(592, 2852, target_w=108)
+    place_prop(towel_hamper, 968, 2836, target_w=54, col_inset=(0.14, 0.34, 0.14, 0.06), kind="towel_hamper")
+    place_prop(gym_trash_bin, 1016, 2848, target_w=36, collision=False, kind="trash_bin")
 
     # ── 8) ROOM 4 · SE LOCKER ROOM & PROTEIN SHAKE BAR (2020..2908, 2148..2908)
-    pb_box = place_prop(protein_bar, 2500, 2248, target_w=236, col_inset=(0.04, 0.24, 0.04, 0.08), kind="protein_bar")
+    place_prop(gym_vending, 2076, 2236, target_w=88, col_inset=(0.08, 0.28, 0.08, 0.06), kind="gym_vending")
+    place_prop(gym_vending, 2156, 2236, target_w=88, col_inset=(0.08, 0.28, 0.08, 0.06), kind="gym_vending", flip_x=True)
+    pb_box = place_prop(protein_bar, 2464, 2236, target_w=236, col_inset=(0.04, 0.24, 0.04, 0.08), kind="protein_bar")
     b.add_animated_prop(
         pb_box[0] + int(pb_box[2] * 0.08), pb_box[1] + int(pb_box[3] * 0.06),
-        int(pb_box[2] * 0.16), int(pb_box[3] * 0.40),
+        max(14, int(pb_box[2] * 0.16)), max(16, int(pb_box[3] * 0.40)),
         "protein_tank", color=(88, 226, 118), speed=2.0,
     )
-    b.paint_light_pool(pb_box[0] + int(pb_box[2] * 0.16), pb_box[1] + 30, 140, 110, (72, 224, 114), peak_alpha=22)
+    b.paint_light_pool(pb_box[0] + int(pb_box[2] * 0.16), pb_box[1] + 22, 108, 86, (72, 224, 114), peak_alpha=22)
 
-    place_prop(gym_vending, 2108, 2248, target_w=88, col_inset=(0.08, 0.28, 0.08, 0.06), kind="gym_vending")
-    place_prop(poster_easel, 2828, 2258, target_w=80, col_inset=(0.12, 0.30, 0.12, 0.08), kind="poster_easel", flip_x=True)
-    place_prop(towel_hamper, 2832, 2536, target_w=54, col_inset=(0.14, 0.34, 0.14, 0.06), kind="towel_hamper")
-    place_prop(gym_trash_bin, 2772, 2550, target_w=36, collision=False, kind="trash_bin")
+    place_prop(gym_vending, 2700, 2236, target_w=88, col_inset=(0.08, 0.28, 0.08, 0.06), kind="gym_vending")
+    place_prop(poster_easel, 2836, 2244, target_w=80, col_inset=(0.12, 0.30, 0.12, 0.08), kind="poster_easel", flip_x=True)
+    place_prop(towel_hamper, 2844, 2520, target_w=54, col_inset=(0.14, 0.34, 0.14, 0.06), kind="towel_hamper")
+    place_prop(gym_trash_bin, 2792, 2536, target_w=36, collision=False, kind="trash_bin")
+    place_prop(towel_hamper, 2076, 2716, target_w=54, col_inset=(0.14, 0.34, 0.14, 0.06), kind="towel_hamper")
 
-    for lx in (2176, 2464, 2752):
-        place_prop(gym_lockers, lx, 2796, target_w=172, col_inset=(0.06, 0.22, 0.06, 0.08), kind="gym_lockers")
+    for lx in (2136, 2300, 2464, 2628, 2792):
+        place_prop(gym_lockers, lx, 2824, target_w=172, col_inset=(0.06, 0.22, 0.06, 0.08), kind="gym_lockers")
 
-    # 2 Corridor Swaying Gym Planters flanking the central studio entrances (6 swaying plants total!)
+    # Corridor Swaying Gym Planters flanking the central studio entrances
     place_swaying_plant(1876, 868, target_w=108)
     place_swaying_plant(1876, 2196, target_w=108)
+    place_swaying_plant(1164, 768, target_w=108)
+    place_swaying_plant(1164, 2300, target_w=108)
 
-    # ── 9) Interactive Destructible Specials (Wall-Backed & Klaus-Calibrated!) ─
-    b.destructible_slots.append({"x": 1164, "y": 868, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/gym_water_cooler.png", "size": 84.0})
-    b.destructible_slots.append({"x": 1916, "y": 984, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/gym_protein_shaker.png", "size": 88.0})
-    b.destructible_slots.append({"x": 1164, "y": 2196, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/gym_protein_shaker.png", "size": 88.0})
-    b.destructible_slots.append({"x": 2840, "y": 2412, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/gym_water_cooler.png", "size": 84.0})
+    # ── 9) Interactive Destructible Specials (Wall-Backed & 1:1 Player Scale!) ─
+    b.destructible_slots.append({"x": 1164, "y": 868, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/gym_water_cooler.png", "size": 54.0})
+    b.destructible_slots.append({"x": 1916, "y": 984, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/gym_protein_shaker.png", "size": 58.0})
+    b.destructible_slots.append({"x": 1164, "y": 2196, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/gym_protein_shaker.png", "size": 58.0})
+    b.destructible_slots.append({"x": 2840, "y": 2412, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/gym_water_cooler.png", "size": 54.0})
 
     b.player_spawn = (1536, 1536)
     res = b.export()

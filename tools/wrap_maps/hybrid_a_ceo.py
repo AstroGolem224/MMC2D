@@ -233,6 +233,8 @@ def build_03_ceo_hybrid_a() -> dict[str, Any]:
     ceo_water_cooler.save(RUNTIME_HYBRID_DIR / "ceo_water_cooler.png", optimize=True)
     ceo_vip_vending.save(RUNTIME_HYBRID_DIR / "ceo_vip_vending.png", optimize=True)
 
+    PROP_SCALE = 0.66  # Calibrated 1:1 to playable character height (~74px = 1.80m -> ~41px/m)
+
     def place_prop(
         spr: Image.Image,
         cx_p: int,
@@ -242,11 +244,11 @@ def build_03_ceo_hybrid_a() -> dict[str, Any]:
         col_inset: tuple[float, float, float, float] = (0.10, 0.22, 0.10, 0.08),
         kind: str = "prop",
         flip_x: bool = False,
-        shadow_offset: tuple[int, int] = (3, 6),
+        shadow_offset: tuple[int, int] = (2, 4),
     ) -> tuple[int, int, int, int]:
         s = spr.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if flip_x else spr
-        nw = target_w
-        nh = max(8, int(round(s.height * (target_w / max(1, s.width)))))
+        nw = max(14, int(round(target_w * PROP_SCALE)))
+        nh = max(8, int(round(s.height * (nw / max(1, s.width)))))
         resized = s.resize((nw, nh), Image.Resampling.LANCZOS)
         x0 = cx_p - nw // 2
         y0 = cy_p - nh // 2
@@ -257,30 +259,30 @@ def build_03_ceo_hybrid_a() -> dict[str, Any]:
             il, it, ir, ib = col_inset
             rx = int(x0 + nw * il)
             ry = int(y0 + nh * it)
-            rw = max(18, int(nw * (1.0 - il - ir)))
-            rh = max(16, int(nh * (1.0 - it - ib)))
+            rw = max(14, int(nw * (1.0 - il - ir)))
+            rh = max(12, int(nh * (1.0 - it - ib)))
             b.low_prop_rects.append({"x": rx, "y": ry, "w": rw, "h": rh, "kind": kind})
         return (x0, y0, nw, nh)
 
     def place_swaying_plant(cx_p: int, cy_p: int, variant: str = "slate", target_w: int = 108) -> None:
         spr = planter_slate if variant == "slate" else planter_cream
-        nw = target_w
-        nh = max(16, int(round(spr.height * (target_w / max(1, spr.width)))))
+        nw = max(24, int(round(target_w * PROP_SCALE)))
+        nh = max(16, int(round(spr.height * (nw / max(1, spr.width)))))
         resized = spr.resize((nw, nh), Image.Resampling.LANCZOS)
         x0 = cx_p - nw // 2
         y0 = cy_p - nh // 2
-        ao, px_pad, py_pad = make_contact_ao_shadow(resized, offset=(3, 5), soft_alpha=0.38, tight_alpha=0.44)
+        ao, px_pad, py_pad = make_contact_ao_shadow(resized, offset=(2, 4), soft_alpha=0.38, tight_alpha=0.44)
         b._alpha_composite_wrapped(b.shadow_img, ao, x0 - px_pad, y0 - py_pad)
         box_y = int(y0 + nh * 0.56)
-        box_h = max(20, int(nh * 0.42))
-        b.low_prop_rects.append({"x": x0 + 6, "y": box_y, "w": nw - 12, "h": box_h, "kind": "planter"})
+        box_h = max(16, int(nh * 0.42))
+        b.low_prop_rects.append({"x": x0 + 4, "y": box_y, "w": nw - 8, "h": box_h, "kind": "planter"})
         b.swaying_plants.append({
             "x": x0, "y": y0, "w": nw, "h": nh,
             "tex": f"{RES_HYBRID_PREFIX}/ceo_planter_{variant}.png",
             "anchor_y": 0.58 if variant == "slate" else 0.56,
             "phase": round(rng.uniform(0.0, math.tau), 3),
             "speed": round(rng.uniform(1.15, 1.55), 3),
-            "amp": round(rng.uniform(3.0, 4.0), 2),
+            "amp": round(rng.uniform(2.5, 3.3), 2),
         })
 
     def add_anim_uv(
@@ -293,8 +295,8 @@ def build_03_ceo_hybrid_a() -> dict[str, Any]:
         x0, y0, nw, nh = box
         ax = int(x0 + nw * u0)
         ay = int(y0 + nh * v0)
-        aw = max(8, int(nw * (u1 - u0)))
-        ah = max(8, int(nh * (v1 - v0)))
+        aw = max(6, int(nw * (u1 - u0)))
+        ah = max(6, int(nh * (v1 - v0)))
         b.add_animated_prop(ax, ay, aw, ah, kind, color=color, color2=color2, speed=speed)
 
     def add_quad_uv(
@@ -313,8 +315,10 @@ def build_03_ceo_hybrid_a() -> dict[str, Any]:
         ah = max(4, max(ys) - ay)
         b.add_animated_prop(ax, ay, aw, ah, kind, color=color, speed=speed, extra={"quad": quad})
 
-    def place_assist_desk(cx_p: int, cy_p: int, flip_x: bool = False) -> tuple[int, int, int, int]:
+    def place_assist_desk(cx_p: int, cy_p: int, flip_x: bool = False, add_crt: bool = True) -> tuple[int, int, int, int]:
         box = place_prop(assist_desk, cx_p, cy_p, target_w=160, col_inset=(0.06, 0.18, 0.06, 0.10), kind="assistant_desk", flip_x=flip_x)
+        if not add_crt:
+            return box
         mon_uv = ((0.385, 0.045), (0.620, 0.045), (0.620, 0.220), (0.385, 0.220))
         if flip_x:
             tl, tr, br, bl = mon_uv
@@ -329,100 +333,133 @@ def build_03_ceo_hybrid_a() -> dict[str, Any]:
     draw_brass_railing(b, cx + 218, cy + 230, 132, 16)
 
     place_prop(board_tbl, cx, cy, target_w=412, col_inset=(0.12, 0.16, 0.12, 0.12), kind="boardroom_table")
-    b.add_animated_prop(cx - 24, cy - 42, 48, 48, "holo_cube", color=(78, 224, 248), speed=1.7)
+    b.add_animated_prop(cx - 18, cy - 34, 36, 36, "holo_cube", color=(78, 224, 248), speed=1.7)
+    place_prop(gold_bust, cx - 284, cy - 178, target_w=46, col_inset=(0.14, 0.42, 0.14, 0.06), kind="gold_bust")
+    place_prop(gold_bust, cx + 284, cy - 178, target_w=46, col_inset=(0.14, 0.42, 0.14, 0.06), kind="gold_bust")
+    place_swaying_plant(cx - 284, cy + 178, variant="slate", target_w=104)
+    place_swaying_plant(cx + 284, cy + 178, variant="cream", target_w=104)
 
     # ── 5) NW SUITE — CEO EXECUTIVE OFFICE (interior 240..1104, 240..1104) ────
-    place_swaying_plant(302, 274, variant="slate", target_w=108)
-    place_prop(bookshelf_ceo, 424, 294, target_w=96, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
-    place_prop(gold_bust, 504, 298, target_w=44, col_inset=(0.14, 0.42, 0.14, 0.06), kind="gold_bust")
+    place_swaying_plant(292, 272, variant="slate", target_w=108)
+    place_prop(bookshelf_ceo, 384, 282, target_w=96, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
+    place_prop(bookshelf_ceo, 456, 282, target_w=96, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
+    place_prop(gold_bust, 518, 286, target_w=44, col_inset=(0.14, 0.42, 0.14, 0.06), kind="gold_bust")
 
-    place_prop(coat_rack, 846, 292, target_w=38, collision=False, kind="coat_rack")
-    place_prop(credenza_globe, 926, 298, target_w=114, col_inset=(0.06, 0.28, 0.06, 0.06), kind="filing_credenza")
-    esp_nw = place_prop(espresso_credenza, 1044, 298, target_w=108, col_inset=(0.06, 0.30, 0.06, 0.04), kind="espresso_bar")
+    place_prop(coat_rack, 836, 280, target_w=38, collision=False, kind="coat_rack")
+    place_prop(credenza_globe, 908, 286, target_w=114, col_inset=(0.06, 0.28, 0.06, 0.06), kind="filing_credenza")
+    esp_nw = place_prop(espresso_credenza, 1028, 286, target_w=108, col_inset=(0.06, 0.30, 0.06, 0.04), kind="espresso_bar")
     add_anim_uv(esp_nw, 0.10, 0.04, 0.28, 0.24, "coffee_steam", (242, 238, 232), speed=0.90)
 
-    # CEO Executive Desk (NW focal zone) + Assistant Workstation (NE near hallway entry)
-    place_prop(ceo_desk, 412, 434, target_w=172, col_inset=(0.08, 0.20, 0.08, 0.08), kind="ceo_desk")
-    place_prop(brass_lamp, 520, 420, target_w=32, collision=False, kind="brass_lamp")
-    place_prop(side_table, 290, 448, target_w=46, collision=False, kind="side_table")
-    place_prop(leather_bin, 326, 472, target_w=26, collision=False, kind="leather_bin")
+    # CEO Executive Desk + Flanking Seating + Assistant Workstation
+    place_prop(ceo_desk, 412, 420, target_w=172, col_inset=(0.08, 0.20, 0.08, 0.08), kind="ceo_desk")
+    place_prop(brass_lamp, 494, 408, target_w=32, collision=False, kind="brass_lamp")
+    place_prop(side_table, 318, 430, target_w=46, collision=False, kind="side_table")
+    place_prop(leather_bin, 346, 452, target_w=26, collision=False, kind="leather_bin")
+    place_prop(reading_table, 412, 548, target_w=166, col_inset=(0.08, 0.18, 0.08, 0.10), kind="reading_table")
 
-    place_assist_desk(940, 438)
+    place_assist_desk(932, 424)
+    place_prop(credenza_globe, 932, 540, target_w=114, col_inset=(0.06, 0.28, 0.06, 0.06), kind="filing_credenza", flip_x=True)
 
-    # SW Lounge inside NW Suite (below West doorway)
-    place_prop(sofa_set, 404, 932, target_w=174, col_inset=(0.06, 0.18, 0.06, 0.10), kind="leather_sofa")
-    place_prop(brass_lamp, 292, 912, target_w=32, collision=False, kind="brass_lamp")
+    # SW Lounge inside NW Suite (Sofa + Armchairs facing each other!)
+    place_prop(sofa_set, 384, 888, target_w=174, col_inset=(0.06, 0.18, 0.06, 0.10), kind="leather_sofa")
+    place_prop(armchairs_set, 384, 1004, target_w=186, col_inset=(0.06, 0.22, 0.06, 0.10), kind="armchair_lounge")
+    place_prop(brass_lamp, 294, 880, target_w=32, collision=False, kind="brass_lamp")
+    place_prop(side_table, 482, 944, target_w=46, collision=False, kind="side_table")
 
     # SE Award Corner
-    em_nw = place_prop(emerald_trophy, 934, 940, target_w=48, col_inset=(0.14, 0.42, 0.14, 0.06), kind="emerald_trophy")
+    em_nw = place_prop(emerald_trophy, 924, 904, target_w=48, col_inset=(0.14, 0.42, 0.14, 0.06), kind="emerald_trophy")
     add_anim_uv(em_nw, 0.16, 0.04, 0.84, 0.56, "crystal_pulse", (52, 238, 138), speed=1.45)
-    place_swaying_plant(1034, 1020, variant="cream", target_w=104)
+    place_prop(bookshelf_ceo, 924, 1020, target_w=96, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
+    place_swaying_plant(1042, 1032, variant="cream", target_w=104)
 
     # ── 6) NE SUITE — EMERALD CRYSTAL VAULT GALLERY (1968..2832, 240..1104) ──
-    place_swaying_plant(2030, 274, variant="slate", target_w=108)
-    place_swaying_plant(2770, 274, variant="slate", target_w=108)
-    place_swaying_plant(2030, 1020, variant="slate", target_w=108)
-    place_swaying_plant(2770, 1020, variant="slate", target_w=108)
+    place_swaying_plant(2024, 272, variant="slate", target_w=108)
+    place_swaying_plant(2776, 272, variant="slate", target_w=108)
+    place_swaying_plant(2024, 1032, variant="slate", target_w=108)
+    place_swaying_plant(2776, 1032, variant="slate", target_w=108)
 
-    place_prop(gold_bust, 2178, 298, target_w=48, col_inset=(0.14, 0.42, 0.14, 0.06), kind="gold_bust")
-    place_prop(gold_bust, 2622, 298, target_w=48, col_inset=(0.14, 0.42, 0.14, 0.06), kind="gold_bust")
+    for gx, gy in [(2144, 286), (2224, 286), (2576, 286), (2656, 286)]:
+        place_prop(gold_bust, gx, gy, target_w=48, col_inset=(0.14, 0.42, 0.14, 0.06), kind="gold_bust")
 
-    for ex, ey, spd in [(2400, 650, 1.55), (2178, 474, 1.80), (2622, 474, 1.35)]:
-        em = place_prop(emerald_trophy, ex, ey, target_w=58 if ex == 2400 else 50, col_inset=(0.14, 0.42, 0.14, 0.06), kind="emerald_trophy")
+    # 5 Glowing Emerald Monoliths in symmetric museum gallery formation!
+    for ex, ey, tw, spd in [
+        (2400, 650, 64, 1.55),
+        (2168, 456, 52, 1.80),
+        (2632, 456, 52, 1.35),
+        (2168, 844, 52, 1.65),
+        (2632, 844, 52, 1.45),
+    ]:
+        em = place_prop(emerald_trophy, ex, ey, target_w=tw, col_inset=(0.14, 0.42, 0.14, 0.06), kind="emerald_trophy")
         add_anim_uv(em, 0.14, 0.04, 0.86, 0.56, "crystal_pulse", (52, 238, 138), speed=spd)
 
-    place_prop(armchairs_set, 2178, 932, target_w=186, col_inset=(0.06, 0.22, 0.06, 0.10), kind="armchair_lounge")
-    place_prop(cocktail_bar, 2636, 932, target_w=174, col_inset=(0.06, 0.24, 0.06, 0.08), kind="cocktail_bar")
+    place_prop(armchairs_set, 2178, 992, target_w=186, col_inset=(0.06, 0.22, 0.06, 0.10), kind="armchair_lounge")
+    place_prop(sofa_set, 2400, 992, target_w=172, col_inset=(0.06, 0.18, 0.06, 0.10), kind="leather_sofa")
+    place_prop(cocktail_bar, 2636, 992, target_w=174, col_inset=(0.06, 0.24, 0.06, 0.08), kind="cocktail_bar")
+    place_prop(side_table, 2292, 992, target_w=46, collision=False, kind="side_table")
 
     # ── 7) SW SUITE — COCKTAIL BAR & CIGAR LOUNGE (240..1104, 1968..2832) ────
-    place_swaying_plant(302, 2002, variant="slate", target_w=108)
-    place_swaying_plant(1038, 2002, variant="cream", target_w=108)
-    place_swaying_plant(1038, 2766, variant="slate", target_w=108)
+    place_swaying_plant(292, 2000, variant="slate", target_w=108)
+    place_swaying_plant(1048, 2000, variant="cream", target_w=108)
+    place_swaying_plant(292, 2776, variant="cream", target_w=108)
+    place_swaying_plant(1048, 2776, variant="slate", target_w=108)
 
-    place_prop(cocktail_bar, 444, 2032, target_w=184, col_inset=(0.06, 0.24, 0.06, 0.08), kind="cocktail_bar")
-    place_prop(coat_rack, 834, 2024, target_w=38, collision=False, kind="coat_rack")
-    esp_sw = place_prop(espresso_credenza, 922, 2030, target_w=118, col_inset=(0.06, 0.30, 0.06, 0.04), kind="espresso_bar")
+    place_prop(cocktail_bar, 424, 2024, target_w=184, col_inset=(0.06, 0.24, 0.06, 0.08), kind="cocktail_bar")
+    place_prop(cocktail_bar, 424, 2144, target_w=184, col_inset=(0.06, 0.24, 0.06, 0.08), kind="cocktail_bar", flip_x=True)
+    place_prop(coat_rack, 834, 2016, target_w=38, collision=False, kind="coat_rack")
+    esp_sw = place_prop(espresso_credenza, 922, 2020, target_w=118, col_inset=(0.06, 0.30, 0.06, 0.04), kind="espresso_bar")
     add_anim_uv(esp_sw, 0.10, 0.04, 0.28, 0.24, "coffee_steam", (242, 238, 232), speed=0.95)
-    wc_sw = place_prop(ceo_water_cooler, 1072, 2146, target_w=38, col_inset=(0.14, 0.45, 0.14, 0.05), kind="water_cooler")
+    wc_sw = place_prop(ceo_water_cooler, 1068, 2136, target_w=38, col_inset=(0.14, 0.45, 0.14, 0.05), kind="water_cooler")
     add_anim_uv(wc_sw, 0.20, 0.04, 0.78, 0.34, "water_cooler_bubbles", (110, 210, 245), speed=1.0)
+    place_prop(armchairs_set, 924, 2168, target_w=186, col_inset=(0.06, 0.22, 0.06, 0.10), kind="armchair_lounge")
 
-    place_prop(sofa_set, 412, 2652, target_w=176, col_inset=(0.06, 0.18, 0.06, 0.10), kind="leather_sofa")
-    place_prop(brass_lamp, 298, 2628, target_w=32, collision=False, kind="brass_lamp")
-    place_prop(side_table, 520, 2666, target_w=46, collision=False, kind="side_table")
-    place_prop(leather_bin, 556, 2688, target_w=26, collision=False, kind="leather_bin")
+    # Rich Dual Cigar Lounge Seating Clusters
+    place_prop(sofa_set, 412, 2612, target_w=176, col_inset=(0.06, 0.18, 0.06, 0.10), kind="leather_sofa")
+    place_prop(sofa_set, 412, 2736, target_w=176, col_inset=(0.06, 0.18, 0.06, 0.10), kind="leather_sofa", flip_x=True)
+    place_prop(brass_lamp, 316, 2600, target_w=32, collision=False, kind="brass_lamp")
+    place_prop(side_table, 512, 2668, target_w=46, collision=False, kind="side_table")
+    place_prop(leather_bin, 548, 2688, target_w=26, collision=False, kind="leather_bin")
 
-    place_prop(armchairs_set, 916, 2662, target_w=186, col_inset=(0.06, 0.22, 0.06, 0.10), kind="armchair_lounge")
-    place_prop(brass_lamp, 1036, 2640, target_w=32, collision=False, kind="brass_lamp")
+    place_prop(armchairs_set, 916, 2612, target_w=186, col_inset=(0.06, 0.22, 0.06, 0.10), kind="armchair_lounge")
+    place_prop(reading_table, 916, 2732, target_w=166, col_inset=(0.08, 0.18, 0.08, 0.10), kind="reading_table")
+    place_prop(brass_lamp, 1016, 2600, target_w=32, collision=False, kind="brass_lamp")
 
     # ── 8) SE SUITE — BOARD LIBRARY & READING SALON (1968..2832, 1968..2832) ─
-    place_swaying_plant(2030, 2002, variant="cream", target_w=108)
-    place_swaying_plant(2770, 2766, variant="cream", target_w=108)
+    place_swaying_plant(2024, 2000, variant="cream", target_w=108)
+    place_swaying_plant(2776, 2776, variant="cream", target_w=108)
 
-    place_prop(bookshelf_ceo, 2158, 2022, target_w=96, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
-    place_prop(credenza_globe, 2608, 2028, target_w=118, col_inset=(0.06, 0.28, 0.06, 0.06), kind="filing_credenza")
-    place_prop(bookshelf_ceo, 2736, 2022, target_w=96, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
+    # Full Library Bookcase Wall!
+    place_prop(bookshelf_ceo, 2124, 2014, target_w=96, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
+    place_prop(bookshelf_ceo, 2198, 2014, target_w=96, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
+    place_prop(credenza_globe, 2600, 2018, target_w=118, col_inset=(0.06, 0.28, 0.06, 0.06), kind="filing_credenza")
+    place_prop(bookshelf_ceo, 2696, 2014, target_w=96, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
+    place_prop(bookshelf_ceo, 2768, 2014, target_w=96, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
 
-    place_assist_desk(2644, 2178, flip_x=True)
-    place_prop(brass_lamp, 2536, 2166, target_w=32, collision=False, kind="brass_lamp")
-    em_se = place_prop(emerald_trophy, 2064, 2168, target_w=50, col_inset=(0.14, 0.42, 0.14, 0.06), kind="emerald_trophy")
+    place_assist_desk(2644, 2168, flip_x=True)
+    place_prop(brass_lamp, 2556, 2158, target_w=32, collision=False, kind="brass_lamp")
+    place_prop(reading_table, 2168, 2176, target_w=166, col_inset=(0.08, 0.18, 0.08, 0.10), kind="reading_table", flip_x=True)
+    em_se = place_prop(emerald_trophy, 2052, 2168, target_w=50, col_inset=(0.14, 0.42, 0.14, 0.06), kind="emerald_trophy")
     add_anim_uv(em_se, 0.14, 0.04, 0.86, 0.56, "crystal_pulse", (52, 238, 138), speed=1.65)
 
-    # Reading Table with green banker's lamps + Salon Chesterfield
-    place_prop(reading_table, 2176, 2652, target_w=166, col_inset=(0.08, 0.18, 0.08, 0.10), kind="reading_table")
-    place_prop(gold_bust, 2016, 2728, target_w=46, col_inset=(0.14, 0.42, 0.14, 0.06), kind="gold_bust")
-    place_prop(sofa_set, 2634, 2652, target_w=172, col_inset=(0.06, 0.18, 0.06, 0.10), kind="leather_sofa")
-    place_prop(side_table, 2516, 2664, target_w=46, collision=False, kind="side_table")
-    place_prop(leather_bin, 2480, 2684, target_w=26, collision=False, kind="leather_bin")
+    # Reading Salon + Twin Sofas + Bookshelves
+    place_prop(reading_table, 2176, 2624, target_w=166, col_inset=(0.08, 0.18, 0.08, 0.10), kind="reading_table")
+    place_prop(armchairs_set, 2176, 2748, target_w=186, col_inset=(0.06, 0.22, 0.06, 0.10), kind="armchair_lounge")
+    place_prop(gold_bust, 2028, 2728, target_w=46, col_inset=(0.14, 0.42, 0.14, 0.06), kind="gold_bust")
+    place_prop(sofa_set, 2634, 2616, target_w=172, col_inset=(0.06, 0.18, 0.06, 0.10), kind="leather_sofa")
+    place_prop(credenza_globe, 2634, 2740, target_w=118, col_inset=(0.06, 0.28, 0.06, 0.06), kind="filing_credenza")
+    place_prop(side_table, 2536, 2628, target_w=46, collision=False, kind="side_table")
+    place_prop(leather_bin, 2504, 2648, target_w=26, collision=False, kind="leather_bin")
 
-    # Corridor swaying marble planters anchored flush against NW/NE south exterior glass walls
+    # Corridor swaying marble planters anchored flush against suite exterior glass walls
     place_swaying_plant(392, 1172, variant="slate", target_w=108)
+    place_swaying_plant(940, 1172, variant="cream", target_w=108)
+    place_swaying_plant(2132, 1172, variant="cream", target_w=108)
     place_swaying_plant(2680, 1172, variant="slate", target_w=108)
 
-    # ── 9) Interactive Destructible Specials (Wall-Backed & Klaus-Calibrated!) ──
-    b.destructible_slots.append({"x": 1038, "y": 1200, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/ceo_water_cooler.png", "size": 82.0})
-    b.destructible_slots.append({"x": 2034, "y": 1202, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/ceo_vip_vending.png", "size": 100.0})
-    b.destructible_slots.append({"x": 1038, "y": 2928, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/ceo_vip_vending.png", "size": 100.0})
-    b.destructible_slots.append({"x": 2034, "y": 2926, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/ceo_water_cooler.png", "size": 82.0})
+    # ── 9) Interactive Destructible Specials (1:1 Human Scale & Wall-Backed!) ──
+    b.destructible_slots.append({"x": 1038, "y": 1192, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/ceo_water_cooler.png", "size": 54.0})
+    b.destructible_slots.append({"x": 2034, "y": 1194, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/ceo_vip_vending.png", "size": 68.0})
+    b.destructible_slots.append({"x": 1038, "y": 2928, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/ceo_vip_vending.png", "size": 68.0})
+    b.destructible_slots.append({"x": 2034, "y": 2926, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/ceo_water_cooler.png", "size": 54.0})
 
     b.player_spawn = (1536, 1020)
     res = b.export()

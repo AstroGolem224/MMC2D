@@ -266,290 +266,500 @@
   ],
   "low_prop_rects": [
     {
-      "x": 902,
-      "y": 1475,
-      "w": 155,
-      "h": 159,
+      "x": 930,
+      "y": 1497,
+      "w": 99,
+      "h": 102,
       "kind": "neon_kettlebell"
     },
     {
-      "x": 1221,
-      "y": 1320,
-      "w": 117,
-      "h": 60,
+      "x": 1174,
+      "y": 1328,
+      "w": 75,
+      "h": 39,
       "kind": "dumbbell_rack"
     },
     {
-      "x": 1214,
-      "y": 1698,
-      "w": 131,
-      "h": 74,
-      "kind": "bench_press"
-    },
-    {
-      "x": 2003,
-      "y": 1310,
-      "w": 129,
-      "h": 74,
-      "kind": "bench_press"
-    },
-    {
-      "x": 2009,
-      "y": 1708,
-      "w": 117,
-      "h": 60,
+      "x": 1310,
+      "y": 1328,
+      "w": 75,
+      "h": 39,
       "kind": "dumbbell_rack"
     },
     {
-      "x": 2259,
-      "y": 1310,
-      "w": 129,
-      "h": 74,
+      "x": 1166,
+      "y": 1709,
+      "w": 84,
+      "h": 48,
       "kind": "bench_press"
     },
     {
-      "x": 2265,
-      "y": 1708,
-      "w": 117,
-      "h": 60,
-      "kind": "dumbbell_rack"
-    },
-    {
-      "x": 2515,
-      "y": 1310,
-      "w": 129,
-      "h": 74,
+      "x": 1310,
+      "y": 1709,
+      "w": 84,
+      "h": 48,
       "kind": "bench_press"
     },
     {
-      "x": 2521,
-      "y": 1708,
-      "w": 117,
-      "h": 60,
+      "x": 1994,
+      "y": 1316,
+      "w": 83,
+      "h": 47,
+      "kind": "bench_press"
+    },
+    {
+      "x": 1998,
+      "y": 1720,
+      "w": 75,
+      "h": 39,
       "kind": "dumbbell_rack"
     },
     {
-      "x": 2680,
-      "y": 1326,
-      "w": 46,
-      "h": 67,
+      "x": 2182,
+      "y": 1316,
+      "w": 83,
+      "h": 47,
+      "kind": "bench_press"
+    },
+    {
+      "x": 2186,
+      "y": 1720,
+      "w": 75,
+      "h": 39,
+      "kind": "dumbbell_rack"
+    },
+    {
+      "x": 2370,
+      "y": 1316,
+      "w": 83,
+      "h": 47,
+      "kind": "bench_press"
+    },
+    {
+      "x": 2374,
+      "y": 1720,
+      "w": 75,
+      "h": 39,
+      "kind": "dumbbell_rack"
+    },
+    {
+      "x": 2558,
+      "y": 1316,
+      "w": 83,
+      "h": 47,
+      "kind": "bench_press"
+    },
+    {
+      "x": 2562,
+      "y": 1720,
+      "w": 75,
+      "h": 39,
+      "kind": "dumbbell_rack"
+    },
+    {
+      "x": 2697,
+      "y": 1330,
+      "w": 29,
+      "h": 43,
       "kind": "weight_tree"
     },
     {
-      "x": 2680,
-      "y": 1710,
-      "w": 46,
-      "h": 67,
+      "x": 2697,
+      "y": 1722,
+      "w": 29,
+      "h": 43,
       "kind": "weight_tree"
     },
     {
-      "x": 288,
-      "y": 280,
-      "w": 110,
-      "h": 108,
+      "x": 252,
+      "y": 257,
+      "w": 70,
+      "h": 69,
       "kind": "hamster_wheel"
     },
     {
-      "x": 795,
-      "y": 282,
-      "w": 97,
-      "h": 95,
+      "x": 400,
+      "y": 257,
+      "w": 70,
+      "h": 69,
+      "kind": "hamster_wheel"
+    },
+    {
+      "x": 580,
+      "y": 250,
+      "w": 39,
+      "h": 40,
+      "kind": "poster_easel"
+    },
+    {
+      "x": 736,
+      "y": 256,
+      "w": 62,
+      "h": 61,
       "kind": "vr_pod"
     },
     {
-      "x": 592,
-      "y": 251,
+      "x": 872,
+      "y": 256,
       "w": 62,
-      "h": 64,
-      "kind": "poster_easel"
+      "h": 61,
+      "kind": "vr_pod"
     },
     {
-      "x": 950,
-      "y": 284,
-      "w": 51,
-      "h": 76,
+      "x": 979,
+      "y": 262,
+      "w": 33,
+      "h": 49,
       "kind": "gym_mirror"
     },
     {
-      "x": 178,
-      "y": 860,
-      "w": 96,
-      "h": 39,
-      "kind": "planter"
-    },
-    {
-      "x": 934,
-      "y": 823,
-      "w": 38,
-      "h": 40,
-      "kind": "towel_hamper"
-    },
-    {
-      "x": 2160,
-      "y": 266,
-      "w": 70,
-      "h": 96,
-      "kind": "punching_bag"
-    },
-    {
-      "x": 2428,
-      "y": 266,
-      "w": 70,
-      "h": 96,
-      "kind": "punching_bag"
-    },
-    {
-      "x": 2696,
-      "y": 266,
-      "w": 70,
-      "h": 96,
-      "kind": "punching_bag"
-    },
-    {
-      "x": 2090,
-      "y": 718,
-      "w": 51,
-      "h": 76,
+      "x": 979,
+      "y": 362,
+      "w": 33,
+      "h": 49,
       "kind": "gym_mirror"
     },
     {
-      "x": 2224,
-      "y": 734,
-      "w": 46,
-      "h": 67,
+      "x": 217,
+      "y": 510,
+      "w": 29,
+      "h": 43,
       "kind": "weight_tree"
     },
     {
-      "x": 2790,
-      "y": 860,
-      "w": 96,
-      "h": 39,
+      "x": 705,
+      "y": 678,
+      "w": 29,
+      "h": 43,
+      "kind": "weight_tree"
+    },
+    {
+      "x": 190,
+      "y": 870,
+      "w": 61,
+      "h": 25,
       "kind": "planter"
     },
     {
-      "x": 272,
-      "y": 2284,
-      "w": 80,
-      "h": 100,
-      "kind": "treadmill"
-    },
-    {
-      "x": 272,
-      "y": 2693,
-      "w": 79,
-      "h": 73,
-      "kind": "spin_bike"
-    },
-    {
-      "x": 496,
-      "y": 2284,
-      "w": 80,
-      "h": 100,
-      "kind": "treadmill"
-    },
-    {
-      "x": 496,
-      "y": 2693,
-      "w": 79,
-      "h": 73,
-      "kind": "spin_bike"
-    },
-    {
-      "x": 720,
-      "y": 2284,
-      "w": 80,
-      "h": 100,
-      "kind": "treadmill"
-    },
-    {
-      "x": 720,
-      "y": 2693,
-      "w": 79,
-      "h": 73,
-      "kind": "spin_bike"
-    },
-    {
-      "x": 894,
-      "y": 2300,
-      "w": 107,
-      "h": 105,
-      "kind": "hamster_wheel"
-    },
-    {
-      "x": 178,
-      "y": 2848,
-      "w": 96,
-      "h": 39,
+      "x": 562,
+      "y": 870,
+      "w": 61,
+      "h": 25,
       "kind": "planter"
     },
     {
-      "x": 936,
-      "y": 2813,
-      "w": 38,
-      "h": 40,
+      "x": 955,
+      "y": 841,
+      "w": 25,
+      "h": 25,
       "kind": "towel_hamper"
     },
     {
-      "x": 2391,
-      "y": 2208,
-      "w": 217,
-      "h": 103,
-      "kind": "protein_bar"
+      "x": 2141,
+      "y": 250,
+      "w": 45,
+      "h": 61,
+      "kind": "punching_bag"
     },
     {
-      "x": 2071,
-      "y": 2219,
-      "w": 73,
-      "h": 85,
-      "kind": "gym_vending"
+      "x": 2289,
+      "y": 250,
+      "w": 45,
+      "h": 61,
+      "kind": "punching_bag"
     },
     {
-      "x": 2797,
-      "y": 2238,
-      "w": 60,
-      "h": 62,
+      "x": 2437,
+      "y": 250,
+      "w": 45,
+      "h": 61,
+      "kind": "punching_bag"
+    },
+    {
+      "x": 2585,
+      "y": 250,
+      "w": 45,
+      "h": 61,
+      "kind": "punching_bag"
+    },
+    {
+      "x": 2733,
+      "y": 250,
+      "w": 45,
+      "h": 61,
+      "kind": "punching_bag"
+    },
+    {
+      "x": 2059,
+      "y": 257,
+      "w": 25,
+      "h": 25,
+      "kind": "towel_hamper"
+    },
+    {
+      "x": 2839,
+      "y": 254,
+      "w": 33,
+      "h": 49,
+      "kind": "gym_mirror"
+    },
+    {
+      "x": 2828,
+      "y": 398,
+      "w": 39,
+      "h": 40,
       "kind": "poster_easel"
     },
     {
-      "x": 2812,
-      "y": 2525,
-      "w": 38,
-      "h": 40,
-      "kind": "towel_hamper"
+      "x": 2059,
+      "y": 758,
+      "w": 33,
+      "h": 49,
+      "kind": "gym_mirror"
     },
     {
-      "x": 2100,
-      "y": 2746,
-      "w": 151,
-      "h": 123,
-      "kind": "gym_lockers"
+      "x": 2165,
+      "y": 786,
+      "w": 29,
+      "h": 43,
+      "kind": "weight_tree"
     },
     {
-      "x": 2388,
-      "y": 2746,
-      "w": 151,
-      "h": 123,
-      "kind": "gym_lockers"
+      "x": 2285,
+      "y": 786,
+      "w": 29,
+      "h": 43,
+      "kind": "weight_tree"
     },
     {
-      "x": 2676,
-      "y": 2746,
-      "w": 151,
-      "h": 123,
-      "kind": "gym_lockers"
-    },
-    {
-      "x": 1828,
-      "y": 872,
-      "w": 96,
-      "h": 39,
+      "x": 2454,
+      "y": 870,
+      "w": 61,
+      "h": 25,
       "kind": "planter"
     },
     {
-      "x": 1828,
-      "y": 2200,
-      "w": 96,
+      "x": 2818,
+      "y": 870,
+      "w": 61,
+      "h": 25,
+      "kind": "planter"
+    },
+    {
+      "x": 242,
+      "y": 2267,
+      "w": 51,
+      "h": 63,
+      "kind": "treadmill"
+    },
+    {
+      "x": 243,
+      "y": 2711,
+      "w": 50,
+      "h": 46,
+      "kind": "spin_bike"
+    },
+    {
+      "x": 386,
+      "y": 2267,
+      "w": 51,
+      "h": 63,
+      "kind": "treadmill"
+    },
+    {
+      "x": 387,
+      "y": 2711,
+      "w": 50,
+      "h": 46,
+      "kind": "spin_bike"
+    },
+    {
+      "x": 530,
+      "y": 2267,
+      "w": 51,
+      "h": 63,
+      "kind": "treadmill"
+    },
+    {
+      "x": 531,
+      "y": 2711,
+      "w": 50,
+      "h": 46,
+      "kind": "spin_bike"
+    },
+    {
+      "x": 674,
+      "y": 2267,
+      "w": 51,
+      "h": 63,
+      "kind": "treadmill"
+    },
+    {
+      "x": 675,
+      "y": 2711,
+      "w": 50,
+      "h": 46,
+      "kind": "spin_bike"
+    },
+    {
+      "x": 818,
+      "y": 2267,
+      "w": 51,
+      "h": 63,
+      "kind": "treadmill"
+    },
+    {
+      "x": 819,
+      "y": 2711,
+      "w": 50,
+      "h": 46,
+      "kind": "spin_bike"
+    },
+    {
+      "x": 941,
+      "y": 2273,
+      "w": 68,
+      "h": 67,
+      "kind": "hamster_wheel"
+    },
+    {
+      "x": 956,
+      "y": 2670,
+      "w": 39,
+      "h": 40,
+      "kind": "poster_easel"
+    },
+    {
+      "x": 190,
+      "y": 2854,
+      "w": 61,
+      "h": 25,
+      "kind": "planter"
+    },
+    {
+      "x": 562,
+      "y": 2854,
+      "w": 61,
+      "h": 25,
+      "kind": "planter"
+    },
+    {
+      "x": 955,
+      "y": 2829,
+      "w": 25,
+      "h": 25,
+      "kind": "towel_hamper"
+    },
+    {
+      "x": 2052,
+      "y": 2217,
+      "w": 47,
+      "h": 54,
+      "kind": "gym_vending"
+    },
+    {
+      "x": 2132,
+      "y": 2217,
+      "w": 47,
+      "h": 54,
+      "kind": "gym_vending"
+    },
+    {
+      "x": 2395,
+      "y": 2211,
+      "w": 138,
+      "h": 65,
+      "kind": "protein_bar"
+    },
+    {
+      "x": 2676,
+      "y": 2217,
+      "w": 47,
+      "h": 54,
+      "kind": "gym_vending"
+    },
+    {
+      "x": 2817,
+      "y": 2231,
+      "w": 38,
       "h": 39,
+      "kind": "poster_easel"
+    },
+    {
+      "x": 2831,
+      "y": 2513,
+      "w": 25,
+      "h": 25,
+      "kind": "towel_hamper"
+    },
+    {
+      "x": 2063,
+      "y": 2709,
+      "w": 25,
+      "h": 25,
+      "kind": "towel_hamper"
+    },
+    {
+      "x": 2087,
+      "y": 2792,
+      "w": 96,
+      "h": 79,
+      "kind": "gym_lockers"
+    },
+    {
+      "x": 2251,
+      "y": 2792,
+      "w": 96,
+      "h": 79,
+      "kind": "gym_lockers"
+    },
+    {
+      "x": 2415,
+      "y": 2792,
+      "w": 96,
+      "h": 79,
+      "kind": "gym_lockers"
+    },
+    {
+      "x": 2579,
+      "y": 2792,
+      "w": 96,
+      "h": 79,
+      "kind": "gym_lockers"
+    },
+    {
+      "x": 2743,
+      "y": 2792,
+      "w": 96,
+      "h": 79,
+      "kind": "gym_lockers"
+    },
+    {
+      "x": 1846,
+      "y": 870,
+      "w": 61,
+      "h": 25,
+      "kind": "planter"
+    },
+    {
+      "x": 1846,
+      "y": 2198,
+      "w": 61,
+      "h": 25,
+      "kind": "planter"
+    },
+    {
+      "x": 1134,
+      "y": 770,
+      "w": 61,
+      "h": 25,
+      "kind": "planter"
+    },
+    {
+      "x": 1134,
+      "y": 2302,
+      "w": 61,
+      "h": 25,
       "kind": "planter"
     }
   ],
@@ -559,28 +769,28 @@
       "y": 868,
       "kind": "water",
       "tex": "res://assets/wrap_maps/hybrid_08_gym/gym_water_cooler.png",
-      "size": 84.0
+      "size": 54.0
     },
     {
       "x": 1916,
       "y": 984,
       "kind": "snack",
       "tex": "res://assets/wrap_maps/hybrid_08_gym/gym_protein_shaker.png",
-      "size": 88.0
+      "size": 58.0
     },
     {
       "x": 1164,
       "y": 2196,
       "kind": "snack",
       "tex": "res://assets/wrap_maps/hybrid_08_gym/gym_protein_shaker.png",
-      "size": 88.0
+      "size": 58.0
     },
     {
       "x": 2840,
       "y": 2412,
       "kind": "water",
       "tex": "res://assets/wrap_maps/hybrid_08_gym/gym_water_cooler.png",
-      "size": 84.0
+      "size": 54.0
     }
   ],
   "slippery_rects": [],
@@ -726,10 +936,10 @@
       "axis": "v"
     },
     {
-      "x": 870,
-      "y": 1426,
-      "w": 220,
-      "h": 220,
+      "x": 904,
+      "y": 1460,
+      "w": 152,
+      "h": 152,
       "kind": "neon_kettlebell",
       "color": [
         0.8784313725490196,
@@ -745,10 +955,10 @@
       ]
     },
     {
-      "x": 294,
-      "y": 2271,
-      "w": 36,
-      "h": 10,
+      "x": 255,
+      "y": 2261,
+      "w": 25,
+      "h": 6,
       "kind": "server_leds",
       "color": [
         0.26666666666666666,
@@ -764,10 +974,10 @@
       ]
     },
     {
-      "x": 518,
-      "y": 2271,
-      "w": 36,
-      "h": 10,
+      "x": 399,
+      "y": 2261,
+      "w": 25,
+      "h": 6,
       "kind": "server_leds",
       "color": [
         0.26666666666666666,
@@ -783,10 +993,10 @@
       ]
     },
     {
-      "x": 742,
-      "y": 2271,
-      "w": 36,
-      "h": 10,
+      "x": 543,
+      "y": 2261,
+      "w": 25,
+      "h": 6,
       "kind": "server_leds",
       "color": [
         0.26666666666666666,
@@ -802,10 +1012,48 @@
       ]
     },
     {
-      "x": 2400,
-      "y": 2181,
-      "w": 37,
-      "h": 60,
+      "x": 687,
+      "y": 2261,
+      "w": 25,
+      "h": 6,
+      "kind": "server_leds",
+      "color": [
+        0.26666666666666666,
+        0.8784313725490196,
+        0.9333333333333333
+      ],
+      "speed": 1.8,
+      "phase": 0.073,
+      "color2": [
+        0.8941176470588236,
+        0.2980392156862745,
+        0.7294117647058823
+      ]
+    },
+    {
+      "x": 831,
+      "y": 2261,
+      "w": 25,
+      "h": 6,
+      "kind": "server_leds",
+      "color": [
+        0.26666666666666666,
+        0.8784313725490196,
+        0.9333333333333333
+      ],
+      "speed": 1.8,
+      "phase": 0.429,
+      "color2": [
+        0.8941176470588236,
+        0.2980392156862745,
+        0.7294117647058823
+      ]
+    },
+    {
+      "x": 2401,
+      "y": 2193,
+      "w": 24,
+      "h": 38,
       "kind": "protein_tank",
       "color": [
         0.34509803921568627,
@@ -813,11 +1061,11 @@
         0.4627450980392157
       ],
       "speed": 2.0,
-      "phase": 0.073
+      "phase": 4.786
     }
   ],
   "validation": {
-    "open_pct": 72.4,
+    "open_pct": 72.0,
     "reachable_pct": 100.0,
     "ew_wrap_cells": 10,
     "ns_wrap_cells": 10
@@ -947,59 +1195,114 @@
   ],
   "swaying_plants": [
     {
-      "x": 172,
-      "y": 812,
-      "w": 108,
-      "h": 89,
+      "x": 186,
+      "y": 840,
+      "w": 69,
+      "h": 57,
       "tex": "res://assets/wrap_maps/hybrid_08_gym/gym_planter_slate.png",
       "anchor_y": 0.54,
       "phase": 2.289,
       "speed": 1.41,
-      "amp": 3.72
+      "amp": 2.78
     },
     {
-      "x": 2784,
-      "y": 812,
-      "w": 108,
-      "h": 89,
+      "x": 558,
+      "y": 840,
+      "w": 69,
+      "h": 57,
       "tex": "res://assets/wrap_maps/hybrid_08_gym/gym_planter_slate.png",
       "anchor_y": 0.54,
       "phase": 2.766,
       "speed": 1.525,
-      "amp": 3.24
+      "amp": 2.39
     },
     {
-      "x": 172,
-      "y": 2800,
-      "w": 108,
-      "h": 89,
+      "x": 2450,
+      "y": 840,
+      "w": 69,
+      "h": 57,
       "tex": "res://assets/wrap_maps/hybrid_08_gym/gym_planter_slate.png",
       "anchor_y": 0.54,
       "phase": 2.205,
       "speed": 1.345,
-      "amp": 3.24
+      "amp": 2.4
     },
     {
-      "x": 1822,
-      "y": 824,
-      "w": 108,
-      "h": 89,
+      "x": 2814,
+      "y": 840,
+      "w": 69,
+      "h": 57,
       "tex": "res://assets/wrap_maps/hybrid_08_gym/gym_planter_slate.png",
       "anchor_y": 0.54,
       "phase": 3.357,
       "speed": 1.463,
-      "amp": 3.01
+      "amp": 2.21
     },
     {
-      "x": 1822,
-      "y": 2152,
-      "w": 108,
-      "h": 89,
+      "x": 186,
+      "y": 2824,
+      "w": 69,
+      "h": 57,
       "tex": "res://assets/wrap_maps/hybrid_08_gym/gym_planter_slate.png",
       "anchor_y": 0.54,
       "phase": 0.429,
       "speed": 1.455,
-      "amp": 3.04
+      "amp": 2.23
+    },
+    {
+      "x": 558,
+      "y": 2824,
+      "w": 69,
+      "h": 57,
+      "tex": "res://assets/wrap_maps/hybrid_08_gym/gym_planter_slate.png",
+      "anchor_y": 0.54,
+      "phase": 0.663,
+      "speed": 1.529,
+      "amp": 2.37
+    },
+    {
+      "x": 1842,
+      "y": 840,
+      "w": 69,
+      "h": 57,
+      "tex": "res://assets/wrap_maps/hybrid_08_gym/gym_planter_slate.png",
+      "anchor_y": 0.54,
+      "phase": 1.711,
+      "speed": 1.376,
+      "amp": 2.26
+    },
+    {
+      "x": 1842,
+      "y": 2168,
+      "w": 69,
+      "h": 57,
+      "tex": "res://assets/wrap_maps/hybrid_08_gym/gym_planter_slate.png",
+      "anchor_y": 0.54,
+      "phase": 3.705,
+      "speed": 1.537,
+      "amp": 2.23
+    },
+    {
+      "x": 1130,
+      "y": 740,
+      "w": 69,
+      "h": 57,
+      "tex": "res://assets/wrap_maps/hybrid_08_gym/gym_planter_slate.png",
+      "anchor_y": 0.54,
+      "phase": 4.595,
+      "speed": 1.483,
+      "amp": 2.77
+    },
+    {
+      "x": 1130,
+      "y": 2272,
+      "w": 69,
+      "h": 57,
+      "tex": "res://assets/wrap_maps/hybrid_08_gym/gym_planter_slate.png",
+      "anchor_y": 0.54,
+      "phase": 3.574,
+      "speed": 1.353,
+      "amp": 2.95
     }
   ]
 }

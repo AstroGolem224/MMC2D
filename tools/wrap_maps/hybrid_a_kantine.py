@@ -187,6 +187,8 @@ def build_04_kantine_hybrid_a() -> dict[str, Any]:
     soda_vending.save(RUNTIME_HYBRID_DIR / "kantine_soda_vending.png", optimize=True)
     soup_trolley.save(RUNTIME_HYBRID_DIR / "kantine_toxic_cauldron.png", optimize=True)
 
+    PROP_SCALE = 0.60  # 1:1 human scale vs playable characters (31x74 px = ~41 px/m)
+
     def place_prop(
         spr: Image.Image,
         cx_p: int,
@@ -196,11 +198,11 @@ def build_04_kantine_hybrid_a() -> dict[str, Any]:
         col_inset: tuple[float, float, float, float] = (0.10, 0.22, 0.10, 0.08),
         kind: str = "prop",
         flip_x: bool = False,
-        shadow_offset: tuple[int, int] = (3, 6),
+        shadow_offset: tuple[int, int] = (2, 4),
     ) -> tuple[int, int, int, int]:
         s = spr.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if flip_x else spr
-        nw = target_w
-        nh = max(8, int(round(s.height * (target_w / max(1, s.width)))))
+        nw = max(14, int(round(target_w * PROP_SCALE)))
+        nh = max(8, int(round(s.height * (nw / max(1, s.width)))))
         resized = s.resize((nw, nh), Image.Resampling.LANCZOS)
         x0 = cx_p - nw // 2
         y0 = cy_p - nh // 2
@@ -211,124 +213,190 @@ def build_04_kantine_hybrid_a() -> dict[str, Any]:
             il, it, ir, ib = col_inset
             rx = int(x0 + nw * il)
             ry = int(y0 + nh * it)
-            rw = max(18, int(nw * (1.0 - il - ir)))
-            rh = max(16, int(nh * (1.0 - it - ib)))
+            rw = max(14, int(nw * (1.0 - il - ir)))
+            rh = max(12, int(nh * (1.0 - it - ib)))
             b.low_prop_rects.append({"x": rx, "y": ry, "w": rw, "h": rh, "kind": kind})
         return (x0, y0, nw, nh)
 
     def place_swaying_plant(cx_p: int, cy_p: int, target_w: int = 108) -> None:
-        nw = target_w
-        nh = max(16, int(round(diner_planter.height * (target_w / max(1, diner_planter.width)))))
+        nw = max(24, int(round(target_w * PROP_SCALE)))
+        nh = max(16, int(round(diner_planter.height * (nw / max(1, diner_planter.width)))))
         resized = diner_planter.resize((nw, nh), Image.Resampling.LANCZOS)
         x0 = cx_p - nw // 2
         y0 = cy_p - nh // 2
-        ao, px_pad, py_pad = make_contact_ao_shadow(resized, offset=(3, 5), soft_alpha=0.38, tight_alpha=0.44)
+        ao, px_pad, py_pad = make_contact_ao_shadow(resized, offset=(2, 4), soft_alpha=0.38, tight_alpha=0.44)
         b._alpha_composite_wrapped(b.shadow_img, ao, x0 - px_pad, y0 - py_pad)
         box_y = int(y0 + nh * 0.50)
-        box_h = max(20, int(nh * 0.48))
-        b.low_prop_rects.append({"x": x0 + 6, "y": box_y, "w": nw - 12, "h": box_h, "kind": "planter"})
+        box_h = max(14, int(nh * 0.48))
+        b.low_prop_rects.append({"x": x0 + 4, "y": box_y, "w": max(14, nw - 8), "h": box_h, "kind": "planter"})
         b.swaying_plants.append({
             "x": x0, "y": y0, "w": nw, "h": nh,
             "tex": f"{RES_HYBRID_PREFIX}/kantine_planter_wood.png",
             "anchor_y": 0.52,
             "phase": round(rng.uniform(0.0, math.tau), 3),
             "speed": round(rng.uniform(1.2, 1.6), 3),
-            "amp": round(rng.uniform(3.0, 4.0), 2),
+            "amp": round(rng.uniform(2.2, 3.0), 2),
         })
 
+    def place_cauldron(spr: Image.Image, cx_p: int, cy_p: int, color: tuple[int, int, int], speed: float) -> None:
+        box = place_prop(spr, cx_p, cy_p, target_w=92, col_inset=(0.12, 0.22, 0.12, 0.10), kind="soup_cauldron")
+        b.add_animated_prop(
+            box[0] + int(box[2] * 0.20), box[1] + int(box[3] * 0.14),
+            max(14, int(box[2] * 0.60)), max(12, int(box[3] * 0.44)),
+            "soup_cauldron", color=color, speed=speed,
+        )
+
+    def place_microwave(cx_p: int, cy_p: int, speed: float = 1.4) -> None:
+        mw_box = place_prop(toxic_microwave, cx_p, cy_p, target_w=74, col_inset=(0.10, 0.28, 0.10, 0.06), kind="toxic_microwave")
+        b.add_animated_prop(
+            mw_box[0] + int(mw_box[2] * 0.18),
+            mw_box[1] + int(mw_box[3] * 0.14),
+            max(12, int(mw_box[2] * 0.44)),
+            max(10, int(mw_box[3] * 0.24)),
+            "microwave_hum", color=(112, 232, 118), speed=speed,
+        )
+
     # ── 4) ROOM 1 · COMMERCIAL KITCHEN BAY (x=952..2120, y=72..396) ──────────
-    c1 = place_prop(cauldron_green, 1026, 134, target_w=92, col_inset=(0.12, 0.22, 0.12, 0.10), kind="soup_cauldron")
-    b.add_animated_prop(c1[0] + 18, c1[1] + 12, c1[2] - 36, c1[3] - 42, "soup_cauldron", color=(122, 206, 62), speed=1.9)
-    c2 = place_prop(cauldron_orange, 1144, 134, target_w=92, col_inset=(0.12, 0.22, 0.12, 0.10), kind="soup_cauldron")
-    b.add_animated_prop(c2[0] + 18, c2[1] + 12, c2[2] - 36, c2[3] - 42, "soup_cauldron", color=(216, 138, 44), speed=1.7)
+    # Back-wall hot line: 3 bubbling soup cauldrons, 3 double stoves, 2 grinders, 3 dish racks, 2 waste barrels
+    place_cauldron(cauldron_green, 1004, 116, (122, 206, 62), 1.9)
+    place_cauldron(cauldron_orange, 1086, 116, (216, 138, 44), 1.7)
+    place_cauldron(cauldron_green, 1168, 116, (122, 206, 62), 2.05)
 
-    place_prop(stove_double, 1312, 134, target_w=112, col_inset=(0.06, 0.24, 0.06, 0.06), kind="kitchen_stove")
-    place_prop(stove_double, 1466, 134, target_w=112, col_inset=(0.06, 0.24, 0.06, 0.06), kind="kitchen_stove")
-    place_prop(meat_grinder, 1632, 136, target_w=78, col_inset=(0.14, 0.30, 0.14, 0.06), kind="meat_grinder")
-    place_prop(dish_rack, 1790, 134, target_w=100, col_inset=(0.08, 0.26, 0.08, 0.06), kind="dish_rack")
-    place_prop(dish_rack, 1940, 134, target_w=100, col_inset=(0.08, 0.26, 0.08, 0.06), kind="dish_rack", flip_x=True)
-    place_prop(waste_barrel, 2064, 140, target_w=40, col_inset=(0.14, 0.34, 0.14, 0.06), kind="waste_barrel")
+    place_prop(stove_double, 1284, 118, target_w=112, col_inset=(0.06, 0.24, 0.06, 0.06), kind="kitchen_stove")
+    place_prop(stove_double, 1384, 118, target_w=112, col_inset=(0.06, 0.24, 0.06, 0.06), kind="kitchen_stove")
+    place_prop(stove_double, 1484, 118, target_w=112, col_inset=(0.06, 0.24, 0.06, 0.06), kind="kitchen_stove")
+    place_prop(meat_grinder, 1580, 120, target_w=78, col_inset=(0.14, 0.30, 0.14, 0.06), kind="meat_grinder")
+    place_prop(meat_grinder, 1656, 120, target_w=78, col_inset=(0.14, 0.30, 0.14, 0.06), kind="meat_grinder", flip_x=True)
+    place_prop(dish_rack, 1756, 118, target_w=100, col_inset=(0.08, 0.26, 0.08, 0.06), kind="dish_rack")
+    place_prop(dish_rack, 1848, 118, target_w=100, col_inset=(0.08, 0.26, 0.08, 0.06), kind="dish_rack", flip_x=True)
+    place_prop(dish_rack, 1940, 118, target_w=100, col_inset=(0.08, 0.26, 0.08, 0.06), kind="dish_rack")
+    place_prop(waste_barrel, 2024, 122, target_w=42, col_inset=(0.14, 0.34, 0.14, 0.06), kind="waste_barrel")
+    place_prop(waste_barrel, 2076, 122, target_w=42, col_inset=(0.14, 0.34, 0.14, 0.06), kind="waste_barrel")
 
-    place_prop(prep_table, 1348, 286, target_w=156, col_inset=(0.06, 0.24, 0.06, 0.08), kind="prep_island")
-    place_prop(prep_table, 1724, 286, target_w=156, col_inset=(0.06, 0.24, 0.06, 0.08), kind="prep_island", flip_x=True)
+    # 3 Stainless-steel central prep islands (generous aisles to all 4 kitchen doors!)
+    place_prop(prep_table, 1272, 266, target_w=156, col_inset=(0.06, 0.24, 0.06, 0.08), kind="prep_island")
+    place_prop(prep_table, 1536, 266, target_w=156, col_inset=(0.06, 0.24, 0.06, 0.08), kind="prep_island", flip_x=True)
+    place_prop(prep_table, 1800, 266, target_w=156, col_inset=(0.06, 0.24, 0.06, 0.08), kind="prep_island")
+    place_prop(rose_trash_bin, 1196, 366, target_w=36, collision=False, kind="trash_bin")
+    place_prop(rose_trash_bin, 1876, 366, target_w=36, collision=False, kind="trash_bin")
     b.add_animated_prop(1446, 80, 180, 10, "fluorescent_hum", color=(248, 238, 196), speed=1.2)
 
     # ── 5) ROOM 2 · CENTER-SOUTH BUFFET & TRAY-RETURN FOYER (952..2120) ──────
-    sv1 = place_prop(serving_counter, 1412, 492, target_w=246, col_inset=(0.04, 0.18, 0.04, 0.08), kind="serving_counter")
-    sv2 = place_prop(serving_counter, 1676, 492, target_w=246, col_inset=(0.04, 0.18, 0.04, 0.08), kind="serving_counter", flip_x=True)
-    b.add_animated_prop(sv1[0] + 30, sv1[1] + 10, 48, 28, "coffee_steam", color=(242, 240, 234), speed=0.85)
-    b.add_animated_prop(sv2[0] + 162, sv2[1] + 10, 48, 28, "coffee_steam", color=(242, 240, 234), speed=0.95)
+    # Triple 4-pan buffet serving line flanked by twin cash registers!
+    place_prop(cash_register, 1216, 488, target_w=86, col_inset=(0.08, 0.24, 0.08, 0.06), kind="cash_register")
+    sv1 = place_prop(serving_counter, 1360, 488, target_w=246, col_inset=(0.04, 0.18, 0.04, 0.08), kind="serving_counter")
+    sv2 = place_prop(serving_counter, 1536, 488, target_w=246, col_inset=(0.04, 0.18, 0.04, 0.08), kind="serving_counter", flip_x=True)
+    sv3 = place_prop(serving_counter, 1712, 488, target_w=246, col_inset=(0.04, 0.18, 0.04, 0.08), kind="serving_counter")
+    place_prop(cash_register, 1856, 488, target_w=86, col_inset=(0.08, 0.24, 0.08, 0.06), kind="cash_register", flip_x=True)
+    b.add_animated_prop(sv1[0] + int(sv1[2] * 0.12), sv1[1] + int(sv1[3] * 0.08), int(sv1[2] * 0.24), int(sv1[3] * 0.28), "coffee_steam", color=(242, 240, 234), speed=0.85)
+    b.add_animated_prop(sv2[0] + int(sv2[2] * 0.62), sv2[1] + int(sv2[3] * 0.08), int(sv2[2] * 0.24), int(sv2[3] * 0.28), "coffee_steam", color=(242, 240, 234), speed=0.95)
+    b.add_animated_prop(sv3[0] + int(sv3[2] * 0.14), sv3[1] + int(sv3[3] * 0.08), int(sv3[2] * 0.24), int(sv3[3] * 0.28), "coffee_steam", color=(242, 240, 234), speed=0.90)
 
-    place_prop(cash_register, 1228, 492, target_w=86, col_inset=(0.08, 0.24, 0.08, 0.06), kind="cash_register")
-    place_prop(rose_trash_bin, 1836, 502, target_w=36, collision=False, kind="trash_bin")
+    draw_tray_rail(b, 1290, 540, 140, 10)
+    draw_tray_rail(b, 1466, 540, 140, 10)
+    draw_tray_rail(b, 1642, 540, 140, 10)
 
-    draw_tray_rail(b, 1272, 566, 206, 14)
-    draw_tray_rail(b, 1602, 566, 206, 14)
+    # Twin self-serve salad bars with central walkthrough & flanking planters/bins
+    place_prop(salad_bar, 1384, 738, target_w=244, col_inset=(0.05, 0.18, 0.05, 0.08), kind="salad_bar")
+    place_prop(salad_bar, 1688, 738, target_w=244, col_inset=(0.05, 0.18, 0.05, 0.08), kind="salad_bar", flip_x=True)
+    place_prop(rose_trash_bin, 1278, 744, target_w=36, collision=False, kind="trash_bin")
+    place_prop(rose_trash_bin, 1794, 744, target_w=36, collision=False, kind="trash_bin")
+    place_swaying_plant(1134, 744, target_w=108)
+    place_swaying_plant(1938, 744, target_w=108)
 
-    place_prop(salad_bar, 1536, 742, target_w=244, col_inset=(0.05, 0.18, 0.05, 0.08), kind="salad_bar")
-
-    draw_tray_conveyor_alcove(b, 1324, 1004, 424, 76)
-    b.add_animated_prop(1338, 1016, 396, 50, "conveyor_belt", color=(122, 130, 136), color2=(204, 194, 178), speed=1.65)
-    place_prop(rose_trash_bin, 1290, 1044, target_w=36, collision=False, kind="trash_bin")
-    place_prop(rose_trash_bin, 1782, 1044, target_w=36, collision=False, kind="trash_bin")
-
-    place_swaying_plant(1176, 1040, target_w=108)
-    place_swaying_plant(1896, 1040, target_w=108)
+    # South wall tray-return conveyor, soft-serve machines, bins & planters
+    draw_tray_conveyor_alcove(b, 1356, 1026, 360, 52)
+    b.add_animated_prop(1368, 1036, 336, 32, "conveyor_belt", color=(122, 130, 136), color2=(204, 194, 178), speed=1.65)
+    place_prop(rose_trash_bin, 1326, 1054, target_w=36, collision=False, kind="trash_bin")
+    place_prop(rose_trash_bin, 1746, 1054, target_w=36, collision=False, kind="trash_bin")
+    place_swaying_plant(1248, 1052, target_w=108)
+    place_swaying_plant(1824, 1052, target_w=108)
+    place_prop(soft_serve, 1164, 1044, target_w=56, col_inset=(0.12, 0.30, 0.12, 0.06), kind="soft_serve")
+    place_prop(soft_serve, 1908, 1044, target_w=56, col_inset=(0.12, 0.30, 0.12, 0.06), kind="soft_serve", flip_x=True)
 
     # ── 6) ROOM 3 · WEST RETRO MAIN DINING HALL (0..912, X-Wrap West!) ───────
-    place_swaying_plant(132, 114, target_w=108)
-    place_prop(soft_serve, 796, 128, target_w=56, col_inset=(0.12, 0.30, 0.12, 0.06), kind="soft_serve")
+    # North wall amenities
+    place_swaying_plant(108, 106, target_w=108)
+    place_swaying_plant(456, 106, target_w=108)
+    place_prop(soft_serve, 738, 114, target_w=56, col_inset=(0.12, 0.30, 0.12, 0.06), kind="soft_serve")
+    place_microwave(816, 112, speed=1.35)
+    place_prop(rose_trash_bin, 868, 116, target_w=36, collision=False, kind="trash_bin")
 
-    place_prop(booth_set, 286, 290, target_w=190, col_inset=(0.06, 0.16, 0.06, 0.10), kind="diner_booth")
-    place_prop(tbl_altrosa, 614, 290, target_w=172, col_inset=(0.06, 0.16, 0.06, 0.10), kind="dining_table")
+    # 3x4 dense retro diner dining grid (12 seating groups — 1:1 human scale!)
+    west_grid = [
+        (160, 256, booth_set, 190, "diner_booth"),
+        (456, 256, tbl_mustard, 184, "dining_table"),
+        (752, 256, tbl_altrosa, 172, "dining_table"),
+        (160, 468, tbl_altrosa, 172, "dining_table"),
+        (456, 468, booth_set, 190, "diner_booth"),
+        (752, 468, tbl_mustard, 184, "dining_table"),
+        (160, 696, tbl_mustard, 184, "dining_table"),
+        (456, 696, tbl_altrosa, 172, "dining_table"),
+        (752, 696, booth_set, 190, "diner_booth"),
+        (160, 918, booth_set, 190, "diner_booth"),
+        (456, 918, tbl_mustard, 184, "dining_table"),
+        (752, 918, tbl_altrosa, 172, "dining_table"),
+    ]
+    for gx, gy, spr, tw, knd in west_grid:
+        place_prop(spr, gx, gy, target_w=tw, col_inset=(0.06, 0.16, 0.06, 0.10), kind=knd)
 
-    place_prop(tbl_mustard, 286, 668, target_w=184, col_inset=(0.06, 0.16, 0.06, 0.10), kind="dining_table")
-    place_prop(booth_set, 648, 668, target_w=190, col_inset=(0.06, 0.16, 0.06, 0.10), kind="diner_booth")
-
-    place_prop(tbl_altrosa, 286, 918, target_w=172, col_inset=(0.06, 0.16, 0.06, 0.10), kind="dining_table")
-    place_prop(tbl_mustard, 648, 918, target_w=184, col_inset=(0.06, 0.16, 0.06, 0.10), kind="dining_table")
-
-    place_prop(waste_barrel, 112, 1030, target_w=42, col_inset=(0.14, 0.34, 0.14, 0.06), kind="waste_barrel")
-    place_swaying_plant(468, 1040, target_w=108)
-    place_prop(rose_trash_bin, 864, 1042, target_w=36, collision=False, kind="trash_bin")
+    # South wall amenities
+    place_prop(waste_barrel, 92, 1050, target_w=42, col_inset=(0.14, 0.34, 0.14, 0.06), kind="waste_barrel")
+    place_swaying_plant(308, 1052, target_w=108)
+    place_swaying_plant(604, 1052, target_w=108)
+    place_prop(rose_trash_bin, 864, 1056, target_w=36, collision=False, kind="trash_bin")
 
     # ── 7) ROOM 4 · NE ENCLOSED PANTRY & DISH-STORAGE ROOM (2160..2824, 72..396)
-    place_prop(pantry_rack, 2248, 136, target_w=82, col_inset=(0.08, 0.28, 0.08, 0.06), kind="pantry_rack")
-    place_prop(pantry_rack, 2368, 136, target_w=82, col_inset=(0.08, 0.28, 0.08, 0.06), kind="pantry_rack", flip_x=True)
-    place_prop(dish_rack, 2504, 136, target_w=100, col_inset=(0.08, 0.26, 0.08, 0.06), kind="dish_rack")
-    place_prop(pantry_rack, 2636, 136, target_w=82, col_inset=(0.08, 0.28, 0.08, 0.06), kind="pantry_rack")
-    place_prop(waste_barrel, 2750, 140, target_w=42, col_inset=(0.14, 0.34, 0.14, 0.06), kind="waste_barrel")
+    place_prop(pantry_rack, 2224, 118, target_w=82, col_inset=(0.08, 0.28, 0.08, 0.06), kind="pantry_rack")
+    place_prop(pantry_rack, 2308, 118, target_w=82, col_inset=(0.08, 0.28, 0.08, 0.06), kind="pantry_rack", flip_x=True)
+    place_prop(dish_rack, 2418, 118, target_w=100, col_inset=(0.08, 0.26, 0.08, 0.06), kind="dish_rack")
+    place_prop(pantry_rack, 2536, 118, target_w=82, col_inset=(0.08, 0.28, 0.08, 0.06), kind="pantry_rack")
+    place_prop(pantry_rack, 2620, 118, target_w=82, col_inset=(0.08, 0.28, 0.08, 0.06), kind="pantry_rack", flip_x=True)
+    place_prop(dish_rack, 2722, 118, target_w=100, col_inset=(0.08, 0.26, 0.08, 0.06), kind="dish_rack", flip_x=True)
+    place_prop(waste_barrel, 2788, 122, target_w=42, col_inset=(0.14, 0.34, 0.14, 0.06), kind="waste_barrel")
 
-    # Outer X-wrap NE corner swaying planter (flush against North wall east of Pantry)
-    place_swaying_plant(2946, 114, target_w=108)
+    # Pantry south wall storage racks (clear of central 2432..2624 door!)
+    place_prop(pantry_rack, 2236, 344, target_w=82, col_inset=(0.08, 0.28, 0.08, 0.06), kind="pantry_rack")
+    place_prop(pantry_rack, 2324, 344, target_w=82, col_inset=(0.08, 0.28, 0.08, 0.06), kind="pantry_rack", flip_x=True)
+    place_prop(waste_barrel, 2774, 354, target_w=42, col_inset=(0.14, 0.34, 0.14, 0.06), kind="waste_barrel")
+
+    # Outer X-wrap NE corner swaying planter & bin (clear of East Pantry door!)
+    place_swaying_plant(2954, 106, target_w=108)
+    place_prop(rose_trash_bin, 3028, 112, target_w=36, collision=False, kind="trash_bin")
 
     # ── 8) ROOM 5 · SE LATE-SHIFT DINER BOOTH LOUNGE (2160..3072, 440..1088) ─
-    mw_box = place_prop(toxic_microwave, 2274, 496, target_w=74, col_inset=(0.10, 0.28, 0.10, 0.06), kind="toxic_microwave")
-    b.add_animated_prop(
-        mw_box[0] + int(mw_box[2] * 0.18),
-        mw_box[1] + int(mw_box[3] * 0.14),
-        int(mw_box[2] * 0.44),
-        int(mw_box[3] * 0.24),
-        "microwave_hum", color=(112, 232, 118), speed=1.4,
-    )
-    place_prop(rose_trash_bin, 2354, 504, target_w=36, collision=False, kind="trash_bin")
+    place_microwave(2252, 476, speed=1.4)
+    place_prop(rose_trash_bin, 2312, 480, target_w=36, collision=False, kind="trash_bin")
+    place_prop(soft_serve, 2374, 482, target_w=56, col_inset=(0.12, 0.30, 0.12, 0.06), kind="soft_serve")
 
-    place_prop(booth_set, 2380, 676, target_w=190, col_inset=(0.06, 0.16, 0.06, 0.10), kind="diner_booth")
-    place_prop(tbl_mustard, 2790, 676, target_w=184, col_inset=(0.06, 0.16, 0.06, 0.10), kind="dining_table")
+    place_microwave(2704, 476, speed=1.55)
+    place_prop(rose_trash_bin, 2764, 480, target_w=36, collision=False, kind="trash_bin")
+    place_swaying_plant(2868, 480, target_w=108)
 
-    place_prop(tbl_altrosa, 2380, 918, target_w=172, col_inset=(0.06, 0.16, 0.06, 0.10), kind="dining_table")
-    place_prop(booth_set, 2790, 918, target_w=190, col_inset=(0.06, 0.16, 0.06, 0.10), kind="diner_booth")
+    # 3x2 dense late-shift booth & table grid (6 seating groups — 1:1 human scale!)
+    east_grid = [
+        (2316, 668, booth_set, 190, "diner_booth"),
+        (2612, 668, tbl_mustard, 184, "dining_table"),
+        (2908, 668, booth_set, 190, "diner_booth"),
+        (2316, 918, tbl_altrosa, 172, "dining_table"),
+        (2612, 918, booth_set, 190, "diner_booth"),
+        (2908, 918, tbl_mustard, 184, "dining_table"),
+    ]
+    for gx, gy, spr, tw, knd in east_grid:
+        place_prop(spr, gx, gy, target_w=tw, col_inset=(0.06, 0.16, 0.06, 0.10), kind=knd)
 
-    place_swaying_plant(2588, 1040, target_w=108)
-    place_prop(waste_barrel, 2964, 1030, target_w=42, col_inset=(0.14, 0.34, 0.14, 0.06), kind="waste_barrel")
+    place_prop(rose_trash_bin, 2208, 1054, target_w=36, collision=False, kind="trash_bin")
+    place_swaying_plant(2464, 1052, target_w=108)
+    place_swaying_plant(2760, 1052, target_w=108)
+    place_prop(waste_barrel, 2994, 1050, target_w=42, col_inset=(0.14, 0.34, 0.14, 0.06), kind="waste_barrel")
 
     # ── 9) Organic Glossy Slippery Soup & Gravy Puddles (test_wrap_maps invariant!)
     for px, py, rx, ry, col, rim in [
-        (476, 800, 68, 46, (124, 164, 52), (76, 106, 28)),
-        (1144, 792, 72, 48, (164, 110, 42), (104, 66, 22)),
-        (1928, 804, 72, 48, (124, 164, 52), (76, 106, 28)),
-        (2616, 514, 68, 46, (164, 110, 42), (104, 66, 22)),
-        (116, 488, 62, 44, (124, 164, 52), (76, 106, 28)),
+        (308, 584, 52, 36, (124, 164, 52), (76, 106, 28)),
+        (1176, 616, 56, 38, (164, 110, 42), (104, 66, 22)),
+        (1896, 616, 56, 38, (124, 164, 52), (76, 106, 28)),
+        (2464, 792, 54, 38, (164, 110, 42), (104, 66, 22)),
+        (604, 808, 50, 34, (124, 164, 52), (76, 106, 28)),
     ]:
         b.add_slippery_puddle(px, py, rx, ry, col, rim)
 
@@ -336,11 +404,11 @@ def build_04_kantine_hybrid_a() -> dict[str, Any]:
     b.paint_hazard_stripes(0, 464, 18, 208)
     b.paint_hazard_stripes(W - 18, 464, 18, 208)
 
-    # ── 10) Interactive Destructible Specials (Wall-Backed & Unified Scale!) ──
-    b.destructible_slots.append({"x": 686, "y": 134, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/kantine_soda_vending.png", "size": 98.0})
-    b.destructible_slots.append({"x": 2680, "y": 316, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/kantine_toxic_cauldron.png", "size": 86.0})
-    b.destructible_slots.append({"x": 1036, "y": 1030, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/kantine_soda_vending.png", "size": 98.0})
-    b.destructible_slots.append({"x": 2036, "y": 1032, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/kantine_toxic_cauldron.png", "size": 86.0})
+    # ── 10) Interactive Destructible Specials (Wall-Backed & 1:1 Player Scale!) ──
+    b.destructible_slots.append({"x": 636, "y": 114, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/kantine_soda_vending.png", "size": 64.0})
+    b.destructible_slots.append({"x": 2694, "y": 344, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/kantine_toxic_cauldron.png", "size": 54.0})
+    b.destructible_slots.append({"x": 1036, "y": 1044, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/kantine_soda_vending.png", "size": 64.0})
+    b.destructible_slots.append({"x": 2036, "y": 1044, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/kantine_toxic_cauldron.png", "size": 54.0})
 
     b.player_spawn = (1156, 616)
     res = b.export()

@@ -195,6 +195,8 @@ def build_06_fleshtek_hybrid_a() -> dict[str, Any]:
     bio_fluid_tank.save(RUNTIME_HYBRID_DIR / "lab_bio_tank.png", optimize=True)
     dna_kiosk.save(RUNTIME_HYBRID_DIR / "lab_dna_kiosk.png", optimize=True)
 
+    PROP_SCALE = 0.66  # 1:1 human scale vs playable characters (31x74 px = ~41 px/m)
+
     def place_prop(
         spr: Image.Image,
         cx_p: int,
@@ -204,11 +206,11 @@ def build_06_fleshtek_hybrid_a() -> dict[str, Any]:
         col_inset: tuple[float, float, float, float] = (0.10, 0.22, 0.10, 0.08),
         kind: str = "prop",
         flip_x: bool = False,
-        shadow_offset: tuple[int, int] = (3, 6),
+        shadow_offset: tuple[int, int] = (2, 4),
     ) -> tuple[int, int, int, int]:
         s = spr.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if flip_x else spr
-        nw = target_w
-        nh = max(8, int(round(s.height * (target_w / max(1, s.width)))))
+        nw = max(14, int(round(target_w * PROP_SCALE)))
+        nh = max(8, int(round(s.height * (nw / max(1, s.width)))))
         resized = s.resize((nw, nh), Image.Resampling.LANCZOS)
         x0 = cx_p - nw // 2
         y0 = cy_p - nh // 2
@@ -219,8 +221,8 @@ def build_06_fleshtek_hybrid_a() -> dict[str, Any]:
             il, it, ir, ib = col_inset
             rx = int(x0 + nw * il)
             ry = int(y0 + nh * it)
-            rw = max(18, int(nw * (1.0 - il - ir)))
-            rh = max(16, int(nh * (1.0 - it - ib)))
+            rw = max(14, int(nw * (1.0 - il - ir)))
+            rh = max(12, int(nh * (1.0 - it - ib)))
             b.low_prop_rects.append({"x": rx, "y": ry, "w": rw, "h": rh, "kind": kind})
         return (x0, y0, nw, nh)
 
@@ -228,10 +230,29 @@ def build_06_fleshtek_hybrid_a() -> dict[str, Any]:
         box = place_prop(cryo_chamber, cx_p, cy_p, target_w=target_w, col_inset=(0.12, 0.34, 0.12, 0.06), kind="cryo_chamber")
         b.add_animated_prop(
             box[0] + int(box[2] * 0.22), box[1] + int(box[3] * 0.32),
-            int(box[2] * 0.56), int(box[3] * 0.46),
+            max(12, int(box[2] * 0.56)), max(14, int(box[3] * 0.46)),
             "cryo_tank_hybrid", color=(72, 224, 236), speed=1.05,
         )
         return box
+
+    def place_eyeball_jar(cx_p: int, cy_p: int, color: tuple[int, int, int] = (78, 228, 224), speed: float = 1.25) -> tuple[int, int, int, int]:
+        ej = place_prop(eyeball_jar, cx_p, cy_p, target_w=64, col_inset=(0.14, 0.34, 0.14, 0.06), kind="eyeball_jar")
+        b.add_animated_prop(
+            ej[0] + int(ej[2] * 0.18), ej[1] + int(ej[3] * 0.24),
+            max(10, int(ej[2] * 0.64)), max(14, int(ej[3] * 0.48)),
+            "cooling_tank", color=color, speed=speed,
+        )
+        return ej
+
+    def place_microscope(cx_p: int, cy_p: int, flip_x: bool = False, c1: tuple[int, int, int] = (72, 232, 238), c2: tuple[int, int, int] = (82, 236, 146), speed: float = 1.45) -> tuple[int, int, int, int]:
+        md = place_prop(microscope_desk, cx_p, cy_p, target_w=166, col_inset=(0.06, 0.20, 0.06, 0.10), kind="microscope_desk", flip_x=flip_x)
+        u_led = 0.16 if flip_x else 0.68
+        b.add_animated_prop(
+            md[0] + int(md[2] * u_led), md[1] + int(md[3] * 0.28),
+            max(10, int(md[2] * 0.16)), max(8, int(md[3] * 0.14)),
+            "server_leds", color=c1, color2=c2, speed=speed,
+        )
+        return md
 
     def place_server(cx_p: int, cy_p: int, infected: bool = False, flip_x: bool = False) -> tuple[int, int, int, int]:
         spr = flesh_server if infected else lab_server
@@ -240,8 +261,8 @@ def build_06_fleshtek_hybrid_a() -> dict[str, Any]:
         col1 = (232, 68, 72) if infected else (64, 224, 236)
         col2 = (112, 232, 68) if infected else (244, 174, 58)
         b.add_animated_prop(
-            box[0] + int(box[2] * 0.36), box[1] + int(box[3] * 0.26),
-            max(12, int(box[2] * 0.36)), int(box[3] * 0.42),
+            box[0] + int(box[2] * 0.34), box[1] + int(box[3] * 0.26),
+            max(10, int(box[2] * 0.36)), max(14, int(box[3] * 0.42)),
             "server_rack_leds_hybrid", color=col1, color2=col2, speed=1.3 if infected else 1.1,
         )
         return box
@@ -249,70 +270,107 @@ def build_06_fleshtek_hybrid_a() -> dict[str, Any]:
     # ── 4) ROOM 1 · CENTRAL OBSERVATION CHAMBER ("AUGE IM TANK") ─────────────
     vat_box = place_prop(eyeball_vat_spr, cx, cy, target_w=246, col_inset=(0.10, 0.14, 0.10, 0.10), kind="eyeball_vat")
     # Animate live drifting eyeball & rising stasis bubbles cleanly over the top dome!
-    b.add_animated_prop(cx - 58, cy - 72, 116, 98, "eyeball_vat", color=(76, 238, 224), color2=(198, 52, 58), speed=1.35)
+    b.add_animated_prop(
+        vat_box[0] + int(vat_box[2] * 0.26), vat_box[1] + int(vat_box[3] * 0.18),
+        int(vat_box[2] * 0.48), int(vat_box[3] * 0.42),
+        "eyeball_vat", color=(76, 238, 224), color2=(198, 52, 58), speed=1.35,
+    )
 
-    place_prop(instrument_cart, 1326, 1326, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="instrument_cart")
-    place_prop(instrument_cart, 1746, 1746, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="instrument_cart", flip_x=True)
-    place_prop(caution_cone, 1330, 1744, target_w=34, collision=False, kind="caution_cone")
+    place_prop(instrument_cart, 1316, 1304, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="instrument_cart")
+    place_eyeball_jar(1756, 1304, speed=1.2)
+    place_eyeball_jar(1316, 1756, speed=1.32)
+    place_prop(instrument_cart, 1756, 1756, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="instrument_cart", flip_x=True)
+    place_prop(biohazard_bin, 1296, 1372, target_w=54, col_inset=(0.12, 0.30, 0.12, 0.06), kind="biohazard_bin")
+    place_prop(biohazard_bin, 1776, 1692, target_w=54, col_inset=(0.12, 0.30, 0.12, 0.06), kind="biohazard_bin")
+    place_prop(caution_cone, 1384, 1312, target_w=34, collision=False, kind="caution_cone")
+    place_prop(caution_cone, 1688, 1756, target_w=34, collision=False, kind="caution_cone")
 
     # ── 5) ROOM 2 · NW SURGERY & CENTRIFUGE WING (interior 172..1108) ────────
-    place_prop(specimen_fridge, 250, 248, target_w=72, col_inset=(0.10, 0.32, 0.10, 0.06), kind="specimen_fridge")
-    place_prop(surgery_tbl, 424, 384, target_w=172, col_inset=(0.08, 0.28, 0.08, 0.08), kind="surgery_table")
-    place_prop(instrument_cart, 272, 434, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="instrument_cart")
-    place_prop(centrifuge, 896, 316, target_w=92, col_inset=(0.10, 0.24, 0.10, 0.08), kind="centrifuge")
-    place_prop(biohazard_bin, 1024, 272, target_w=54, col_inset=(0.12, 0.30, 0.12, 0.06), kind="biohazard_bin")
+    place_prop(specimen_fridge, 232, 232, target_w=72, col_inset=(0.10, 0.32, 0.10, 0.06), kind="specimen_fridge")
+    place_prop(specimen_fridge, 304, 232, target_w=72, col_inset=(0.10, 0.32, 0.10, 0.06), kind="specimen_fridge", flip_x=True)
+    place_prop(surgery_tbl, 384, 380, target_w=172, col_inset=(0.08, 0.28, 0.08, 0.08), kind="surgery_table")
+    place_prop(instrument_cart, 252, 412, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="instrument_cart")
+    place_prop(surgery_tbl, 856, 392, target_w=172, col_inset=(0.08, 0.28, 0.08, 0.08), kind="surgery_table", flip_x=True)
+    place_prop(instrument_cart, 988, 412, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="instrument_cart", flip_x=True)
+    place_prop(centrifuge, 836, 240, target_w=92, col_inset=(0.10, 0.24, 0.10, 0.08), kind="centrifuge")
+    place_prop(centrifuge, 932, 240, target_w=92, col_inset=(0.10, 0.24, 0.10, 0.08), kind="centrifuge", flip_x=True)
+    place_prop(biohazard_bin, 1036, 240, target_w=54, col_inset=(0.12, 0.30, 0.12, 0.06), kind="biohazard_bin")
 
-    place_server(246, 964, infected=False)
-    place_cryo(372, 968, target_w=76)
-    md1 = place_prop(microscope_desk, 888, 932, target_w=166, col_inset=(0.06, 0.20, 0.06, 0.10), kind="microscope_desk")
-    b.add_animated_prop(md1[0] + int(md1[2] * 0.68), md1[1] + int(md1[3] * 0.28), 24, 14, "server_leds", color=(72, 232, 238), color2=(82, 236, 146), speed=1.4)
-    place_prop(caution_cone, 1028, 968, target_w=34, collision=False, kind="caution_cone")
+    place_server(228, 988, infected=False)
+    place_server(296, 988, infected=False, flip_x=True)
+    place_cryo(384, 988, target_w=76)
+    place_cryo(460, 988, target_w=76)
+    place_prop(robot_arm, 268, 824, target_w=92, col_inset=(0.14, 0.34, 0.14, 0.08), kind="robot_arm")
+    place_microscope(848, 964, flip_x=False, speed=1.4)
+    place_microscope(848, 824, flip_x=True, speed=1.55)
+    place_prop(biohazard_bin, 1028, 824, target_w=54, col_inset=(0.12, 0.30, 0.12, 0.06), kind="biohazard_bin")
+    place_prop(caution_cone, 1032, 988, target_w=34, collision=False, kind="caution_cone")
 
     # ── 6) ROOM 3 · NE CRYO STASIS & SPECIMEN VAULT (1964..2900, 172..1108) ──
-    place_cryo(2084, 272, target_w=78)
-    place_cryo(2204, 272, target_w=78)
-    place_prop(centrifuge, 2664, 296, target_w=92, col_inset=(0.10, 0.24, 0.10, 0.08), kind="centrifuge")
-    ej1 = place_prop(eyeball_jar, 2810, 276, target_w=64, col_inset=(0.14, 0.34, 0.14, 0.06), kind="eyeball_jar")
-    b.add_animated_prop(ej1[0] + 12, ej1[1] + 28, ej1[2] - 24, ej1[3] - 54, "cooling_tank", color=(78, 228, 224), speed=1.2)
+    for cx_c in (2036, 2116, 2196, 2276):
+        place_cryo(cx_c, 244, target_w=78)
+    place_prop(centrifuge, 2628, 244, target_w=92, col_inset=(0.10, 0.24, 0.10, 0.08), kind="centrifuge")
+    place_prop(centrifuge, 2724, 244, target_w=92, col_inset=(0.10, 0.24, 0.10, 0.08), kind="centrifuge", flip_x=True)
+    place_eyeball_jar(2824, 248, speed=1.2)
+    place_eyeball_jar(2824, 384, speed=1.32)
 
-    place_prop(robot_arm, 2746, 560, target_w=92, col_inset=(0.14, 0.34, 0.14, 0.08), kind="robot_arm")
-    place_prop(specimen_fridge, 2048, 946, target_w=72, col_inset=(0.10, 0.32, 0.10, 0.06), kind="specimen_fridge")
-    place_prop(surgery_tbl, 2234, 922, target_w=172, col_inset=(0.08, 0.28, 0.08, 0.08), kind="surgery_table", flip_x=True)
-    place_server(2684, 948, infected=False, flip_x=True)
-    ej2 = place_prop(eyeball_jar, 2816, 956, target_w=64, col_inset=(0.14, 0.34, 0.14, 0.06), kind="eyeball_jar")
-    b.add_animated_prop(ej2[0] + 12, ej2[1] + 28, ej2[2] - 24, ej2[3] - 54, "cooling_tank", color=(78, 228, 224), speed=1.35)
+    place_microscope(2180, 424, flip_x=False, speed=1.45)
+    place_prop(robot_arm, 2784, 560, target_w=92, col_inset=(0.14, 0.34, 0.14, 0.08), kind="robot_arm")
+    place_prop(robot_arm, 2064, 792, target_w=92, col_inset=(0.14, 0.34, 0.14, 0.08), kind="robot_arm", flip_x=True)
+
+    place_prop(specimen_fridge, 2028, 988, target_w=72, col_inset=(0.10, 0.32, 0.10, 0.06), kind="specimen_fridge")
+    place_prop(specimen_fridge, 2100, 988, target_w=72, col_inset=(0.10, 0.32, 0.10, 0.06), kind="specimen_fridge", flip_x=True)
+    place_prop(surgery_tbl, 2256, 956, target_w=172, col_inset=(0.08, 0.28, 0.08, 0.08), kind="surgery_table", flip_x=True)
+    place_prop(instrument_cart, 2380, 972, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="instrument_cart")
+    place_server(2656, 988, infected=False, flip_x=True)
+    place_server(2728, 988, infected=False)
+    place_eyeball_jar(2824, 988, speed=1.38)
+    place_prop(biohazard_bin, 2824, 836, target_w=54, col_inset=(0.12, 0.30, 0.12, 0.06), kind="biohazard_bin")
 
     # ── 7) ROOM 4 · SW BIO-ANALYSIS & OUTBREAK LAB (172..1108, 1964..2900) ───
-    place_prop(slime_whiteboard, 356, 2088, target_w=134, col_inset=(0.08, 0.28, 0.08, 0.08), kind="slime_whiteboard")
-    place_server(904, 2096, infected=True)
-    place_prop(biohazard_bin, 1024, 2096, target_w=54, col_inset=(0.12, 0.30, 0.12, 0.06), kind="biohazard_bin")
+    place_prop(slime_whiteboard, 296, 2048, target_w=134, col_inset=(0.08, 0.28, 0.08, 0.08), kind="slime_whiteboard")
+    place_prop(slime_whiteboard, 424, 2048, target_w=134, col_inset=(0.08, 0.28, 0.08, 0.08), kind="slime_whiteboard", flip_x=True)
+    place_server(832, 2056, infected=True)
+    place_server(916, 2056, infected=True, flip_x=True)
+    place_prop(biohazard_bin, 1024, 2056, target_w=54, col_inset=(0.12, 0.30, 0.12, 0.06), kind="biohazard_bin")
 
-    md2 = place_prop(microscope_desk, 384, 2328, target_w=166, col_inset=(0.06, 0.20, 0.06, 0.10), kind="microscope_desk", flip_x=True)
-    b.add_animated_prop(md2[0] + int(md2[2] * 0.16), md2[1] + int(md2[3] * 0.28), 24, 14, "server_leds", color=(112, 236, 78), color2=(236, 76, 64), speed=1.6)
-    place_prop(centrifuge, 924, 2356, target_w=92, col_inset=(0.10, 0.24, 0.10, 0.08), kind="centrifuge")
+    place_microscope(344, 2248, flip_x=True, c1=(112, 236, 78), c2=(236, 76, 64), speed=1.6)
+    place_prop(specimen_fridge, 224, 2248, target_w=72, col_inset=(0.10, 0.32, 0.10, 0.06), kind="specimen_fridge")
+    place_prop(centrifuge, 888, 2248, target_w=92, col_inset=(0.10, 0.24, 0.10, 0.08), kind="centrifuge")
+    place_prop(centrifuge, 984, 2248, target_w=92, col_inset=(0.10, 0.24, 0.10, 0.08), kind="centrifuge", flip_x=True)
 
-    place_prop(flesh_pod, 356, 2724, target_w=112, col_inset=(0.12, 0.26, 0.12, 0.08), kind="flesh_pod")
-    place_prop(instrument_cart, 888, 2752, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="instrument_cart", flip_x=True)
-    place_prop(robot_arm, 1012, 2736, target_w=92, col_inset=(0.14, 0.34, 0.14, 0.08), kind="robot_arm", flip_x=True)
+    place_prop(flesh_pod, 276, 2684, target_w=112, col_inset=(0.12, 0.26, 0.12, 0.08), kind="flesh_pod")
+    place_prop(flesh_pod, 392, 2784, target_w=112, col_inset=(0.12, 0.26, 0.12, 0.08), kind="flesh_pod", flip_x=True)
+    place_microscope(836, 2656, flip_x=False, c1=(112, 236, 78), c2=(236, 76, 64), speed=1.5)
+    place_prop(instrument_cart, 836, 2816, target_w=76, col_inset=(0.12, 0.24, 0.12, 0.08), kind="instrument_cart", flip_x=True)
+    place_prop(robot_arm, 984, 2804, target_w=92, col_inset=(0.14, 0.34, 0.14, 0.08), kind="robot_arm", flip_x=True)
+    place_prop(biohazard_bin, 236, 2820, target_w=54, col_inset=(0.12, 0.30, 0.12, 0.06), kind="biohazard_bin")
+    place_prop(caution_cone, 992, 2656, target_w=34, collision=False, kind="caution_cone")
 
     # ── 8) ROOM 5 · SE CONTAMINATION & DNA SERVER WING (1964..2900, 1964..2900)
-    place_server(2084, 2092, infected=True)
-    place_server(2216, 2092, infected=True, flip_x=True)
-    md3 = place_prop(microscope_desk, 2716, 2108, target_w=166, col_inset=(0.06, 0.20, 0.06, 0.10), kind="microscope_desk")
-    b.add_animated_prop(md3[0] + int(md3[2] * 0.68), md3[1] + int(md3[3] * 0.28), 24, 14, "server_leds", color=(72, 232, 238), color2=(238, 86, 68), speed=1.5)
+    for idx_s, sx in enumerate((2036, 2120, 2204, 2288)):
+        place_server(sx, 2056, infected=True, flip_x=(idx_s % 2 == 1))
+    place_microscope(2680, 2064, flip_x=False, c1=(72, 232, 238), c2=(238, 86, 68), speed=1.5)
+    place_prop(specimen_fridge, 2824, 2060, target_w=72, col_inset=(0.10, 0.32, 0.10, 0.06), kind="specimen_fridge")
 
-    place_prop(slime_whiteboard, 2744, 2340, target_w=132, col_inset=(0.08, 0.28, 0.08, 0.08), kind="slime_whiteboard", flip_x=True)
-    place_cryo(2088, 2736, target_w=78)
-    ej3 = place_prop(eyeball_jar, 2220, 2742, target_w=64, col_inset=(0.14, 0.34, 0.14, 0.06), kind="eyeball_jar")
-    b.add_animated_prop(ej3[0] + 12, ej3[1] + 28, ej3[2] - 24, ej3[3] - 54, "cooling_tank", color=(94, 232, 168), speed=1.25)
-    place_prop(flesh_pod, 2748, 2734, target_w=112, col_inset=(0.12, 0.26, 0.12, 0.08), kind="flesh_pod", flip_x=True)
-    place_prop(biohazard_bin, 2608, 2762, target_w=54, col_inset=(0.12, 0.30, 0.12, 0.06), kind="biohazard_bin")
+    place_prop(slime_whiteboard, 2756, 2248, target_w=132, col_inset=(0.08, 0.28, 0.08, 0.08), kind="slime_whiteboard", flip_x=True)
+    place_prop(centrifuge, 2088, 2248, target_w=92, col_inset=(0.10, 0.24, 0.10, 0.08), kind="centrifuge")
+    place_microscope(2248, 2248, flip_x=True, c1=(72, 232, 238), c2=(238, 86, 68), speed=1.6)
 
-    # ── 9) Interactive Destructible Specials (Wall-Backed & Klaus-Calibrated!) ─
-    b.destructible_slots.append({"x": 1280, "y": 1112, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/lab_bio_tank.png", "size": 90.0})
-    b.destructible_slots.append({"x": 1792, "y": 1962, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/lab_dna_kiosk.png", "size": 96.0})
-    b.destructible_slots.append({"x": 1792, "y": 1112, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/lab_dna_kiosk.png", "size": 96.0})
-    b.destructible_slots.append({"x": 1280, "y": 1962, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/lab_bio_tank.png", "size": 90.0})
+    place_cryo(2044, 2796, target_w=78)
+    place_cryo(2128, 2796, target_w=78)
+    place_eyeball_jar(2224, 2800, color=(94, 232, 168), speed=1.25)
+    place_eyeball_jar(2308, 2800, color=(94, 232, 168), speed=1.38)
+    place_prop(flesh_pod, 2784, 2792, target_w=112, col_inset=(0.12, 0.26, 0.12, 0.08), kind="flesh_pod", flip_x=True)
+    place_prop(flesh_pod, 2664, 2704, target_w=112, col_inset=(0.12, 0.26, 0.12, 0.08), kind="flesh_pod")
+    place_prop(biohazard_bin, 2608, 2816, target_w=54, col_inset=(0.12, 0.30, 0.12, 0.06), kind="biohazard_bin")
+    place_prop(biohazard_bin, 2044, 2652, target_w=54, col_inset=(0.12, 0.30, 0.12, 0.06), kind="biohazard_bin")
+
+    # ── 9) Interactive Destructible Specials (Wall-Backed & 1:1 Player Scale!) ─
+    b.destructible_slots.append({"x": 1280, "y": 1112, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/lab_bio_tank.png", "size": 56.0})
+    b.destructible_slots.append({"x": 1792, "y": 1962, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/lab_dna_kiosk.png", "size": 62.0})
+    b.destructible_slots.append({"x": 1792, "y": 1112, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/lab_dna_kiosk.png", "size": 62.0})
+    b.destructible_slots.append({"x": 1280, "y": 1962, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/lab_bio_tank.png", "size": 56.0})
 
     b.player_spawn = (1536, 980)
     res = b.export()

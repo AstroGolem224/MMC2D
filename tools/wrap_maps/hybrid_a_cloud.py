@@ -316,6 +316,8 @@ def build_09_cloud_hybrid_a() -> dict[str, Any]:
     packet_crate.save(RUNTIME_HYBRID_DIR / "cloud_circuit_cube.png", optimize=True)
     recycle_bin.save(RUNTIME_HYBRID_DIR / "cloud_gas_capsule.png", optimize=True)
 
+    PROP_SCALE = 0.70  # 1:1 human scale vs playable characters (31x74 px = ~41 px/m)
+
     def place_prop(
         spr: Image.Image,
         cx_p: int,
@@ -325,11 +327,11 @@ def build_09_cloud_hybrid_a() -> dict[str, Any]:
         col_inset: tuple[float, float, float, float] = (0.10, 0.24, 0.10, 0.08),
         kind: str = "prop",
         flip_x: bool = False,
-        shadow_offset: tuple[int, int] = (3, 6),
+        shadow_offset: tuple[int, int] = (2, 4),
     ) -> tuple[int, int, int, int]:
         s = spr.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if flip_x else spr
-        nw = target_w
-        nh = max(8, int(round(s.height * (target_w / max(1, s.width)))))
+        nw = max(14, int(round(target_w * PROP_SCALE)))
+        nh = max(8, int(round(s.height * (nw / max(1, s.width)))))
         resized = s.resize((nw, nh), Image.Resampling.LANCZOS)
         x0 = cx_p - nw // 2
         y0 = cy_p - nh // 2
@@ -340,19 +342,19 @@ def build_09_cloud_hybrid_a() -> dict[str, Any]:
             il, it, ir, ib = col_inset
             rx = int(x0 + nw * il)
             ry = int(y0 + nh * it)
-            rw = max(18, int(nw * (1.0 - il - ir)))
-            rh = max(16, int(nh * (1.0 - it - ib)))
+            rw = max(14, int(nw * (1.0 - il - ir)))
+            rh = max(12, int(nh * (1.0 - it - ib)))
             b.low_prop_rects.append({"x": rx, "y": ry, "w": rw, "h": rh, "kind": kind})
         return (x0, y0, nw, nh)
 
     def place_quantum_crystal(cx_p: int, cy_p: int, target_w: int = 166) -> None:
         box = place_prop(data_core, cx_p, cy_p, target_w=target_w, col_inset=(0.12, 0.50, 0.12, 0.06), kind="data_core")
         b.add_animated_prop(
-            box[0] - 12, box[1] + int(box[3] * 0.08),
-            box[2] + 24, int(box[3] * 0.62),
+            box[0] - 8, box[1] + int(box[3] * 0.08),
+            box[2] + 16, int(box[3] * 0.62),
             "holo_crystal_orbit", color=cyan_line, color2=magenta_line, speed=1.35,
         )
-        b.paint_light_pool(cx_p, cy_p + 20, int(target_w * 1.6), int(target_w * 1.4), cyan_line, peak_alpha=24)
+        b.paint_light_pool(cx_p, cy_p + 14, int(box[2] * 1.6), int(box[2] * 1.4), cyan_line, peak_alpha=24)
 
     def place_holo_cloud(cx_p: int, cy_p: int, target_w: int = 136, flip_x: bool = False) -> None:
         box = place_prop(data_cloud, cx_p, cy_p, target_w=target_w, col_inset=(0.12, 0.56, 0.12, 0.06), kind="data_cloud", flip_x=flip_x)
@@ -361,22 +363,22 @@ def build_09_cloud_hybrid_a() -> dict[str, Any]:
             int(box[2] * 0.72), int(box[3] * 0.44),
             "holo_cloud_lightning", color=cyan_line, color2=(180, 250, 255), speed=1.6,
         )
-        b.paint_light_pool(cx_p, cy_p + 24, int(target_w * 1.35), int(target_w * 1.1), cyan_line, peak_alpha=22)
+        b.paint_light_pool(cx_p, cy_p + 16, int(box[2] * 1.35), int(box[2] * 1.1), cyan_line, peak_alpha=22)
 
     def place_quarantine_pod(cx_p: int, cy_p: int, target_w: int = 86) -> None:
         box = place_prop(quarantine_pod, cx_p, cy_p, target_w=target_w, col_inset=(0.12, 0.42, 0.12, 0.06), kind="quarantine_pod")
         b.add_animated_prop(
             box[0] + int(box[2] * 0.16), box[1] + int(box[3] * 0.24),
-            int(box[2] * 0.68), int(box[3] * 0.48),
+            max(12, int(box[2] * 0.68)), max(14, int(box[3] * 0.48)),
             "crystal_pulse", color=magenta_line, speed=1.5,
         )
-        b.paint_light_pool(cx_p, cy_p + 12, int(target_w * 1.6), int(target_w * 1.4), magenta_line, peak_alpha=22)
+        b.paint_light_pool(cx_p, cy_p + 10, int(box[2] * 1.6), int(box[2] * 1.4), magenta_line, peak_alpha=22)
 
     def place_holo_server(cx_p: int, cy_p: int, target_w: int = 92, flip_x: bool = False) -> None:
         box = place_prop(server_rack_holo, cx_p, cy_p, target_w=target_w, col_inset=(0.10, 0.34, 0.10, 0.06), kind="server_rack_holo", flip_x=flip_x)
         b.add_animated_prop(
             box[0] + int(box[2] * 0.20), box[1] + int(box[3] * 0.26),
-            int(box[2] * 0.44), int(box[3] * 0.44),
+            max(10, int(box[2] * 0.44)), max(14, int(box[3] * 0.44)),
             "server_rack_leds_hybrid", color=cyan_line, color2=magenta_line, speed=1.6,
         )
 
@@ -384,7 +386,7 @@ def build_09_cloud_hybrid_a() -> dict[str, Any]:
         box = place_prop(admin_console, cx_p, cy_p, target_w=target_w, col_inset=(0.08, 0.34, 0.08, 0.08), kind="admin_console", flip_x=flip_x)
         b.add_animated_prop(
             box[0] + int(box[2] * 0.24), box[1] + int(box[3] * 0.12),
-            int(box[2] * 0.52), int(box[3] * 0.24),
+            max(14, int(box[2] * 0.52)), max(10, int(box[3] * 0.24)),
             "crash_chart", color=magenta_line, speed=1.7,
         )
 
@@ -392,67 +394,122 @@ def build_09_cloud_hybrid_a() -> dict[str, Any]:
         box = place_prop(firewall_pylon, cx_p, cy_p, target_w=target_w, col_inset=(0.18, 0.52, 0.18, 0.08), kind="firewall_pylon")
         b.add_animated_prop(
             box[0] + int(box[2] * 0.16), box[1] + 2,
-            int(box[2] * 0.68), int(box[3] * 0.28),
+            max(10, int(box[2] * 0.68)), max(10, int(box[3] * 0.28)),
             "beacon_404", color=magenta_line, speed=1.6,
         )
 
     # ── 4) CENTRAL MAINFRAME QUANTUM CRYSTAL PLAZA (1024..2048) ──────────────
     place_quantum_crystal(1536, 1528, target_w=172)
-    place_holo_cloud(1212, 1228, target_w=138, flip_x=False)
-    place_holo_cloud(1860, 1824, target_w=138, flip_x=True)
-    place_quarantine_pod(1864, 1232, target_w=88)
-    place_quarantine_pod(1208, 1824, target_w=88)
-    place_pylon(1344, 1148, target_w=54)
-    place_pylon(1728, 1920, target_w=54)
-    place_prop(data_shards, 1152, 1344, target_w=64, collision=False, kind="data_shards")
-    place_prop(data_shards, 1920, 1712, target_w=64, collision=False, kind="data_shards", flip_x=True)
+    place_holo_cloud(1204, 1208, target_w=138, flip_x=False)
+    place_holo_cloud(1824, 1808, target_w=138, flip_x=True)
+    place_quarantine_pod(1868, 1208, target_w=88)
+    place_quarantine_pod(1204, 1844, target_w=88)
+
+    place_holo_server(1124, 1296, target_w=92, flip_x=False)
+    place_holo_server(1964, 1712, target_w=92, flip_x=True)
+    place_prop(terminal_kiosk, 1748, 1216, target_w=78, col_inset=(0.12, 0.36, 0.12, 0.08), kind="terminal_kiosk")
+    place_prop(terminal_kiosk, 1324, 1844, target_w=78, col_inset=(0.12, 0.36, 0.12, 0.08), kind="terminal_kiosk", flip_x=True)
+
+    place_pylon(1328, 1132, target_w=54)
+    place_pylon(1744, 1132, target_w=54)
+    place_pylon(1328, 1940, target_w=54)
+    place_pylon(1720, 1952, target_w=54)
+
+    place_prop(data_shards, 1148, 1384, target_w=64, collision=False, kind="data_shards")
+    place_prop(data_shards, 1856, 1536, target_w=64, collision=False, kind="data_shards", flip_x=True)
+    place_prop(data_shards, 1372, 1268, target_w=60, collision=False, kind="data_shards", flip_x=True)
+    place_prop(data_shards, 1700, 1796, target_w=60, collision=False, kind="data_shards")
 
     # ── 5) ROOM 1 · NW HOLO-CLOUD & LIGHTNING LAB PAVILION (196..1020) ───────
-    place_holo_cloud(536, 596, target_w=136, flip_x=False)
-    place_holo_cloud(696, 596, target_w=118, flip_x=True)
-    place_admin_console(336, 312, target_w=154, flip_x=False)
-    place_holo_server(916, 308, target_w=92, flip_x=False)
-    place_prop(drive_cart, 312, 876, target_w=108, col_inset=(0.10, 0.34, 0.10, 0.08), kind="drive_cart")
-    place_prop(firewall_block, 844, 888, target_w=144, col_inset=(0.06, 0.36, 0.06, 0.08), kind="firewall_block")
-    place_pylon(768, 300, target_w=54)
-    place_prop(data_shards, 608, 728, target_w=64, collision=False, kind="data_shards")
+    place_holo_cloud(492, 588, target_w=136, flip_x=False)
+    place_holo_cloud(608, 536, target_w=118, flip_x=True)
+    place_holo_cloud(724, 588, target_w=136, flip_x=True)
+
+    place_admin_console(304, 288, target_w=154, flip_x=False)
+    place_admin_console(432, 288, target_w=154, flip_x=True)
+    place_pylon(696, 288, target_w=54)
+    place_holo_server(772, 288, target_w=92, flip_x=False)
+    place_holo_server(856, 288, target_w=92, flip_x=True)
+    place_holo_server(940, 288, target_w=92, flip_x=False)
+
+    place_prop(terminal_kiosk, 280, 764, target_w=78, col_inset=(0.12, 0.36, 0.12, 0.08), kind="terminal_kiosk")
+    place_prop(drive_cart, 288, 904, target_w=108, col_inset=(0.10, 0.34, 0.10, 0.08), kind="drive_cart")
+    place_prop(drive_cart, 396, 904, target_w=108, col_inset=(0.10, 0.34, 0.10, 0.08), kind="drive_cart", flip_x=True)
+    place_pylon(696, 904, target_w=54)
+    place_prop(firewall_block, 816, 944, target_w=144, col_inset=(0.06, 0.36, 0.06, 0.08), kind="firewall_block")
+    place_prop(firewall_block, 936, 944, target_w=144, col_inset=(0.06, 0.36, 0.06, 0.08), kind="firewall_block", flip_x=True)
+    place_prop(data_shards, 608, 720, target_w=64, collision=False, kind="data_shards")
+    place_prop(data_shards, 924, 764, target_w=60, collision=False, kind="data_shards", flip_x=True)
 
     # ── 6) ROOM 2 · NE MAGENTA FIREWALL & QUARANTINE VAULT (2052..2876, 196..1020)
-    place_quarantine_pod(2464, 600, target_w=98)
-    place_prop(firewall_block, 2248, 320, target_w=148, col_inset=(0.06, 0.36, 0.06, 0.08), kind="firewall_block")
-    place_holo_server(2768, 312, target_w=92, flip_x=True)
-    place_holo_server(2656, 312, target_w=92, flip_x=False)
-    place_prop(upload_pod, 2208, 872, target_w=84, col_inset=(0.12, 0.36, 0.12, 0.08), kind="upload_pod")
-    place_prop(terminal_kiosk, 2756, 872, target_w=78, col_inset=(0.12, 0.36, 0.12, 0.08), kind="terminal_kiosk")
-    place_pylon(2344, 876, target_w=54)
-    place_prop(data_shards, 2608, 608, target_w=64, collision=False, kind="data_shards")
+    place_quarantine_pod(2368, 592, target_w=92)
+    place_quarantine_pod(2464, 592, target_w=98)
+    place_quarantine_pod(2560, 592, target_w=92)
+
+    place_prop(firewall_block, 2180, 292, target_w=148, col_inset=(0.06, 0.36, 0.06, 0.08), kind="firewall_block")
+    place_prop(firewall_block, 2312, 292, target_w=148, col_inset=(0.06, 0.36, 0.06, 0.08), kind="firewall_block", flip_x=True)
+    place_holo_server(2580, 292, target_w=92, flip_x=False)
+    place_holo_server(2664, 292, target_w=92, flip_x=True)
+    place_holo_server(2748, 292, target_w=92, flip_x=False)
+    place_holo_server(2832, 292, target_w=92, flip_x=True)
+
+    place_prop(drive_cart, 2176, 764, target_w=108, col_inset=(0.10, 0.34, 0.10, 0.08), kind="drive_cart")
+    place_prop(upload_pod, 2172, 904, target_w=84, col_inset=(0.12, 0.36, 0.12, 0.08), kind="upload_pod")
+    place_prop(upload_pod, 2268, 904, target_w=84, col_inset=(0.12, 0.36, 0.12, 0.08), kind="upload_pod", flip_x=True)
+    place_pylon(2364, 904, target_w=54)
+    place_pylon(2624, 904, target_w=54)
+    place_prop(terminal_kiosk, 2728, 904, target_w=78, col_inset=(0.12, 0.36, 0.12, 0.08), kind="terminal_kiosk")
+    place_prop(terminal_kiosk, 2820, 904, target_w=78, col_inset=(0.12, 0.36, 0.12, 0.08), kind="terminal_kiosk", flip_x=True)
+    place_prop(data_shards, 2664, 596, target_w=64, collision=False, kind="data_shards")
+    place_prop(data_shards, 2268, 596, target_w=60, collision=False, kind="data_shards", flip_x=True)
 
     # ── 7) ROOM 3 · SW VIRTUAL LOUNGE & TERMINAL DECK (196..1020, 2052..2876) ─
-    place_holo_cloud(608, 2420, target_w=138, flip_x=False)
-    place_prop(binary_bench, 488, 2564, target_w=118, col_inset=(0.08, 0.30, 0.08, 0.08), kind="binary_bench")
-    place_prop(binary_bench, 728, 2564, target_w=118, col_inset=(0.08, 0.30, 0.08, 0.08), kind="binary_bench", flip_x=True)
-    place_prop(drive_cart, 312, 2192, target_w=108, col_inset=(0.10, 0.34, 0.10, 0.08), kind="drive_cart", flip_x=True)
-    place_prop(upload_pod, 896, 2196, target_w=84, col_inset=(0.12, 0.36, 0.12, 0.08), kind="upload_pod")
-    place_prop(terminal_kiosk, 304, 2736, target_w=78, col_inset=(0.12, 0.36, 0.12, 0.08), kind="terminal_kiosk", flip_x=True)
-    place_holo_server(904, 2732, target_w=92, flip_x=True)
-    place_pylon(416, 2736, target_w=54)
-    place_prop(data_shards, 608, 2648, target_w=62, collision=False, kind="data_shards")
+    place_holo_cloud(536, 2404, target_w=138, flip_x=False)
+    place_holo_cloud(680, 2404, target_w=138, flip_x=True)
+    place_prop(binary_bench, 444, 2556, target_w=118, col_inset=(0.08, 0.30, 0.08, 0.08), kind="binary_bench")
+    place_prop(binary_bench, 608, 2556, target_w=118, col_inset=(0.08, 0.30, 0.08, 0.08), kind="binary_bench", flip_x=True)
+    place_prop(binary_bench, 772, 2556, target_w=118, col_inset=(0.08, 0.30, 0.08, 0.08), kind="binary_bench")
+
+    place_prop(drive_cart, 288, 2172, target_w=108, col_inset=(0.10, 0.34, 0.10, 0.08), kind="drive_cart", flip_x=True)
+    place_prop(drive_cart, 396, 2172, target_w=108, col_inset=(0.10, 0.34, 0.10, 0.08), kind="drive_cart")
+    place_prop(upload_pod, 816, 2172, target_w=84, col_inset=(0.12, 0.36, 0.12, 0.08), kind="upload_pod")
+    place_prop(upload_pod, 912, 2172, target_w=84, col_inset=(0.12, 0.36, 0.12, 0.08), kind="upload_pod", flip_x=True)
+
+    place_prop(terminal_kiosk, 280, 2768, target_w=78, col_inset=(0.12, 0.36, 0.12, 0.08), kind="terminal_kiosk", flip_x=True)
+    place_prop(terminal_kiosk, 368, 2768, target_w=78, col_inset=(0.12, 0.36, 0.12, 0.08), kind="terminal_kiosk")
+    place_pylon(456, 2768, target_w=54)
+    place_pylon(676, 2768, target_w=54)
+    place_holo_server(764, 2768, target_w=92, flip_x=False)
+    place_holo_server(852, 2768, target_w=92, flip_x=True)
+    place_holo_server(940, 2768, target_w=92, flip_x=False)
+    place_prop(data_shards, 608, 2656, target_w=62, collision=False, kind="data_shards")
+    place_prop(data_shards, 288, 2324, target_w=60, collision=False, kind="data_shards", flip_x=True)
 
     # ── 8) ROOM 4 · SE MAINFRAME CLUSTER & UPLOAD HUB (2052..2876, 2052..2876)
     place_quantum_crystal(2464, 2456, target_w=146)
-    place_holo_server(2184, 2196, target_w=92, flip_x=False)
-    place_quarantine_pod(2768, 2200, target_w=88)
-    place_admin_console(2252, 2740, target_w=154, flip_x=True)
-    place_prop(drive_cart, 2768, 2740, target_w=108, col_inset=(0.10, 0.34, 0.10, 0.08), kind="drive_cart")
-    place_prop(firewall_block, 2716, 2368, target_w=138, col_inset=(0.06, 0.36, 0.06, 0.08), kind="firewall_block", flip_x=True)
-    place_prop(upload_pod, 2312, 2196, target_w=84, col_inset=(0.12, 0.36, 0.12, 0.08), kind="upload_pod")
-    place_prop(data_shards, 2608, 2748, target_w=64, collision=False, kind="data_shards", flip_x=True)
+    place_holo_server(2152, 2172, target_w=92, flip_x=False)
+    place_holo_server(2236, 2172, target_w=92, flip_x=True)
+    place_holo_server(2320, 2172, target_w=92, flip_x=False)
+    place_quarantine_pod(2720, 2176, target_w=88)
+    place_quarantine_pod(2812, 2176, target_w=88)
 
-    # ── 9) Interactive Destructible Specials (Packet Crate & Holo Recycle Bin!)
-    b.destructible_slots.append({"x": 1136, "y": 1448, "kind": "circuit_cube", "tex": f"{RES_HYBRID_PREFIX}/cloud_circuit_cube.png", "size": 78.0})
-    b.destructible_slots.append({"x": 1936, "y": 1448, "kind": "circuit_cube", "tex": f"{RES_HYBRID_PREFIX}/cloud_circuit_cube.png", "size": 78.0})
-    b.destructible_slots.append({"x": 1136, "y": 1624, "kind": "recycle_bin", "tex": f"{RES_HYBRID_PREFIX}/cloud_gas_capsule.png", "size": 74.0})
-    b.destructible_slots.append({"x": 1936, "y": 1624, "kind": "recycle_bin", "tex": f"{RES_HYBRID_PREFIX}/cloud_gas_capsule.png", "size": 74.0})
+    place_prop(firewall_block, 2176, 2348, target_w=138, col_inset=(0.06, 0.36, 0.06, 0.08), kind="firewall_block")
+    place_prop(firewall_block, 2752, 2348, target_w=138, col_inset=(0.06, 0.36, 0.06, 0.08), kind="firewall_block", flip_x=True)
+    place_prop(upload_pod, 2176, 2600, target_w=84, col_inset=(0.12, 0.36, 0.12, 0.08), kind="upload_pod")
+    place_prop(upload_pod, 2784, 2600, target_w=84, col_inset=(0.12, 0.36, 0.12, 0.08), kind="upload_pod", flip_x=True)
+
+    place_admin_console(2204, 2772, target_w=154, flip_x=True)
+    place_admin_console(2332, 2772, target_w=154, flip_x=False)
+    place_prop(drive_cart, 2700, 2772, target_w=108, col_inset=(0.10, 0.34, 0.10, 0.08), kind="drive_cart")
+    place_prop(drive_cart, 2808, 2772, target_w=108, col_inset=(0.10, 0.34, 0.10, 0.08), kind="drive_cart", flip_x=True)
+    place_prop(data_shards, 2600, 2776, target_w=64, collision=False, kind="data_shards", flip_x=True)
+    place_prop(data_shards, 2464, 2644, target_w=60, collision=False, kind="data_shards")
+
+    # ── 9) Interactive Destructible Specials (1:1 Player Scale!)
+    b.destructible_slots.append({"x": 1136, "y": 1448, "kind": "circuit_cube", "tex": f"{RES_HYBRID_PREFIX}/cloud_circuit_cube.png", "size": 52.0})
+    b.destructible_slots.append({"x": 1936, "y": 1448, "kind": "circuit_cube", "tex": f"{RES_HYBRID_PREFIX}/cloud_circuit_cube.png", "size": 52.0})
+    b.destructible_slots.append({"x": 1136, "y": 1624, "kind": "recycle_bin", "tex": f"{RES_HYBRID_PREFIX}/cloud_gas_capsule.png", "size": 50.0})
+    b.destructible_slots.append({"x": 1936, "y": 1624, "kind": "recycle_bin", "tex": f"{RES_HYBRID_PREFIX}/cloud_gas_capsule.png", "size": 50.0})
 
     b.player_spawn = (1536, 1240)
     res = b.export()

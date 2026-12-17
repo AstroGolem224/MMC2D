@@ -757,6 +757,8 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
     water_cooler.save(RUNTIME_HYBRID_DIR / "hybrid_water_cooler.png", optimize=True)
     vending_machine.save(RUNTIME_HYBRID_DIR / "hybrid_vending_machine.png", optimize=True)
 
+    PROP_SCALE = 0.68  # Calibrated 1:1 to playable character height (~74px = 1.80m -> ~41px/m)
+
     def place_prop(
         spr: Image.Image,
         cx: int,
@@ -766,12 +768,12 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
         col_inset: tuple[float, float, float, float] = (0.12, 0.22, 0.12, 0.08),
         kind: str = "prop",
         flip_x: bool = False,
-        shadow_offset: tuple[int, int] = (3, 6),
+        shadow_offset: tuple[int, int] = (2, 4),
     ) -> tuple[int, int, int, int]:
-        """Places a Klaus-calibrated Hybrid-A sprite with grounded 2-layer AO shadow."""
+        """Places a 1:1 human-calibrated Hybrid-A sprite with grounded 2-layer AO shadow."""
         s = spr.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if flip_x else spr
-        nw = target_w
-        nh = max(8, int(round(s.height * (target_w / max(1, s.width)))))
+        nw = max(14, int(round(target_w * PROP_SCALE)))
+        nh = max(8, int(round(s.height * (nw / max(1, s.width)))))
         resized = s.resize((nw, nh), Image.Resampling.LANCZOS)
         x0 = cx - nw // 2
         y0 = cy - nh // 2
@@ -782,31 +784,31 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
             il, it, ir, ib = col_inset
             rx = int(x0 + nw * il)
             ry = int(y0 + nh * it)
-            rw = max(18, int(nw * (1.0 - il - ir)))
-            rh = max(16, int(nh * (1.0 - it - ib)))
+            rw = max(14, int(nw * (1.0 - il - ir)))
+            rh = max(12, int(nh * (1.0 - it - ib)))
             b.low_prop_rects.append({"x": rx, "y": ry, "w": rw, "h": rh, "kind": kind})
         return (x0, y0, nw, nh)
 
     def place_swaying_plant(cx: int, cy: int, variant: int = 1, target_w: int = 114) -> None:
         """Bakes grounded AO shadow + collision, and registers shader-animated swaying planter."""
         spr = planter_1 if variant == 1 else planter_2
-        nw = target_w
-        nh = max(16, int(round(spr.height * (target_w / max(1, spr.width)))))
+        nw = max(24, int(round(target_w * PROP_SCALE)))
+        nh = max(16, int(round(spr.height * (nw / max(1, spr.width)))))
         resized = spr.resize((nw, nh), Image.Resampling.LANCZOS)
         x0 = cx - nw // 2
         y0 = cy - nh // 2
-        ao, px_pad, py_pad = make_contact_ao_shadow(resized, offset=(3, 5), soft_alpha=0.38, tight_alpha=0.44)
+        ao, px_pad, py_pad = make_contact_ao_shadow(resized, offset=(2, 4), soft_alpha=0.38, tight_alpha=0.44)
         b._alpha_composite_wrapped(b.shadow_img, ao, x0 - px_pad, y0 - py_pad)
         box_y = int(y0 + nh * 0.56)
-        box_h = max(20, int(nh * 0.42))
-        b.low_prop_rects.append({"x": x0 + 6, "y": box_y, "w": nw - 12, "h": box_h, "kind": "planter"})
+        box_h = max(16, int(nh * 0.42))
+        b.low_prop_rects.append({"x": x0 + 4, "y": box_y, "w": nw - 8, "h": box_h, "kind": "planter"})
         b.swaying_plants.append({
             "x": x0, "y": y0, "w": nw, "h": nh,
             "tex": f"{RES_HYBRID_PREFIX}/planter_sway_{variant}.png",
             "anchor_y": 0.62 if variant == 1 else 0.65,
             "phase": round(rng.uniform(0.0, math.tau), 3),
             "speed": round(rng.uniform(1.25, 1.65), 3),
-            "amp": round(rng.uniform(3.2, 4.2), 2),
+            "amp": round(rng.uniform(2.6, 3.4), 2),
         })
 
     def add_screen_anim(
@@ -821,8 +823,8 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
         x0, y0, nw, nh = box
         ax = int(round(x0 + nw * u0))
         ay = int(round(y0 + nh * v0))
-        aw = max(7, int(round(nw * (u1 - u0))))
-        ah = max(7, int(round(nh * (v1 - v0))))
+        aw = max(6, int(round(nw * (u1 - u0))))
+        ah = max(6, int(round(nh * (v1 - v0))))
         b.add_animated_prop(ax, ay, aw, ah, kind, color=color, color2=color2, speed=speed, extra=extra)
 
     def add_screen_quad(
@@ -848,12 +850,14 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
 
     def draw_wall_outlet(ox: int, oy: int) -> None:
         od = ImageDraw.Draw(b.decal_img)
-        od.rectangle([ox - 6, oy - 6, ox + 6, oy + 6], fill=(78, 86, 94, 245), outline=(22, 26, 33, 255), width=2)
-        od.rectangle([ox - 3, oy - 3, ox + 3, oy + 3], fill=(42, 48, 56, 255))
+        od.rectangle([ox - 5, oy - 5, ox + 5, oy + 5], fill=(78, 86, 94, 245), outline=(22, 26, 33, 255), width=2)
+        od.rectangle([ox - 2, oy - 2, ox + 2, oy + 2], fill=(42, 48, 56, 255))
 
-    def place_cubicle(cx: int, cy: int, is_a: bool) -> tuple[int, int, int, int]:
+    def place_cubicle(cx: int, cy: int, is_a: bool, add_crt: bool = True) -> tuple[int, int, int, int]:
         spr = cub_a if is_a else cub_b
         box = place_prop(spr, cx, cy, target_w=252, col_inset=(0.14, 0.14, 0.14, 0.12), kind="cubicle_island")
+        if not add_crt:
+            return box
         if is_a:
             add_screen_quad(
                 box,
@@ -887,8 +891,10 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
             )
         return box
 
-    def place_2seat_desk(cx: int, cy: int) -> tuple[int, int, int, int]:
+    def place_2seat_desk(cx: int, cy: int, add_crt: bool = True) -> tuple[int, int, int, int]:
         box = place_prop(desk_2seat, cx, cy, target_w=204, col_inset=(0.06, 0.14, 0.06, 0.10), kind="desk_row")
+        if not add_crt:
+            return box
         add_screen_quad(
             box,
             ((0.1814, 0.1709), (0.2745, 0.1709), (0.2745, 0.2821), (0.1814, 0.2821)),
@@ -905,8 +911,10 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
         )
         return box
 
-    def place_manager_desk(cx: int, cy: int, flip_x: bool = False) -> tuple[int, int, int, int]:
+    def place_manager_desk(cx: int, cy: int, flip_x: bool = False, add_crt: bool = True) -> tuple[int, int, int, int]:
         box = place_prop(manager_desk, cx, cy, target_w=152, col_inset=(0.08, 0.18, 0.08, 0.10), kind="manager_desk", flip_x=flip_x)
+        if not add_crt:
+            return box
         if not flip_x:
             add_screen_quad(
                 box,
@@ -938,43 +946,55 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
     draw_wall_outlet(1290, 980)
     draw_taped_cable_run(b.decal_img, [(1288, 980), (1168, 980), (1080, 980)], 2, (0, 1))
 
-    # NW-Top-Left: Cohesive Manager/Supervisor Corner (desk directly in front of bookcase/cabinets, lamp on right clear of cable, coat rack by N doorway!)
-    place_prop(bookshelf, 386, 286, target_w=64, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
-    place_prop(filing_double, 464, 294, target_w=72, col_inset=(0.06, 0.28, 0.06, 0.04), kind="filing_cabinet")
-    place_prop(coat_rack, 586, 290, target_w=34, collision=False, kind="coat_rack")  # Right beside N entrance!
-    place_manager_desk(442, 428)
-    place_prop(floor_lamp, 536, 420, target_w=24, collision=False, kind="floor_lamp")  # Cleanly on right side, zero cable overlap!
-    place_prop(trash_bin, 346, 462, target_w=22, collision=False, kind="trash_bin")
+    # NW-Top-Left: Cohesive Manager/Supervisor Corner + Extra File Row
+    place_prop(bookshelf, 360, 272, target_w=64, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
+    place_prop(filing_double, 424, 276, target_w=72, col_inset=(0.06, 0.28, 0.06, 0.04), kind="filing_cabinet")
+    place_prop(bookshelf, 488, 272, target_w=64, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
+    place_prop(coat_rack, 586, 274, target_w=34, collision=False, kind="coat_rack")
+    place_manager_desk(442, 412)
+    place_prop(floor_lamp, 514, 404, target_w=24, collision=False, kind="floor_lamp")
+    place_prop(trash_bin, 364, 440, target_w=22, collision=False, kind="trash_bin")
+    # Extra mid-left workstation row (above west door!)
+    place_2seat_desk(452, 560, add_crt=False)
+    place_prop(trash_bin, 356, 580, target_w=22, collision=False, kind="trash_bin")
+    place_prop(shredder, 548, 562, target_w=38, col_inset=(0.12, 0.30, 0.12, 0.06), kind="shredder")
 
-    # NW-Top-Right: Two aligned 2-Seat Linear Desk Bays + Whiteboard & Water Cooler on North wall
-    place_2seat_desk(992, 444)
-    place_2seat_desk(992, 608)
-    place_prop(trash_bin, 872, 474, target_w=22, collision=False, kind="trash_bin")
-    place_prop(trash_bin, 1110, 638, target_w=22, collision=False, kind="trash_bin")
-    place_prop(whiteboard, 992, 286, target_w=114, col_inset=(0.08, 0.42, 0.08, 0.06), kind="whiteboard")
-    wc_nw = place_prop(water_cooler, 1106, 286, target_w=38, col_inset=(0.14, 0.45, 0.14, 0.05), kind="water_cooler")
+    # NW-Top-Right: Three aligned 2-Seat Linear Desk Bays + Whiteboard, Bookshelf & Water Cooler
+    place_2seat_desk(992, 416)
+    place_2seat_desk(992, 548)
+    place_2seat_desk(992, 680, add_crt=False)
+    place_prop(trash_bin, 898, 438, target_w=22, collision=False, kind="trash_bin")
+    place_prop(trash_bin, 1086, 570, target_w=22, collision=False, kind="trash_bin")
+    place_prop(trash_bin, 898, 700, target_w=22, collision=False, kind="trash_bin")
+    place_prop(whiteboard, 992, 272, target_w=114, col_inset=(0.08, 0.42, 0.08, 0.06), kind="whiteboard")
+    place_prop(filing_double, 1082, 276, target_w=72, col_inset=(0.06, 0.28, 0.06, 0.04), kind="filing_cabinet")
+    wc_nw = place_prop(water_cooler, 1148, 274, target_w=38, col_inset=(0.14, 0.45, 0.14, 0.05), kind="water_cooler")
     add_screen_anim(wc_nw, 0.1316, 0.0667, 0.5789, 0.3556, "water_cooler_bubbles", (110, 210, 245), speed=1.0)
 
-    # NW-West Storage Niche (cleanly BELOW west doorway y=632..904, never blocking the doorway!)
-    place_prop(supply_locker, 280, 1118, target_w=56, col_inset=(0.08, 0.34, 0.08, 0.04), kind="supply_locker")
-    place_prop(archive_boxes, 332, 1146, target_w=34, collision=False, kind="archive_boxes")
+    # NW-West Storage Niche + South-Center Auxiliary Desk
+    place_prop(supply_locker, 272, 1086, target_w=56, col_inset=(0.08, 0.34, 0.08, 0.04), kind="supply_locker")
+    place_prop(supply_locker, 272, 1152, target_w=56, col_inset=(0.08, 0.34, 0.08, 0.04), kind="supply_locker")
+    place_prop(archive_boxes, 320, 1168, target_w=34, collision=False, kind="archive_boxes")
+    place_prop(mail_cart, 728, 868, target_w=58, col_inset=(0.12, 0.28, 0.12, 0.06), kind="mail_cart")
 
-    # NW-South: Two calibrated 4-Seat L-Cubicle Islands (B = smoking CRT, A = MeatCorp!)
+    # NW-South: Three calibrated 4-Seat L-Cubicle Islands (keep (960, 980) wayfinding anchor!)
     place_cubicle(492, 976, is_a=False)
-    place_cubicle(960, 980, is_a=True)  # Exact wayfinding detour anchor around (960, 980)!
+    place_cubicle(960, 980, is_a=True)   # Exact wayfinding detour anchor around (960, 980)!
+    place_2seat_desk(492, 1164, add_crt=False)
+    place_2seat_desk(1004, 1172, add_crt=False)
+    place_prop(filing_double, 1144, 1176, target_w=72, col_inset=(0.06, 0.28, 0.06, 0.04), kind="filing_cabinet")
 
     # NW Corner Swaying Planters (SE corner covers (1244, 1258) for wayfinding invariant!)
-    place_swaying_plant(298, 258, variant=2, target_w=108)
-    place_swaying_plant(1234, 258, variant=1, target_w=108)
-    place_swaying_plant(310, 1250, variant=1, target_w=116)
-    place_swaying_plant(1234, 1250, variant=2, target_w=116)
+    place_swaying_plant(284, 256, variant=2, target_w=108)
+    place_swaying_plant(1248, 256, variant=1, target_w=108)
+    place_swaying_plant(292, 1254, variant=1, target_w=116)
+    place_swaying_plant(1244, 1252, variant=2, target_w=116)
 
     # ── 6) B · NE QUADRANT — Executive Conference & Lounge Suite ─────────────
-    # Conference power cable plugs cleanly into SOLID East wall ABOVE East doorway (y=568 < door start y=632!)
     draw_wall_outlet(2826, 568)
     draw_taped_cable_run(b.decal_img, [(2824, 568), (2636, 568), (2446, 568)], 2, (0, 1))
 
-    # Calibrated Executive Conference Table (355x192 -> chairs 41x50px, positioned in clear sightline of Whiteboard & clear of E/W door corridor!)
+    # Calibrated Executive Conference Table + Side Presentation Easel & Refreshment Credenza
     conf_box = place_prop(conf_tbl, 2276, 568, target_w=355, col_inset=(0.12, 0.18, 0.12, 0.12), kind="conference_table")
     add_screen_quad(
         conf_box,
@@ -983,32 +1003,43 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
         (82, 216, 236),
         speed=1.1,
     )
+    place_prop(coffee_bar, 2756, 464, target_w=136, col_inset=(0.06, 0.28, 0.06, 0.06), kind="coffee_bar", flip_x=True)
+    place_prop(bistro_tbl_spr := cafe_table, 1984, 564, target_w=148, col_inset=(0.16, 0.18, 0.16, 0.14), kind="bistro_table")
+    place_prop(trash_bin, 2676, 480, target_w=22, collision=False, kind="trash_bin")
 
-    # North Executive Wall: KPI Whiteboard facing table + Bookshelf + Double Filing Cabinet + Water Cooler
-    place_prop(whiteboard, 2066, 286, target_w=114, col_inset=(0.08, 0.42, 0.08, 0.06), kind="whiteboard")
-    place_prop(bookshelf, 2504, 290, target_w=64, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
-    place_prop(filing_double, 2580, 294, target_w=72, col_inset=(0.06, 0.28, 0.06, 0.04), kind="filing_cabinet")
-    wc_ne = place_prop(water_cooler, 2648, 288, target_w=38, col_inset=(0.14, 0.45, 0.14, 0.05), kind="water_cooler")
+    # North Executive Wall: KPI Whiteboards + Bookshelves + Filing Cabinets + Water Cooler
+    place_prop(whiteboard, 2046, 272, target_w=114, col_inset=(0.08, 0.42, 0.08, 0.06), kind="whiteboard")
+    place_prop(whiteboard, 2152, 272, target_w=114, col_inset=(0.08, 0.42, 0.08, 0.06), kind="whiteboard")
+    place_prop(bookshelf, 2480, 274, target_w=64, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
+    place_prop(bookshelf, 2536, 274, target_w=64, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
+    place_prop(filing_double, 2598, 278, target_w=72, col_inset=(0.06, 0.28, 0.06, 0.04), kind="filing_cabinet")
+    wc_ne = place_prop(water_cooler, 2662, 274, target_w=38, col_inset=(0.14, 0.45, 0.14, 0.05), kind="water_cooler")
     add_screen_anim(wc_ne, 0.1316, 0.0667, 0.5789, 0.3556, "water_cooler_bubbles", (110, 210, 245), speed=1.05)
 
-    # SW Executive Lounge Nook + Coat Rack right beside South entrance door!
-    place_prop(lounge_sofa, 1988, 1118, target_w=168, col_inset=(0.08, 0.18, 0.08, 0.10), kind="lounge_sofa")
-    place_prop(floor_lamp, 1878, 1108, target_w=24, collision=False, kind="floor_lamp")
-    place_prop(coat_rack, 2124, 1236, target_w=34, collision=False, kind="coat_rack")  # Right beside S conference door!
+    # SW Executive Lounge Nook (Dual Sofas + Bistro Coffee Table + Lamps + Coat Rack!)
+    place_prop(lounge_sofa, 1968, 1020, target_w=168, col_inset=(0.08, 0.18, 0.08, 0.10), kind="lounge_sofa")
+    place_prop(lounge_sofa, 1968, 1172, target_w=168, col_inset=(0.08, 0.18, 0.08, 0.10), kind="lounge_sofa", flip_x=True)
+    place_prop(cafe_table, 2124, 1096, target_w=148, col_inset=(0.16, 0.18, 0.16, 0.14), kind="bistro_table")
+    place_prop(floor_lamp, 1880, 1012, target_w=24, collision=False, kind="floor_lamp")
+    place_prop(floor_lamp, 1880, 1164, target_w=24, collision=False, kind="floor_lamp")
+    place_prop(coat_rack, 2144, 1244, target_w=34, collision=False, kind="coat_rack")
 
-    # SE Executive Corner Workstation + Bookshelf + Trash Bin
-    place_manager_desk(2606, 1116, flip_x=True)
-    place_prop(bookshelf, 2736, 1096, target_w=64, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
-    place_prop(trash_bin, 2514, 1148, target_w=22, collision=False, kind="trash_bin")
+    # SE Executive Corner Workstations + Library Wall + Trash Bins
+    place_manager_desk(2606, 1016, flip_x=True, add_crt=False)
+    place_manager_desk(2606, 1148, flip_x=True)
+    place_prop(bookshelf, 2748, 1004, target_w=64, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
+    place_prop(bookshelf, 2748, 1108, target_w=64, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
+    place_prop(filing_double, 2748, 1184, target_w=72, col_inset=(0.06, 0.28, 0.06, 0.04), kind="filing_cabinet")
+    place_prop(trash_bin, 2530, 1170, target_w=22, collision=False, kind="trash_bin")
+    place_prop(shredder, 2504, 1024, target_w=38, col_inset=(0.12, 0.30, 0.12, 0.06), kind="shredder")
 
-    # NE Corner Swaying Planters
-    place_swaying_plant(1842, 258, variant=1, target_w=110)
-    place_swaying_plant(2766, 258, variant=2, target_w=110)
-    place_swaying_plant(1842, 1250, variant=2, target_w=116)
-    place_swaying_plant(2766, 1250, variant=1, target_w=116)
+    # NE Corner & Mid Swaying Planters
+    place_swaying_plant(1824, 256, variant=1, target_w=110)
+    place_swaying_plant(2784, 256, variant=2, target_w=110)
+    place_swaying_plant(1824, 1254, variant=2, target_w=116)
+    place_swaying_plant(2784, 1254, variant=1, target_w=116)
 
-    # ── 7) D · SW QUADRANT — Print, Mailroom & Archive Wing (Logical Flow!) ──
-    # Copiers sit cleanly near west wall with short tidy cables (zero tripping hazards!)
+    # ── 7) D · SW QUADRANT — Print, Mailroom & Archive Wing (Dense Logical Flow!) ─
     draw_wall_outlet(246, 2070)
     draw_taped_cable_run(b.decal_img, [(248, 2070), (288, 2070), (314, 2074)], 2, (0,))
     draw_wall_outlet(246, 2544)
@@ -1016,76 +1047,85 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
     draw_wall_outlet(1290, 2110)
     draw_taped_cable_run(b.decal_img, [(1288, 2110), (1186, 2110), (1114, 2114)], 2, (0, 1))
 
-    # North Archive Library Wall + Coat Rack logically beside N doorway!
-    place_prop(bookshelf, 316, 1826, target_w=64, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
-    place_prop(filing_double, 392, 1832, target_w=72, col_inset=(0.06, 0.28, 0.06, 0.04), kind="filing_cabinet")
-    place_prop(supply_locker, 466, 1826, target_w=56, col_inset=(0.08, 0.34, 0.08, 0.04), kind="supply_locker")
-    place_prop(archive_boxes, 520, 1852, target_w=34, collision=False, kind="archive_boxes")
-    place_prop(coat_rack, 588, 1830, target_w=34, collision=False, kind="coat_rack")  # Right beside N door!
+    # North Archive Library Wall (dense shelving + lockers + coat rack by N door!)
+    place_prop(bookshelf, 292, 1814, target_w=64, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
+    place_prop(bookshelf, 348, 1814, target_w=64, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
+    place_prop(filing_double, 410, 1818, target_w=72, col_inset=(0.06, 0.28, 0.06, 0.04), kind="filing_cabinet")
+    place_prop(supply_locker, 468, 1814, target_w=56, col_inset=(0.08, 0.34, 0.08, 0.04), kind="supply_locker")
+    place_prop(supply_locker, 514, 1814, target_w=56, col_inset=(0.08, 0.34, 0.08, 0.04), kind="supply_locker")
+    place_prop(archive_boxes, 556, 1834, target_w=34, collision=False, kind="archive_boxes")
+    place_prop(coat_rack, 596, 1816, target_w=34, collision=False, kind="coat_rack")
 
-    place_prop(filing_double, 956, 1832, target_w=72, col_inset=(0.06, 0.28, 0.06, 0.04), kind="filing_cabinet")
-    place_prop(bookshelf, 1032, 1826, target_w=64, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
-    place_prop(bookshelf, 1104, 1826, target_w=64, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
-    place_prop(filing_double, 1180, 1832, target_w=72, col_inset=(0.06, 0.28, 0.06, 0.04), kind="filing_cabinet")
+    for fx_a, is_bk in [(948, False), (1006, True), (1062, True), (1120, False), (1180, True), (1236, False)]:
+        if is_bk:
+            place_prop(bookshelf, fx_a, 1814, target_w=64, col_inset=(0.06, 0.34, 0.06, 0.04), kind="bookshelf")
+        else:
+            place_prop(filing_double, fx_a, 1818, target_w=72, col_inset=(0.06, 0.28, 0.06, 0.04), kind="filing_cabinet")
 
-    # West Print & Copy Bay (Copiers tucked near wall + Shredder/Bin & Sorting Table directly alongside!)
-    cop1 = place_prop(copier, 356, 2076, target_w=104, col_inset=(0.14, 0.22, 0.14, 0.06), kind="copier")
+    # West Print & Copy Bay (3 Copiers + Shredders + Mail Carts + Archive Sorting Tables!)
+    cop1 = place_prop(copier, 326, 2064, target_w=104, col_inset=(0.14, 0.22, 0.14, 0.06), kind="copier")
     add_screen_anim(cop1, 0.43, 0.31, 0.58, 0.38, "copier_scanner", (74, 232, 168), (242, 174, 62), speed=1.15)
-    place_prop(shredder, 434, 2092, target_w=38, col_inset=(0.12, 0.30, 0.12, 0.06), kind="shredder")
-    place_prop(trash_bin, 474, 2108, target_w=22, collision=False, kind="trash_bin")
-    place_prop(mail_cart, 524, 2094, target_w=58, col_inset=(0.12, 0.28, 0.12, 0.06), kind="mail_cart")
+    place_prop(shredder, 392, 2074, target_w=38, col_inset=(0.12, 0.30, 0.12, 0.06), kind="shredder")
+    place_prop(trash_bin, 424, 2088, target_w=22, collision=False, kind="trash_bin")
+    place_prop(archive_table, 512, 2070, target_w=136, col_inset=(0.08, 0.24, 0.08, 0.06), kind="archive_table")
+    place_prop(mail_cart, 608, 2076, target_w=58, col_inset=(0.12, 0.28, 0.12, 0.06), kind="mail_cart")
 
-    cop2 = place_prop(copier, 356, 2548, target_w=104, col_inset=(0.14, 0.22, 0.14, 0.06), kind="copier")
+    cop2 = place_prop(copier, 326, 2536, target_w=104, col_inset=(0.14, 0.22, 0.14, 0.06), kind="copier")
     add_screen_anim(cop2, 0.43, 0.31, 0.58, 0.38, "copier_scanner", (74, 232, 168), (242, 174, 62), speed=1.05)
-    place_prop(archive_table, 504, 2554, target_w=136, col_inset=(0.08, 0.24, 0.08, 0.06), kind="archive_table")
-    place_prop(archive_boxes, 594, 2568, target_w=34, collision=False, kind="archive_boxes")
+    place_prop(archive_table, 456, 2544, target_w=136, col_inset=(0.08, 0.24, 0.08, 0.06), kind="archive_table")
+    place_prop(archive_boxes, 536, 2556, target_w=34, collision=False, kind="archive_boxes")
+    cop3 = place_prop(copier, 326, 2672, target_w=104, col_inset=(0.14, 0.22, 0.14, 0.06), kind="copier")
+    add_screen_anim(cop3, 0.43, 0.31, 0.58, 0.38, "copier_scanner", (74, 232, 168), (242, 174, 62), speed=1.2)
+    place_prop(shredder, 396, 2682, target_w=38, col_inset=(0.12, 0.30, 0.12, 0.06), kind="shredder")
+    place_prop(archive_table, 512, 2680, target_w=136, col_inset=(0.08, 0.24, 0.08, 0.06), kind="archive_table", flip_x=True)
 
-    # East Mailroom & Archive Workstations + Water Cooler near E entrance
-    place_2seat_desk(1016, 2114)
-    place_prop(trash_bin, 896, 2144, target_w=22, collision=False, kind="trash_bin")
-    place_prop(archive_table, 876, 2376, target_w=136, col_inset=(0.08, 0.24, 0.08, 0.06), kind="archive_table", flip_x=True)
-    place_prop(mail_cart, 994, 2384, target_w=58, col_inset=(0.12, 0.28, 0.12, 0.06), kind="mail_cart")
-    wc_sw = place_prop(water_cooler, 1252, 2496, target_w=38, col_inset=(0.14, 0.45, 0.14, 0.05), kind="water_cooler")
+    # East Mailroom & Archive Workstations + Extra Sorting Rows + Water Cooler near E entrance
+    place_2seat_desk(1016, 2088)
+    place_2seat_desk(1016, 2224, add_crt=False)
+    place_prop(trash_bin, 924, 2112, target_w=22, collision=False, kind="trash_bin")
+    place_prop(archive_table, 896, 2380, target_w=136, col_inset=(0.08, 0.24, 0.08, 0.06), kind="archive_table", flip_x=True)
+    place_prop(mail_cart, 988, 2388, target_w=58, col_inset=(0.12, 0.28, 0.12, 0.06), kind="mail_cart")
+    place_prop(archive_boxes, 1044, 2402, target_w=34, collision=False, kind="archive_boxes")
+    wc_sw = place_prop(water_cooler, 1260, 2496, target_w=38, col_inset=(0.14, 0.45, 0.14, 0.05), kind="water_cooler")
     add_screen_anim(wc_sw, 0.1316, 0.0667, 0.5789, 0.3556, "water_cooler_bubbles", (110, 210, 245), speed=0.95)
     place_manager_desk(1038, 2652)
-    place_prop(floor_lamp, 1148, 2636, target_w=24, collision=False, kind="floor_lamp")  # Clean corner beside desk!
+    place_prop(floor_lamp, 1116, 2642, target_w=24, collision=False, kind="floor_lamp")
+    place_prop(filing_double, 1188, 2656, target_w=72, col_inset=(0.06, 0.28, 0.06, 0.04), kind="filing_cabinet")
 
     # SW Corner Swaying Planters
-    place_swaying_plant(312, 2784, variant=1, target_w=116)
-    place_swaying_plant(1232, 2784, variant=2, target_w=116)
+    place_swaying_plant(292, 2796, variant=1, target_w=116)
+    place_swaying_plant(1248, 2796, variant=2, target_w=116)
 
     # ── 8) C · SE QUADRANT — Enclosed Restroom (NE) + Open Coffee Corner (South) ─
-    # 8a) ENCLOSED CORPORATE RESTROOM (x=2240..2880, y=1728..2496)
-    # Interior bounds: x=2288..2832 (544px wide), y=1776..2448 (672px tall)
-    # Doors: West door y=2112..2336 | East door y=2144..2368
-    # North Restroom Wall (unbroken): 3 WC Stalls + 3-Basin Sink Vanity with Mirror Strip
-    place_prop(wc_stalls_3, 2420, 1848, target_w=236, col_inset=(0.04, 0.10, 0.04, 0.08), kind="wc_stalls")
-    place_prop(wc_vanity_3, 2718, 1836, target_w=204, col_inset=(0.04, 0.22, 0.02, 0.06), kind="wc_vanity")
+    # 8a) ENCLOSED CORPORATE RESTROOM (interior x=2288..2832, y=1776..2448)
+    # North Wall: 3 WC Stalls + 2nd Stall Pair + 3-Basin Sink Vanity (scaled to 1:1 human proportions!)
+    place_prop(wc_stalls_3, 2394, 1832, target_w=236, col_inset=(0.04, 0.10, 0.04, 0.08), kind="wc_stalls")
+    place_prop(wc_vanity_3, 2740, 1824, target_w=204, col_inset=(0.04, 0.22, 0.02, 0.06), kind="wc_vanity")
+    place_prop(wc_vanity_3, 2594, 1824, target_w=204, col_inset=(0.04, 0.22, 0.02, 0.06), kind="wc_vanity")
 
-    # East Restroom Wall (90-degree rotated, flush against east wall x=2832, facing WEST!): 2 Urinals + Divider
-    place_prop(wc_urinals_east, 2808, 2006, target_w=50, col_inset=(0.14, 0.08, 0.04, 0.08), kind="wc_urinals", shadow_offset=(-3, 5))
+    # East Restroom Wall (flush against east wall x=2832!): 2 Urinals + Divider
+    place_prop(wc_urinals_east, 2816, 1988, target_w=50, col_inset=(0.14, 0.08, 0.04, 0.08), kind="wc_urinals", shadow_offset=(-2, 4))
 
-    # West Restroom Wall (90-degree rotated, flush against west wall x=2288, facing EAST, RIGHT BESIDE WEST DOOR!):
-    # Hand Dryer / Paper Towel Dispenser + Waste Bin!
-    place_prop(wc_dryer_west, 2305, 2018, target_w=35, col_inset=(0.04, 0.14, 0.12, 0.06), kind="wc_dryer_bin", shadow_offset=(3, 5))
+    # West Restroom Wall (flush against west wall x=2288, right beside west door!): Hand Dryer + Bin
+    place_prop(wc_dryer_west, 2300, 2002, target_w=35, col_inset=(0.04, 0.14, 0.12, 0.06), kind="wc_dryer_bin", shadow_offset=(2, 4))
 
-    # South Restroom Wall Corner: Janitor Utility Supply Cart neatly parked out of traffic
-    place_prop(janitor_cart, 2560, 2394, target_w=66, col_inset=(0.10, 0.26, 0.10, 0.06), kind="janitor_cart")
+    # South Restroom Wall: Janitor Utility Cart + Supply Locker
+    place_prop(janitor_cart, 2520, 2404, target_w=66, col_inset=(0.10, 0.26, 0.10, 0.06), kind="janitor_cart")
+    place_prop(supply_locker, 2608, 2404, target_w=56, col_inset=(0.08, 0.34, 0.08, 0.04), kind="supply_locker")
 
-    # Logical Wet Floor Puddle directly in front of the 3 Sink Basins + Yellow Caution Sign & Mop Bucket!
+    # Wet Floor Puddle in front of Sink Vanities + Yellow Caution Sign & Mop Bucket
     dd = ImageDraw.Draw(b.decal_img)
-    puddle_cx, puddle_cy = 2690, 1982
-    dd.ellipse([puddle_cx - 46, puddle_cy - 18, puddle_cx + 34, puddle_cy + 18], fill=(112, 174, 188, 86), outline=(68, 118, 132, 110), width=1)
-    dd.ellipse([puddle_cx - 10, puddle_cy - 22, puddle_cx + 48, puddle_cy + 12], fill=(116, 178, 192, 82))
-    dd.ellipse([puddle_cx - 32, puddle_cy + 4, puddle_cx + 22, puddle_cy + 24], fill=(116, 178, 192, 74))
-    dd.ellipse([puddle_cx - 22, puddle_cy - 10, puddle_cx + 18, puddle_cy + 6], fill=(172, 224, 234, 62))
-    b.add_animated_prop(puddle_cx - 42, puddle_cy - 20, 86, 40, "puddle_shimmer", color=(186, 238, 246), speed=1.35)
-    place_prop(wet_floor_sign, 2596, 2014, target_w=32, col_inset=(0.16, 0.34, 0.16, 0.08), kind="wet_floor_sign")
-    place_prop(mop_bucket, 2634, 2050, target_w=42, col_inset=(0.16, 0.42, 0.16, 0.08), kind="mop_bucket")
+    puddle_cx, puddle_cy = 2668, 1962
+    dd.ellipse([puddle_cx - 42, puddle_cy - 16, puddle_cx + 30, puddle_cy + 16], fill=(112, 174, 188, 86), outline=(68, 118, 132, 110), width=1)
+    dd.ellipse([puddle_cx - 10, puddle_cy - 20, puddle_cx + 44, puddle_cy + 10], fill=(116, 178, 192, 82))
+    dd.ellipse([puddle_cx - 28, puddle_cy + 4, puddle_cx + 20, puddle_cy + 22], fill=(116, 178, 192, 74))
+    dd.ellipse([puddle_cx - 20, puddle_cy - 8, puddle_cx + 16, puddle_cy + 6], fill=(172, 224, 234, 62))
+    b.add_animated_prop(puddle_cx - 38, puddle_cy - 18, 78, 36, "puddle_shimmer", color=(186, 238, 246), speed=1.35)
+    place_prop(wet_floor_sign, 2588, 1984, target_w=32, col_inset=(0.16, 0.34, 0.16, 0.08), kind="wet_floor_sign")
+    place_prop(mop_bucket, 2624, 2016, target_w=42, col_inset=(0.16, 0.42, 0.16, 0.08), kind="mop_bucket")
 
     # 8b) OPEN COFFEE CORNER WITHOUT OWN WALLS (x=2240..2880, y=2496..2880)
-    # Appliances & Coffee Bar sit cleanly backed against the Restroom's South exterior wall (y=2496)!
-    cbar_box = place_prop(coffee_bar, 2368, 2554, target_w=136, col_inset=(0.06, 0.28, 0.06, 0.06), kind="coffee_bar")
+    cbar_box = place_prop(coffee_bar, 2348, 2544, target_w=136, col_inset=(0.06, 0.28, 0.06, 0.06), kind="coffee_bar")
     add_screen_anim(cbar_box, 0.2279, 0.2212, 0.3235, 0.3097, "coffee_steam", (240, 238, 232), speed=0.95)
     add_screen_quad(
         cbar_box,
@@ -1095,27 +1135,32 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
         speed=0.8,
         extra={"no_spill": True},
     )
-    place_prop(trash_bin, 2282, 2580, target_w=22, collision=False, kind="trash_bin")
-    place_prop(coat_rack, 2708, 2550, target_w=34, collision=False, kind="coat_rack")
-    place_swaying_plant(2812, 2536, variant=1, target_w=110)
+    place_prop(trash_bin, 2274, 2564, target_w=22, collision=False, kind="trash_bin")
+    place_prop(coat_rack, 2692, 2542, target_w=34, collision=False, kind="coat_rack")
+    place_swaying_plant(2824, 2536, variant=1, target_w=110)
 
-    # Open seating directly in front on the wall-less Coffee Corner mat
-    place_prop(lounge_sofa, 2412, 2766, target_w=168, col_inset=(0.08, 0.18, 0.08, 0.10), kind="lounge_sofa")
-    place_prop(floor_lamp, 2306, 2756, target_w=24, collision=False, kind="floor_lamp")
-    bistro_box = place_prop(cafe_table, 2704, 2764, target_w=148, col_inset=(0.16, 0.18, 0.16, 0.14), kind="bistro_table")
+    # Rich Open Coffee Corner Seating (2 Sofas + 2 Bistro Tables + Lamps!)
+    place_prop(lounge_sofa, 2360, 2784, target_w=168, col_inset=(0.08, 0.18, 0.08, 0.10), kind="lounge_sofa")
+    place_prop(floor_lamp, 2278, 2776, target_w=24, collision=False, kind="floor_lamp")
+    bistro_box = place_prop(cafe_table, 2560, 2784, target_w=148, col_inset=(0.16, 0.18, 0.16, 0.14), kind="bistro_table")
     add_screen_anim(bistro_box, 0.5676, 0.1407, 0.6486, 0.2148, "coffee_steam", (240, 238, 232), speed=0.85)
+    place_prop(cafe_table, 2744, 2784, target_w=148, col_inset=(0.16, 0.18, 0.16, 0.14), kind="bistro_table", flip_x=True)
+    place_prop(lounge_sofa, 2076, 2784, target_w=168, col_inset=(0.08, 0.18, 0.08, 0.10), kind="lounge_sofa", flip_x=True)
+    place_prop(trash_bin, 2836, 2796, target_w=22, collision=False, kind="trash_bin")
 
-    # Central-corridor planters anchored cleanly flush against NW & NE south exterior walls (zero floating props!)
-    place_swaying_plant(444, 1364, variant=2, target_w=112)
-    place_swaying_plant(2624, 1364, variant=1, target_w=112)
+    # Central-corridor planters & lobby benches flush against quadrant exterior walls!
+    place_swaying_plant(444, 1368, variant=2, target_w=112)
+    place_swaying_plant(1080, 1368, variant=1, target_w=112)
+    place_swaying_plant(1988, 1368, variant=2, target_w=112)
+    place_swaying_plant(2624, 1368, variant=1, target_w=112)
+    place_swaying_plant(444, 1696, variant=1, target_w=112)
+    place_swaying_plant(1080, 1696, variant=2, target_w=112)
 
-    # ── 9) Interactive Destructible Specials (Wall-Backed & Unified Scale!) ───
-    # Open Coffee Corner: Water Cooler & MEAT CORP Vending Machine flush against Restroom South wall (y=2496)!
-    b.destructible_slots.append({"x": 2506, "y": 2554, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/hybrid_water_cooler.png", "size": 82.0})
-    b.destructible_slots.append({"x": 2602, "y": 2556, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/hybrid_vending_machine.png", "size": 100.0})
-    # Main cross-corridor pair (flush beside quadrant exterior walls)
-    b.destructible_slots.append({"x": 1224, "y": 1412, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/hybrid_water_cooler.png", "size": 82.0})
-    b.destructible_slots.append({"x": 1852, "y": 1412, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/hybrid_vending_machine.png", "size": 100.0})
+    # ── 9) Interactive Destructible Specials (1:1 Human Scale & Wall-Backed!) ──
+    b.destructible_slots.append({"x": 2472, "y": 2544, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/hybrid_water_cooler.png", "size": 54.0})
+    b.destructible_slots.append({"x": 2576, "y": 2546, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/hybrid_vending_machine.png", "size": 68.0})
+    b.destructible_slots.append({"x": 1224, "y": 1404, "kind": "water", "tex": f"{RES_HYBRID_PREFIX}/hybrid_water_cooler.png", "size": 54.0})
+    b.destructible_slots.append({"x": 1852, "y": 1404, "kind": "snack", "tex": f"{RES_HYBRID_PREFIX}/hybrid_vending_machine.png", "size": 68.0})
 
     b.player_spawn = (1536, 1536)
     return b.export()
@@ -1124,7 +1169,7 @@ def build_01_buero_hybrid_a() -> dict[str, Any]:
 if __name__ == "__main__":
     res = build_01_buero_hybrid_a()
     print(
-        f"[OK] 01_buero Hybrid-A v3 generated: {res['width']}x{res['height']} {res['topology']} "
+        f"[OK] 01_buero Hybrid-A v4 (1:1 Scale) generated: {res['width']}x{res['height']} {res['topology']} "
         f"| walls={len(res['wall_rects'])} props={len(res['low_prop_rects'])} "
         f"| doors={len(res.get('sliding_doors', []))} plants={len(res.get('swaying_plants', []))} "
         f"| anims={len(res['animated_props'])} | validation={res['validation']}"

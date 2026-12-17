@@ -322,328 +322,510 @@
       "kind": "brass_railing"
     },
     {
-      "x": 1379,
-      "y": 1456,
-      "w": 313,
-      "h": 168,
+      "x": 1432,
+      "y": 1483,
+      "w": 206,
+      "h": 111,
       "kind": "boardroom_table"
     },
     {
-      "x": 254,
-      "y": 280,
-      "w": 96,
-      "h": 43,
+      "x": 1241,
+      "y": 1352,
+      "w": 21,
+      "h": 38,
+      "kind": "gold_bust"
+    },
+    {
+      "x": 1809,
+      "y": 1352,
+      "w": 21,
+      "h": 38,
+      "kind": "gold_bust"
+    },
+    {
+      "x": 1222,
+      "y": 1717,
+      "w": 61,
+      "h": 27,
       "kind": "planter"
     },
     {
-      "x": 381,
-      "y": 277,
-      "w": 84,
-      "h": 66,
+      "x": 1790,
+      "y": 1717,
+      "w": 61,
+      "h": 26,
+      "kind": "planter"
+    },
+    {
+      "x": 261,
+      "y": 276,
+      "w": 63,
+      "h": 28,
+      "kind": "planter"
+    },
+    {
+      "x": 356,
+      "y": 270,
+      "w": 55,
+      "h": 43,
       "kind": "bookshelf"
     },
     {
-      "x": 488,
-      "y": 289,
-      "w": 31,
-      "h": 56,
+      "x": 428,
+      "y": 270,
+      "w": 55,
+      "h": 43,
+      "kind": "bookshelf"
+    },
+    {
+      "x": 508,
+      "y": 280,
+      "w": 20,
+      "h": 37,
       "kind": "gold_bust"
     },
     {
       "x": 875,
-      "y": 279,
-      "w": 100,
-      "h": 56,
+      "y": 273,
+      "w": 65,
+      "h": 36,
       "kind": "filing_credenza"
     },
     {
-      "x": 996,
-      "y": 282,
-      "w": 95,
-      "h": 50,
+      "x": 997,
+      "y": 276,
+      "w": 62,
+      "h": 32,
       "kind": "espresso_bar"
     },
     {
-      "x": 339,
+      "x": 364,
       "y": 392,
-      "w": 144,
-      "h": 101,
+      "w": 95,
+      "h": 66,
       "kind": "ceo_desk"
     },
     {
-      "x": 869,
-      "y": 402,
-      "w": 140,
-      "h": 81,
-      "kind": "assistant_desk"
-    },
-    {
-      "x": 327,
-      "y": 893,
-      "w": 153,
-      "h": 88,
-      "kind": "leather_sofa"
-    },
-    {
-      "x": 916,
-      "y": 930,
-      "w": 34,
-      "h": 61,
-      "kind": "emerald_trophy"
-    },
-    {
-      "x": 988,
-      "y": 1025,
+      "x": 365,
+      "y": 513,
       "w": 92,
-      "h": 39,
-      "kind": "planter"
-    },
-    {
-      "x": 1982,
-      "y": 280,
-      "w": 96,
-      "h": 43,
-      "kind": "planter"
-    },
-    {
-      "x": 2722,
-      "y": 280,
-      "w": 96,
-      "h": 43,
-      "kind": "planter"
-    },
-    {
-      "x": 1982,
-      "y": 1026,
-      "w": 96,
-      "h": 43,
-      "kind": "planter"
-    },
-    {
-      "x": 2722,
-      "y": 1026,
-      "w": 96,
-      "h": 43,
-      "kind": "planter"
-    },
-    {
-      "x": 2160,
-      "y": 288,
-      "w": 34,
-      "h": 61,
-      "kind": "gold_bust"
-    },
-    {
-      "x": 2604,
-      "y": 288,
-      "w": 34,
-      "h": 61,
-      "kind": "gold_bust"
-    },
-    {
-      "x": 2379,
-      "y": 638,
-      "w": 41,
-      "h": 73,
-      "kind": "emerald_trophy"
-    },
-    {
-      "x": 2160,
-      "y": 464,
-      "w": 36,
-      "h": 63,
-      "kind": "emerald_trophy"
-    },
-    {
-      "x": 2604,
-      "y": 464,
-      "w": 36,
-      "h": 63,
-      "kind": "emerald_trophy"
-    },
-    {
-      "x": 2096,
-      "y": 909,
-      "w": 163,
-      "h": 55,
-      "kind": "armchair_lounge"
-    },
-    {
-      "x": 2559,
-      "y": 908,
-      "w": 153,
-      "h": 61,
-      "kind": "cocktail_bar"
-    },
-    {
-      "x": 254,
-      "y": 2008,
-      "w": 96,
-      "h": 43,
-      "kind": "planter"
-    },
-    {
-      "x": 990,
-      "y": 2007,
-      "w": 96,
-      "h": 41,
-      "kind": "planter"
-    },
-    {
-      "x": 990,
-      "y": 2772,
-      "w": 96,
-      "h": 43,
-      "kind": "planter"
-    },
-    {
-      "x": 363,
-      "y": 2007,
-      "w": 161,
-      "h": 65,
-      "kind": "cocktail_bar"
-    },
-    {
-      "x": 870,
-      "y": 2013,
-      "w": 103,
-      "h": 54,
-      "kind": "espresso_bar"
-    },
-    {
-      "x": 1058,
-      "y": 2141,
-      "w": 27,
-      "h": 50,
-      "kind": "water_cooler"
-    },
-    {
-      "x": 334,
-      "y": 2612,
-      "w": 154,
-      "h": 90,
-      "kind": "leather_sofa"
-    },
-    {
-      "x": 834,
-      "y": 2639,
-      "w": 163,
-      "h": 55,
-      "kind": "armchair_lounge"
-    },
-    {
-      "x": 1982,
-      "y": 2007,
-      "w": 96,
-      "h": 41,
-      "kind": "planter"
-    },
-    {
-      "x": 2722,
-      "y": 2771,
-      "w": 96,
-      "h": 41,
-      "kind": "planter"
-    },
-    {
-      "x": 2115,
-      "y": 2005,
-      "w": 84,
-      "h": 66,
-      "kind": "bookshelf"
-    },
-    {
-      "x": 2556,
-      "y": 2008,
-      "w": 103,
-      "h": 58,
-      "kind": "filing_credenza"
-    },
-    {
-      "x": 2693,
-      "y": 2005,
-      "w": 84,
-      "h": 66,
-      "kind": "bookshelf"
-    },
-    {
-      "x": 2573,
-      "y": 2142,
-      "w": 140,
-      "h": 81,
-      "kind": "assistant_desk"
-    },
-    {
-      "x": 2046,
-      "y": 2158,
-      "w": 36,
-      "h": 63,
-      "kind": "emerald_trophy"
-    },
-    {
-      "x": 2106,
-      "y": 2599,
-      "w": 139,
-      "h": 118,
+      "h": 78,
       "kind": "reading_table"
     },
     {
-      "x": 1999,
-      "y": 2719,
-      "w": 33,
-      "h": 58,
-      "kind": "gold_bust"
+      "x": 885,
+      "y": 400,
+      "w": 93,
+      "h": 54,
+      "kind": "assistant_desk"
     },
     {
-      "x": 2558,
-      "y": 2612,
-      "w": 151,
-      "h": 87,
+      "x": 899,
+      "y": 527,
+      "w": 65,
+      "h": 36,
+      "kind": "filing_credenza"
+    },
+    {
+      "x": 333,
+      "y": 862,
+      "w": 101,
+      "h": 58,
       "kind": "leather_sofa"
     },
     {
-      "x": 344,
-      "y": 1178,
-      "w": 96,
+      "x": 330,
+      "y": 988,
+      "w": 108,
+      "h": 36,
+      "kind": "armchair_lounge"
+    },
+    {
+      "x": 912,
+      "y": 897,
+      "w": 23,
+      "h": 40,
+      "kind": "emerald_trophy"
+    },
+    {
+      "x": 896,
+      "y": 1008,
+      "w": 55,
       "h": 43,
+      "kind": "bookshelf"
+    },
+    {
+      "x": 1012,
+      "y": 1035,
+      "w": 61,
+      "h": 26,
       "kind": "planter"
     },
     {
-      "x": 2632,
-      "y": 1178,
-      "w": 96,
+      "x": 1993,
+      "y": 276,
+      "w": 63,
+      "h": 28,
+      "kind": "planter"
+    },
+    {
+      "x": 2745,
+      "y": 276,
+      "w": 63,
+      "h": 28,
+      "kind": "planter"
+    },
+    {
+      "x": 1993,
+      "y": 1036,
+      "w": 63,
+      "h": 28,
+      "kind": "planter"
+    },
+    {
+      "x": 2745,
+      "y": 1036,
+      "w": 63,
+      "h": 28,
+      "kind": "planter"
+    },
+    {
+      "x": 2132,
+      "y": 280,
+      "w": 23,
+      "h": 41,
+      "kind": "gold_bust"
+    },
+    {
+      "x": 2212,
+      "y": 280,
+      "w": 23,
+      "h": 41,
+      "kind": "gold_bust"
+    },
+    {
+      "x": 2564,
+      "y": 280,
+      "w": 23,
+      "h": 41,
+      "kind": "gold_bust"
+    },
+    {
+      "x": 2644,
+      "y": 280,
+      "w": 23,
+      "h": 41,
+      "kind": "gold_bust"
+    },
+    {
+      "x": 2384,
+      "y": 642,
+      "w": 30,
+      "h": 53,
+      "kind": "emerald_trophy"
+    },
+    {
+      "x": 2155,
+      "y": 449,
+      "w": 24,
       "h": 43,
+      "kind": "emerald_trophy"
+    },
+    {
+      "x": 2619,
+      "y": 449,
+      "w": 24,
+      "h": 43,
+      "kind": "emerald_trophy"
+    },
+    {
+      "x": 2155,
+      "y": 837,
+      "w": 24,
+      "h": 43,
+      "kind": "emerald_trophy"
+    },
+    {
+      "x": 2619,
+      "y": 837,
+      "w": 24,
+      "h": 43,
+      "kind": "emerald_trophy"
+    },
+    {
+      "x": 2124,
+      "y": 976,
+      "w": 108,
+      "h": 36,
+      "kind": "armchair_lounge"
+    },
+    {
+      "x": 2349,
+      "y": 966,
+      "w": 100,
+      "h": 58,
+      "kind": "leather_sofa"
+    },
+    {
+      "x": 2585,
+      "y": 976,
+      "w": 101,
+      "h": 40,
+      "kind": "cocktail_bar"
+    },
+    {
+      "x": 261,
+      "y": 2004,
+      "w": 63,
+      "h": 28,
+      "kind": "planter"
+    },
+    {
+      "x": 1017,
+      "y": 2003,
+      "w": 63,
+      "h": 26,
+      "kind": "planter"
+    },
+    {
+      "x": 261,
+      "y": 2779,
+      "w": 63,
+      "h": 26,
+      "kind": "planter"
+    },
+    {
+      "x": 1017,
+      "y": 2780,
+      "w": 63,
+      "h": 28,
+      "kind": "planter"
+    },
+    {
+      "x": 371,
+      "y": 2008,
+      "w": 106,
+      "h": 42,
+      "kind": "cocktail_bar"
+    },
+    {
+      "x": 371,
+      "y": 2128,
+      "w": 106,
+      "h": 42,
+      "kind": "cocktail_bar"
+    },
+    {
+      "x": 887,
+      "y": 2009,
+      "w": 68,
+      "h": 36,
+      "kind": "espresso_bar"
+    },
+    {
+      "x": 1059,
+      "y": 2132,
+      "w": 18,
+      "h": 33,
+      "kind": "water_cooler"
+    },
+    {
+      "x": 870,
+      "y": 2152,
+      "w": 108,
+      "h": 36,
+      "kind": "armchair_lounge"
+    },
+    {
+      "x": 360,
+      "y": 2585,
+      "w": 102,
+      "h": 59,
+      "kind": "leather_sofa"
+    },
+    {
+      "x": 360,
+      "y": 2709,
+      "w": 102,
+      "h": 59,
+      "kind": "leather_sofa"
+    },
+    {
+      "x": 862,
+      "y": 2596,
+      "w": 108,
+      "h": 36,
+      "kind": "armchair_lounge"
+    },
+    {
+      "x": 869,
+      "y": 2697,
+      "w": 92,
+      "h": 78,
+      "kind": "reading_table"
+    },
+    {
+      "x": 1993,
+      "y": 2003,
+      "w": 63,
+      "h": 26,
+      "kind": "planter"
+    },
+    {
+      "x": 2745,
+      "y": 2779,
+      "w": 63,
+      "h": 26,
+      "kind": "planter"
+    },
+    {
+      "x": 2096,
+      "y": 2002,
+      "w": 55,
+      "h": 43,
+      "kind": "bookshelf"
+    },
+    {
+      "x": 2170,
+      "y": 2002,
+      "w": 55,
+      "h": 43,
+      "kind": "bookshelf"
+    },
+    {
+      "x": 2565,
+      "y": 2005,
+      "w": 68,
+      "h": 38,
+      "kind": "filing_credenza"
+    },
+    {
+      "x": 2668,
+      "y": 2002,
+      "w": 55,
+      "h": 43,
+      "kind": "bookshelf"
+    },
+    {
+      "x": 2740,
+      "y": 2002,
+      "w": 55,
+      "h": 43,
+      "kind": "bookshelf"
+    },
+    {
+      "x": 2597,
+      "y": 2144,
+      "w": 93,
+      "h": 54,
+      "kind": "assistant_desk"
+    },
+    {
+      "x": 2121,
+      "y": 2141,
+      "w": 92,
+      "h": 78,
+      "kind": "reading_table"
+    },
+    {
+      "x": 2040,
+      "y": 2162,
+      "w": 23,
+      "h": 42,
+      "kind": "emerald_trophy"
+    },
+    {
+      "x": 2129,
+      "y": 2589,
+      "w": 92,
+      "h": 78,
+      "kind": "reading_table"
+    },
+    {
+      "x": 2122,
+      "y": 2732,
+      "w": 108,
+      "h": 36,
+      "kind": "armchair_lounge"
+    },
+    {
+      "x": 2017,
+      "y": 2722,
+      "w": 21,
+      "h": 38,
+      "kind": "gold_bust"
+    },
+    {
+      "x": 2583,
+      "y": 2590,
+      "w": 100,
+      "h": 58,
+      "kind": "leather_sofa"
+    },
+    {
+      "x": 2599,
+      "y": 2727,
+      "w": 68,
+      "h": 38,
+      "kind": "filing_credenza"
+    },
+    {
+      "x": 361,
+      "y": 1176,
+      "w": 63,
+      "h": 28,
+      "kind": "planter"
+    },
+    {
+      "x": 909,
+      "y": 1175,
+      "w": 63,
+      "h": 26,
+      "kind": "planter"
+    },
+    {
+      "x": 2101,
+      "y": 1175,
+      "w": 63,
+      "h": 26,
+      "kind": "planter"
+    },
+    {
+      "x": 2649,
+      "y": 1176,
+      "w": 63,
+      "h": 28,
       "kind": "planter"
     }
   ],
   "destructible_slots": [
     {
       "x": 1038,
-      "y": 1200,
+      "y": 1192,
       "kind": "water",
       "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_water_cooler.png",
-      "size": 82.0
+      "size": 54.0
     },
     {
       "x": 2034,
-      "y": 1202,
+      "y": 1194,
       "kind": "snack",
       "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_vip_vending.png",
-      "size": 100.0
+      "size": 68.0
     },
     {
       "x": 1038,
       "y": 2928,
       "kind": "snack",
       "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_vip_vending.png",
-      "size": 100.0
+      "size": 68.0
     },
     {
       "x": 2034,
       "y": 2926,
       "kind": "water",
       "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_water_cooler.png",
-      "size": 82.0
+      "size": 54.0
     }
   ],
   "slippery_rects": [],
@@ -761,10 +943,10 @@
       "phase": 7.699999999999999
     },
     {
-      "x": 1512,
-      "y": 1494,
-      "w": 48,
-      "h": 48,
+      "x": 1518,
+      "y": 1502,
+      "w": 36,
+      "h": 36,
       "kind": "holo_cube",
       "color": [
         0.3058823529411765,
@@ -777,8 +959,8 @@
     {
       "x": 1000,
       "y": 263,
-      "w": 19,
-      "h": 15,
+      "w": 12,
+      "h": 10,
       "kind": "coffee_steam",
       "color": [
         0.9490196078431372,
@@ -789,10 +971,10 @@
       "phase": 6.084
     },
     {
-      "x": 922,
-      "y": 387,
-      "w": 37,
-      "h": 20,
+      "x": 920,
+      "y": 390,
+      "w": 25,
+      "h": 14,
       "kind": "crt_terminal_hybrid",
       "color": [
         0.3215686274509804,
@@ -803,28 +985,28 @@
       "phase": 1.224,
       "quad": [
         [
-          922,
-          387
+          920,
+          390
         ],
         [
-          959,
-          387
+          945,
+          390
         ],
         [
-          959,
-          407
+          945,
+          404
         ],
         [
-          922,
-          407
+          920,
+          404
         ]
       ]
     },
     {
-      "x": 917,
-      "y": 885,
-      "w": 32,
-      "h": 61,
+      "x": 913,
+      "y": 868,
+      "w": 21,
+      "h": 40,
       "kind": "crystal_pulse",
       "color": [
         0.20392156862745098,
@@ -835,10 +1017,10 @@
       "phase": 6.245
     },
     {
-      "x": 2379,
-      "y": 584,
-      "w": 41,
-      "h": 73,
+      "x": 2384,
+      "y": 603,
+      "w": 30,
+      "h": 53,
       "kind": "crystal_pulse",
       "color": [
         0.20392156862745098,
@@ -849,10 +1031,10 @@
       "phase": 5.946
     },
     {
-      "x": 2160,
-      "y": 417,
-      "w": 36,
-      "h": 63,
+      "x": 2155,
+      "y": 418,
+      "w": 24,
+      "h": 43,
       "kind": "crystal_pulse",
       "color": [
         0.20392156862745098,
@@ -863,10 +1045,10 @@
       "phase": 1.624
     },
     {
-      "x": 2604,
-      "y": 417,
-      "w": 36,
-      "h": 63,
+      "x": 2619,
+      "y": 418,
+      "w": 24,
+      "h": 43,
       "kind": "crystal_pulse",
       "color": [
         0.20392156862745098,
@@ -877,70 +1059,10 @@
       "phase": 3.242
     },
     {
-      "x": 874,
-      "y": 1992,
-      "w": 21,
-      "h": 16,
-      "kind": "coffee_steam",
-      "color": [
-        0.9490196078431372,
-        0.9333333333333333,
-        0.9098039215686274
-      ],
-      "speed": 0.95,
-      "phase": 2.501
-    },
-    {
-      "x": 1060,
-      "y": 2100,
-      "w": 22,
-      "h": 30,
-      "kind": "water_cooler_bubbles",
-      "color": [
-        0.43137254901960786,
-        0.8235294117647058,
-        0.9607843137254902
-      ],
-      "speed": 1.0,
-      "phase": 2.573
-    },
-    {
-      "x": 2625,
-      "y": 2127,
-      "w": 37,
-      "h": 20,
-      "kind": "crt_terminal_hybrid",
-      "color": [
-        0.3215686274509804,
-        0.8784313725490196,
-        0.9254901960784314
-      ],
-      "speed": 1.1,
-      "phase": 4.959,
-      "quad": [
-        [
-          2625,
-          2127
-        ],
-        [
-          2662,
-          2127
-        ],
-        [
-          2662,
-          2147
-        ],
-        [
-          2625,
-          2147
-        ]
-      ]
-    },
-    {
-      "x": 2046,
-      "y": 2111,
-      "w": 36,
-      "h": 63,
+      "x": 2155,
+      "y": 806,
+      "w": 24,
+      "h": 43,
       "kind": "crystal_pulse",
       "color": [
         0.20392156862745098,
@@ -948,11 +1070,99 @@
         0.5411764705882353
       ],
       "speed": 1.65,
+      "phase": 2.501
+    },
+    {
+      "x": 2619,
+      "y": 806,
+      "w": 24,
+      "h": 43,
+      "kind": "crystal_pulse",
+      "color": [
+        0.20392156862745098,
+        0.9333333333333333,
+        0.5411764705882353
+      ],
+      "speed": 1.45,
+      "phase": 2.573
+    },
+    {
+      "x": 890,
+      "y": 1995,
+      "w": 14,
+      "h": 10,
+      "kind": "coffee_steam",
+      "color": [
+        0.9490196078431372,
+        0.9333333333333333,
+        0.9098039215686274
+      ],
+      "speed": 0.95,
+      "phase": 4.959
+    },
+    {
+      "x": 1061,
+      "y": 2105,
+      "w": 14,
+      "h": 19,
+      "kind": "water_cooler_bubbles",
+      "color": [
+        0.43137254901960786,
+        0.8235294117647058,
+        0.9607843137254902
+      ],
+      "speed": 1.0,
       "phase": 5.198
+    },
+    {
+      "x": 2631,
+      "y": 2134,
+      "w": 25,
+      "h": 14,
+      "kind": "crt_terminal_hybrid",
+      "color": [
+        0.3215686274509804,
+        0.8784313725490196,
+        0.9254901960784314
+      ],
+      "speed": 1.1,
+      "phase": 1.611,
+      "quad": [
+        [
+          2631,
+          2134
+        ],
+        [
+          2656,
+          2134
+        ],
+        [
+          2656,
+          2148
+        ],
+        [
+          2631,
+          2148
+        ]
+      ]
+    },
+    {
+      "x": 2040,
+      "y": 2131,
+      "w": 23,
+      "h": 42,
+      "kind": "crystal_pulse",
+      "color": [
+        0.20392156862745098,
+        0.9333333333333333,
+        0.5411764705882353
+      ],
+      "speed": 1.65,
+      "phase": 3.416
     }
   ],
   "validation": {
-    "open_pct": 74.6,
+    "open_pct": 74.5,
     "reachable_pct": 100.0,
     "ew_wrap_cells": 36,
     "ns_wrap_cells": 36
@@ -1122,147 +1332,202 @@
   ],
   "swaying_plants": [
     {
-      "x": 248,
-      "y": 223,
-      "w": 108,
-      "h": 103,
+      "x": 1218,
+      "y": 1681,
+      "w": 69,
+      "h": 66,
       "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_slate.png",
       "anchor_y": 0.58,
       "phase": 0.199,
       "speed": 1.538,
-      "amp": 3.19
+      "amp": 2.66
     },
     {
-      "x": 982,
-      "y": 973,
-      "w": 104,
-      "h": 94,
+      "x": 1786,
+      "y": 1683,
+      "w": 69,
+      "h": 62,
       "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_cream.png",
       "anchor_y": 0.56,
       "phase": 6.248,
       "speed": 1.529,
-      "amp": 3.26
+      "amp": 2.71
     },
     {
-      "x": 1976,
-      "y": 223,
-      "w": 108,
-      "h": 103,
+      "x": 257,
+      "y": 238,
+      "w": 71,
+      "h": 68,
       "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_slate.png",
       "anchor_y": 0.58,
       "phase": 3.244,
       "speed": 1.309,
-      "amp": 3.41
+      "amp": 2.83
     },
     {
-      "x": 2716,
-      "y": 223,
-      "w": 108,
-      "h": 103,
-      "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_slate.png",
-      "anchor_y": 0.58,
+      "x": 1008,
+      "y": 1001,
+      "w": 69,
+      "h": 62,
+      "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_cream.png",
+      "anchor_y": 0.56,
       "phase": 4.962,
       "speed": 1.481,
-      "amp": 3.26
+      "amp": 2.71
     },
     {
-      "x": 1976,
-      "y": 969,
-      "w": 108,
-      "h": 103,
+      "x": 1989,
+      "y": 238,
+      "w": 71,
+      "h": 68,
       "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_slate.png",
       "anchor_y": 0.58,
       "phase": 3.418,
       "speed": 1.424,
-      "amp": 3.59
+      "amp": 2.98
     },
     {
-      "x": 2716,
-      "y": 969,
-      "w": 108,
-      "h": 103,
+      "x": 2741,
+      "y": 238,
+      "w": 71,
+      "h": 68,
       "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_slate.png",
       "anchor_y": 0.58,
       "phase": 0.763,
       "speed": 1.306,
-      "amp": 3.49
+      "amp": 2.89
     },
     {
-      "x": 248,
-      "y": 1951,
-      "w": 108,
-      "h": 103,
+      "x": 1989,
+      "y": 998,
+      "w": 71,
+      "h": 68,
       "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_slate.png",
       "anchor_y": 0.58,
       "phase": 5.806,
       "speed": 1.479,
-      "amp": 3.67
+      "amp": 3.04
     },
     {
-      "x": 984,
-      "y": 1953,
-      "w": 108,
-      "h": 98,
-      "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_cream.png",
-      "anchor_y": 0.56,
+      "x": 2741,
+      "y": 998,
+      "w": 71,
+      "h": 68,
+      "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_slate.png",
+      "anchor_y": 0.58,
       "phase": 1.76,
       "speed": 1.525,
-      "amp": 3.23
+      "amp": 2.68
     },
     {
-      "x": 984,
-      "y": 2715,
-      "w": 108,
-      "h": 103,
+      "x": 257,
+      "y": 1966,
+      "w": 71,
+      "h": 68,
       "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_slate.png",
       "anchor_y": 0.58,
       "phase": 2.123,
       "speed": 1.213,
-      "amp": 3.59
+      "amp": 2.97
     },
     {
-      "x": 1976,
-      "y": 1953,
-      "w": 108,
-      "h": 98,
+      "x": 1013,
+      "y": 1968,
+      "w": 71,
+      "h": 64,
       "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_cream.png",
       "anchor_y": 0.56,
       "phase": 4.999,
       "speed": 1.431,
-      "amp": 3.83
+      "amp": 3.16
     },
     {
-      "x": 2716,
-      "y": 2717,
-      "w": 108,
-      "h": 98,
+      "x": 257,
+      "y": 2744,
+      "w": 71,
+      "h": 64,
       "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_cream.png",
       "anchor_y": 0.56,
       "phase": 4.414,
       "speed": 1.411,
-      "amp": 3.25
+      "amp": 2.7
     },
     {
-      "x": 338,
-      "y": 1121,
-      "w": 108,
-      "h": 103,
+      "x": 1013,
+      "y": 2742,
+      "w": 71,
+      "h": 68,
       "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_slate.png",
       "anchor_y": 0.58,
       "phase": 6.023,
       "speed": 1.546,
-      "amp": 3.73
+      "amp": 3.09
     },
     {
-      "x": 2626,
-      "y": 1121,
-      "w": 108,
-      "h": 103,
-      "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_slate.png",
-      "anchor_y": 0.58,
+      "x": 1989,
+      "y": 1968,
+      "w": 71,
+      "h": 64,
+      "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_cream.png",
+      "anchor_y": 0.56,
       "phase": 6.264,
       "speed": 1.503,
-      "amp": 3.88
+      "amp": 3.2
+    },
+    {
+      "x": 2741,
+      "y": 2744,
+      "w": 71,
+      "h": 64,
+      "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_cream.png",
+      "anchor_y": 0.56,
+      "phase": 4.755,
+      "speed": 1.475,
+      "amp": 3.05
+    },
+    {
+      "x": 357,
+      "y": 1138,
+      "w": 71,
+      "h": 68,
+      "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_slate.png",
+      "anchor_y": 0.58,
+      "phase": 0.802,
+      "speed": 1.485,
+      "amp": 2.78
+    },
+    {
+      "x": 905,
+      "y": 1140,
+      "w": 71,
+      "h": 64,
+      "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_cream.png",
+      "anchor_y": 0.56,
+      "phase": 4.044,
+      "speed": 1.51,
+      "amp": 2.89
+    },
+    {
+      "x": 2097,
+      "y": 1140,
+      "w": 71,
+      "h": 64,
+      "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_cream.png",
+      "anchor_y": 0.56,
+      "phase": 1.699,
+      "speed": 1.371,
+      "amp": 3.2
+    },
+    {
+      "x": 2645,
+      "y": 1138,
+      "w": 71,
+      "h": 68,
+      "tex": "res://assets/wrap_maps/hybrid_03_ceo/ceo_planter_slate.png",
+      "anchor_y": 0.58,
+      "phase": 5.283,
+      "speed": 1.548,
+      "amp": 3.23
     }
   ]
 }
