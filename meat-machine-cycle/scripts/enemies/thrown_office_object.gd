@@ -103,10 +103,14 @@ func _spawn_impact_hitbox() -> void:
 		hb.add_child(col)
 		if EnemyBase.spawn_into_scene(get_tree(), hb):
 			hb.global_position = global_position
-			var cleanup := get_tree().create_timer(0.15)
-			cleanup.timeout.connect(hb.queue_free)
-	SFX.play("enemy_slam", -3.0)
+			var hb_tw := hb.create_tween()
+			hb_tw.tween_interval(0.15)
+			hb_tw.tween_callback(hb.queue_free)
+	if SFX:
+		SFX.play("enemy_slam", -3.0)
 	# Draw impact shockwave ring VFX then clean up
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	var vfx := _ImpactVFX.new(global_position, IMPACT_RADIUS)
 	EnemyBase.spawn_into_scene(get_tree(), vfx)
 

@@ -30,6 +30,8 @@ func revive(hp_pct: float) -> void:
 class _ComplianceDome extends Node2D:
 	const RADIUS: float = 34.0
 	func _ready() -> void:
+		if SettingsManager and SettingsManager.get_reduced_motion():
+			return
 		var tw := create_tween().set_loops()
 		tw.tween_property(self, "scale", Vector2.ONE * 1.12, 0.8).set_trans(Tween.TRANS_SINE)
 		tw.tween_property(self, "scale", Vector2.ONE, 0.8).set_trans(Tween.TRANS_SINE)

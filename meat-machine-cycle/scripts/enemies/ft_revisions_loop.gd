@@ -135,21 +135,30 @@ func _trigger_reanimate() -> void:
 
 	if scene_path.is_empty():
 		return
-	var packed: PackedScene = load(scene_path) as PackedScene
-	if not packed:
-		return
-
-	var revived: Node = packed.instantiate()
-	var parent := get_parent()
-	if not parent:
-		revived.queue_free()
-		return
-
 	if WrapMapData.active_map_data != null and not WrapMapData.active_map_data.is_point_walkable(spawn_pos, 28.0):
 		spawn_pos = WrapMapData.active_map_data.find_safe_near_position(global_position, 40.0, 140.0, 28.0)
-	if revived is Node2D:
-		(revived as Node2D).position = spawn_pos
-	parent.add_child(revived)
+
+	var revived: Node = null
+	if CoopManager and CoopManager.is_coop():
+		if not CoopManager.is_host() or not is_inside_tree():
+			return
+		var tree := get_tree()
+		var arena := tree.get_first_node_in_group("wave_arena") if tree else null
+		if arena and arena.has_method("_coop_spawn_split_boss"):
+			revived = arena.call("_coop_spawn_split_boss", scene_path, spawn_pos, {})
+		if not is_instance_valid(revived):
+			return
+	else:
+		var packed: PackedScene = load(scene_path) as PackedScene
+		if not packed:
+			return
+		var parent := get_parent()
+		if not parent:
+			return
+		revived = packed.instantiate()
+		if revived is Node2D:
+			(revived as Node2D).position = spawn_pos
+		parent.add_child(revived)
 
 	## HP auf 40% setzen nach _ready()
 	var hc := revived.get_node_or_null("HealthComponent") as HealthComponent
@@ -157,7 +166,7 @@ func _trigger_reanimate() -> void:
 		hc.set_hp_from_fraction(REANIMATE_HP_FRACTION)
 
 	## Visueller Pulse-Effekt
-	if sprite:
+	if is_instance_valid(sprite) and not (SettingsManager and SettingsManager.get_reduced_motion()):
 		var tw := create_tween()
 		tw.tween_property(sprite, "modulate", Color(0.3, 1.0, 0.5, 1.0), 0.15)
 		tw.tween_property(sprite, "modulate", Color.WHITE, 0.3)

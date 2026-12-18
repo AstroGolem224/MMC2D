@@ -34,17 +34,21 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _parent_body != null:
+	if is_instance_valid(_parent_body):
 		var vx: float = _parent_body.velocity.x
 		if absf(vx) > _FLIP_THRESHOLD:
 			flip_h = default_flip_h != (vx < 0.0)
-	_t += delta
-	var bob: float = sin(_t * bob_speed) * bob_amplitude
-	position.y = _base_y + bob
+	var bob: float = 0.0
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		position.y = _base_y
+	else:
+		_t += delta
+		bob = sin(_t * bob_speed) * bob_amplitude
+		position.y = _base_y + bob
 	if _pixel_shadow == null and _shadow_lookup_attempts < 4:
 		_shadow_lookup_attempts += 1
 		var p := get_parent()
 		if p:
 			_pixel_shadow = p.get_node_or_null("PixelShadow") as PixelShadow
-	if _pixel_shadow != null and is_instance_valid(_pixel_shadow):
+	if is_instance_valid(_pixel_shadow):
 		_pixel_shadow.set_hover_height(bob, bob_amplitude)

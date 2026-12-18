@@ -26,14 +26,15 @@ func _spawn_fragments() -> void:
 	# Offset wie SP) → auf allen Peers identisch. cl_ddos_kaskade hat keinen Init-State, der
 	# vor add_child gesetzt werden muss → leere init_props. Pro Fragment ein Aufruf.
 	if CoopManager.is_coop():
-		var arena := get_tree().get_first_node_in_group("wave_arena")
+		var tree := get_tree()
+		var arena := tree.get_first_node_in_group("wave_arena") if tree else null
 		if arena and arena.has_method("_coop_spawn_split_boss"):
 			var scene_path: String = spawn_scene.resource_path
 			if not scene_path.is_empty():
 				for i in spawn_count:
 					var angle_c := (TAU / spawn_count) * i
 					var offset_c := Vector2(cos(angle_c), sin(angle_c)) * 30.0
-					arena.call("_coop_spawn_split_boss", scene_path, global_position + offset_c, {})
+					arena.call_deferred("_coop_spawn_split_boss", scene_path, global_position + offset_c, {})
 		return
 	var parent := get_parent()
 	if not parent:

@@ -26,8 +26,10 @@ func _process(delta: float) -> void:
 
 
 func _drop_zone() -> void:
-	if not _ZONE_PACKED:
+	var parent := get_parent()
+	if not _ZONE_PACKED or not is_instance_valid(parent):
 		return
 	var zone: Node2D = _ZONE_PACKED.instantiate()
-	get_parent().call_deferred("add_child", zone)
-	zone.set_deferred("global_position", global_position)
+	var drop_pos := global_position
+	parent.call_deferred("add_child", zone)
+	zone.set_deferred("global_position", drop_pos)

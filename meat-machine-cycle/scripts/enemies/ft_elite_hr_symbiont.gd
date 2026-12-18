@@ -10,6 +10,10 @@ extends EnemyBase
 
 const GHOST_FADE_TIME: float = 0.35
 const GHOST_COLOR := Color(1.0, 0.45, 0.45, 0.55)
+const _GHOST_GROUP := &"symbiont_ghost"
+const _MAX_GHOSTS: int = 16
+static var _blood_ramp_tex: GradientTexture1D = null
+static var _blood_canvas_mat: CanvasItemMaterial = null
 
 ## Vom Leap-State gesetzt, solange der Symbiont in der Luft ist.
 var is_leaping: bool = false
@@ -32,21 +36,29 @@ func _on_hit_received(damage: float, knockback_force: float, direction: Vector2,
 
 ## Ghost-Kopie des aktuellen Sprite-Frames, fadet aus — Motion-Trail im Sprung.
 func spawn_ghost() -> void:
-	if not sprite or not sprite.texture:
+	if SettingsManager and (SettingsManager.vfx_disabled() or SettingsManager.get_reduced_motion()):
 		return
+	if not is_instance_valid(sprite) or not (sprite is Sprite2D) or not (sprite as Sprite2D).texture:
+		return
+	var tree := get_tree()
+	if tree and tree.get_node_count_in_group(_GHOST_GROUP) >= _MAX_GHOSTS:
+		return
+	var vfx_a: float = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+	var spr := sprite as Sprite2D
 	var ghost := Sprite2D.new()
-	ghost.texture = sprite.texture
-	ghost.hframes = sprite.hframes
-	ghost.vframes = sprite.vframes
-	ghost.frame = sprite.frame
-	ghost.flip_h = sprite.flip_h
-	ghost.scale = sprite.global_scale
-	ghost.modulate = GHOST_COLOR
+	ghost.add_to_group(_GHOST_GROUP)
+	ghost.texture = spr.texture
+	ghost.hframes = spr.hframes
+	ghost.vframes = spr.vframes
+	ghost.frame = spr.frame
+	ghost.flip_h = spr.flip_h
+	ghost.scale = spr.global_scale
+	ghost.modulate = Color(GHOST_COLOR.r, GHOST_COLOR.g, GHOST_COLOR.b, GHOST_COLOR.a * vfx_a)
 	ghost.z_as_relative = false
 	ghost.z_index = z_index - 1
-	if not EnemyBase.spawn_into_scene(get_tree(), ghost):
+	if not EnemyBase.spawn_into_scene(tree, ghost):
 		return
-	ghost.global_position = sprite.global_position
+	ghost.global_position = spr.global_position
 	var tween := ghost.create_tween()
 	tween.tween_property(ghost, "modulate:a", 0.0, GHOST_FADE_TIME)
 	tween.tween_callback(ghost.queue_free)
@@ -54,6 +66,18 @@ func spawn_ghost() -> void:
 
 ## Intensiver roter Blutspritzer-Burst (additive), one-shot, freed sich selbst.
 func _spawn_crit_blood(hit_direction: Vector2) -> void:
+	if SettingsManager and (SettingsManager.vfx_disabled() or SettingsManager.get_reduced_motion()):
+		return
+	if _blood_ramp_tex == null:
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(1.0, 0.15, 0.1, 1.0))
+		ramp.set_color(1, Color(0.6, 0.0, 0.0, 0.0))
+		_blood_ramp_tex = GradientTexture1D.new()
+		_blood_ramp_tex.gradient = ramp
+	if _blood_canvas_mat == null:
+		_blood_canvas_mat = CanvasItemMaterial.new()
+		_blood_canvas_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	var vfx_a: float = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
 	var ps := GPUParticles2D.new()
 	ps.one_shot = true
 	ps.emitting = true
@@ -71,21 +95,13 @@ func _spawn_crit_blood(hit_direction: Vector2) -> void:
 	mat.damping_max = 90.0
 	mat.scale_min = 2.0
 	mat.scale_max = 4.5
-	mat.color = Color(1.0, 0.08, 0.05, 1.0)
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1.0, 0.15, 0.1, 1.0))
-	ramp.set_color(1, Color(0.6, 0.0, 0.0, 0.0))
-	var ramp_tex := GradientTexture1D.new()
-	ramp_tex.gradient = ramp
-	mat.color_ramp = ramp_tex
+	mat.color = Color(1.0, 0.08, 0.05, vfx_a)
+	mat.color_ramp = _blood_ramp_tex
 	ps.process_material = mat
-	var canvas_mat := CanvasItemMaterial.new()
-	canvas_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	ps.material = canvas_mat
+	ps.material = _blood_canvas_mat
 	if not EnemyBase.spawn_into_scene(get_tree(), ps):
 		return
 	ps.global_position = global_position
-	get_tree().create_timer(1.2).timeout.connect(func() -> void:
-		if is_instance_valid(ps):
-			ps.queue_free()
-	)
+	var tw := ps.create_tween()
+	tw.tween_interval(1.2)
+	tw.tween_callback(ps.queue_free)

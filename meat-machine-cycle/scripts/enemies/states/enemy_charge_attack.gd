@@ -15,24 +15,27 @@ const CHARGE_SPEED: float = 520.0
 
 func enter(_previous_state_path: String, _data := {}) -> void:
 	_enemy = character as EnemyBase
+	if not is_instance_valid(_enemy):
+		_hitbox = null
+		return
 	_hitbox = _enemy.get_node_or_null("Hitbox") as Hitbox
 	if _enemy.enemy_data and _hitbox:
 		_hitbox.damage = _enemy.enemy_data.damage_on_contact * _enemy.outgoing_damage_multiplier
 	_phase = "telegraph"
 	_phase_timer = TELEGRAPH_TIME
-	if _enemy.sprite is CanvasItem:
+	if is_instance_valid(_enemy.sprite) and _enemy.sprite is CanvasItem:
 		(_enemy.sprite as CanvasItem).modulate = Color(1.6, 1.0, 0.0, 1.0)
 
 
 func exit() -> void:
-	if _enemy and _enemy.sprite is CanvasItem:
+	if is_instance_valid(_enemy) and is_instance_valid(_enemy.sprite) and _enemy.sprite is CanvasItem:
 		(_enemy.sprite as CanvasItem).modulate = Color.WHITE
-	if _hitbox:
+	if is_instance_valid(_hitbox):
 		_hitbox.set_active(false)
 
 
 func physics_update(delta: float) -> void:
-	if not _enemy:
+	if not is_instance_valid(_enemy):
 		return
 	_phase_timer -= delta
 
@@ -43,9 +46,9 @@ func physics_update(delta: float) -> void:
 			_charge_dir = _enemy.get_direction_to_player()
 			_phase = "charge"
 			_phase_timer = CHARGE_TIME
-			if _enemy.sprite is CanvasItem:
+			if is_instance_valid(_enemy.sprite) and _enemy.sprite is CanvasItem:
 				(_enemy.sprite as CanvasItem).modulate = Color.WHITE
-			if _hitbox:
+			if is_instance_valid(_hitbox):
 				_hitbox.set_active(true)
 
 	elif _phase == "charge":

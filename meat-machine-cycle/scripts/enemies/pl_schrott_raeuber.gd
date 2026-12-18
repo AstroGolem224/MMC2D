@@ -76,15 +76,19 @@ func _on_died() -> void:
 func _spawn_jackpot_ring() -> void:
 	if not is_inside_tree():
 		return
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	var tree := get_tree()
 	var scene_root := tree.current_scene if tree else null
 	if not scene_root:
 		return
+	var vfx_a: float = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+	var rm: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
 	var ring := Node2D.new()
 	scene_root.add_child(ring)
 	ring.global_position = global_position
 	var line := Line2D.new()
-	line.default_color = RING_COLOR
+	line.default_color = Color(RING_COLOR.r, RING_COLOR.g, RING_COLOR.b, RING_COLOR.a * vfx_a)
 	line.width = 4.0
 	line.closed = true
 	var points: PackedVector2Array = []
@@ -95,6 +99,9 @@ func _spawn_jackpot_ring() -> void:
 	line.points = points
 	ring.add_child(line)
 	var tw := ring.create_tween()
-	tw.tween_property(ring, "scale", Vector2(1.6, 1.6), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(line, "modulate:a", 0.0, 0.35)
+	if rm:
+		tw.tween_interval(0.35)
+	else:
+		tw.tween_property(ring, "scale", Vector2(1.6, 1.6), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(line, "modulate:a", 0.0, 0.35)
 	tw.tween_callback(ring.queue_free)

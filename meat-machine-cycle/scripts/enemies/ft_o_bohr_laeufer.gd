@@ -34,7 +34,8 @@ func _trigger_enrage() -> void:
 		sprite.modulate = Color(1.5, 0.3, 0.2, 1.0)
 	# M5-Politur: Enrage-Tint an Clients (das health_changed-Signal feuert dort nie; Speed bleibt
 	# host-autoritativ via Position-Sync).
-	var _arena := get_tree().get_first_node_in_group("wave_arena")
+	var tree := get_tree()
+	var _arena := tree.get_first_node_in_group("wave_arena") if tree else null
 	if _arena and _arena.has_method("_coop_boss_vfx"):
 		_arena.call("_coop_boss_vfx", String(name), &"enrage")
 

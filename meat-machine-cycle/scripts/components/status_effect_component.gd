@@ -541,12 +541,14 @@ func _clear_confusion(state: Dictionary) -> void:
 func _exit_tree() -> void:
 	# Alle Boni sauber zuruecksetzen wenn Komponente entfernt wird (idempotent).
 	_clear_burn_vfx()
-	if not _enemy or not is_instance_valid(_enemy):
+	if not is_instance_valid(_enemy):
 		_active.clear()
 		_icon_pool.clear()
-		if _icon_container and is_instance_valid(_icon_container):
+		if is_instance_valid(_icon_container):
 			_icon_container.queue_free()
 		return
+	if _enemy._status_component == self:
+		_enemy._status_component = null
 	if StatusEffectData.StatusType.CONFUSED in _active and is_instance_valid(_enemy.sprite):
 		var cstate: Dictionary = _active[StatusEffectData.StatusType.CONFUSED]
 		_enemy.sprite.position = cstate.get("orig_pos", Vector2.ZERO)
@@ -571,5 +573,5 @@ func _exit_tree() -> void:
 	_active.clear()
 	_reset_tint()
 	_icon_pool.clear()
-	if _icon_container and is_instance_valid(_icon_container):
+	if is_instance_valid(_icon_container):
 		_icon_container.queue_free()

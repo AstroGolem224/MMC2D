@@ -34,13 +34,14 @@ func _spawn_children() -> void:
 	# init_props leer: die Kind-Szene trägt ihren gesamten State (spawn_scene/spawn_count/HP) bereits
 	# aus der .tscn; im SP-Pfad wird auf dem Kind nichts außer der Position gesetzt.
 	if CoopManager.is_coop():
-		var arena := get_tree().get_first_node_in_group("wave_arena")
+		var tree := get_tree()
+		var arena := tree.get_first_node_in_group("wave_arena") if tree else null
 		if arena and arena.has_method("_coop_spawn_split_boss"):
 			var scene_path := spawn_scene.resource_path
 			for i in spawn_count:
 				var offset := Vector2(randf_range(-30.0, 30.0), randf_range(-30.0, 30.0))
 				var spawn_pos := global_position + offset
-				arena.call("_coop_spawn_split_boss", scene_path, spawn_pos, {})
+				arena.call_deferred("_coop_spawn_split_boss", scene_path, spawn_pos, {})
 		return
 	var parent := get_parent()
 	if not parent:

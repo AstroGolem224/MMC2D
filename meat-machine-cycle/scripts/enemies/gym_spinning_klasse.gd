@@ -46,7 +46,7 @@ func _physics_process(delta: float) -> void:
 	_contact_timer += delta
 
 	## FROZEN check
-	_is_frozen = _status_component != null and _status_component._active.get(StatusEffectData.StatusType.FROZEN, false)
+	_is_frozen = has_status(StatusEffectData.StatusType.FROZEN)
 	if _is_frozen:
 		velocity = Vector2.ZERO
 		move_and_slide()

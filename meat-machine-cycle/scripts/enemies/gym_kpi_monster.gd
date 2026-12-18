@@ -57,7 +57,7 @@ func _physics_process(delta: float) -> void:
 	if CoopManager._active and not is_multiplayer_authority():
 		return
 	_is_frozen_check()
-	if not _status_component or not _status_component._active.get(StatusEffectData.StatusType.FROZEN, false):
+	if not has_status(StatusEffectData.StatusType.FROZEN):
 		_quarter_timer += delta
 		if _current_quarter < 3 and _quarter_timer >= QUARTER_INTERVAL:
 			_quarter_timer = 0.0
@@ -97,9 +97,11 @@ func _apply_quarter(index: int, init: bool) -> void:
 	if not init:
 		prev_hp = health_component.current_hp
 
-	## Scale up max HP without healing — RunManager-HP-Skalierung respektieren
+	## Scale up max HP without healing — RunManager-/Koop-HP-Skalierung respektieren
 	## (wie EnemyBase._ready), KEIN direkter max_hp-Write.
 	var hp_mult: float = RunManager.enemy_hp_multiplier if RunManager else 1.0
+	if CoopManager and CoopManager.is_coop():
+		hp_mult = float(CoopManager.run_state_value("enemy_hp_multiplier", hp_mult)) * CoopManager.hp_scale_factor()
 	## Basis aus CSV (enemy_data); QUARTERS-Dict liefert nur noch die Eskalations-
 	## RATIOS relativ zu Q1 — so ist die CSV die EINE Balancing-Stellschraube.
 	var q1: Dictionary = QUARTERS[0]
@@ -122,11 +124,19 @@ func _apply_quarter(index: int, init: bool) -> void:
 
 
 func _trigger_shockwave() -> void:
-	var player := _get_target()
-	if player and global_position.distance_to(player.global_position) <= SHOCKWAVE_RADIUS:
-		## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
-		if player.has_method("take_damage"):
-			player.take_damage(SHOCKWAVE_DAMAGE * outgoing_damage_multiplier, self)
+	var rad_sq := SHOCKWAVE_RADIUS * SHOCKWAVE_RADIUS
+	var dmg := SHOCKWAVE_DAMAGE * outgoing_damage_multiplier
+	var players: Array = PlayerQueryCache.get_players() if PlayerQueryCache else []
+	if players.is_empty():
+		var fallback := _get_target()
+		if is_instance_valid(fallback):
+			players = [fallback]
+	for p_raw: Variant in players:
+		if not is_instance_valid(p_raw) or not (p_raw is Node2D):
+			continue
+		var p := p_raw as Node2D
+		if global_position.distance_squared_to(p.global_position) <= rad_sq and p.has_method("take_damage"):
+			p.take_damage(dmg, self)
 
 
 func _tick_walk_anim(delta: float) -> void:

@@ -67,6 +67,8 @@ func _burst_toxic_nova() -> void:
 		# Garantierter wertvoller Drop in der Pfuetzen-Mitte
 		_drop_nova_reward(pos)
 	# Nova: kurz aufpulsierender Ring (rein visuell, expandiert ueber die Pfuetze)
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	var ring := _NovaRing.new(NOVA_PUDDLE_RADIUS)
 	if EnemyBase.spawn_into_scene(tree, ring):
 		ring.global_position = pos
@@ -106,6 +108,7 @@ class _NovaRing:
 
 	func _draw() -> void:
 		var r := _max_r * ease(_t, 0.4)
-		var alpha := 1.0 - _t
+		var vfx_a: float = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+		var alpha := (1.0 - _t) * vfx_a
 		draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, Color(0.5, 1.0, 0.3, alpha * 0.9), 6.0)
 		draw_arc(Vector2.ZERO, r * 0.8, 0.0, TAU, 48, Color(0.3, 0.9, 0.2, alpha * 0.5), 3.0)

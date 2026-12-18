@@ -125,7 +125,7 @@ func _release_tether(enemy: Node, stun_on_release: bool) -> void:
 			eb.hurtbox.invincible = false
 		if eb.sprite:
 			var restored_tint := Color.WHITE
-			if eb._status_component != null and is_instance_valid(eb._status_component) and eb._status_component.has_method("get_current_tint"):
+			if is_instance_valid(eb._status_component) and eb._status_component.has_method("get_current_tint"):
 				restored_tint = eb._status_component.get_current_tint()
 			eb.sprite.modulate = restored_tint
 	if stun_on_release:

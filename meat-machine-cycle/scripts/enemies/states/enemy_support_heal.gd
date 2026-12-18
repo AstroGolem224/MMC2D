@@ -129,10 +129,10 @@ func _try_heal_nearby() -> void:
 	var lowest_hp_ratio: float = 1.0
 	var my_pos := _enemy.global_position
 
-	for e: Node in enemies:
-		if e == _enemy or not is_instance_valid(e) or not e is EnemyBase:
+	for e_raw: Variant in enemies:
+		if not is_instance_valid(e_raw) or e_raw == _enemy or not (e_raw is EnemyBase):
 			continue
-		var target := e as EnemyBase
+		var target := e_raw as EnemyBase
 		if not target.health_component:
 			continue
 		var dist_sq := my_pos.distance_squared_to(target.global_position)
@@ -149,9 +149,13 @@ func _try_heal_nearby() -> void:
 
 
 func _show_heal_effect(target: Node2D) -> void:
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
+	var vfx_a: float = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+	var rm: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
 	# BUG-32: Deutlich kräftigerer Heal-Flash — der geheilte Gegner leuchtet stark grün.
 	var sprite: Node = (target as EnemyBase).sprite if target is EnemyBase else null
-	if sprite:
+	if is_instance_valid(sprite) and not rm:
 		sprite.modulate = Color(0.3, 2.2, 0.3, 1.0)
 		# Am Ziel verankern, nicht am Healer — sonst bleibt das Sprite gruen,
 		# wenn Karen waehrend des Flashes stirbt (Tween wird mit ihr gekillt).
@@ -161,14 +165,14 @@ func _show_heal_effect(target: Node2D) -> void:
 	# bleibt kurz stehen bevor er ausblendet, damit die Kausalkette sichtbar wird.
 	var glow := Line2D.new()
 	glow.width = 7.0
-	glow.default_color = Color(0.2, 1.0, 0.4, 0.35)
+	glow.default_color = Color(0.2, 1.0, 0.4, 0.35 * vfx_a)
 	glow.points = PackedVector2Array([_enemy.global_position, target.global_position])
 	glow.z_index = 50
 	if not SceneHelper.spawn_into_scene(_enemy.get_tree(), glow):
 		return
 	var line := Line2D.new()
 	line.width = 3.0
-	line.default_color = Color(0.6, 1.0, 0.7, 0.95)
+	line.default_color = Color(0.6, 1.0, 0.7, 0.95 * vfx_a)
 	line.points = PackedVector2Array([_enemy.global_position, target.global_position])
 	line.z_index = 51
 	if not SceneHelper.spawn_into_scene(_enemy.get_tree(), line):
@@ -178,8 +182,11 @@ func _show_heal_effect(target: Node2D) -> void:
 	# wuerde ein _enemy-gebundener Tween gekillt und beide Lines blieben dauerhaft stehen.
 	var tween := glow.create_tween()
 	tween.tween_interval(0.15)
-	tween.tween_property(glow, "modulate:a", 0.0, 0.5)
-	tween.parallel().tween_property(line, "modulate:a", 0.0, 0.5)
+	if rm:
+		tween.tween_interval(0.35)
+	else:
+		tween.tween_property(glow, "modulate:a", 0.0, 0.5)
+		tween.parallel().tween_property(line, "modulate:a", 0.0, 0.5)
 	tween.tween_callback(glow.queue_free)
 	tween.tween_callback(func() -> void:
 		if is_instance_valid(line):

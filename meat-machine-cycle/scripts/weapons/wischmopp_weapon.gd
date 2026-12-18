@@ -28,30 +28,37 @@ func _fire_impl(direction: Vector2) -> void:
 		)
 		effective_dmg = result["damage"]
 		is_crit = bool(result["is_crit"])
-	for e: Node2D in enemies:
+	for e_raw: Variant in enemies:
+		if not is_instance_valid(e_raw) or not (e_raw is Node2D):
+			continue
+		var e := e_raw as Node2D
 		var hurtbox: Node = e.get_node_or_null("Hurtbox")
-		if not hurtbox or not hurtbox.has_method("receive_hit"):
+		if not is_instance_valid(hurtbox) or not hurtbox.has_method("receive_hit"):
 			continue
 		var dir := _owner_body.global_position.direction_to(e.global_position)
 		hurtbox.receive_hit(effective_dmg, KNOCKBACK, dir, self, is_crit)
+		if not is_instance_valid(e):
+			continue
 		_spawn_melee_impact(e.global_position, e)
 		# Buff-Strip: OVERCLOCKED entfernen (consume_overclocked setzt den Bonus zurueck)
-		var sc = e.get("_status_component")
-		if sc and is_instance_valid(sc) and sc.has_method("consume_overclocked"):
+		var sc: Variant = e.get("_status_component")
+		if is_instance_valid(sc) and sc.has_method("consume_overclocked"):
 			sc.consume_overclocked()
 	# Destructibles im Kegelbereich treffen
 	var dir_norm := direction.normalized()
 	var range_sq := MELEE_RANGE * MELEE_RANGE
-	for deco: Node2D in DecorationQueryCache.get_decorations():
-		if not is_instance_valid(deco):
+	for deco_raw: Variant in DecorationQueryCache.get_decorations():
+		if not is_instance_valid(deco_raw) or not (deco_raw is Node2D):
 			continue
+		var deco := deco_raw as Node2D
 		var to_deco := deco.global_position - _owner_body.global_position
 		if to_deco.length_squared() > range_sq:
 			continue
 		if to_deco.length_squared() > 0.0001 and absf(dir_norm.angle_to(to_deco.normalized())) > ARC_HALF:
 			continue
 		var hurtbox: Node = deco.get_node_or_null("Hurtbox")
-		if hurtbox and hurtbox.has_method("receive_hit"):
+		if is_instance_valid(hurtbox) and hurtbox.has_method("receive_hit"):
 			var hit_dir := _owner_body.global_position.direction_to(deco.global_position)
 			hurtbox.receive_hit(effective_dmg, KNOCKBACK, hit_dir, self, is_crit)
-			_spawn_melee_impact(deco.global_position, deco)
+			if is_instance_valid(deco):
+				_spawn_melee_impact(deco.global_position, deco)

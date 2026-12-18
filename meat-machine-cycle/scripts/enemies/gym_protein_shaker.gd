@@ -28,7 +28,7 @@ func _physics_process(delta: float) -> void:
 	if _exploded:
 		return
 	## Check BURNING — early detonation
-	if _status_component and _status_component._active.get(StatusEffectData.StatusType.BURNING, false):
+	if has_status(StatusEffectData.StatusType.BURNING):
 		_detonate(true)
 		return
 	var player := _get_target()
@@ -60,23 +60,34 @@ func _detonate(early: bool) -> void:
 
 
 func _apply_explosion_damage(radius: float) -> void:
-	## Damage player — capped at 65% of player max HP to prevent chain-reaction one-shots
-	var player := _get_target()
-	if player and global_position.distance_to(player.global_position) <= radius:
-		var hc := player.get_node_or_null("HealthComponent") as HealthComponent
-		if hc and player.has_method("take_damage"):
-			var raw := (enemy_data.suicide_damage if enemy_data and enemy_data.suicide_damage > 0.0 else EXPLOSION_DAMAGE) * outgoing_damage_multiplier
-			var capped := minf(raw, hc.max_hp * 0.65)
-			## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
-			player.take_damage(capped, self)
-	## Damage other enemies
-	for enemy in EnemyQueryCache.get_enemies().duplicate():
-		if enemy == self or not is_instance_valid(enemy):
+	var rad_sq := radius * radius
+	var raw_base := enemy_data.suicide_damage if enemy_data and enemy_data.suicide_damage > 0.0 else EXPLOSION_DAMAGE
+	var raw_player := raw_base * outgoing_damage_multiplier
+	## Damage all in-range players (Co-op parity) — capped at 65% of player max HP
+	var players: Array = PlayerQueryCache.get_players() if PlayerQueryCache else []
+	if players.is_empty():
+		var fallback := _get_target()
+		if is_instance_valid(fallback):
+			players = [fallback]
+	for p_raw: Variant in players:
+		if not is_instance_valid(p_raw) or not (p_raw is Node2D):
 			continue
-		if global_position.distance_to(enemy.global_position) <= radius:
+		var p := p_raw as Node2D
+		if global_position.distance_squared_to(p.global_position) <= rad_sq:
+			var hc := p.get_node_or_null("HealthComponent") as HealthComponent
+			if hc and p.has_method("take_damage"):
+				var capped := minf(raw_player, hc.max_hp * 0.65)
+				## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
+				p.take_damage(capped, self)
+	## Damage other enemies
+	for enemy_raw: Variant in EnemyQueryCache.get_enemies().duplicate():
+		if not is_instance_valid(enemy_raw) or enemy_raw == self or not (enemy_raw is Node2D):
+			continue
+		var enemy := enemy_raw as Node2D
+		if global_position.distance_squared_to(enemy.global_position) <= rad_sq:
 			var hc := enemy.get_node_or_null("HealthComponent") as HealthComponent
 			if hc:
-				hc.take_damage(enemy_data.suicide_damage if enemy_data and enemy_data.suicide_damage > 0.0 else EXPLOSION_DAMAGE)
+				hc.take_damage(raw_base)
 
 
 func _spawn_perf_zone() -> void:

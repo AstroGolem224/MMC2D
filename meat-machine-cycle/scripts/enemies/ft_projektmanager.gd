@@ -13,7 +13,7 @@ const AURA_DAMAGE_BONUS: float = 0.20
 const AURA_PULSE_INTERVAL: float = 1.5
 
 var _aura_timer: float = 0.0
-var _aura_active_targets: Array[EnemyBase] = []
+var _aura_active_targets: Array = []
 
 
 func _process(delta: float) -> void:
@@ -32,8 +32,9 @@ func _exit_tree() -> void:
 
 
 func _remove_aura_buffs() -> void:
-	for e: EnemyBase in _aura_active_targets:
-		if is_instance_valid(e) and e != self:
+	for e_raw: Variant in _aura_active_targets:
+		if is_instance_valid(e_raw) and e_raw is EnemyBase and e_raw != self:
+			var e := e_raw as EnemyBase
 			## Symmetrisch zum Apply (plain +=) — KEIN maxf-Clamp, der wuerde
 			## aktive externe Debuffs (z.B. SLOWED-Status < 1.0) loeschen.
 			e.move_speed_multiplier -= AURA_SPEED_BONUS
@@ -45,12 +46,10 @@ func _apply_aura_pulse() -> void:
 	_remove_aura_buffs()
 
 	var enemies := EnemyQueryCache.get_enemies()
-	for node: Node in enemies:
-		if not is_instance_valid(node) or node == self:
+	for node_raw: Variant in enemies:
+		if not is_instance_valid(node_raw) or node_raw == self or not (node_raw is EnemyBase):
 			continue
-		if not node is EnemyBase:
-			continue
-		var e := node as EnemyBase
+		var e := node_raw as EnemyBase
 		if global_position.distance_squared_to(e.global_position) <= AURA_RADIUS_SQ:
 			e.move_speed_multiplier += AURA_SPEED_BONUS
 			e.outgoing_damage_multiplier += AURA_DAMAGE_BONUS

@@ -46,7 +46,7 @@ func _physics_process(delta: float) -> void:
 	if not target or not is_instance_valid(target):
 		return
 
-	var is_frozen: bool = _status_component != null and _status_component._active.get(StatusEffectData.StatusType.FROZEN, false)
+	var is_frozen: bool = has_status(StatusEffectData.StatusType.FROZEN)
 	if is_frozen:
 		velocity = Vector2.ZERO
 		move_and_slide()

@@ -18,7 +18,7 @@ func _ready() -> void:
 
 
 func _on_died() -> void:
-	if _has_revived or _is_reviving:
+	if _has_revived or _is_reviving or not CoopManager.should_simulate():
 		super._on_died()
 		return
 	_is_reviving = true
@@ -32,6 +32,8 @@ func _start_revive() -> void:
 		return
 	var sm := get_node_or_null("StateMachine")
 	if sm:
+		if sm is StateMachine:
+			(sm as StateMachine).physics_paused = true
 		sm.set_physics_process(false)
 		sm.set_process(false)
 	velocity = Vector2.ZERO
@@ -54,5 +56,10 @@ func _finish_revive() -> void:
 		sprite.modulate = Color.WHITE
 	var sm := get_node_or_null("StateMachine")
 	if sm:
-		sm.set_physics_process(true)
+		if sm is StateMachine:
+			(sm as StateMachine).physics_paused = false
+			if not (sm as StateMachine).external_physics_driver:
+				sm.set_physics_process(true)
+		else:
+			sm.set_physics_process(true)
 		sm.set_process(true)

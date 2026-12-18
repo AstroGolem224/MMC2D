@@ -102,12 +102,11 @@ func _enter_rage() -> void:
 	_rage_timer = RAGE_DURATION
 	_slam_timer = SLAM_COOLDOWN
 	# CONFUSED: redirect to chefkoch if status active
-	if _status_component and is_instance_valid(_status_component):
-		var confused := StatusEffectData.StatusType.CONFUSED
-		if confused in _status_component._active:
-			var chefs := get_tree().get_nodes_in_group("chefkoch")
-			if not chefs.is_empty():
-				_rage_target = chefs[0] as Node2D
+	if has_status(StatusEffectData.StatusType.CONFUSED):
+		var tree := get_tree()
+		var chefs := tree.get_nodes_in_group("chefkoch") if tree else []
+		if not chefs.is_empty() and is_instance_valid(chefs[0]) and chefs[0] is Node2D:
+			_rage_target = chefs[0] as Node2D
 
 
 func _exit_rage() -> void:

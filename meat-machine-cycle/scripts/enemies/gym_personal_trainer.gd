@@ -155,7 +155,7 @@ func _on_any_enemy_killed(_enemy: Node, _pos: Vector2) -> void:
 func _on_hit_received(damage: float, knockback: float, dir: Vector2, source: Node) -> void:
 	super._on_hit_received(damage, knockback, dir, source)
 	## Check BURNING — disables bands
-	if _status_component and _status_component._active.get(StatusEffectData.StatusType.BURNING, false):
+	if has_status(StatusEffectData.StatusType.BURNING):
 		_bands_disabled_timer = BURNING_DISABLE_DURATION
 		_snare_timer = 0.0
 

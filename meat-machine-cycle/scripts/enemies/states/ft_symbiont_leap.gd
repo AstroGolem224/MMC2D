@@ -25,6 +25,10 @@ const _META_COOLDOWN := &"leap_ready_at"
 
 func enter(_previous_state_path: String, _data := {}) -> void:
 	_enemy = character as FtEliteHrSymbiont
+	if not is_instance_valid(_enemy):
+		_hitbox = null
+		_phase = "wait"
+		return
 	_hitbox = _enemy.get_node_or_null("Hitbox") as Hitbox
 	if _enemy.enemy_data and _hitbox:
 		_hitbox.damage = _enemy.enemy_data.damage_on_contact * _enemy.outgoing_damage_multiplier
@@ -36,21 +40,21 @@ func enter(_previous_state_path: String, _data := {}) -> void:
 		return
 	_phase = "telegraph"
 	_phase_timer = TELEGRAPH_TIME
-	if _enemy.sprite:
-		_enemy.sprite.modulate = TELEGRAPH_TINT
+	if is_instance_valid(_enemy.sprite) and _enemy.sprite is CanvasItem:
+		(_enemy.sprite as CanvasItem).modulate = TELEGRAPH_TINT
 
 
 func exit() -> void:
-	if _enemy:
+	if is_instance_valid(_enemy):
 		_enemy.is_leaping = false
-		if _enemy.sprite:
-			_enemy.sprite.modulate = Color.WHITE
-	if _hitbox:
+		if is_instance_valid(_enemy.sprite) and _enemy.sprite is CanvasItem:
+			(_enemy.sprite as CanvasItem).modulate = Color.WHITE
+	if is_instance_valid(_hitbox):
 		_hitbox.set_active(false)
 
 
 func physics_update(delta: float) -> void:
-	if not _enemy or _phase == "wait":
+	if not is_instance_valid(_enemy) or _phase == "wait":
 		return
 	_phase_timer -= delta
 

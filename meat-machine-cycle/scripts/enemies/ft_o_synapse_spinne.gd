@@ -34,11 +34,12 @@ func _spawn_drones() -> void:
 	# register_extra_boss nur via has_method-Guard auf — die Outpost-Arena hat es nicht, also
 	# zählen die Drohnen korrekt NICHT zum Victory-Boss-Counter (der läuft über boss_died).
 	if CoopManager.is_coop():
-		var arena := get_tree().get_first_node_in_group("wave_arena")
+		var tree := get_tree()
+		var arena := tree.get_first_node_in_group("wave_arena") if tree else null
 		if arena and arena.has_method("_coop_spawn_split_boss") and spawn_scene:
 			for i in spawn_count:
 				var offset := Vector2(randf_range(-35.0, 35.0), randf_range(-35.0, 35.0))
-				arena.call("_coop_spawn_split_boss", spawn_scene.resource_path, global_position + offset, {})
+				arena.call_deferred("_coop_spawn_split_boss", spawn_scene.resource_path, global_position + offset, {})
 		return
 	for i in spawn_count:
 		var drone: Node = spawn_scene.instantiate()

@@ -68,9 +68,9 @@ func _pulse_hitbox() -> void:
 	var dmg: float = _hitbox.damage
 	if _enemy.enemy_data and _enemy.enemy_data.damage_on_contact > 0.0:
 		dmg = _enemy.enemy_data.damage_on_contact * _enemy.outgoing_damage_multiplier
-	for area: Area2D in _hitbox.get_overlapping_areas().duplicate():
-		if is_instance_valid(area) and area is Hurtbox:
-			var hurtbox := area as Hurtbox
+	for area_raw: Variant in _hitbox.get_overlapping_areas().duplicate():
+		if is_instance_valid(area_raw) and area_raw is Hurtbox:
+			var hurtbox := area_raw as Hurtbox
 			if not hurtbox.is_player:
 				continue
 			var dir := (hurtbox.global_position - _hitbox.global_position).normalized()

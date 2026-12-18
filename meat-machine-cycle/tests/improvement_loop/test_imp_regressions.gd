@@ -86,6 +86,7 @@ func _ready() -> void:
 	await _test_imp046_vfx_shaders_hover_and_biome_dashboard()
 	await _test_imp047_webrtc_coop_and_settings_flush()
 	await _test_imp048_ui_coop_npcs_focus_and_modals()
+	await _test_imp049_status_component_freed_and_regular_enemies()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -6564,6 +6565,214 @@ func _test_imp048_ui_coop_npcs_focus_and_modals() -> void:
 	CoopManager._is_host = prev_ch
 	GameManager.current_state = prev_gm_state
 	get_tree().paused = false
+	await get_tree().process_frame
+
+
+func _test_imp049_status_component_freed_and_regular_enemies() -> void:
+	var prev_ca: bool = CoopManager._active
+	var prev_ch: bool = CoopManager._is_host
+	var prev_rm: bool = SettingsManager.get_reduced_motion()
+	var prev_va: float = SettingsManager.get_vfx_alpha()
+
+	# 1. StatusEffectComponent._exit_tree() clears _enemy._status_component = null & EnemyBase.has_status() is freed-safe
+	var eb := EnemyBase.new()
+	add_child(eb)
+	var sd := StatusEffectData.new()
+	sd.status_type = StatusEffectData.StatusType.FROZEN
+	sd.duration = 0.05
+	eb.apply_status(sd)
+	_assert(is_instance_valid(eb._status_component) and eb.has_status(StatusEffectData.StatusType.FROZEN),
+		"IMP-049: EnemyBase.has_status(FROZEN) returns true while FROZEN active")
+	var sc_ref := eb._status_component
+	eb.remove_child(sc_ref)
+	sc_ref.free()
+	_assert(eb._status_component == null and not eb.has_status(StatusEffectData.StatusType.FROZEN),
+		"IMP-049: StatusEffectComponent._exit_tree() clears _enemy._status_component to null and has_status() returns false")
+	# Also test directly freed pointer without _exit_tree
+	var orphan_sc := StatusEffectComponent.new()
+	eb._status_component = orphan_sc
+	orphan_sc.free()
+	_assert(not eb.has_status(StatusEffectData.StatusType.FROZEN),
+		"IMP-049: EnemyBase.has_status() safely returns false on dangling freed StatusEffectComponent")
+	eb._status_component = null
+	remove_child(eb)
+	eb.free()
+
+	# 2. Zero direct _status_component._active accesses in migrated enemy/boss scripts
+	var bad_status_scripts: Array[String] = []
+	for path: String in [
+		"res://scripts/enemies/abteilungsleiter_boss.gd",
+		"res://scripts/enemies/agile_transformation_boss.gd",
+		"res://scripts/enemies/board_member_construct_boss.gd",
+		"res://scripts/enemies/chef_biologin_boss.gd",
+		"res://scripts/enemies/chief_wellbeing_officer_boss.gd",
+		"res://scripts/enemies/der_betriebsrat_boss.gd",
+		"res://scripts/enemies/gewichtheber_boss.gd",
+		"res://scripts/enemies/inkubator_boss.gd",
+		"res://scripts/enemies/kantine_suppentopf_boss.gd",
+		"res://scripts/enemies/merger_megalith_boss.gd",
+		"res://scripts/enemies/printer_jam_boss.gd",
+		"res://scripts/enemies/reorg_committee_boss.gd",
+		"res://scripts/enemies/rnd_prototyp_boss.gd",
+		"res://scripts/enemies/gym_kpi_monster.gd",
+		"res://scripts/enemies/gym_personal_trainer.gd",
+		"res://scripts/enemies/gym_protein_shaker.gd",
+		"res://scripts/enemies/gym_spinning_klasse.gd",
+		"res://scripts/enemies/ft_biomasse_blob.gd",
+		"res://scripts/enemies/kantine_bewertungs_bot.gd",
+		"res://scripts/enemies/kantine_reinigungskraft.gd",
+	]:
+		var s := FileAccess.get_file_as_string(path)
+		if s.contains("_status_component._active"):
+			bad_status_scripts.append(path.get_file())
+	_assert(bad_status_scripts.is_empty(),
+		"IMP-049: All 20 enemy/boss scripts migrated off direct _status_component._active (%s)" % ", ".join(bad_status_scripts))
+
+	# 3. FtProjektmanager survives freed target in _aura_active_targets
+	var pm := FtProjektmanager.new()
+	add_child(pm)
+	var doomed_ally := EnemyBase.new()
+	pm._aura_active_targets.append(doomed_ally)
+	doomed_ally.free()
+	pm._remove_aura_buffs()
+	_assert(pm._aura_active_targets.is_empty(),
+		"IMP-049: FtProjektmanager._remove_aura_buffs() handles freed EnemyBase cleanly")
+	remove_child(pm)
+	pm.free()
+
+	# 4. GymKpiMonster._trigger_shockwave() & GymProteinShaker._apply_explosion_damage() hit BOTH Co-op players
+	var p1 := _DummyPlayer.new()
+	var p1_hc := HealthComponent.new()
+	p1_hc.name = "HealthComponent"
+	p1_hc.max_hp = 100.0
+	p1.add_child(p1_hc)
+	p1.add_to_group(&"player")
+	p1.global_position = Vector2(10.0, 0.0)
+	add_child(p1)
+
+	var p2 := _DummyPlayer.new()
+	var p2_hc := HealthComponent.new()
+	p2_hc.name = "HealthComponent"
+	p2_hc.max_hp = 100.0
+	p2.add_child(p2_hc)
+	p2.add_to_group(&"player")
+	p2.global_position = Vector2(-10.0, 0.0)
+	add_child(p2)
+
+	CoopManager._active = true
+	CoopManager._is_host = true
+	PlayerQueryCache.invalidate()
+
+	var kpi := GymKpiMonster.new()
+	kpi.global_position = Vector2.ZERO
+	var kpi_hc := HealthComponent.new()
+	kpi_hc.name = "HealthComponent"
+	kpi_hc.max_hp = 150.0
+	kpi.add_child(kpi_hc)
+	kpi.health_component = kpi_hc
+	add_child(kpi)
+	kpi._trigger_shockwave()
+	_assert(p1.hits.size() == 1 and p2.hits.size() == 1,
+		"IMP-049: GymKpiMonster._trigger_shockwave() hits both Co-op players in radius (p1=%d, p2=%d)" % [p1.hits.size(), p2.hits.size()])
+	remove_child(kpi)
+	kpi.free()
+
+	p1.hits.clear()
+	p2.hits.clear()
+	var shaker := GymProteinShaker.new()
+	shaker.global_position = Vector2.ZERO
+	add_child(shaker)
+	shaker._apply_explosion_damage(120.0)
+	_assert(p1.hits.size() == 1 and p2.hits.size() == 1,
+		"IMP-049: GymProteinShaker._apply_explosion_damage() hits both Co-op players in radius (p1=%d, p2=%d)" % [p1.hits.size(), p2.hits.size()])
+	remove_child(shaker)
+	shaker.free()
+
+	remove_child(p1)
+	p1.free()
+	remove_child(p2)
+	p2.free()
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
+	PlayerQueryCache.invalidate()
+
+	# 5. FtDebugger & TribunalMember pause StateMachine.physics_paused even under external_physics_driver
+	var dbg := FtDebugger.new()
+	var dbg_sm := StateMachine.new()
+	dbg_sm.name = "StateMachine"
+	dbg_sm.external_physics_driver = true
+	dbg.add_child(dbg_sm)
+	add_child(dbg)
+	dbg._start_revive()
+	_assert(dbg_sm.physics_paused,
+		"IMP-049: FtDebugger._start_revive() sets StateMachine.physics_paused = true")
+	dbg._finish_revive()
+	_assert(not dbg_sm.physics_paused and not dbg_sm.is_physics_processing(),
+		"IMP-049: FtDebugger._finish_revive() clears physics_paused while respecting external_physics_driver")
+	remove_child(dbg)
+	dbg.free()
+
+	var trib := TribunalMember.new()
+	var trib_sm := StateMachine.new()
+	trib_sm.name = "StateMachine"
+	trib_sm.external_physics_driver = true
+	trib.add_child(trib_sm)
+	add_child(trib)
+	trib._set_state_machine_active(false)
+	_assert(trib_sm.physics_paused,
+		"IMP-049: TribunalMember._set_state_machine_active(false) sets StateMachine.physics_paused = true")
+	trib._set_state_machine_active(true)
+	_assert(not trib_sm.physics_paused,
+		"IMP-049: TribunalMember._set_state_machine_active(true) clears StateMachine.physics_paused")
+	remove_child(trib)
+	trib.free()
+
+	# 6. EnemyIdleAnim, DsKorrumpiert, HoverBobSprite & ClKryptoMiner null-parent/RM safety
+	SettingsManager.set_reduced_motion(true)
+	var bob_spr := Sprite2D.new()
+	bob_spr.position.y = 12.0
+	add_child(bob_spr)
+	var old_tw := create_tween()
+	old_tw.kill()
+	bob_spr.set_meta(EnemyIdleAnim._META_TWEEN, old_tw)
+	var rm_tw := EnemyIdleAnim.start_bob(bob_spr, 3.0, 1.0)
+	_assert(rm_tw == null and is_equal_approx(bob_spr.position.y, 12.0),
+		"IMP-049: EnemyIdleAnim.start_bob() handles dead prior Tween and skips bobbing under Reduced Motion")
+	remove_child(bob_spr)
+	bob_spr.free()
+
+	var dsk := DsKorrumpiert.new()
+	var dsk_spr := Sprite2D.new()
+	dsk_spr.name = "Sprite2D"
+	dsk.add_child(dsk_spr)
+	dsk.sprite = dsk_spr
+	add_child(dsk)
+	dsk._activate_berserk()
+	_assert(dsk_spr.modulate.is_equal_approx(Color(0.6, 0.2, 1.0, 1.0)),
+		"IMP-049: DsKorrumpiert._activate_berserk() applies static purple tint under Reduced Motion")
+	remove_child(dsk)
+	dsk.free()
+
+	var miner := ClKryptoMiner.new()
+	miner._drop_zone() # detached (null parent) — must not crash
+	_assert(true, "IMP-049: ClKryptoMiner._drop_zone() handles null parent safely")
+	miner.free()
+
+	# 7. Co-op split-spawn replication & KorruptionSchild _rpc_die contracts
+	var rev_src := FileAccess.get_file_as_string("res://scripts/enemies/ft_revisions_loop.gd")
+	var mir_src := FileAccess.get_file_as_string("res://scripts/enemies/gy_mirror_clone.gd")
+	var mah_src := FileAccess.get_file_as_string("res://scripts/enemies/pl_mahnschreiben_swarm_spawner.gd")
+	var sch_src := FileAccess.get_file_as_string("res://scripts/enemies/korruption_schild.gd")
+	var wam_src := FileAccess.get_file_as_string("res://scripts/rooms/wave_arena_main.gd")
+	_assert(rev_src.contains("_coop_spawn_split_boss") and mir_src.contains("_coop_spawn_split_boss") and mah_src.contains("_coop_spawn_split_boss"),
+		"IMP-049: FtRevisionsLoop, GyMirrorClone, and PlMahnschreibenSwarmSpawner replicate spawns via _coop_spawn_split_boss")
+	_assert(sch_src.contains("rpc(\"_rpc_die\")") and sch_src.contains("hp_scale_factor()") and wam_src.contains("clone.is_in_group(\"boss\")"),
+		"IMP-049: KorruptionSchild replicates death/orphan via _rpc_die & hp_scale_factor(), and WaveArenaMain guards register_extra_boss")
+
+	SettingsManager.set_vfx_alpha(prev_va)
+	SettingsManager.set_reduced_motion(prev_rm)
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
 	await get_tree().process_frame
 
 

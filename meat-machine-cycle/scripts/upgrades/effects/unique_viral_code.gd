@@ -29,10 +29,10 @@ func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
 		return
 	# Collect real active StatusEffectData from dying enemy's StatusEffectComponent
 	var active_effects: Array[StatusEffectData] = []
-	var sc = enemy.get("_status_component")
-	if sc == null:
+	var sc: Variant = enemy.get("_status_component")
+	if not is_instance_valid(sc):
 		sc = enemy.get_node_or_null("StatusEffectComponent")
-	if sc != null and is_instance_valid(sc) and "_active" in sc and sc._active is Dictionary:
+	if is_instance_valid(sc) and "_active" in sc and sc._active is Dictionary:
 		for entry in sc._active.values():
 			if entry is Dictionary:
 				var sd = entry.get("data")

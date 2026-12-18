@@ -59,11 +59,15 @@ func _on_area_entered(area: Area2D) -> void:
 		var target_node := hurtbox.get_parent()
 		var hit_dmg := damage
 		if is_null_player and is_instance_valid(target_node):
-			var sc = target_node.get("_status_component")
-			if sc and is_instance_valid(sc):
-				var active = sc.get("_active") if sc.get("_active") != null else {}
-				if StatusEffectData.StatusType.MARKED in active:
+			if target_node.has_method("has_status"):
+				if bool(target_node.call("has_status", StatusEffectData.StatusType.MARKED)):
 					hit_dmg *= MARK_BONUS
+			else:
+				var sc: Variant = target_node.get("_status_component")
+				if is_instance_valid(sc):
+					var active: Variant = sc.get("_active")
+					if active is Dictionary and StatusEffectData.StatusType.MARKED in (active as Dictionary):
+						hit_dmg *= MARK_BONUS
 		var dir := (hurtbox.global_position - global_position).normalized()
 		hurtbox.receive_hit(hit_dmg, knockback_force, dir, self, _is_crit)
 		if is_instance_valid(target_node) and target_node.has_method("apply_status"):

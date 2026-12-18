@@ -1339,6 +1339,33 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **819 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `test_puss_shop` (**160/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `test_shop_char_biome_and_fixes` (**34/0**), `test_result_screens` (**85/0**), `test_minimap_and_routes` (**153/0**), `tests/coop/run_tests.tscn` (**50/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/design_review/run_tests.gd` (**1038/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), `soak_transitions` (**49/0**, `orphans=0`), full-repo `pytest` (**147/0**, 0.93s)
+- **Commit:** `c549e2c`
+
+---
+
+### Loop 49 (`IMP-049`) — Systemic `_status_component` Freed Crash (20 Enemies/Bosses + 3 Callers) & Regular Enemy Hardening
+- **Scope:** Eliminated the systemic freed `StatusEffectComponent` pointer hazard across all enemies, bosses, and status callers, fixed Godot 4.8 typed-loop crashes on freed enemy/player/area lists, closed Co-op split-spawn & shield-ghost desyncs, fixed `FtDebugger`/`TribunalMember` `StateMachine.physics_paused` pause bug under `external_physics_driver`, and completed ADR-3 Reduced Motion & `vfx_disabled()` compliance across regular enemy scripts.
+- **Discovery:**
+  1. **P0 — Systemic Freed `_status_component` Pointer (`status_effect_component.gd`, `enemy_base.gd`, 20 Enemies/Bosses + 3 Weapon/Upgrade Callers):**
+     - `StatusEffectComponent._process()` calls `queue_free()` when `_active` empties, but `_exit_tree()` never cleared `_enemy._status_component = null`, leaving a dangling freed pointer on every enemy/boss after its first status effect expired. 17 enemies/bosses read `_status_component != null and _status_component._active.get(...)` directly without `is_instance_valid()`.
+  2. **P0 — Godot 4.8 Typed Loops & Freed Casts in Enemies/States/Helpers:**
+     - `FtProjektmanager._aura_active_targets` (`Array[EnemyBase]`) and loops in `EnemySupportHeal`, `EnemySuicide`, `EnemyAttackMelee`, `WischmoppWeapon`, `EnemyIdleAnim`, `EnemyChargeAttack`, and `FtSymbiontLeap` cast or iterated freed objects before `is_instance_valid()`.
+  3. **P1 — Co-op Split Spawns, `KorruptionSchild` Ghosts, Gym Multi-Player AoE/HP & `StateMachine.physics_paused`:**
+     - `FtRevisionsLoop`, `GyMirrorClone`, and `PlMahnschreibenSwarmSpawner` spawned adds locally without Co-op replication (invisible on Clients); `WaveArenaMain._coop_spawn_split_boss()` called `register_extra_boss()` without checking `clone.is_in_group("boss")`.
+     - `KorruptionSchild` omitted Host `rpc("_rpc_die")` on death/orphan despawn (leaving client ghost shields) and skipped `CoopManager.hp_scale_factor()`.
+     - `GymKpiMonster` skipped `CoopManager.hp_scale_factor()` on quarter scaling and only damaged `_get_target()` in `_trigger_shockwave()`; `GymProteinShaker` only damaged `_get_target()` in `_apply_explosion_damage()`.
+     - `FtDebugger` and `TribunalMember` toggled `sm.set_physics_process(false/true)` without `StateMachine.physics_paused`, which was a no-op under `EnemyBase`'s consolidated `external_physics_driver`!
+     - `ClKryptoMiner`, `FtBiomassBlob`, `FtOKortexGlob`, `FtOBohrLaeufer`, `ClTrojanerHuelle`, `FtOSynaspeSpinne`, `FtUmstrukturierung`, `TribunalMember`, and `ThrownOfficeObject` missed null-parent / null-tree / node-bound cleanup guards.
+  4. **P2 — ADR-3 Reduced Motion & `vfx_disabled()` in Regular Enemies:**
+     - `DsKorrumpiert` ran a 4.2 Hz red/cyan strobe loop; `EnemyIdleAnim`, `HoverBobSprite`, `ComplianceOfficer`, `FtEliteHrSymbiont`, `CorpoAgent`, `EnemySupportHeal`, `PlSchrottRaeuber`, `FtEliteQuarantaene`, and `ThrownOfficeObject` ignored `get_reduced_motion()`, `vfx_disabled()`, or `vfx_alpha`, and `FtEliteHrSymbiont` allocated fresh `GradientTexture1D`/`CanvasItemMaterial` + `create_timer` per crit burst.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/components/status_effect_component.gd` & `scripts/enemies/enemy_base.gd`: Cleared `_enemy._status_component = null` in `_exit_tree()`, added freed-safe `EnemyBase.has_status(stype: int) -> bool`, fixed `is_instance_valid()` ordering, and migrated all 20 enemy/boss scripts plus `unique_viral_code.gd`, `ping_projectile.gd`, `wischmopp_weapon.gd`, and `ft_elite_server_parasit.gd`.
+  - `meat-machine-cycle/scripts/enemies/{ft_projektmanager,gym_kpi_monster,gym_protein_shaker,korruption_schild,ft_debugger,tribunal_member,ft_revisions_loop,gy_mirror_clone,pl_mahnschreiben_swarm_spawner,cl_krypto_miner,thrown_office_object,ft_biomasse_blob,ft_o_kortex_glob,ft_o_bohr_laeufer,cl_trojaner_huelle,ft_o_synapse_spinne,ft_umstrukturierung,ds_korrumpiert,hover_bob_sprite,compliance_officer,ft_elite_hr_symbiont,corpo_agent,pl_schrott_raeuber,ft_elite_quarantaene}.gd`, `scripts/enemies/_helpers/enemy_idle_anim.gd`, `scripts/enemies/states/{enemy_support_heal,enemy_suicide,enemy_attack_melee,enemy_charge_attack,ft_symbiont_leap}.gd`, `scripts/rooms/wave_arena_main.gd`: Applied all P0–P2 fixes.
+  - Added 16 regression assertions in `_test_imp049_status_component_freed_and_regular_enemies()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **835 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `test_killed_by_dot` (**0 failures**), `boss_spec_fixes` (**53/0**), `cloud_bosses` (**45/0**), `ceo_boss` (**19/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `pytest` (**147/0**, 0.94s)
+  - **4/4 ENet Co-op smokes PASS:** `run_enemy_sync_smoke.sh`, `run_enemy_combat_smoke.sh`, `run_fleshtek_boss_smoke.sh`, `run_mitosis_smoke.sh`
 - **Commit:** *(pending commit)*
 
 

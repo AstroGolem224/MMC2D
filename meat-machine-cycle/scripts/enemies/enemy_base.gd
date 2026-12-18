@@ -421,7 +421,7 @@ func _tick_hit_flash() -> void:
 		return
 	var now_ms := Time.get_ticks_msec()
 	var base_col := _status_component.get_current_tint() \
-		if (_status_component and is_instance_valid(_status_component)) else Color.WHITE
+		if is_instance_valid(_status_component) else Color.WHITE
 	if now_ms >= _hit_flash_end_ms:
 		_hit_flash_end_ms = 0
 		sprite.modulate = base_col
@@ -809,6 +809,10 @@ func _first_collision_shape(node: Node) -> CollisionShape2D:
 	return null
 
 
+func has_status(stype: int) -> bool:
+	return is_instance_valid(_status_component) and _status_component._active.has(stype)
+
+
 func apply_status(effect_data: StatusEffectData, source: Node = null) -> void:
 	_ensure_status_component()
 	_status_component.apply_effect(effect_data, source)
@@ -817,7 +821,7 @@ func apply_status(effect_data: StatusEffectData, source: Node = null) -> void:
 ## PERF-207: Lazy-Erzeugung der StatusEffectComponent. Wird erst beim ersten
 ## tatsächlich angewendeten Status-Effekt instanziert (statt am Spawn).
 func _ensure_status_component() -> void:
-	if _status_component and is_instance_valid(_status_component):
+	if is_instance_valid(_status_component):
 		return
 	_status_component = StatusEffectComponent.new()
 	_status_component.setup(self)
@@ -828,13 +832,13 @@ func _on_hit_received(damage: float, knockback_force: float, direction: Vector2,
 	_last_hit_source = _source
 	last_hit_was_crit = hurtbox.last_is_crit if hurtbox else false
 	var pierce: float = 0.0
-	if _source and _source.get("armor_pierce"):
+	if is_instance_valid(_source) and _source.get("armor_pierce"):
 		pierce = float(_source.get("armor_pierce"))
 	var effective_armor := maxf(0.0, armor - pierce)
 	## SWARM-BUG-05: special_damage_multiplier (Boss-Invuln/DR) eigener Faktor neben
 	## dem Status-Slot — Status-Expiry kann Boss-DR nicht mehr überschreiben.
 	var effective_dmg := maxf(1.0, damage - effective_armor) * incoming_damage_multiplier * special_damage_multiplier * aura_damage_multiplier
-	if _status_component and is_instance_valid(_status_component):
+	if is_instance_valid(_status_component):
 		var overclock_bonus := _status_component.consume_overclocked()
 		if overclock_bonus > 0.0:
 			effective_dmg *= (1.0 + overclock_bonus)

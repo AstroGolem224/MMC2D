@@ -35,14 +35,16 @@ func _process(delta: float) -> void:
 func _on_hit_received(damage: float, knockback_force: float, direction: Vector2, source: Node) -> void:
 	if _shield_active:
 		_shield_hits_remaining -= 1
-		if _shield_overlay:
+		if is_instance_valid(_shield_overlay) and not (SettingsManager and SettingsManager.get_reduced_motion()):
 			_shield_overlay.color = Color(0.5, 0.9, 0.3, 0.9)
 			var tw := create_tween()
 			tw.tween_property(_shield_overlay, "color", Color(0.2, 0.7, 0.1, 0.45), 0.25)
 		if _shield_hits_remaining <= 0:
 			_break_shield()
 		_flash_white()
-		DamageNumber.spawn(get_tree().current_scene, global_position, 0.0, false)
+		var tree := get_tree()
+		if tree and is_instance_valid(tree.current_scene):
+			DamageNumber.spawn(tree.current_scene, global_position, 0.0, false)
 		return
 	super._on_hit_received(damage, knockback_force, direction, source)
 

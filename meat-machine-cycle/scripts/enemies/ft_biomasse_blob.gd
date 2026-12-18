@@ -41,7 +41,9 @@ func _on_hit_received(damage: float, knockback_force: float, direction: Vector2,
 		if _shield_hits_remaining <= 0:
 			_break_shield()
 		_flash_white()
-		DamageNumber.spawn(get_tree().current_scene, global_position, 0.0, false)
+		var tree := get_tree()
+		if tree and is_instance_valid(tree.current_scene):
+			DamageNumber.spawn(tree.current_scene, global_position, 0.0, false)
 		return
 	super._on_hit_received(damage, knockback_force, direction, source)
 
@@ -70,6 +72,4 @@ func _apply_shield_tint() -> void:
 
 
 func _is_frozen() -> bool:
-	if not _status_component or not is_instance_valid(_status_component):
-		return false
-	return StatusEffectData.StatusType.FROZEN in _status_component._active
+	return has_status(StatusEffectData.StatusType.FROZEN)

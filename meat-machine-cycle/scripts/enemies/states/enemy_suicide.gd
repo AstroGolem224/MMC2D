@@ -43,10 +43,10 @@ func _explode() -> void:
 	if hb:
 		hb.set_deferred("monitoring", false)
 		hb.set_deferred("monitorable", false)
-	var players := _enemy.get_tree().get_nodes_in_group("player")
-	for player: Node in players:
-		if player is Node2D:
-			var p := player as Node2D
+	var players: Array = PlayerQueryCache.get_players() if PlayerQueryCache else (_enemy.get_tree().get_nodes_in_group("player") if _enemy.get_tree() else [])
+	for player_raw: Variant in players:
+		if is_instance_valid(player_raw) and player_raw is Node2D:
+			var p := player_raw as Node2D
 			if _enemy.global_position.distance_squared_to(p.global_position) <= EXPLOSION_RADIUS * EXPLOSION_RADIUS:
 				if p.has_method("take_damage"):
 					p.take_damage(EXPLOSION_DAMAGE, _enemy)

@@ -19,15 +19,20 @@ var orbit_angle: float = 0.0
 var orbit_radius: float = 95.0
 var orbit_speed: float = 1.4  # rad/s
 var _flash_mat: ShaderMaterial = null
+var _destroyed: bool = false
 
 
 func _ready() -> void:
 	super._ready()
 	add_to_group("boss_shield")
-	## enemy_data ist null → EnemyBase skaliert die Schild-HP nicht mit der Difficulty.
+	## enemy_data ist null → EnemyBase skaliert die Schild-HP nicht mit der Difficulty/Koop.
 	## Hier konsistent nachziehen (sonst bleiben Schilde 220 HP, während alles andere skaliert).
-	if health_component and RunManager:
-		health_component.set_max_hp(health_component.max_hp * RunManager.enemy_hp_multiplier, true)
+	if health_component:
+		var hp_mult: float = RunManager.enemy_hp_multiplier if RunManager else 1.0
+		if CoopManager and CoopManager.is_coop():
+			hp_mult = float(CoopManager.run_state_value("enemy_hp_multiplier", hp_mult)) * CoopManager.hp_scale_factor()
+		if not is_equal_approx(hp_mult, 1.0):
+			health_component.set_max_hp(health_component.max_hp * hp_mult, true)
 	if sprite and sprite is CanvasItem:
 		_flash_mat = ShaderMaterial.new()
 		_flash_mat.shader = _HIT_FLASH_SHADER
@@ -47,6 +52,8 @@ func _physics_process(delta: float) -> void:
 	if CoopManager._active and not is_multiplayer_authority():
 		return
 	if not is_instance_valid(boss_ref):
+		if CoopManager.is_coop() and CoopManager.is_host() and is_inside_tree():
+			rpc("_rpc_die")
 		queue_free()
 		return
 	orbit_angle += orbit_speed * delta
@@ -73,5 +80,10 @@ func _flash_white() -> void:
 
 ## Kein Aufruf der Basis-Sterbelogik: ein Schild ist kein Kill — kein Scrap/XP/Meatcoin/VFX.
 func _on_died() -> void:
+	if _destroyed:
+		return
+	_destroyed = true
+	if CoopManager.is_coop() and CoopManager.is_host() and is_inside_tree():
+		rpc("_rpc_die")
 	shield_destroyed.emit()
 	queue_free()

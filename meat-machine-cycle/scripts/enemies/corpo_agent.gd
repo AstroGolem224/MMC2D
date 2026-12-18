@@ -29,7 +29,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _spawn_afterimage() -> void:
-	if not sprite or not sprite is Sprite2D:
+	if SettingsManager and (SettingsManager.vfx_disabled() or SettingsManager.get_reduced_motion()):
+		return
+	if not is_instance_valid(sprite) or not (sprite is Sprite2D):
 		return
 	var tree := get_tree()
 	if tree and tree.get_node_count_in_group(_AFTERIMAGE_GROUP) >= _MAX_AFTERIMAGES:
@@ -37,6 +39,7 @@ func _spawn_afterimage() -> void:
 	var parent := get_parent()
 	if not parent:
 		return
+	var vfx_a: float = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
 	var spr := sprite as Sprite2D
 	var ghost := Sprite2D.new()
 	ghost.add_to_group(_AFTERIMAGE_GROUP)
@@ -47,7 +50,7 @@ func _spawn_afterimage() -> void:
 	ghost.flip_h = spr.flip_h
 	ghost.scale = spr.scale
 	ghost.global_position = global_position
-	ghost.modulate = Color(1.0, 1.0, 1.0, AFTERIMAGE_ALPHA_START)
+	ghost.modulate = Color(1.0, 1.0, 1.0, AFTERIMAGE_ALPHA_START * vfx_a)
 	ghost.z_index = z_index - 1
 	parent.add_child(ghost)
 	var tw := ghost.create_tween()

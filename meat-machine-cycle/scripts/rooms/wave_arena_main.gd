@@ -770,8 +770,8 @@ func _coop_spawn_split_boss(scene_path: String, pos: Vector2, init_props: Dictio
 	var seq := _coop_enemy_seq
 	var clone := _instantiate_split_boss(scene_path, pos, seq, init_props)
 	rpc("_rpc_spawn_split_boss", scene_path, pos, seq, init_props)
-	# Host-seitige Victory-Registrierung: der Klon zählt zum Boss-Counter (nur Host trackt Victory).
-	if clone and has_method("register_extra_boss"):
+	# Host-seitige Victory-Registrierung: der Klon zählt zum Boss-Counter (nur echte Bosse, nur Host).
+	if clone and clone.is_in_group("boss") and has_method("register_extra_boss"):
 		call("register_extra_boss", clone)
 	return clone
 

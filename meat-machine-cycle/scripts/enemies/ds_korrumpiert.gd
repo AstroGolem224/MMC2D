@@ -25,11 +25,14 @@ func _activate_berserk() -> void:
 	_berserk_active = true
 	move_speed_multiplier *= BERSERK_SPEED_MULT
 	outgoing_damage_multiplier *= BERSERK_DAMAGE_MULT
-	if sprite:
-		var tween := create_tween()
-		tween.set_loops(20)
-		tween.tween_property(sprite, "modulate", Color(1.0, 0.1, 0.3, 1.0), 0.12)
-		tween.tween_property(sprite, "modulate", Color(0.0, 0.8, 1.0, 1.0), 0.12)
-		tween.tween_callback(func(): 
-			if sprite and is_instance_valid(sprite):
-				sprite.modulate = Color(0.6, 0.2, 1.0, 1.0))
+	if is_instance_valid(sprite):
+		if SettingsManager and SettingsManager.get_reduced_motion():
+			sprite.modulate = Color(0.6, 0.2, 1.0, 1.0)
+		else:
+			var tween := create_tween()
+			tween.set_loops(20)
+			tween.tween_property(sprite, "modulate", Color(1.0, 0.1, 0.3, 1.0), 0.12)
+			tween.tween_property(sprite, "modulate", Color(0.0, 0.8, 1.0, 1.0), 0.12)
+			tween.tween_callback(func():
+				if is_instance_valid(sprite):
+					sprite.modulate = Color(0.6, 0.2, 1.0, 1.0))

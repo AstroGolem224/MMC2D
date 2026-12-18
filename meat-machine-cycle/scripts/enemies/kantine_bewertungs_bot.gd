@@ -62,11 +62,10 @@ func _physics_process(delta: float) -> void:
 
 func _calculate_reposition() -> void:
 	# CONFUSED: drift toward player instead
-	if _status_component and is_instance_valid(_status_component):
-		if StatusEffectData.StatusType.CONFUSED in _status_component._active:
-			if is_instance_valid(target):
-				_reposition_target = target.global_position + Vector2(randf_range(-40, 40), randf_range(-40, 40))
-			return
+	if has_status(StatusEffectData.StatusType.CONFUSED):
+		if is_instance_valid(target):
+			_reposition_target = target.global_position + Vector2(randf_range(-40, 40), randf_range(-40, 40))
+		return
 	# Normal: find centroid of nearest enemies
 	var nearby: Array[Vector2] = []
 	for node in EnemyQueryCache.get_enemies():

@@ -147,31 +147,40 @@ func _set_state_machine_active(active: bool) -> void:
 	var sm := get_node_or_null("StateMachine")
 	if not sm:
 		return
-	sm.set_physics_process(active)
+	if sm is StateMachine:
+		var sm_typed := sm as StateMachine
+		sm_typed.physics_paused = not active
+		if not sm_typed.external_physics_driver:
+			sm_typed.set_physics_process(active)
+	else:
+		sm.set_physics_process(active)
 	sm.set_process(active)
 
 
 # ── Per-Member Countdown-Label ─────────────────────────────────────────────────
 
 func _spawn_countdown() -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
 	_countdown_label = Label.new()
 	_countdown_label.add_theme_color_override("font_color", Color(1.0, 0.2, 0.2))
 	_countdown_label.add_theme_font_size_override("font_size", 14)
 	_countdown_label.z_index = 20
-	if not EnemyBase.spawn_into_scene(get_tree(), _countdown_label):
+	if not EnemyBase.spawn_into_scene(tree, _countdown_label):
 		_countdown_label = null
 		return
 	_update_countdown()
 
 
 func _update_countdown() -> void:
-	if not _countdown_label or not is_instance_valid(_countdown_label):
+	if not is_instance_valid(_countdown_label):
 		return
 	_countdown_label.text = str(ceili(_revive_timer)) + "s"
 	_countdown_label.global_position = global_position + Vector2(-8, -32)
 
 
 func _clear_countdown() -> void:
-	if _countdown_label and is_instance_valid(_countdown_label):
+	if is_instance_valid(_countdown_label):
 		_countdown_label.queue_free()
 	_countdown_label = null

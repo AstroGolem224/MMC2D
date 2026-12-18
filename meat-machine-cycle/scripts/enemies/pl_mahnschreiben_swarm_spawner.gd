@@ -23,6 +23,18 @@ func _ready() -> void:
 		queue_free()
 		return
 	var base_angle := randf() * TAU
+	if CoopManager.is_coop():
+		var tree := get_tree()
+		var arena := tree.get_first_node_in_group("wave_arena") if tree else null
+		if arena and arena.has_method("_coop_spawn_split_boss"):
+			var scene_path := MAHN_SCENE.resource_path
+			for i in SWARM_COUNT:
+				var angle := base_angle + TAU * float(i) / SWARM_COUNT + randf_range(-0.35, 0.35)
+				var radius := randf_range(SPAWN_RADIUS_MIN, SPAWN_RADIUS_MAX)
+				var spawn_pos := global_position + Vector2(cos(angle), sin(angle)) * radius
+				arena.call_deferred("_coop_spawn_split_boss", scene_path, spawn_pos, {})
+		queue_free()
+		return
 	for i in SWARM_COUNT:
 		var enemy := MAHN_SCENE.instantiate()
 		var angle := base_angle + TAU * float(i) / SWARM_COUNT + randf_range(-0.35, 0.35)
