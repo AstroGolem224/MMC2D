@@ -158,6 +158,7 @@ func _physics_process(_delta: float) -> void:
 
 	if shifted or (tick & 1) == 0:
 		var wrapped_any_enemy := false
+		var wrapped_parents: Dictionary = {}
 		var enemies: Array = EnemyQueryCache.get_enemy_nodes_2d() if EnemyQueryCache else tree.get_nodes_in_group(&"enemy")
 		for e in enemies:
 			if not is_instance_valid(e):
@@ -165,7 +166,17 @@ func _physics_process(_delta: float) -> void:
 			var en := e as Node2D
 			if en == null:
 				continue
-			var ep := en.global_position
+			# Composite bosses (DieAgoBoss, DerFitnessinstruktorBoss) must wrap atomically
+			# as a parent coordinator rather than splitting child limbs across the seam.
+			var target_node: Node2D = en
+			var parent := en.get_parent()
+			if parent is Node2D and parent.is_in_group(&"boss") and not parent.is_in_group(&"wrap_map_container"):
+				var pid := parent.get_instance_id()
+				if wrapped_parents.has(pid):
+					continue
+				wrapped_parents[pid] = true
+				target_node = parent as Node2D
+			var ep := target_node.global_position
 			var ex := ep.x
 			var ey := ep.y
 			if not is_finite(ex) or not is_finite(ey):
@@ -184,10 +195,38 @@ func _physics_process(_delta: float) -> void:
 				elif ry < -half_h:
 					adj_y = h
 			if adj_x != 0.0 or adj_y != 0.0:
-				en.global_position = Vector2(ex + adj_x, ey + adj_y)
+				target_node.global_position = Vector2(ex + adj_x, ey + adj_y)
 				wrapped_any_enemy = true
 		if wrapped_any_enemy and EnemyQueryCache:
 			EnemyQueryCache.invalidate()
+
+	# Keep allies and turrets wrapped within the local player's half-map window
+	if shifted or (tick & 3) == 2:
+		for grp in [&"ally", &"tacker_turret"]:
+			if tree.get_node_count_in_group(grp) == 0:
+				continue
+			for a in tree.get_nodes_in_group(grp):
+				if not is_instance_valid(a) or not (a is Node2D):
+					continue
+				var a2 := a as Node2D
+				var ap := a2.global_position
+				if not is_finite(ap.x) or not is_finite(ap.y):
+					continue
+				var adj_x := 0.0
+				var rx := ap.x - px
+				if rx > half_w:
+					adj_x = -w
+				elif rx < -half_w:
+					adj_x = w
+				var adj_y := 0.0
+				if wrap_y:
+					var ry := ap.y - py
+					if ry > half_h:
+						adj_y = -h
+					elif ry < -half_h:
+						adj_y = h
+				if adj_x != 0.0 or adj_y != 0.0:
+					a2.global_position = Vector2(ap.x + adj_x, ap.y + adj_y)
 
 	# Active QuestPOIs (typically 0-1 node): keep 60 Hz so single-tick queries stay exact.
 	if tree.get_node_count_in_group(&"quest_poi") > 0:

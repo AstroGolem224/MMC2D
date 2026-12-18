@@ -393,13 +393,13 @@ func _do_ground_slam_coroutine() -> void:
 	if enemy_data:
 		enemy_data.move_speed = 0.0
 
-	var orig_pos := position
 	var tw_glow := create_tween().set_loops(3).bind_node(self)
 	tw_glow.tween_property(self, "modulate", Color(2.0, 1.8, 0.5), 0.2)
 	tw_glow.tween_property(self, "modulate", Color(1.0, 1.0, 1.0), 0.2)
 
+	# Relativer Sprung/Aufschlag statt absolutem orig_pos — bleibt bei Wrap-Map-Shift stabil.
 	var tw_jump := create_tween().bind_node(self)
-	tw_jump.tween_property(self, "position", orig_pos + Vector2(0.0, -80.0), 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw_jump.tween_property(self, "position", Vector2(0.0, -80.0), 0.45).as_relative().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	await tw_jump.finished
 	if not _is_valid_and_alive():  # ELEG-09
 		return
@@ -407,7 +407,7 @@ func _do_ground_slam_coroutine() -> void:
 	if not _is_valid_and_alive():  # ELEG-09
 		return
 
-	position = orig_pos
+	position += Vector2(0.0, 80.0)
 	modulate = Color.WHITE
 	_do_screen_flash(Color(1.0, 0.5, 0.0, 0.35), 0.3)
 	_spawn_aoe_ring(global_position, SLAM_RADIUS, Color(1.0, 0.5, 0.1, 0.85))
@@ -438,8 +438,11 @@ func _do_add_drones() -> void:
 		var drone: Node = _DRONE_SCENE.instantiate()
 		if not drone:
 			continue
+		var spawn_pos := global_position + Vector2(cos(angle), sin(angle)) * 120.0
+		if WrapMapData.active_map_data != null and not WrapMapData.active_map_data.is_point_walkable(spawn_pos, 28.0):
+			spawn_pos = WrapMapData.active_map_data.find_safe_near_position(global_position, 80.0, 180.0, 28.0)
+		(drone as Node2D).position = spawn_pos
 		get_parent().add_child(drone)
-		(drone as Node2D).global_position = global_position + Vector2(cos(angle), sin(angle)) * 120.0
 
 
 # ── Phase 3: Aerial Bombardment ───────────────────────────────────────────────
@@ -488,13 +491,20 @@ func _do_aerial_wave() -> void:
 			var bpos := center + Vector2(cos(angle), sin(angle)) * randf_range(60.0, 220.0)
 			bomb_positions.append(bpos)
 			var m := _create_bomb_marker(bpos)
-			if m:
-				markers.append(m)
+			markers.append(m)
 			var fb := _create_falling_bomb(bpos)
 			if fb:
 				bombs.append(fb)
 
 		await get_tree().create_timer(BOMB_TELEGRAPH).timeout
+		# Aktuelle Marker-Positionen vor dem Freigeben ablesen (Wrap-Shift-synchron!)
+		var impact_positions: Array[Vector2] = []
+		for idx in bomb_positions.size():
+			var m: Node = markers[idx] if idx < markers.size() else null
+			if is_instance_valid(m) and m is Node2D:
+				impact_positions.append((m as Node2D).global_position)
+			else:
+				impact_positions.append(bomb_positions[idx])
 		for m in markers:
 			_active_bomb_nodes.erase(m)
 			if is_instance_valid(m):
@@ -508,7 +518,7 @@ func _do_aerial_wave() -> void:
 				_cleanup_bombs()
 				_end_aerial_wave()
 			return
-		for bpos in bomb_positions:
+		for bpos in impact_positions:
 			if is_instance_valid(self):
 				_explode_at(bpos)
 		await get_tree().create_timer(0.5).timeout
@@ -651,8 +661,8 @@ func _create_falling_bomb(target_pos: Vector2) -> Node2D:
 	root.add_child(spr)
 	_active_bomb_nodes.append(spr)
 	var tw := spr.create_tween().bind_node(spr)
-	# Langsamer, beschleunigender Fall (Gravitations-Feel) genau über die Telegraph-/Angriffsdauer.
-	tw.tween_property(spr, "global_position", target_pos, BOMB_TELEGRAPH) \
+	# Relativer Fall (+BOMB_FALL_HEIGHT) statt absolutem target_pos → bleibt bei Wrap-Map-Shift stabil.
+	tw.tween_property(spr, "global_position", Vector2(0.0, BOMB_FALL_HEIGHT), BOMB_TELEGRAPH).as_relative() \
 		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tw.parallel().tween_property(spr, "scale", Vector2.ONE * land_scale, BOMB_TELEGRAPH) \
 		.set_ease(Tween.EASE_IN)

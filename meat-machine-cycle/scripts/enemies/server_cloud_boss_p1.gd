@@ -261,9 +261,10 @@ func _spawn_warning_ring(pos: Vector2, radius: float, color: Color, dmg: float) 
 		ring.queue_free()
 		return
 
-	_spawn_aoe_ring(pos, radius, color, dmg)
+	var impact_pos := ring.global_position
+	_spawn_aoe_ring(impact_pos, radius, color, dmg)
 	## Die Bombe hinterlaesst aetzenden Datenmuell: eine persistente Korruptions-Pfuetze.
-	_spawn_corruption_puddle(pos)
+	_spawn_corruption_puddle(impact_pos)
 	ring.queue_free()
 
 
@@ -292,20 +293,24 @@ func _spawn_aoe_ring(pos: Vector2, radius: float, color: Color, dmg: float) -> v
 
 func _summon_data_minions() -> void:
 	for i in 4:
-		var minion := _DS_KORRUMPIERT.instantiate()
+		var minion := _DS_KORRUMPIERT.instantiate() as Node2D
 		var angle := TAU * i / 4.0
-		var offset := Vector2(cos(angle), sin(angle)) * 80.0
+		var spawn_pos := global_position + Vector2(cos(angle), sin(angle)) * 80.0
+		if WrapMapData.active_map_data != null and not WrapMapData.active_map_data.is_point_walkable(spawn_pos, 28.0):
+			spawn_pos = WrapMapData.active_map_data.find_safe_near_position(global_position, 55.0, 140.0, 28.0)
+		minion.position = spawn_pos
 		if not EnemyBase.spawn_into_scene(get_tree(), minion):
 			return
-		minion.global_position = global_position + offset
 
 	for i in 2:
-		var minion := _DS_INTEGRITAET.instantiate()
+		var minion := _DS_INTEGRITAET.instantiate() as Node2D
 		var angle := TAU * i / 2.0 + PI * 0.25
-		var offset := Vector2(cos(angle), sin(angle)) * 100.0
+		var spawn_pos := global_position + Vector2(cos(angle), sin(angle)) * 100.0
+		if WrapMapData.active_map_data != null and not WrapMapData.active_map_data.is_point_walkable(spawn_pos, 28.0):
+			spawn_pos = WrapMapData.active_map_data.find_safe_near_position(global_position, 65.0, 160.0, 28.0)
+		minion.position = spawn_pos
 		if not EnemyBase.spawn_into_scene(get_tree(), minion):
 			return
-		minion.global_position = global_position + offset
 
 
 ## Persistente Korruptions-Pfuetze mit Cap: aelteste wird gefreed, sobald MAX_PUDDLES

@@ -26,9 +26,15 @@ var _best_candidate: Dictionary = {}
 
 func _ready() -> void:
 	super._ready()
+	add_to_group(&"wrap_shift_listener")
 	EnemyIdleAnim.start_bob(sprite as Node2D, 1.3, 1.2)
 	if EventBus:
 		EventBus.enemy_killed.connect(_on_enemy_killed)
+
+
+func on_wrap_world_shift(shift: Vector2) -> void:
+	if _best_candidate.has("pos"):
+		_best_candidate["pos"] = (_best_candidate["pos"] as Vector2) + shift
 
 
 ## STAB-101: EventBus ueberlebt diese Instanz — Connection beim Freigeben trennen,
@@ -134,8 +140,11 @@ func _trigger_reanimate() -> void:
 		revived.queue_free()
 		return
 
+	if WrapMapData.active_map_data != null and not WrapMapData.active_map_data.is_point_walkable(spawn_pos, 28.0):
+		spawn_pos = WrapMapData.active_map_data.find_safe_near_position(global_position, 40.0, 140.0, 28.0)
+	if revived is Node2D:
+		(revived as Node2D).position = spawn_pos
 	parent.add_child(revived)
-	revived.global_position = spawn_pos
 
 	## HP auf 40% setzen nach _ready()
 	var hc := revived.get_node_or_null("HealthComponent") as HealthComponent

@@ -36,6 +36,7 @@ func _ready() -> void:
 	await _test_imp006_combat_upgrades_stealth_silence_and_bosses()
 	await _test_imp007_weapons_attribution_crit_pierce_and_rootkit()
 	await _test_imp008_boss_pulls_cones_coroutines_and_tethers()
+	await _test_imp009_wrap_shift_telegraphs_composites_and_patrols()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -687,6 +688,142 @@ func _test_imp008_boss_pulls_cones_coroutines_and_tethers() -> void:
 
 	pb.queue_free()
 	await get_tree().process_frame
+
+
+func _test_imp009_wrap_shift_telegraphs_composites_and_patrols() -> void:
+	var shift := Vector2(-3072.0, 0.0)
+
+	# 1. ThrownOfficeObject shifts _start_pos & _target_pos on wrap world shift
+	var thrown := ThrownOfficeObject.new()
+	add_child(thrown)
+	thrown.launch(Vector2(2900.0, 400.0), Vector2(3050.0, 400.0), 25.0)
+	_assert(thrown.is_in_group(&"wrap_shift_listener"), "IMP-009: ThrownOfficeObject joins wrap_shift_listener")
+	thrown.on_wrap_world_shift(shift)
+	_assert(thrown._start_pos.is_equal_approx(Vector2(2900.0, 400.0) + shift) and thrown._target_pos.is_equal_approx(Vector2(3050.0, 400.0) + shift),
+		"IMP-009: ThrownOfficeObject shifts arc start & target on wrap shift")
+	if is_instance_valid(thrown._shadow):
+		thrown._shadow.queue_free()
+	thrown.queue_free()
+
+	# 2. KantineSuppenterrine, KantineReinigungskraft, GymPersonalTrainer, FtRevisionLoop, InternMinion shift coords
+	var terrine := KantineSuppenterrine.new()
+	terrine.target_position = Vector2(3000.0, 500.0)
+	add_child(terrine)
+	_assert(terrine.is_in_group(&"wrap_shift_listener"), "IMP-009: KantineSuppenterrine joins wrap_shift_listener")
+	terrine.on_wrap_world_shift(shift)
+	_assert(terrine.target_position.is_equal_approx(Vector2(3000.0, 500.0) + shift),
+		"IMP-009: KantineSuppenterrine shifts target_position")
+	terrine.queue_free()
+
+	var reinig := KantineReinigungskraft.new()
+	reinig.position = Vector2(2800.0, 300.0)
+	add_child(reinig)
+	var wp0_before: Vector2 = reinig._patrol_waypoints[0]
+	reinig.on_wrap_world_shift(shift)
+	_assert(reinig._patrol_waypoints[0].is_equal_approx(wp0_before + shift),
+		"IMP-009: KantineReinigungskraft shifts patrol waypoints")
+	reinig.queue_free()
+
+	var trainer := GymPersonalTrainer.new()
+	trainer.position = Vector2(2900.0, 400.0)
+	add_child(trainer)
+	var pt_before := trainer._patrol_target
+	trainer.on_wrap_world_shift(shift)
+	_assert(trainer._patrol_target.is_equal_approx(pt_before + shift),
+		"IMP-009: GymPersonalTrainer shifts _patrol_target")
+	trainer.queue_free()
+
+	var rev := FtRevisionLoop.new()
+	add_child(rev)
+	rev._best_candidate = {"scene_path": "res://scenes/enemies/01_office/office_drone.tscn", "pos": Vector2(2950.0, 200.0), "max_hp": 100.0}
+	rev.on_wrap_world_shift(shift)
+	_assert((rev._best_candidate["pos"] as Vector2).is_equal_approx(Vector2(2950.0, 200.0) + shift),
+		"IMP-009: FtRevisionLoop shifts cached reanimate pos")
+	rev.queue_free()
+
+	var intern := InternMinion.new()
+	add_child(intern)
+	intern._wander_has_target = true
+	intern._wander_target = Vector2(2850.0, 350.0)
+	intern.on_wrap_world_shift(shift)
+	_assert(intern._wander_target.is_equal_approx(Vector2(2850.0, 350.0) + shift),
+		"IMP-009: InternMinion shifts _wander_target")
+	intern.queue_free()
+
+	# 3. BossLinkAura hides seam-spanning line when two bosses exceed half-map width
+	var map_data := WrapMapData.new()
+	map_data.width = 3072.0
+	map_data.height = 3072.0
+	map_data.wrap_y = true
+	var prev_map := WrapMapData.active_map_data
+	WrapMapData.active_map_data = map_data
+	var b1 := Node2D.new()
+	var b2 := Node2D.new()
+	b1.global_position = Vector2(100.0, 500.0)
+	b2.global_position = Vector2(2900.0, 500.0)  # dx = 2800 > 3072 * 0.55
+	add_child(b1)
+	add_child(b2)
+	var aura := BossLinkAura.new()
+	aura.visual_only = true
+	add_child(aura)
+	aura.setup([b1, b2])
+	aura._process(0.016)
+	_assert(aura._lines.size() == 1 and aura._lines[0].visible == false,
+		"IMP-009: BossLinkAura hides beam spanning across wrap seam")
+	b2.global_position = Vector2(300.0, 500.0)  # dx = 200 <= 3072 * 0.55
+	aura._process(0.016)
+	_assert(aura._lines[0].visible == true,
+		"IMP-009: BossLinkAura shows beam when bosses are on same wrap side")
+	aura.queue_free()
+	b1.queue_free()
+	b2.queue_free()
+
+	# 4. Composite boss parent (DieAgoBoss-like) wraps atomically without splitting children
+	var wwc := WrapWorldController.new()
+	var mock_room := Node2D.new()
+	var mock_player := CharacterBody2D.new()
+	mock_player.global_position = Vector2(100.0, 500.0)
+	var composite := Node2D.new()
+	composite.add_to_group(&"boss")
+	composite.global_position = Vector2(2900.0, 500.0)
+	var child_a := Node2D.new()
+	child_a.add_to_group(&"enemy")
+	child_a.position = Vector2(-40.0, 0.0)
+	var child_b := Node2D.new()
+	child_b.add_to_group(&"enemy")
+	child_b.position = Vector2(40.0, 0.0)
+	composite.add_child(child_a)
+	composite.add_child(child_b)
+	mock_room.add_child(mock_player)
+	mock_room.add_child(composite)
+	add_child(mock_room)
+	add_child(wwc)
+	wwc.map_data = map_data
+	wwc.room = mock_room
+	wwc.player = mock_player
+	wwc._wrap_tick = 0
+	EnemyQueryCache.invalidate()
+	wwc._physics_process(0.016)
+	_assert(is_equal_approx(composite.global_position.x, 2900.0 - 3072.0),
+		"IMP-009: WrapWorldController wraps composite boss parent atomically (got %.1f)" % composite.global_position.x)
+	_assert(is_equal_approx(child_a.position.x, -40.0) and is_equal_approx(child_b.position.x, 40.0),
+		"IMP-009: Composite boss child local offsets stay intact after wrap")
+	wwc.queue_free()
+	mock_room.queue_free()
+	WrapMapData.active_map_data = prev_map
+
+	# 5. Relative tweens & marker-read checks on CeoMech, Suppentopf, Gewichtheber, Cloud P1, Meatcoin, SchluesselBand, TackerTurret
+	var ceo_src := FileAccess.get_file_as_string("res://scripts/enemies/ceo_mech.gd")
+	_assert(ceo_src.contains("Vector2(0.0, -80.0), 0.45).as_relative()"), "IMP-009: CeoMech ground slam uses relative jump tween")
+	_assert(ceo_src.contains("Vector2(0.0, BOMB_FALL_HEIGHT), BOMB_TELEGRAPH).as_relative()"), "IMP-009: CeoMech falling bomb uses relative tween")
+	var mc_src := FileAccess.get_file_as_string("res://scripts/pickups/meatcoin_pickup.gd")
+	_assert(mc_src.contains("offset, 0.35).as_relative()"), "IMP-009: MeatcoinPickup burst uses relative tween")
+	var sb_src := FileAccess.get_file_as_string("res://scripts/weapons/schluesselband_weapon.gd")
+	_assert(sb_src.contains("Vector2(0.0, SKY_DROP_HEIGHT), 0.32).as_relative()"), "IMP-009: SchluesselBandWeapon sky-drop uses relative tween")
+	var tt_src := FileAccess.get_file_as_string("res://scripts/weapons/tacker_turret.gd")
+	_assert(tt_src.contains("DROP_HEIGHT, DROP_DURATION).as_relative()"), "IMP-009: TackerTurret drop uses relative tween")
+	await get_tree().process_frame
+
 
 
 

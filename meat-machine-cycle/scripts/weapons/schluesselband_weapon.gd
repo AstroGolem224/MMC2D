@@ -139,16 +139,24 @@ func _launch_sky_drop(target: Vector2) -> void:
 	glow.global_position = spr.global_position
 	world.add_child(glow)
 	var tw := spr.create_tween()
-	tw.tween_property(spr, "global_position", target, 0.32) \
+	tw.tween_property(spr, "global_position", Vector2(0.0, SKY_DROP_HEIGHT), 0.32).as_relative() \
 		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	tw.parallel().tween_property(glow, "global_position", target, 0.32) \
+	tw.parallel().tween_property(glow, "global_position", Vector2(0.0, SKY_DROP_HEIGHT), 0.32).as_relative() \
 		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tw.tween_callback(func() -> void:
-		_deal_sky_drop_damage(target)
-		var tw2 := spr.create_tween()
-		tw2.tween_property(spr, "modulate:a", 0.0, 0.12)
-		tw2.parallel().tween_property(glow, "modulate:a", 0.0, 0.12)
-		tw2.tween_callback(func() -> void: spr.queue_free(); glow.queue_free())
+		var impact_pos := spr.global_position if is_instance_valid(spr) else target
+		if is_instance_valid(self) and is_inside_tree():
+			_deal_sky_drop_damage(impact_pos)
+		if is_instance_valid(spr) and is_instance_valid(glow):
+			var tw2 := spr.create_tween()
+			tw2.tween_property(spr, "modulate:a", 0.0, 0.12)
+			tw2.parallel().tween_property(glow, "modulate:a", 0.0, 0.12)
+			tw2.tween_callback(func() -> void:
+				if is_instance_valid(spr): spr.queue_free()
+				if is_instance_valid(glow): glow.queue_free())
+		else:
+			if is_instance_valid(spr): spr.queue_free()
+			if is_instance_valid(glow): glow.queue_free()
 	)
 
 

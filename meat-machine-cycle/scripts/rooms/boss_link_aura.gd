@@ -103,6 +103,9 @@ func _refresh() -> void:
 
 func _process(_delta: float) -> void:
 	var t := Time.get_ticks_msec() * 0.005
+	var active_map := WrapMapData.active_map_data
+	var max_dx := active_map.width * 0.55 if active_map != null else INF
+	var max_dy := active_map.height * 0.55 if (active_map != null and active_map.wrap_y) else INF
 	for i in _lines.size():
 		var l := _lines[i]
 		if not is_instance_valid(l):
@@ -110,6 +113,11 @@ func _process(_delta: float) -> void:
 		var a := _line_a[i]
 		var b := _line_b[i]
 		if is_instance_valid(a) and is_instance_valid(b):
+			var delta_pos := a.global_position - b.global_position
+			if absf(delta_pos.x) > max_dx or absf(delta_pos.y) > max_dy:
+				l.visible = false
+				continue
+			l.visible = true
 			l.set_point_position(0, to_local(a.global_position))
 			l.set_point_position(1, to_local(b.global_position))
 			l.width = LINE_WIDTH * (1.0 + 0.15 * sin(t))

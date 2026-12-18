@@ -51,8 +51,14 @@ func setup(player: Node2D, dmg: float, level: int = 1) -> void:
 func _ready() -> void:
 	add_to_group("ally")
 	add_to_group("intern_minion")
+	add_to_group(&"wrap_shift_listener")
 	_build_visuals()
 	_build_collision()
+
+
+func on_wrap_world_shift(shift: Vector2) -> void:
+	if _wander_has_target:
+		_wander_target += shift
 
 
 func _build_visuals() -> void:
@@ -163,7 +169,10 @@ func _clamp_to_leash() -> void:
 		return
 	var from_summoner := global_position - summoner.global_position
 	if from_summoner.length() > LEASH_RADIUS:
-		global_position = summoner.global_position + from_summoner.normalized() * LEASH_RADIUS
+		var clamped := summoner.global_position + from_summoner.normalized() * LEASH_RADIUS
+		if WrapMapData.active_map_data != null and not WrapMapData.active_map_data.is_point_walkable(clamped, 18.0):
+			clamped = WrapMapData.active_map_data.find_safe_near_position(summoner.global_position, 60.0, 240.0, 18.0)
+		global_position = clamped
 
 
 func _get_shoot_interval() -> float:

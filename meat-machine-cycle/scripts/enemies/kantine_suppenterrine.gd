@@ -12,6 +12,14 @@ const SPEED: float = 230.0
 @export var is_rage: bool = false
 
 
+func _ready() -> void:
+	add_to_group(&"wrap_shift_listener")
+
+
+func on_wrap_world_shift(shift: Vector2) -> void:
+	target_position += shift
+
+
 func _process(delta: float) -> void:
 	var to_target := target_position - global_position
 	if to_target.length() <= SPEED * delta:
@@ -19,7 +27,6 @@ func _process(delta: float) -> void:
 		_land()
 	else:
 		global_position += to_target.normalized() * SPEED * delta
-	queue_redraw()
 
 
 func _draw() -> void:

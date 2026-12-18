@@ -32,11 +32,17 @@ func launch(from: Vector2, to: Vector2, damage: float,
 	_arc_height = arc_height
 	global_position = from
 	_rotation_speed = randf_range(2.5, 5.0) * (1.0 if randf() > 0.5 else -1.0)
+	add_to_group(&"wrap_shift_listener")
 
 	# Spawn a shadow that tracks the landing position
 	_shadow = _ShadowNode.new(_target_pos)
 	if not EnemyBase.spawn_into_scene(get_tree(), _shadow):
 		_shadow = null
+
+
+func on_wrap_world_shift(shift: Vector2) -> void:
+	_start_pos += shift
+	_target_pos += shift
 
 
 func _process(delta: float) -> void:
@@ -164,7 +170,8 @@ class _ShadowNode extends Node2D:
 		global_position = _pos
 
 	func _draw() -> void:
-		draw_ellipse_arc_poly(_pos - global_position, Vector2(28, 10), Color(0.0, 0.0, 0.0, 0.25))
+		# Lokal bei Vector2.ZERO zeichnen → bleibt bei Wrap-Map-Shift exakt unter dem Landepunkt.
+		draw_ellipse_arc_poly(Vector2.ZERO, Vector2(28, 10), Color(0.0, 0.0, 0.0, 0.25))
 
 	func draw_ellipse_arc_poly(center: Vector2, radii: Vector2, color: Color) -> void:
 		var pts: PackedVector2Array = PackedVector2Array()

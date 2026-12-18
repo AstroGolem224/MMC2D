@@ -123,12 +123,13 @@ func _do_slam() -> void:
 
 
 func _do_slam_telegraphed(slam_pos: Vector2) -> void:
-	_spawn_slam_marker(slam_pos)
+	var ring := _spawn_slam_marker(slam_pos)
 	await get_tree().create_timer(SLAM_TELEGRAPH).timeout
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
-	_fire_shockwave(slam_pos)
-	_aoe_damage_at(slam_pos, SLAM_RADIUS, SLAM_DAMAGE * outgoing_damage_multiplier)
+	var impact_pos := ring.global_position if is_instance_valid(ring) else slam_pos
+	_fire_shockwave(impact_pos)
+	_aoe_damage_at(impact_pos, SLAM_RADIUS, SLAM_DAMAGE * outgoing_damage_multiplier)
 	SFX.play("enemy_slam", -4.0)
 
 
@@ -138,10 +139,10 @@ func _do_slam_telegraphed(slam_pos: Vector2) -> void:
 var _active_markers: Array[Node] = []
 
 
-func _spawn_slam_marker(pos: Vector2) -> void:
+func _spawn_slam_marker(pos: Vector2) -> Line2D:
 	var root := get_tree().current_scene
 	if not root:
-		return
+		return null
 	var ring := Line2D.new()
 	ring.global_position = pos
 	ring.width = 2.5
@@ -158,11 +159,13 @@ func _spawn_slam_marker(pos: Vector2) -> void:
 	for i in 2:
 		tw.tween_property(ring, "modulate:a", 0.2, SLAM_TELEGRAPH * 0.25)
 		tw.tween_property(ring, "modulate:a", 1.0, SLAM_TELEGRAPH * 0.25)
+	tw.tween_interval(0.05)
 	tw.tween_callback(func():
 		_active_markers.erase(ring)
 		if is_instance_valid(ring):
 			ring.queue_free()
 	)
+	return ring
 
 
 func _cleanup_markers() -> void:

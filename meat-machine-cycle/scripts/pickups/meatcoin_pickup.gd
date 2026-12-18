@@ -146,10 +146,10 @@ func burst(from_pos: Vector2) -> void:
 	global_position = from_pos
 	var angle := randf_range(0.0, TAU)
 	var dist := randf_range(40.0, 90.0)
-	var target_pos := from_pos + Vector2(cos(angle), sin(angle)) * dist
+	var offset := Vector2(cos(angle), sin(angle)) * dist
 	_kill_tween(_burst_tween)
 	_burst_tween = create_tween()
-	_burst_tween.tween_property(self, "global_position", target_pos, 0.35)\
+	_burst_tween.tween_property(self, "global_position", offset, 0.35).as_relative()\
 		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 

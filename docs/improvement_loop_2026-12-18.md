@@ -215,5 +215,30 @@
 - **Verification:**
   - `tests/improvement_loop/test_imp_regressions.tscn`: **115 passed, 0 failed** (3/3 deterministic runs, 0 SCRIPT ERRORs)
   - `tests/cloud_bosses` (**45/0**), `tests/boss_spec_fixes` (**53/0**), `tests/ceo_boss` (**19/0**), `tests/server_boss` (**30/0**), `tests/features` (**101/0**)
+- **Commit:** `9ea6ae0`
+
+### Loop 9 — `IMP-009` Wrap-Map Seam Safety for Delayed Boss Telegraphs, Ballistic Arcs, Composite Bosses, `BossLinkAura`, Patrols & Allies (`2026-12-18 14:43 CET`)
+- **Category:** Gameplay / Biomes / Wrap-Map / Visuals / Physics (High)
+- **Discovery:**
+  1. **Composite bosses split across wrap seams (`wrap_world_controller.gd:160-189`):** `DieAgoBoss` and `DerFitnessinstruktorBoss` are `Node2D` parents in group `"boss"` containing `"enemy"` children; offscreen entity wrapping shifted individual children by `±W` while leaving their coordinator table/parent 3072 px away. Allies and turrets were also never wrapped in the relative offscreen window.
+  2. **`BossLinkAura` seam-spanning beams (`boss_link_aura.gd:104-116`):** When one Server Rack wrapped to the opposite side of the arena, the cyan link beam stretched ~3000 px straight across the screen.
+  3. **Delayed boss telegraphs & slams detonated at stale pre-shift coordinates:**
+     - `ceo_mech.gd`: Ground slam stored absolute `orig_pos` and snapped `position = orig_pos` after `await` (teleporting the mech 3072 px backward on seam crossing); Phase 3 bombs detonated at pre-`await` `bomb_positions` and falling bomb sprites tweened to absolute `target_pos`.
+     - `kantine_suppentopf_boss.gd`, `gewichtheber_boss.gd`, `server_cloud_boss_p1.gd`: Steam strikes, barbell slams, and corruption bombs detonated at stale pre-`await` `pos` instead of reading the shifted warning marker's live `global_position`.
+  4. **In-flight arcs, patrols, reanimate targets, bursts & drops snapped backward on wrap shift:**
+     - `thrown_office_object.gd` (`_start_pos`, `_target_pos`, and `_ShadowNode` drawing at `_pos - global_position`), `kantine_suppenterrine.gd` (`target_position` + redundant static `queue_redraw()`), `kantine_reinigungskraft.gd` (`_spawn_pos`, `_patrol_waypoints`), `gym_personal_trainer.gd` (`_patrol_target`), `ft_revisions_loop.gd` (`_best_candidate["pos"]`), `intern_minion.gd` (`_wander_target`), `meatcoin_pickup.gd` (`burst()` absolute tween), `schluesselband_weapon.gd` (absolute sky-drop tween + stale `target`), `tacker_turret.gd` (absolute drop tween).
+     - Ally/turret leash clamps (`tacker_turret`, `intern_minion`, `ally_drone`, `akten_daemon_ally`) and boss minion spawns (`ceo_mech`, `kantine_suppentopf_boss`, `server_cloud_boss_p1`, `ft_revisions_loop`) did not validate `WrapMapData` walkability.
+- **Implementation:**
+  - `wrap_world_controller.gd`: Wrapped composite `"boss"` parent coordinators atomically instead of splitting child enemies; added offscreen relative wrapping for `"ally"` and `"tacker_turret"`.
+  - `boss_link_aura.gd`: Hid link beams whenever a boss pair exceeds `0.55 * map_width` (or `wrap_y` height) across the wrap seam.
+  - `ceo_mech.gd`, `kantine_suppentopf_boss.gd`, `gewichtheber_boss.gd`, `server_cloud_boss_p1.gd`: Switched ground slam and falling bombs to `.as_relative()` tweens; read live shifted marker `global_position` post-`await` before detonating; validated spawned minions via `find_safe_near_position()` before `add_child()`.
+  - `thrown_office_object.gd`, `kantine_suppenterrine.gd`, `kantine_reinigungskraft.gd`, `gym_personal_trainer.gd`, `ft_revisions_loop.gd`, `intern_minion.gd`: Registered in `"wrap_shift_listener"` and implemented `on_wrap_world_shift(shift)` (plus drew `_ShadowNode` at `Vector2.ZERO` and dropped no-op `queue_redraw()` in `KantineSuppenterrine`).
+  - `meatcoin_pickup.gd`, `schluesselband_weapon.gd`, `tacker_turret.gd`: Converted burst/sky-drop/turret-drop tweens to `.as_relative()` and read live `spr.global_position` on sky-drop impact.
+  - `tacker_turret.gd`, `intern_minion.gd`, `ally_drone.gd`, `akten_daemon_ally.gd`: Validated leash clamps against `WrapMapData.active_map_data`.
+  - Added 17 behavioral assertions in `tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `tests/improvement_loop/test_imp_regressions.tscn`: **132 passed, 0 failed**
+  - `tests/wrap_map/test_wrap_maps.tscn` (**184/0**), `tests/wayfinding/test_enemy_wayfinding.tscn` (**87/0**), `tests/minimap_route/test_minimap_and_routes.tscn` (**153/0**), `tests/pickups/test_pickup_stability_and_magnet.tscn` (**39/0**), `tests/ceo_boss` (**19/0**), `tests/cloud_bosses` (**45/0**), `tests/boss_spec_fixes` (**53/0**), `tests/server_boss` (**30/0**), `tests/perf_stability_r5` (**179/0**)
 - **Commit:** *(pending commit)*
+
 

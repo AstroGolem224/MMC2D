@@ -30,9 +30,16 @@ var _rage_target: Node2D = null
 
 func _ready() -> void:
 	super._ready()
+	add_to_group(&"wrap_shift_listener")
 	_spawn_pos = global_position
 	_build_patrol_route()
 	_wischzone_timer = randf_range(0.2, WISCHZONE_INTERVAL)
+
+
+func on_wrap_world_shift(shift: Vector2) -> void:
+	_spawn_pos += shift
+	for i in _patrol_waypoints.size():
+		_patrol_waypoints[i] += shift
 
 
 func _build_patrol_route() -> void:

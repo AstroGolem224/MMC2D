@@ -169,15 +169,16 @@ func _steam_strike(pos: Vector2, dmg: float, radius: float, color: Color, flash:
 	var root := get_tree().current_scene
 	if not root:
 		return
-	_spawn_warning_ring(pos, radius, color, root)
+	var ring := _spawn_warning_ring(pos, radius, color, root)
 	await get_tree().create_timer(STEAM_TELEGRAPH).timeout
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	root = get_tree().current_scene
 	if not root:
 		return
-	_spawn_aoe_ring(pos, radius, color, root)
-	_damage_player_at(pos, dmg, radius)
+	var impact_pos := ring.global_position if is_instance_valid(ring) else pos
+	_spawn_aoe_ring(impact_pos, radius, color, root)
+	_damage_player_at(impact_pos, dmg, radius)
 	if flash:
 		_screen_flash(Color(0.8, 0.8, 1.0, 0.25), 0.3)
 
@@ -187,7 +188,7 @@ var _active_markers: Array[Node] = []
 
 ## Pulsierender Warn-Ring (Muster: server_cloud_boss_p1._spawn_warning_ring); räumt sich
 ## sowohl sofort beim Boss-Tod als auch über den eigenen Tween selbst auf.
-func _spawn_warning_ring(pos: Vector2, radius: float, color: Color, root: Node) -> void:
+func _spawn_warning_ring(pos: Vector2, radius: float, color: Color, root: Node) -> Line2D:
 	var ring := Line2D.new()
 	ring.global_position = pos
 	ring.width = 3.0
@@ -204,11 +205,13 @@ func _spawn_warning_ring(pos: Vector2, radius: float, color: Color, root: Node) 
 	for i in 3:
 		tw.tween_property(ring, "modulate:a", 0.2, STEAM_TELEGRAPH / 6.0)
 		tw.tween_property(ring, "modulate:a", 1.0, STEAM_TELEGRAPH / 6.0)
+	tw.tween_interval(0.05)
 	tw.tween_callback(func():
 		_active_markers.erase(ring)
 		if is_instance_valid(ring):
 			ring.queue_free()
 	)
+	return ring
 
 
 func _cleanup_markers() -> void:
@@ -233,9 +236,12 @@ func _spawn_minions(count: int, cap: int) -> void:
 	for i in count:
 		if active + i >= cap:
 			break
-		var m: Node2D = _MINION_SCENE.instantiate()
+		var m: Node2D = _MINION_SCENE.instantiate() as Node2D
+		var spawn_pos := global_position + Vector2(randf_range(-80.0, 80.0), randf_range(-80.0, 80.0))
+		if WrapMapData.active_map_data != null and not WrapMapData.active_map_data.is_point_walkable(spawn_pos, 28.0):
+			spawn_pos = WrapMapData.active_map_data.find_safe_near_position(global_position, 50.0, 140.0, 28.0)
+		m.position = spawn_pos
 		root.add_child(m)
-		m.global_position = global_position + Vector2(randf_range(-80.0, 80.0), randf_range(-80.0, 80.0))
 
 
 func _spawn_aoe_ring(pos: Vector2, radius: float, color: Color, root: Node) -> void:

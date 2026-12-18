@@ -124,7 +124,10 @@ func _clamp_to_leash() -> void:
 			return
 	var from_owner := global_position - owner.global_position
 	if from_owner.length() > LEASH_RADIUS:
-		global_position = owner.global_position + from_owner.normalized() * LEASH_RADIUS
+		var clamped := owner.global_position + from_owner.normalized() * LEASH_RADIUS
+		if WrapMapData.active_map_data != null and not WrapMapData.active_map_data.is_point_walkable(clamped, 20.0):
+			clamped = WrapMapData.active_map_data.find_safe_near_position(owner.global_position, 60.0, 240.0, 20.0)
+		global_position = clamped
 
 
 func _update_target() -> void:

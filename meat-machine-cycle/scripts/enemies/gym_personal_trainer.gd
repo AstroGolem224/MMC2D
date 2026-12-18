@@ -32,9 +32,14 @@ const PATROL_RADIUS: float = 180.0
 
 func _ready() -> void:
 	super._ready()
+	add_to_group(&"wrap_shift_listener")
 	_patrol_target = global_position
 	if EventBus.has_signal("enemy_killed"):
 		EventBus.enemy_killed.connect(_on_any_enemy_killed)
+
+
+func on_wrap_world_shift(shift: Vector2) -> void:
+	_patrol_target += shift
 
 
 ## STAB-101: deckt alle Freigabe-Pfade ab (Szenenwechsel, queue_free ohne _on_died).

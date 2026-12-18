@@ -65,10 +65,9 @@ func _build_collision() -> void:
 
 
 func _start_drop() -> void:
-	var target_y := global_position.y
 	global_position.y -= DROP_HEIGHT
 	var tw := create_tween()
-	tw.tween_property(self, "global_position:y", target_y, DROP_DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(self, "global_position:y", DROP_HEIGHT, DROP_DURATION).as_relative().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(_on_landed)
 
 
@@ -105,7 +104,10 @@ func _clamp_to_leash() -> void:
 		return
 	var from_owner := global_position - owner.global_position
 	if from_owner.length() > LEASH_RADIUS:
-		global_position = owner.global_position + from_owner.normalized() * LEASH_RADIUS
+		var clamped := owner.global_position + from_owner.normalized() * LEASH_RADIUS
+		if WrapMapData.active_map_data != null and not WrapMapData.active_map_data.is_point_walkable(clamped, 20.0):
+			clamped = WrapMapData.active_map_data.find_safe_near_position(owner.global_position, 80.0, 260.0, 20.0)
+		global_position = clamped
 
 
 func _update_target() -> void:
