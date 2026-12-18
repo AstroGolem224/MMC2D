@@ -85,7 +85,10 @@ func _physics_process(delta: float) -> void:
 
 func _on_health_changed(old: float, new_val: float, max_hp: float) -> void:
 	super._on_health_changed(old, new_val, max_hp)
-	EventBus.boss_hp_changed.emit(new_val, max_hp)
+	if EventBus:
+		EventBus.boss_hp_changed.emit(new_val, max_hp)
+	if max_hp <= 0.0:
+		return
 	var pct := new_val / max_hp
 	if _current_phase == 1 and pct <= 0.60:
 		_advance_phase(2)

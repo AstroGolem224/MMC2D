@@ -70,6 +70,7 @@ var _charge_dir: Vector2 = Vector2.ZERO
 var _charge_elapsed: float = 0.0
 var _overheating: bool = false
 var _overheat_elapsed: float = 0.0
+var _facing_dir: Vector2 = Vector2.RIGHT
 
 
 func _ready() -> void:
@@ -139,12 +140,16 @@ func _physics_process(delta: float) -> void:
 		_start_charge()
 
 	var dir := get_navigation_direction_to_player()
+	if dir.length_squared() > 0.0001:
+		var ang_diff := wrapf(dir.angle() - _facing_dir.angle(), -PI, PI)
+		var max_step := 2.2 * delta
+		_facing_dir = _facing_dir.rotated(clampf(ang_diff, -max_step, max_step)).normalized()
 	velocity = dir * _current_speed * move_speed_multiplier * decoration_speed_multiplier
 	move_and_slide()
 	_flip_sprite(dir)
 
 
-## Directional pull — only affects player if they're in the forward cone.
+## Directional pull — only affects player if they're in the forward suction cone.
 func _apply_sog_cone(delta: float) -> void:
 	if not target or not is_instance_valid(target):
 		return
@@ -153,17 +158,20 @@ func _apply_sog_cone(delta: float) -> void:
 	if dist > PULL_RANGE or dist < 1.0:
 		return
 	var to_player_norm := to_player / dist
-	## Forward direction = toward current target
-	var forward := global_position.direction_to(target.global_position)
+	var forward := _facing_dir if _facing_dir.length_squared() > 0.0001 else Vector2.RIGHT
 	var angle_to_player := forward.angle_to(to_player_norm)
-	if abs(angle_to_player) > PULL_CONE_HALF_ANGLE:
+	if absf(angle_to_player) > PULL_CONE_HALF_ANGLE:
 		return
 	var p := target as CharacterBody2D
 	if not p:
 		return
 	var falloff := 1.0 - (dist / PULL_RANGE)
 	var force_scale: float = 1.0 if _phase == 1 else (1.4 if _phase == 2 else 1.8)
-	p.velocity += (-to_player_norm) * PULL_FORCE * force_scale * falloff * delta * 60.0
+	var pull_vel := (-to_player_norm) * PULL_FORCE * force_scale * falloff
+	if p.has_method("add_external_pull"):
+		p.add_external_pull(pull_vel)
+	else:
+		p.velocity += pull_vel * delta * 60.0
 
 
 func _fire_shred_burst() -> void:
@@ -199,11 +207,13 @@ func _fire_confetti_storm() -> void:
 
 func _spawn_reinforcements() -> void:
 	for i in REINFORCEMENT_COUNT:
-		var flick := _FLICKMACHER_SCENE.instantiate()
+		var flick := _FLICKMACHER_SCENE.instantiate() as Node2D
+		var spawn_pos := global_position + Vector2(randf_range(-100, 100), randf_range(-100, 100))
+		if WrapMapData.active_map_data != null:
+			spawn_pos = WrapMapData.active_map_data.find_safe_near_position(global_position, 60.0, 140.0, 32.0)
+		flick.position = spawn_pos
 		if not EnemyBase.spawn_into_scene(get_tree(), flick):
 			return
-		var offset := Vector2(randf_range(-100, 100), randf_range(-100, 100))
-		flick.global_position = global_position + offset
 
 
 ## Phase 3 charge: dash toward player, then overheat.

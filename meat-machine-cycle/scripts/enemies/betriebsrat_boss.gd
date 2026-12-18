@@ -92,7 +92,7 @@ func on_member_died(member: BetriebsratMember) -> bool:
 	_dead_in_state = member
 	_revive_timer = REVIVE_WINDOW
 	_spawn_countdown(member)
-	if ClassDB.class_exists("SFX"):
+	if SFX:
 		SFX.play("boss_tribunal_down", -1.0)
 	return true
 

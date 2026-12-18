@@ -178,6 +178,8 @@ func _do_void_beam_coroutine() -> void:
 	var elapsed := 0.0
 	var dmg_cooldown := 0.0
 	while elapsed < ACTIVE_TIME:
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
 		var dt := get_process_delta_time()
 		elapsed += dt
 		dmg_cooldown -= dt
@@ -189,7 +191,12 @@ func _do_void_beam_coroutine() -> void:
 			var dist := to_player.length()
 			if dot > 0.97 and dist < LASER_LENGTH:
 				_damage_player(35.0)
-		await get_tree().process_frame
+		var tree := get_tree()
+		if not tree:
+			return
+		await tree.process_frame
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
 
 	_active_beams.erase(beam)
 	if is_instance_valid(beam):
@@ -206,6 +213,9 @@ func _trigger_black_hole() -> void:
 ## Kosmisches Schwarzes Loch: zieht den Spieler unaufhaltsam ins Zentrum (PULL) und macht
 ## Kernschaden. Begleitet vom Squash&Stretch des Sprites (Gravitationskraft mechanisch).
 func _do_black_hole_coroutine() -> void:
+	if not is_inside_tree():
+		_is_black_hole = false
+		return
 	var root := get_tree().current_scene
 	if not root:
 		_is_black_hole = false
@@ -243,6 +253,8 @@ func _do_black_hole_coroutine() -> void:
 	var elapsed := 0.0
 	var dmg_acc := 0.0
 	while elapsed < DURATION:
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
 		var dt := get_process_delta_time()
 		elapsed += dt
 		for ri in rings.size():
@@ -252,13 +264,26 @@ func _do_black_hole_coroutine() -> void:
 			var to_center := global_position - target.global_position
 			var dist := to_center.length()
 			if dist > 4.0:
-				target.global_position += to_center.normalized() * PULL_SPEED * dt
+				var pull_dir := to_center / dist
+				if target.has_method("add_external_pull"):
+					# Physik-Kanal (move_and_slide) respektiert Waende und Cloud void_chasm.
+					target.add_external_pull(pull_dir * PULL_SPEED)
+				else:
+					var step := pull_dir * PULL_SPEED * dt
+					var next_pos := target.global_position + step
+					if WrapMapData.active_map_data == null or WrapMapData.active_map_data.is_point_walkable(next_pos, 16.0):
+						target.global_position += step
 			dmg_acc += dt
 			if dmg_acc >= DMG_INTERVAL:
 				dmg_acc -= DMG_INTERVAL
 				if dist <= CORE_RADIUS:
 					_damage_player(30.0)
-		await get_tree().process_frame
+		var tree := get_tree()
+		if not tree:
+			return
+		await tree.process_frame
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
 
 	_stop_squash_stretch()
 	if is_instance_valid(vortex):
@@ -293,6 +318,8 @@ func _stop_squash_stretch() -> void:
 
 
 func _summon_void_minions() -> void:
+	if not is_inside_tree():
+		return
 	var root := get_tree().current_scene
 	if not root:
 		return
@@ -307,11 +334,13 @@ func _summon_void_minions() -> void:
 	for entry in spawns:
 		var count: int = entry[1]
 		for i in count:
-			var minion := (entry[0] as PackedScene).instantiate()
+			var minion := (entry[0] as PackedScene).instantiate() as Node2D
 			var angle := TAU * total / 6.0
-			var offset := Vector2(cos(angle), sin(angle)) * 90.0
+			var spawn_pos := global_position + Vector2(cos(angle), sin(angle)) * 90.0
+			if WrapMapData.active_map_data != null and not WrapMapData.active_map_data.is_point_walkable(spawn_pos, 28.0):
+				spawn_pos = WrapMapData.active_map_data.find_safe_near_position(global_position, 60.0, 140.0, 28.0)
+			minion.position = spawn_pos
 			root.add_child(minion)
-			minion.global_position = global_position + offset
 			minion.modulate = red_tint
 			total += 1
 
@@ -324,6 +353,9 @@ func _trigger_reality_collapse() -> void:
 
 
 func _do_reality_collapse_coroutine() -> void:
+	if not is_inside_tree():
+		_is_collapsing = false
+		return
 	_show_boss_quote("REALITÄT KOLLABIERT")
 
 	var root := get_tree().current_scene
@@ -362,11 +394,13 @@ func _do_reality_collapse_coroutine() -> void:
 	var dmg_acc := 0.0
 
 	while elapsed < DURATION:
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
 		var dt := get_process_delta_time()
 		elapsed += dt
 		dmg_acc += dt
 
-		var inside := is_instance_valid(target) and target.global_position.distance_to(_collapse_area.global_position) <= SLOW_RADIUS
+		var inside := is_instance_valid(target) and is_instance_valid(_collapse_area) and target.global_position.distance_to(_collapse_area.global_position) <= SLOW_RADIUS
 
 		## Slow stacking-sicher: genau einmal anwenden beim Betreten, einmal zuruecknehmen.
 		if inside and not _collapse_slowed:
@@ -378,7 +412,12 @@ func _do_reality_collapse_coroutine() -> void:
 			dmg_acc -= DAMAGE_INTERVAL
 			_damage_player(_player_max_hp() * COLLAPSE_HP_PCT)
 
-		await get_tree().process_frame
+		var tree := get_tree()
+		if not tree:
+			return
+		await tree.process_frame
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
 
 	if _collapse_slowed:
 		_set_collapse_slow(false)

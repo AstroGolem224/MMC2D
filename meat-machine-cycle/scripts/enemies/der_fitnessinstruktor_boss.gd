@@ -156,22 +156,31 @@ func _spawn_kettlebell(dir: Vector2) -> void:
 func _on_groundwave_triggered() -> void:
 	if not is_instance_valid(_instruktor):
 		return
-	var player := PlayerQueryCache.get_player()
-	if not player:
-		return
-	var dist := _instruktor.global_position.distance_to(player.global_position)
-	if dist <= GROUNDWAVE_RADIUS:
-		## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
-		if player.has_method("take_damage"):
-			player.take_damage(GROUNDWAVE_DAMAGE * _instruktor.outgoing_damage_multiplier, _instruktor)
-		var dir := (player.global_position - _instruktor.global_position).normalized()
-		if player.get("velocity") != null:
-			player.velocity += dir * GROUNDWAVE_KNOCKBACK
+	var players := PlayerQueryCache.get_players()
+	if players.is_empty():
+		var single := PlayerQueryCache.get_player()
+		if single:
+			players = [single]
+	for player in players:
+		if not is_instance_valid(player):
+			continue
+		var dist := _instruktor.global_position.distance_to(player.global_position)
+		if dist <= GROUNDWAVE_RADIUS:
+			## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
+			if player.has_method("take_damage"):
+				player.take_damage(GROUNDWAVE_DAMAGE * _instruktor.outgoing_damage_multiplier, _instruktor)
+			var dir := (player.global_position - _instruktor.global_position).normalized()
+			if player.has_method("apply_knockback"):
+				player.apply_knockback(GROUNDWAVE_KNOCKBACK, dir)
+			elif player.get("velocity") != null:
+				player.velocity += dir * GROUNDWAVE_KNOCKBACK
 
 
 func _on_health_changed(_old: float, current: float, max_hp: float) -> void:
 	if EventBus:
 		EventBus.boss_hp_changed.emit(current, max_hp)
+	if max_hp <= 0.0:
+		return
 	if not _fast_mode and current / max_hp <= 0.5:
 		_fast_mode = true
 

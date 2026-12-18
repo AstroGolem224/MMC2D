@@ -14,6 +14,8 @@ const _HEAL_VFX := preload("res://scripts/vfx/heal_vfx.gd")
 var stats: CharacterStats
 var _aim_direction: Vector2 = Vector2.RIGHT
 var knockback_velocity: Vector2 = Vector2.ZERO
+var external_pull_velocity: Vector2 = Vector2.ZERO
+const MAX_EXTERNAL_PULL_SPEED: float = 450.0
 
 ## BUG-28: Rutschiger Untergrund (Kantine, grüne Tiles). 0.0 = normaler instant-Movement,
 ## 1.0 = maximal glatt (Velocity läuft der Eingabe nach, Restschwung beim Loslassen).
@@ -409,6 +411,7 @@ func _physics_process(delta: float) -> void:
 		push_warning("CharacterController: NaN position detected, restoring to %s" % _last_finite_position)
 		global_position = _last_finite_position
 		knockback_velocity = Vector2.ZERO
+		external_pull_velocity = Vector2.ZERO
 		move_velocity = Vector2.ZERO
 		velocity = Vector2.ZERO
 	else:
@@ -590,6 +593,24 @@ func _apply_knockback(delta: float) -> void:
 		knockback_velocity = knockback_velocity.lerp(Vector2.ZERO, 10.0 * delta)
 	else:
 		knockback_velocity = Vector2.ZERO
+
+
+## Kontinuierliche externe Zugkraft (Boss-Sog, Schwarzes Loch) — wird additiv in Idle/Run
+## auf velocity angewandt und nach einem Physics-Step geleert (respektiert Waende/Chasms).
+func add_external_pull(pull_vel: Vector2) -> void:
+	if not is_finite(pull_vel.x) or not is_finite(pull_vel.y):
+		return
+	external_pull_velocity += pull_vel
+	if external_pull_velocity.length_squared() > MAX_EXTERNAL_PULL_SPEED * MAX_EXTERNAL_PULL_SPEED:
+		external_pull_velocity = external_pull_velocity.normalized() * MAX_EXTERNAL_PULL_SPEED
+
+
+func consume_external_pull() -> Vector2:
+	var pull := external_pull_velocity
+	external_pull_velocity = Vector2.ZERO
+	if not is_finite(pull.x) or not is_finite(pull.y):
+		return Vector2.ZERO
+	return pull
 
 
 ## Damage

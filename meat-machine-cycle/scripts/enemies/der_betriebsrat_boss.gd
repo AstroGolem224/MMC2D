@@ -115,6 +115,8 @@ func _on_health_changed(old_val: float, new_val: float, max_hp: float) -> void:
 	super._on_health_changed(old_val, new_val, max_hp)
 	if EventBus:
 		EventBus.boss_hp_changed.emit(new_val, max_hp)
+	if max_hp <= 0.0:
+		return
 	var pct := new_val / max_hp
 	if _phase == 1 and pct <= PHASE2_HP_PCT:
 		_phase = 2

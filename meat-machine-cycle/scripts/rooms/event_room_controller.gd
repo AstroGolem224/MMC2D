@@ -583,11 +583,14 @@ func _on_answer_pressed(answer_index: int) -> void:
 		_correct_count += 1
 
 	_current_question += 1
+	if not is_inside_tree():
+		return
+	await get_tree().create_timer(0.3).timeout
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	if _current_question >= _active_questions.size():
-		await get_tree().create_timer(0.3).timeout
 		_show_result()
 	else:
-		await get_tree().create_timer(0.3).timeout
 		_show_question(_current_question)
 
 

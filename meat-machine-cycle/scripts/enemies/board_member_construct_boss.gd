@@ -185,6 +185,8 @@ func _on_health_changed(old_val: float, new_val: float, max_hp: float) -> void:
 	super._on_health_changed(old_val, new_val, max_hp)
 	if not is_clone and EventBus:
 		EventBus.boss_hp_changed.emit(new_val, max_hp)
+	if max_hp <= 0.0:
+		return
 	var pct := new_val / max_hp
 	# new_val > 0.0: health_changed feuert vor dem Death-Check — ohne Guard würde ein
 	# Overkill-Treffer den toten Boss per _divide() mit 50% HP wiederbeleben.

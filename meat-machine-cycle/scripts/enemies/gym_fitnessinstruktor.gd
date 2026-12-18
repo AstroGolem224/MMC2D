@@ -101,6 +101,8 @@ func set_phase(new_phase: Phase) -> void:
 
 
 func _check_maximalpuls(_old: float, current: float, max_hp: float) -> void:
+	if max_hp <= 0.0:
+		return
 	if not _maximalpuls_active and current / max_hp <= MAXIMALPULS_HP_THRESHOLD:
 		_maximalpuls_active = true
 		_phase = Phase.MAXIMALPULS

@@ -21,6 +21,12 @@ const PROTECTED_TINT := Color(1.7, 0.35, 0.35, 1.0)
 var _tethers: Dictionary = {}
 var _retarget_timer: float = 0.0
 var _wobble_phase: float = 0.0
+var _tether_pts: PackedVector2Array = PackedVector2Array()
+
+
+func _ready() -> void:
+	super._ready()
+	_tether_pts.resize(TETHER_SEGMENTS + 1)
 
 
 func _process(delta: float) -> void:
@@ -65,6 +71,10 @@ func _update_tether_targets() -> void:
 
 
 func _attach_tether(enemy: EnemyBase) -> void:
+	if _tethers.has(enemy):
+		return
+	var tether_count: int = int(enemy.get_meta(&"_flesh_tether_count", 0)) + 1
+	enemy.set_meta(&"_flesh_tether_count", tether_count)
 	if enemy.hurtbox:
 		enemy.hurtbox.invincible = true
 	if enemy.sprite:
@@ -94,6 +104,8 @@ func _release_tether(enemy: Node, stun_on_release: bool) -> void:
 	if not is_instance_valid(enemy):
 		_drop_dead_tether(enemy)
 		return
+	if not _tethers.has(enemy):
+		return
 	var cable: Line2D = _tethers.get(enemy)
 	_tethers.erase(enemy)
 	if cable and is_instance_valid(cable):
@@ -101,15 +113,26 @@ func _release_tether(enemy: Node, stun_on_release: bool) -> void:
 	if not is_instance_valid(enemy):
 		return
 	var eb := enemy as EnemyBase
-	if eb.hurtbox:
-		eb.hurtbox.invincible = false
-	if eb.sprite:
-		eb.sprite.modulate = Color.WHITE
+	var remaining: int = maxi(0, int(eb.get_meta(&"_flesh_tether_count", 1)) - 1)
+	if remaining > 0:
+		eb.set_meta(&"_flesh_tether_count", remaining)
+	else:
+		if eb.has_meta(&"_flesh_tether_count"):
+			eb.remove_meta(&"_flesh_tether_count")
+		if eb.hurtbox:
+			eb.hurtbox.invincible = false
+		if eb.sprite:
+			var restored_tint := Color.WHITE
+			if eb._status_component != null and is_instance_valid(eb._status_component) and eb._status_component.has_method("get_current_tint"):
+				restored_tint = eb._status_component.get_current_tint()
+			eb.sprite.modulate = restored_tint
 	if stun_on_release:
 		eb.stun(BREAK_STUN_DURATION)
 
 
 func _update_tether_visuals() -> void:
+	if _tether_pts.size() != TETHER_SEGMENTS + 1:
+		_tether_pts.resize(TETHER_SEGMENTS + 1)
 	for enemy in _tethers:
 		var cable: Line2D = _tethers[enemy]
 		if not is_instance_valid(enemy) or not is_instance_valid(cable):
@@ -119,15 +142,14 @@ func _update_tether_visuals() -> void:
 		if enemy.sprite:
 			enemy.sprite.modulate = PROTECTED_TINT
 		var target_local: Vector2 = to_local(enemy.global_position)
-		var points := PackedVector2Array()
+		var normal := target_local.normalized().orthogonal()
 		for i in range(TETHER_SEGMENTS + 1):
 			var t := float(i) / float(TETHER_SEGMENTS)
 			var p := target_local * t
 			# Organisches Haengen + Wobble: Sinus-Sag quer zur Kabelrichtung
 			var sag := sin(t * PI) * (8.0 + 4.0 * sin(_wobble_phase + t * TAU))
-			var normal := target_local.normalized().orthogonal()
-			points.append(p + normal * sag + Vector2(0.0, sin(t * PI) * 6.0))
-		cable.points = points
+			_tether_pts[i] = p + normal * sag + Vector2(0.0, sin(t * PI) * 6.0)
+		cable.points = _tether_pts
 
 
 func _on_died() -> void:

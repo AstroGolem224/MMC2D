@@ -175,7 +175,11 @@ func _apply_sog_pull(delta: float) -> void:
 	var pull_dir := (center - p.global_position).normalized()
 	## Strength falls off with distance
 	var falloff := 1.0 - (dist / PULL_RANGE)
-	p.velocity += pull_dir * pull_force * falloff * delta * 60.0
+	var pull_vel := pull_dir * pull_force * falloff
+	if p.has_method("add_external_pull"):
+		p.add_external_pull(pull_vel)
+	else:
+		p.velocity += pull_vel * delta * 60.0
 
 
 func _fire_spread(count: int, dmg: float, angle_offset: float) -> void:
@@ -264,6 +268,8 @@ func _on_health_changed(old_val: float, new_val: float, max_hp: float) -> void:
 	super._on_health_changed(old_val, new_val, max_hp)
 	if EventBus:
 		EventBus.boss_hp_changed.emit(new_val, max_hp)
+	if max_hp <= 0.0:
+		return
 	var pct := new_val / max_hp
 	if _phase == 1 and pct <= PHASE2_HP_PCT:
 		_phase = 2

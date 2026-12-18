@@ -665,10 +665,15 @@ func _on_event_choice(layer: CanvasLayer, btn_box: VBoxContainer, result_lbl: La
 	_apply_event_effects(choice.get("effects", []))
 	result_lbl.text = choice.get("result", "// erledigt.")
 	result_lbl.visible = true
+	if not is_inside_tree():
+		return
 	await get_tree().create_timer(1.8).timeout
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	if is_instance_valid(layer):
 		layer.queue_free()
-	room_manager.complete_room()
+	if is_instance_valid(room_manager):
+		room_manager.complete_room()
 
 
 func _apply_event_effects(effects: Array) -> void:

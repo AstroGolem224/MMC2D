@@ -33,7 +33,7 @@ func physics_update(delta: float) -> void:
 	else:
 		# Normaler Boden: instant wie bisher.
 		_player.move_velocity = target
-	_player.velocity = _player.move_velocity + _player.knockback_velocity
+	_player.velocity = _player.move_velocity + _player.knockback_velocity + _player.consume_external_pull()
 	_player.move_and_slide()
 
 

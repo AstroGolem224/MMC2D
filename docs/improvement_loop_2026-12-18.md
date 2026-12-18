@@ -193,4 +193,27 @@
 - **Verification:**
   - `tests/improvement_loop/test_imp_regressions.tscn`: **101 passed, 0 failed** (3/3 deterministic runs, 0 SCRIPT ERRORs, 0 non-audio leaks)
   - `tests/upgrades` (**4/0**), `tests/passives` (**10/0**), `tests/features` (**101/0**), `tests/weapon_data` (**4/0**), `tests/weapons_softcap` (**6/0**), `tests/spreadsheet_weapon` (**20/0**), `tests/projectile_vfx` (**73/0**), `tests/perf_stability_r5` (**179/0**), `tests/ui/test_shop_char_biome_and_fixes` (**PASS**), `tests/design_review` (**1035/0**)
+- **Commit:** `503ca42`
+
+### Loop 8 — `IMP-008` Boss Pull/Knockback Physics Channel, `PlAktenvernichter` Cone Math, Cloud P3 Coroutine/Black Hole Safety, `max_hp <= 0` Guards & `FtEliteServerParasit` Tethers (`2026-12-18 14:38 CET`)
+- **Category:** Gameplay / Combat / Physics / Stability / Performance (High)
+- **Discovery:**
+  1. **Player `Idle`/`Run` erased boss pulls & knockbacks (`printer_jam_boss.gd:178`, `pl_aktenvernichter_boss.gd:166`, `der_fitnessinstruktor_boss.gd:169`):** Those bosses added directly to `p.velocity`, which `Idle`/`Run` overwrote every physics tick with `move_velocity + knockback_velocity`.
+  2. **`PlAktenvernichter` broken suction cone (`pl_aktenvernichter_boss.gd:157-160`):** Computed `angle_to` between two identical player-pointing vectors (`forward == to_player_norm`), so `angle_to_player` was always `0.0` — pulling 360° regardless of boss facing and removing flanking counterplay.
+  3. **`ServerCloudBossP3` Black Hole wall/chasm clipping & coroutine null-tree crashes (`server_cloud_boss_p3.gd:180-382`):** Black Hole mutated `target.global_position +=` directly (pulling players through walls and into `09_cloud`'s `void_chasm`), and all 3 `while` coroutines (`_do_void_beam_coroutine`, `_do_black_hole_coroutine`, `_do_reality_collapse_coroutine`) awaited `get_tree().process_frame` without checking `is_instance_valid(self) and is_inside_tree()`. Same post-`await` gap in `stack_overflow_cube_vfx.gd`, `event_room_controller.gd`, and `main.gd`.
+  4. **15 boss/enemy scripts lacked `if max_hp <= 0.0: return` before `new_val / max_hp`** (`abteilungsleiter`, `agile_transformation`, `board_member_construct`, `chef_biologin`, `chief_wellbeing_officer`, `der_betriebsrat`, `der_fitnessinstruktor`, `gewichtheber`, `gym_fitnessinstruktor`, `inkubator`, `kantine_suppentopf`, `merger_megalith`, `printer_jam`, `reorg_committee`, `rnd_prototyp`).
+  5. **`BetriebsratBoss` dead SFX check (`betriebsrat_boss.gd:95`):** `ClassDB.class_exists("SFX")` always returned `false` (SFX is a GDScript autoload, not a C++ ClassDB class), silently muting `boss_tribunal_down`.
+  6. **`FtEliteServerParasit` tether bugs (`ft_elite_server_parasit.gd`):** Overlapping parasites stripped each other's invincibility on first release, clobbered active status tints with `Color.WHITE`, and allocated a fresh `PackedVector2Array` per tether per frame.
+- **Implementation:**
+  - `character_controller.gd`, `idle.gd`, `run.gd`: Added NaN-safe, capped `external_pull_velocity` + `add_external_pull()` / `consume_external_pull()` consumed additively in `Idle`/`Run` before `move_and_slide()`.
+  - `printer_jam_boss.gd`, `pl_aktenvernichter_boss.gd`, `der_fitnessinstruktor_boss.gd`, `server_cloud_boss_p3.gd`: Routed pulls through `add_external_pull()` (respecting walls & `void_chasm`!) and groundwave knockback through `apply_knockback()` across all Co-op players; added smooth `_facing_dir` tracking for `PlAktenvernichter`'s real `±45°` suction cone; validated reinforcement & void-minion spawns via `WrapMapData.active_map_data.find_safe_near_position()`.
+  - `server_cloud_boss_p3.gd`, `stack_overflow_cube_vfx.gd`, `event_room_controller.gd`, `main.gd`: Added `is_instance_valid(self) and is_inside_tree()` guards around every `await`.
+  - Added `if max_hp <= 0.0: return` to all 15 bosses/enemies.
+  - `betriebsrat_boss.gd`: Changed `ClassDB.class_exists("SFX")` → `if SFX:`.
+  - `ft_elite_server_parasit.gd`: Added idempotent ref-counted `_flesh_tether_count` meta, restored `_status_component.get_current_tint()` on final release, and reused pre-allocated `_tether_pts` buffer.
+  - Added 14 behavioral assertions in `tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `tests/improvement_loop/test_imp_regressions.tscn`: **115 passed, 0 failed** (3/3 deterministic runs, 0 SCRIPT ERRORs)
+  - `tests/cloud_bosses` (**45/0**), `tests/boss_spec_fixes` (**53/0**), `tests/ceo_boss` (**19/0**), `tests/server_boss` (**30/0**), `tests/features` (**101/0**)
 - **Commit:** *(pending commit)*
+

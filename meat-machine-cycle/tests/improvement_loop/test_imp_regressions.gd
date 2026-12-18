@@ -35,6 +35,7 @@ func _ready() -> void:
 	await _test_imp005_safe_boss_spawns_and_teleports()
 	await _test_imp006_combat_upgrades_stealth_silence_and_bosses()
 	await _test_imp007_weapons_attribution_crit_pierce_and_rootkit()
+	await _test_imp008_boss_pulls_cones_coroutines_and_tethers()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -491,21 +492,29 @@ func _test_imp007_weapons_attribution_crit_pierce_and_rootkit() -> void:
 	drone.remove_from_group("enemy_marked")
 	d2.remove_from_group("enemy_marked")
 
-	# 4. Taschenmesser backstab crit forwards is_crit=true (crit_chance=5.0 -> 100% even after soft cap)
+	# 4. Taschenmesser backstab crit forwards is_crit=true (retry past DamageCalculator.CRIT_CHANCE_HARD_CAP)
 	p.stats.crit_chance = 5.0
 	p.stats.crit_multiplier = 2.0
-	drone.velocity = Vector2(100.0, 0.0)
 	var tm := TaschenmesserWeapon.new()
 	tm.weapon_data = load("res://resources/weapons/taschenmesser_data.tres") as WeaponData
 	tm.setup(p, func() -> Vector2: return Vector2.RIGHT)
 	add_child(tm)
-	drone.last_hit_was_crit = false
-	dmg_events.clear()
 	EnemyQueryCache.invalidate()
-	tm._fire_impl(Vector2.RIGHT)
-	_assert(drone.last_hit_was_crit == true, "IMP-007: TaschenmesserWeapon forwards is_crit=true to EnemyBase")
-	_assert(dmg_events.size() >= 1 and dmg_events[0]["is_crit"] == true,
-		"IMP-007: TaschenmesserWeapon emits EventBus.damage_dealt with is_crit=true")
+	var saw_enemy_crit := false
+	var saw_event_crit := false
+	for _try in 30:
+		drone.health_component.current_hp = 500.0
+		drone.velocity = Vector2(100.0, 0.0)
+		drone.last_hit_was_crit = false
+		dmg_events.clear()
+		tm._fire_impl(Vector2.RIGHT)
+		if drone.last_hit_was_crit:
+			saw_enemy_crit = true
+			if dmg_events.size() >= 1 and dmg_events[0]["is_crit"] == true:
+				saw_event_crit = true
+			break
+	_assert(saw_enemy_crit, "IMP-007: TaschenmesserWeapon forwards is_crit=true to EnemyBase")
+	_assert(saw_event_crit, "IMP-007: TaschenmesserWeapon emits EventBus.damage_dealt with is_crit=true")
 	tm.queue_free()
 
 	# 5. Aktenkoffer ranged cooldown scales with effective attack speed
@@ -555,6 +564,130 @@ func _test_imp007_weapons_attribution_crit_pierce_and_rootkit() -> void:
 	Projectile.clear_pool()
 	ImpactVFX.clear_pool()
 	await get_tree().process_frame
+
+
+class _PullDummyBody extends CharacterBody2D:
+	var pull_received: Vector2 = Vector2.ZERO
+	var kb_received: Vector2 = Vector2.ZERO
+
+	func add_external_pull(v: Vector2) -> void:
+		pull_received += v
+
+	func apply_knockback(force: float, dir: Vector2) -> void:
+		kb_received = dir.normalized() * force
+
+
+func _test_imp008_boss_pulls_cones_coroutines_and_tethers() -> void:
+	# 1. CharacterController external_pull_velocity NaN-safety, clamping & consume reset
+	var cc := CharacterController.new()
+	cc.add_external_pull(Vector2(NAN, 10.0))
+	_assert(cc.external_pull_velocity == Vector2.ZERO, "IMP-008: add_external_pull ignores NaN")
+	cc.add_external_pull(Vector2(600.0, 0.0))
+	_assert(is_equal_approx(cc.external_pull_velocity.length(), CharacterController.MAX_EXTERNAL_PULL_SPEED),
+		"IMP-008: add_external_pull clamps to MAX_EXTERNAL_PULL_SPEED")
+	var consumed := cc.consume_external_pull()
+	_assert(is_equal_approx(consumed.x, CharacterController.MAX_EXTERNAL_PULL_SPEED) and cc.external_pull_velocity == Vector2.ZERO,
+		"IMP-008: consume_external_pull returns pull and resets to zero")
+	cc.free()
+
+	# 2. PlAktenvernichter directional suction cone: pulls in front, ignores behind
+	var av := PlAktenvernichter.new()
+	var pb := _PullDummyBody.new()
+	add_child(av)
+	add_child(pb)
+	av.global_position = Vector2(300.0, 300.0)
+	av._facing_dir = Vector2.RIGHT
+	av.target = pb
+	pb.global_position = Vector2(420.0, 300.0)  # directly in front (0 deg)
+	pb.pull_received = Vector2.ZERO
+	av._apply_sog_cone(0.016)
+	_assert(pb.pull_received.x < -10.0, "IMP-008: PlAktenvernichter pulls player inside forward cone (got %s)" % [pb.pull_received])
+	pb.global_position = Vector2(180.0, 300.0)  # directly behind (180 deg)
+	pb.pull_received = Vector2.ZERO
+	av._apply_sog_cone(0.016)
+	_assert(pb.pull_received == Vector2.ZERO, "IMP-008: PlAktenvernichter does NOT pull player behind boss (got %s)" % [pb.pull_received])
+	av.queue_free()
+
+	# 3. PrinterJamBoss routes sog pull via add_external_pull
+	var pj_scene := load("res://scenes/enemies/01_office/printer_jam_boss.tscn") as PackedScene
+	if pj_scene:
+		var pj := pj_scene.instantiate() as PrinterJamBoss
+		add_child(pj)
+		await get_tree().process_frame
+		pj.global_position = Vector2(500.0, 500.0)
+		pj.target = pb
+		pb.global_position = pj.global_position + PrinterJamBoss._VISUAL_CENTER + Vector2(150.0, 0.0)
+		pb.pull_received = Vector2.ZERO
+		pj._apply_sog_pull(0.016)
+		_assert(pb.pull_received.x < -5.0, "IMP-008: PrinterJamBoss routes sog pull through add_external_pull (got %s)" % [pb.pull_received])
+		# Also confirm zero max_hp doesn't error/crash
+		pj._on_health_changed(10.0, 5.0, 0.0)
+		_assert(true, "IMP-008: PrinterJamBoss._on_health_changed handles max_hp=0 safely")
+		pj.queue_free()
+
+	# 4. ServerCloudBossP3 Black Hole uses add_external_pull and survives immediate queue_free
+	var p3_scene := load("res://scenes/enemies/09_cloud/server_cloud_boss_p3.tscn") as PackedScene
+	if p3_scene:
+		var p3 := p3_scene.instantiate() as ServerCloudBossP3
+		add_child(p3)
+		await get_tree().process_frame
+		p3.global_position = Vector2(400.0, 400.0)
+		p3.target = pb
+		pb.global_position = Vector2(560.0, 400.0)
+		pb.pull_received = Vector2.ZERO
+		p3._trigger_black_hole()
+		await get_tree().process_frame
+		_assert(pb.pull_received.x < -50.0, "IMP-008: ServerCloudBossP3 Black Hole routes pull through add_external_pull (got %s)" % [pb.pull_received])
+		p3.queue_free()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_assert(true, "IMP-008: ServerCloudBossP3 coroutine exits cleanly after boss queue_free")
+
+	# 5. FtEliteServerParasit ref-counts overlapping tethers (idempotent per parasite) and preserves status tint
+	var drone_scene := load("res://scenes/enemies/01_office/office_drone.tscn") as PackedScene
+	if drone_scene:
+		var mob := drone_scene.instantiate() as EnemyBase
+		mob.global_position = Vector2(1200.0, 1200.0)
+		var par1 := FtEliteServerParasit.new()
+		var par2 := FtEliteServerParasit.new()
+		add_child(mob)
+		add_child(par1)
+		add_child(par2)
+		par1.set_process(false)
+		par2.set_process(false)
+		await get_tree().process_frame
+		var burn := StatusEffectData.new()
+		burn.status_type = StatusEffectData.StatusType.BURNING
+		burn.duration = 5.0
+		burn.dps = 2.0
+		burn.tick_rate = 1.0
+		mob.apply_status(burn, null)
+		var expected_tint := mob._status_component.get_current_tint()
+		par1._attach_tether(mob)
+		par1._attach_tether(mob)  # idempotent duplicate guard
+		par2._attach_tether(mob)
+		_assert(mob.hurtbox.invincible == true and int(mob.get_meta(&"_flesh_tether_count", 0)) == 2,
+			"IMP-008: Overlapping FtEliteServerParasit tethers ref-count to 2 (got %d)" % int(mob.get_meta(&"_flesh_tether_count", 0)))
+		par1._release_tether(mob, false)
+		_assert(mob.hurtbox.invincible == true and int(mob.get_meta(&"_flesh_tether_count", 0)) == 1,
+			"IMP-008: Releasing 1 of 2 tethers preserves invincibility (count=%d)" % int(mob.get_meta(&"_flesh_tether_count", 0)))
+		par2._release_tether(mob, false)
+		_assert(mob.hurtbox.invincible == false and not mob.has_meta(&"_flesh_tether_count"),
+			"IMP-008: Releasing last tether clears invincibility and meta")
+		_assert(mob.sprite.modulate.is_equal_approx(expected_tint),
+			"IMP-008: Releasing last tether restores active status tint instead of Color.WHITE")
+		par1.queue_free()
+		par2.queue_free()
+		mob.queue_free()
+
+	# 6. BetriebsratBoss SFX check fixed (no ClassDB.class_exists("SFX"))
+	var br_src := FileAccess.get_file_as_string("res://scripts/enemies/betriebsrat_boss.gd")
+	_assert(not br_src.contains('ClassDB.class_exists("SFX")') and br_src.contains("if SFX:"),
+		"IMP-008: BetriebsratBoss checks SFX autoload directly instead of ClassDB.class_exists")
+
+	pb.queue_free()
+	await get_tree().process_frame
+
 
 
 

@@ -26,7 +26,7 @@ func physics_update(delta: float) -> void:
 		_player.move_velocity = _player.move_velocity.move_toward(Vector2.ZERO, friction * delta)
 	else:
 		_player.move_velocity = Vector2.ZERO
-	_player.velocity = _player.move_velocity + _player.knockback_velocity
+	_player.velocity = _player.move_velocity + _player.knockback_velocity + _player.consume_external_pull()
 	_player.move_and_slide()
 
 	# Schwellwert 0.1 vermeidet Drift bei analogen Sticks

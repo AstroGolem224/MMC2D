@@ -33,12 +33,17 @@ func _ready() -> void:
 	tween.tween_property(sprite, "scale", Vector2.ONE * _BASE_SCALE, _DROP_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 	await tween.finished
-	await get_tree().create_timer(_HOLD_TIME).timeout
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	var tree := get_tree()
+	if not tree:
+		return
+	await tree.create_timer(_HOLD_TIME).timeout
 	# Freed-Guard nach await (Pattern wie impact_vfx.gd): Szenenwechsel waehrend des
 	# Hold-Fensters freed den Node, der SceneTreeTimer resumed die Coroutine trotzdem.
 	if not is_instance_valid(self):
 		return
-	if not is_inside_tree():
+	if not is_inside_tree() or not is_instance_valid(sprite):
 		queue_free()
 		return
 
@@ -46,4 +51,5 @@ func _ready() -> void:
 	fade.tween_property(sprite, "modulate:a", 0.0, _FADE_TIME)
 	fade.tween_property(sprite, "scale", Vector2.ONE * _BASE_SCALE * 1.4, _FADE_TIME)
 	await fade.finished
-	queue_free()
+	if is_instance_valid(self):
+		queue_free()
