@@ -5,6 +5,8 @@
 extends Node
 
 var _scene_path: String = ""
+var _char_file: String = ""
+var _boss_idx: int = 0
 var _arena: Node = null
 var _player: CharacterBody2D = null
 var _fails: Array[String] = []
@@ -23,11 +25,64 @@ func _ready() -> void:
 	_scene_path = OS.get_environment("MMC_SOAK_SCENE")
 	if _scene_path.is_empty():
 		_scene_path = "res://scenes/arenas/arena_main.tscn"
+	_char_file = OS.get_environment("MMC_SOAK_CHAR")
+	if _char_file.is_empty():
+		_char_file = "klaus_data.tres"
+	var idx_str := OS.get_environment("MMC_SOAK_BOSS_IDX")
+	_boss_idx = int(idx_str) if not idx_str.is_empty() else 0
 	if GameManager:
-		GameManager.selected_character = load("res://resources/characters/klaus_data.tres")
+		var cdata := load("res://resources/characters/" + _char_file)
+		if cdata:
+			GameManager.selected_character = cdata
 	if MetaProgression and MetaProgression.runs_completed == 0:
 		MetaProgression.runs_completed = 1
 	call_deferred("_run_soak")
+
+
+func _spawn_configured_boss() -> void:
+	if _arena.has_method("_spawn_boss_wave"):
+		_arena.call("_spawn_boss_wave", _boss_idx)
+	elif _arena.has_method("_spawn_rack_triplex"):
+		_arena.call("_spawn_rack_triplex")
+	elif _arena.has_method("_spawn_rnd_prototyp"):
+		var fns := ["_spawn_rnd_prototyp", "_spawn_chef_biologin", "_spawn_inkubator"]
+		_arena.call(fns[clampi(_boss_idx, 0, fns.size() - 1)])
+	elif _arena.has_method("_spawn_betriebsrat"):
+		var fns := ["_spawn_betriebsrat", "_spawn_cwo", "_spawn_agile_transformation"]
+		_arena.call(fns[clampi(_boss_idx, 0, fns.size() - 1)])
+	elif _arena.has_method("_spawn_fitnessinstruktor"):
+		var fns := ["_spawn_fitnessinstruktor", "_spawn_gewichtheber", "_spawn_ago"]
+		_arena.call(fns[clampi(_boss_idx, 0, fns.size() - 1)])
+	elif _arena.has_method("_spawn_boss"):
+		if _scene_path.contains("cloud"):
+			_arena.call("_spawn_boss", clampi(_boss_idx + 1, 1, 3))
+		elif _scene_path.contains("kantine") and _boss_idx == 1:
+			var chef_scene := load("res://scenes/enemies/04_cafeteria/der_chefkoch_boss.tscn") as PackedScene
+			var rm := _arena.get("room") as Node
+			if chef_scene and rm:
+				var chef := chef_scene.instantiate()
+				rm.add_child(chef)
+				if chef is Node2D and is_instance_valid(_player):
+					(chef as Node2D).global_position = _player.global_position + Vector2(220.0, 0.0)
+		else:
+			_arena.call("_spawn_boss")
+
+
+func _nudge_bosses_to_hp_fraction(frac: float) -> void:
+	for b in get_tree().get_nodes_in_group("boss").duplicate():
+		if not is_instance_valid(b):
+			continue
+		var hc = b.get("health_component")
+		if hc == null:
+			hc = b.get_node_or_null("HealthComponent")
+		if is_instance_valid(hc) and not bool(hc.get("is_dead")):
+			var max_hp := float(hc.get("max_hp"))
+			var cur_hp := float(hc.get("current_hp"))
+			var target_hp := max_hp * frac
+			if max_hp > 1.0 and cur_hp > target_hp:
+				var dmg := cur_hp - target_hp
+				if hc.has_method("take_damage"):
+					hc.call("take_damage", dmg, _player)
 
 
 func _run_soak() -> void:
@@ -41,7 +96,7 @@ func _run_soak() -> void:
 	get_tree().root.add_child(_arena)
 	get_tree().current_scene = _arena
 
-	# Suppress level-up modal pause during soak
+	# Suppress level-up / death modal pause during soak
 	if EventBus:
 		if _arena.has_method("_on_player_leveled_up"):
 			var cb := Callable(_arena, "_on_player_leveled_up")
@@ -58,7 +113,7 @@ func _run_soak() -> void:
 	_player = _arena.get("player") as CharacterBody2D
 	if _player == null:
 		_player = get_tree().get_first_node_in_group("player") as CharacterBody2D
-	_check(is_instance_valid(_player), "Player spawned in %s" % _scene_path)
+	_check(is_instance_valid(_player), "Player spawned in %s (%s)" % [_scene_path, _char_file])
 	if not is_instance_valid(_player):
 		_finish()
 		return
@@ -82,31 +137,17 @@ func _run_soak() -> void:
 		_check(is_finite(_player.global_position.x) and _player.global_position.x >= -64.0 and _player.global_position.x < map_data.width + 64.0,
 			"Player wrapped cleanly across X seam (x=%.1f, W=%.1f)" % [_player.global_position.x, map_data.width])
 
-	# Phase 2: Spawn biome's real boss and run 90 physics ticks of live boss AI + seam crossing
-	if _arena.has_method("_spawn_boss_wave"):
-		_arena.call("_spawn_boss_wave", 0)
-	elif _arena.has_method("_spawn_rack_triplex"):
-		_arena.call("_spawn_rack_triplex")
-	elif _arena.has_method("_spawn_rnd_prototyp"):
-		_arena.call("_spawn_rnd_prototyp")
-	elif _arena.has_method("_spawn_betriebsrat"):
-		_arena.call("_spawn_betriebsrat")
-	elif _arena.has_method("_spawn_fitnessinstruktor"):
-		_arena.call("_spawn_fitnessinstruktor")
-	elif _arena.has_method("_spawn_boss"):
-		if _scene_path.contains("cloud"):
-			_arena.call("_spawn_boss", 1)
-		else:
-			_arena.call("_spawn_boss")
+	# Phase 2: Spawn biome's configured boss and run 90 physics ticks of live boss AI + Phase transitions + seam crossing
+	_spawn_configured_boss()
 
 	for _i in 10:
 		_topup_player()
 		await get_tree().physics_frame
 
 	var bosses := get_tree().get_nodes_in_group("boss")
-	_check(bosses.size() > 0, "Boss spawned in %s (count=%d)" % [_scene_path, bosses.size()])
+	_check(bosses.size() > 0, "Boss[%d] spawned in %s (count=%d)" % [_boss_idx, _scene_path, bosses.size()])
 
-	# Verify boss spawns are finite & walkable (when WrapMapData active)
+	# Verify boss spawns are finite
 	var all_finite := true
 	for b in bosses:
 		if is_instance_valid(b) and b is Node2D:
@@ -115,9 +156,13 @@ func _run_soak() -> void:
 				all_finite = false
 	_check(all_finite, "All bosses have finite spawn positions")
 
-	# Run 90 physics ticks with live boss combat + mid-fight wrap seam shift
+	# Run 90 physics ticks with live boss combat + Phase-2 (tick 30) & Phase-3 (tick 60) HP transitions + mid-fight wrap seam shift
 	for step in 90:
 		_topup_player()
+		if step == 30:
+			_nudge_bosses_to_hp_fraction(0.45)
+		elif step == 60:
+			_nudge_bosses_to_hp_fraction(0.15)
 		if step == 45 and map_data != null:
 			_player.global_position.x = map_data.width + 30.0
 		else:
@@ -159,7 +204,7 @@ func _topup_player() -> void:
 
 
 func _finish() -> void:
-	print("BIOME_SOAK [%s]: passed=%d failed=%d" % [_scene_path.get_file(), _passed, _fails.size()])
+	print("BIOME_SOAK [%s | %s | boss=%d]: passed=%d failed=%d" % [_scene_path.get_file(), _char_file, _boss_idx, _passed, _fails.size()])
 	for f in _fails:
 		print("  SOAK_FAIL: ", f)
 	get_tree().quit(0 if _fails.is_empty() else 1)

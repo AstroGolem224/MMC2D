@@ -447,6 +447,7 @@ var _typewriter_pos: int = 0
 
 ## Angebot-Event State
 var _active_angebot: Dictionary = {}
+var _leaving: bool = false
 
 @onready var title_label: Label = %TitleLabel
 @onready var flavor_label: Label = %FlavorLabel
@@ -460,6 +461,8 @@ var _active_angebot: Dictionary = {}
 
 
 func _ready() -> void:
+	if SettingsManager:
+		SettingsManager.apply_menu_fps_cap()
 	if GameManager:
 		GameManager.set_state(GameManager.GameState.EVENT_ROOM)
 	result_label.visible = false
@@ -485,6 +488,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if SettingsManager:
+		SettingsManager.restore_user_fps()
 	if _typewriter_timer:
 		_typewriter_timer.stop()
 		if _typewriter_timer.timeout.is_connected(_typewriter_tick):
@@ -519,7 +524,7 @@ func _apply_fonts() -> void:
 
 
 func _apply_button_styles() -> void:
-	for btn: Button in [btn_a, btn_b, btn_c]:
+	for btn: Button in [btn_a, btn_b, btn_c, weiter_button]:
 		var normal := StyleBoxFlat.new()
 		normal.bg_color = Color(0.04, 0.04, 0.12, 0.85)
 		normal.border_color = Color(0.18, 0.18, 0.30)
@@ -535,8 +540,10 @@ func _apply_button_styles() -> void:
 		hover.shadow_color = Color(ACCENT_CYAN.r, ACCENT_CYAN.g, ACCENT_CYAN.b, 0.45)
 		hover.shadow_size = 6
 		btn.add_theme_stylebox_override("hover", hover)
+		btn.add_theme_stylebox_override("focus", hover)
 		btn.add_theme_color_override("font_color", FORMULAR_COLOR)
 		btn.add_theme_color_override("font_hover_color", Color.WHITE)
+		btn.add_theme_color_override("font_focus_color", Color.WHITE)
 
 
 func _show_question(index: int) -> void:
@@ -552,13 +559,18 @@ func _show_question(index: int) -> void:
 	btn_c.text = "c)  " + str(answers[2]).to_lower()
 	answer_container.visible = true
 	_set_buttons_disabled(false)
+	btn_a.grab_focus.call_deferred()
 
 
 func _start_typewriter(label: Label, text: String) -> void:
 	_typewriter_full_text = text
+	_typewriter_timer.stop()
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		_typewriter_pos = text.length()
+		label.text = text
+		return
 	_typewriter_pos = 0
 	label.text = ""
-	_typewriter_timer.stop()
 	_typewriter_timer.set_meta("target_label", label)
 	_typewriter_timer.start()
 
@@ -613,6 +625,7 @@ func _start_angebot_event() -> void:
 	btn_a.pressed.connect(_on_angebot_choice.bind(0))
 	btn_b.pressed.connect(_on_angebot_choice.bind(1))
 	btn_c.pressed.connect(_on_angebot_choice.bind(2))
+	btn_a.grab_focus.call_deferred()
 
 
 func _on_angebot_choice(choice_index: int) -> void:
@@ -627,6 +640,7 @@ func _on_angebot_choice(choice_index: int) -> void:
 	result_label.visible = true
 	_start_typewriter(result_label, choice["result"])
 	weiter_button.visible = true
+	weiter_button.grab_focus.call_deferred()
 
 
 func _apply_angebot_effects(effects: Array) -> void:
@@ -665,6 +679,7 @@ func _show_result() -> void:
 	result_label.visible = true
 	_start_typewriter(result_label, reward_text)
 	weiter_button.visible = true
+	weiter_button.grab_focus.call_deferred()
 
 
 func _apply_hp_heal(fraction: float) -> void:
@@ -686,6 +701,10 @@ func _set_buttons_disabled(disabled: bool) -> void:
 
 
 func _on_weiter_pressed() -> void:
+	if _leaving:
+		return
+	_leaving = true
+	weiter_button.disabled = true
 	if EventBus:
 		EventBus.event_room_complete.emit()
 	var next_scene := "res://scenes/arenas/main.tscn"

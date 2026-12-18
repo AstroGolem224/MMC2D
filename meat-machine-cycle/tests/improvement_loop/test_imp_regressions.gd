@@ -58,6 +58,7 @@ func _ready() -> void:
 	await _test_imp017_coop_upgrades_passives_and_effects()
 	await _test_imp018_non_boss_enemies_hazards_and_cleanup()
 	await _test_imp019_focus_loc_and_dashboard_data()
+	await _test_imp021_tribunal_event_room_and_kiosk()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -2454,6 +2455,79 @@ func _test_imp019_focus_loc_and_dashboard_data() -> void:
 		"IMP-019: PostBiomeSelectionController kills deny_tween before rebuilding row and uses queue_free()")
 
 	await get_tree().process_frame
+
+
+func _test_imp021_tribunal_event_room_and_kiosk() -> void:
+	# 1. HrTribunalBoss joins 'boss' group on _ready() and leaves before emitting boss_died
+	var hr_scene := load("res://scenes/enemies/03_ceo/hr_tribunal.tscn") as PackedScene
+	_assert(hr_scene != null, "IMP-021: hr_tribunal.tscn loads")
+	if hr_scene:
+		var hr := hr_scene.instantiate() as HrTribunalBoss
+		add_child(hr)
+		await get_tree().process_frame
+		_assert(hr.is_in_group("boss"), "IMP-021: HrTribunalBoss registers in 'boss' group in _ready()")
+		var saw_in_group_on_died := [true]
+		var cb := func() -> void:
+			saw_in_group_on_died[0] = hr.is_in_group("boss")
+		EventBus.boss_died.connect(cb, CONNECT_ONE_SHOT)
+		for m in hr._members:
+			if m is TribunalMember:
+				(m as TribunalMember)._permanently_dead = true
+		hr.on_member_permanently_died(hr._members[0])
+		_assert(not saw_in_group_on_died[0],
+			"IMP-021: HrTribunalBoss removes itself from 'boss' group BEFORE emitting EventBus.boss_died")
+		if is_instance_valid(hr):
+			hr.queue_free()
+		await get_tree().process_frame
+
+	# 2. EventRoomController: Reduced-Motion instant typewriter, focus stylebox, and single-fire Weiter guard
+	var ev_scene := load("res://scenes/rooms/event_room.tscn") as PackedScene
+	_assert(ev_scene != null, "IMP-021: event_room.tscn loads")
+	if ev_scene:
+		var prev_rm := SettingsManager.get_reduced_motion()
+		SettingsManager.set_reduced_motion(true)
+		var ev := ev_scene.instantiate()
+		add_child(ev)
+		await get_tree().process_frame
+		var q_lbl := ev.get("question_label") as Label
+		var btn_a := ev.get("btn_a") as Button
+		_assert(q_lbl != null and q_lbl.text.length() > 10,
+			"IMP-021: EventRoomController Reduced-Motion renders full prompt immediately (len=%d)" % (q_lbl.text.length() if q_lbl else 0))
+		_assert(btn_a != null and btn_a.has_theme_stylebox_override("focus"),
+			"IMP-021: EventRoomController applies focus stylebox override to choice buttons")
+		# Verify double-click guard in source & state flag
+		ev.set("_leaving", true)
+		var emits := [0]
+		var ev_cb := func() -> void: emits[0] += 1
+		EventBus.event_room_complete.connect(ev_cb)
+		ev._on_weiter_pressed()
+		EventBus.event_room_complete.disconnect(ev_cb)
+		_assert(emits[0] == 0,
+			"IMP-021: EventRoomController._on_weiter_pressed() blocks re-entrant emit when _leaving == true")
+		ev.queue_free()
+		SettingsManager.set_reduced_motion(prev_rm)
+		await get_tree().process_frame
+
+	# 3. KioskNpc: _exit_tree() unpauses if dialog open + multiplicative caffeine speed + .duplicate() granate
+	var kiosk := KioskNpc.new()
+	add_child(kiosk)
+	await get_tree().process_frame
+	var fake_dlg := PanelContainer.new()
+	kiosk.add_child(fake_dlg)
+	kiosk._dialog_panel = fake_dlg
+	get_tree().paused = true
+	remove_child(kiosk)
+	kiosk.free()
+	_assert(not get_tree().paused,
+		"IMP-021: KioskNpc._exit_tree() clears get_tree().paused when freed with open dialog")
+	var kiosk_src := FileAccess.get_file_as_string("res://scripts/npcs/kiosk_npc.gd")
+	_assert(kiosk_src.contains("EnemyQueryCache.get_enemies().duplicate()")
+		and kiosk_src.contains("stats.move_speed *= 1.5")
+		and kiosk_src.contains("cc.stats.move_speed /= 1.5")
+		and kiosk_src.contains("start_invincibility"),
+		"IMP-021: KioskNpc uses .duplicate() AoE snapshot, multiplicative caffeine buff, and start_invincibility()")
+	await get_tree().process_frame
+
 
 
 

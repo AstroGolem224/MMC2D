@@ -17,6 +17,7 @@ var _boss_dead: bool = false
 
 
 func _ready() -> void:
+	add_to_group("boss")
 	_hr_manager           = get_node_or_null("HRManager") as TribunalMember
 	_compliance_officer   = get_node_or_null("ComplianceOfficer") as TribunalMember
 	_performance_reviewer = get_node_or_null("PerformanceReviewer") as TribunalMember
@@ -57,6 +58,8 @@ func on_member_permanently_died(_member: TribunalMember) -> void:
 		if not (m as TribunalMember)._permanently_dead:
 			return  ## mindestens ein Mitglied lebt noch oder ist revivebar
 	_boss_dead = true
+	if is_in_group("boss"):
+		remove_from_group("boss")
 	if EventBus:
 		EventBus.boss_died.emit()
 	call_deferred("queue_free")

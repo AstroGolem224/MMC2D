@@ -160,8 +160,8 @@ func _apply_item_effect(item_id: String) -> void:
 
 
 func _apply_granate(player: Node) -> void:
-	# AOE-Schaden um den Spieler (Radius 120, 40 Dmg)
-	var enemies := EnemyQueryCache.get_enemies()
+	# AOE-Schaden um den Spieler (Radius 120, 40 Dmg) — .duplicate() schuetzt vor Live-Cache-Mutation
+	var enemies := EnemyQueryCache.get_enemies().duplicate()
 	for enemy: Node in enemies:
 		if not is_instance_valid(enemy):
 			continue
@@ -175,13 +175,18 @@ func _apply_granate(player: Node) -> void:
 
 
 func _apply_schild(player: Node) -> void:
+	if player.has_method("start_invincibility"):
+		player.call("start_invincibility", 3.0)
+		return
 	if not ("invincible" in player):
 		return
 	player.invincible = true
-	get_tree().create_timer(3.0).timeout.connect(func() -> void:
-		if is_instance_valid(player):
-			player.invincible = false
-	)
+	var tree := get_tree()
+	if tree:
+		tree.create_timer(3.0).timeout.connect(func() -> void:
+			if is_instance_valid(player):
+				player.invincible = false
+		)
 
 
 func _apply_koffein(player: Node) -> void:
@@ -191,12 +196,14 @@ func _apply_koffein(player: Node) -> void:
 	var stats: CharacterStats = cc.stats
 	if not stats:
 		return
-	var original_speed: float = stats.move_speed
-	stats.move_speed = original_speed * 1.5
-	get_tree().create_timer(20.0).timeout.connect(func() -> void:
-		if is_instance_valid(cc) and cc.stats:
-			cc.stats.move_speed = original_speed
-	)
+	# Multiplikativ (*1.5 / 1.5), damit externe Speed-Upgrades/Slows waehrend 20s erhalten bleiben.
+	stats.move_speed *= 1.5
+	var tree := get_tree()
+	if tree:
+		tree.create_timer(20.0).timeout.connect(func() -> void:
+			if is_instance_valid(cc) and cc.stats:
+				cc.stats.move_speed /= 1.5
+		)
 
 
 func _apply_pille(player: Node) -> void:
@@ -215,8 +222,15 @@ func _apply_pille(player: Node) -> void:
 		, CONNECT_ONE_SHOT)
 
 
+func _exit_tree() -> void:
+	if _dialog_panel and is_instance_valid(_dialog_panel):
+		_close_dialog()
+
+
 func _close_dialog() -> void:
-	get_tree().paused = false
+	var tree := get_tree()
+	if tree:
+		tree.paused = false
 	if _dialog_panel and is_instance_valid(_dialog_panel):
 		_dialog_panel.queue_free()
 		_dialog_panel = null

@@ -548,7 +548,34 @@
   - **Full Python `pytest` suite (all 10 `.py` files): `100 passed, 0 failed` (0.80s)**
   - `test_imp_regressions`: **346 passed, 0 failed**
   - `boss_spec_fixes` (**53/0**), `test_entity_proportions` (**89/0**), `soak_biome` (`main_gym` **8/8 PASS**, `arena_main` **8/8 PASS**)
+- **Commit:** `4281077`
+
+### Loop 21 — `IMP-021` 25-Run Multi-Boss & 13-Character Live Soak Matrix, HrTribunalBoss Group Membership, EventRoom & KioskNpc Hardening (`2026-12-18 17:40 CET`)
+- **Category:** Stability / Gameplay / UX / Bosses / NPCs / ADR-3 (High)
+- **Discovery:**
+  1. **Live 25-run multi-boss / 13-character soak surfaced missing `"boss"` group on `HrTribunalBoss` (`hr_tribunal_boss.gd`):**
+     - `TribunalMember` intentionally omitted group `"boss"` to avoid 3× boss loot drops, but `HrTribunalBoss` never registered itself in group `"boss"` — making it the ONLY boss invisible to `MMCHud._alive_boss_count()`, `BossIndicator`, `WrapMinimap`, and boss queries in `main.tscn`.
+  2. **EventRoom focus trap, double-click unlock exploit, and ADR-3 Reduced Motion (`event_room_controller.gd`):**
+     - Choice buttons (`btn_a`–`btn_c`) and `weiter_button` never called `grab_focus()` and lacked a `"focus"` stylebox override, breaking keyboard/gamepad navigation.
+     - `_on_weiter_pressed()` had no re-entrancy guard — double-clicking emitted `EventBus.event_room_complete` twice (double-counting `MetaProgression.event_rooms_completed` toward Jurgen's unlock) and triggered duplicate scene transitions.
+     - `_start_typewriter()` did not respect `SettingsManager.get_reduced_motion()`, and EventRoom omitted `apply_menu_fps_cap()` / `restore_user_fps()`.
+  3. **KioskNpc live cache mutation, speed clobbering, i-frame overwrite & pause leak (`kiosk_npc.gd`):**
+     - `_apply_granate()` iterated live `EnemyQueryCache.get_enemies()` without `.duplicate()` while dealing lethal AoE damage.
+     - `_apply_schild()` mutated `player.invincible` directly on a 3s timer instead of calling `player.start_invincibility(3.0)`.
+     - `_apply_koffein()` restored a saved `original_speed` snapshot after 20s, wiping speed upgrades or slows applied in between.
+     - Freeing `KioskNpc` while its dialog was open left `get_tree().paused = true` permanently.
+- **Implementation:**
+  - `meat-machine-cycle/tests/improvement_loop/soak_biome.gd`: Extended soak harness with `MMC_SOAK_CHAR`, `MMC_SOAK_BOSS_IDX` (0/1/2 across all 9 biomes + `main.tscn`), and live Phase-2 (`45% HP`) / Phase-3 (`15% HP`) boss damage transitions.
+  - `meat-machine-cycle/scripts/enemies/hr_tribunal_boss.gd`: Added `add_to_group("boss")` in `_ready()` and `remove_from_group("boss")` right before `EventBus.boss_died.emit()` on death.
+  - `meat-machine-cycle/scripts/rooms/event_room_controller.gd`: Added focus stylebox + `grab_focus.call_deferred()`, `_leaving` double-click guard, Reduced-Motion instant typewriter, and menu FPS cap/restore.
+  - `meat-machine-cycle/scripts/npcs/kiosk_npc.gd`: Added `.duplicate()` snapshot in `_apply_granate()`, `start_invincibility(3.0)` in `_apply_schild()`, multiplicative `* 1.5 / 1.5` in `_apply_koffein()`, and `_exit_tree()` `_close_dialog()` unpause safety.
+  - Added 9 behavioral assertions in `_test_imp021_tribunal_event_room_and_kiosk()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - **25/25 live soak matrix PASS (0 `SCRIPT ERROR`s, 0 `ERROR`s):** all 24 boss encounters across all 9 biome arenas + `main.tscn`, exercising all 13 playable characters (`klaus`, `roxy`, `unit_404`, `dr_fleisch`, `ingrid`, `kosta`, `sabine`, `carmen`, `jurgen`, `albune`, `maxim`, `robert`, `null`) + live Phase-2/Phase-3 HP transitions + mid-fight wrap seam shifts.
+  - `test_imp_regressions`: **355 passed, 0 failed**
+  - Full Python `pytest`: **100 passed, 0 failed**; `boss_spec_fixes`: **53 passed, 0 failed**
 - **Commit:** *(pending commit)*
+
 
 
 
