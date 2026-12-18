@@ -240,13 +240,13 @@ func _on_health_changed(old_val: float, new_val: float, max_hp: float) -> void:
 	super._on_health_changed(old_val, new_val, max_hp)
 	if EventBus and _gen == 0:
 		EventBus.boss_hp_changed.emit(new_val, max_hp)
-	if max_hp <= 0.0:
+	if max_hp <= 0.0 or new_val <= 0.0:
 		return
 	var pct := new_val / max_hp
 	if _phase == 1 and pct <= PHASE2_HP_PCT:
 		_phase = 2
 		SFX.play("boss_ceo_phase2", -2.0)
-	elif _phase == 2 and pct <= PHASE3_HP_PCT:
+	if _phase == 2 and pct <= PHASE3_HP_PCT:
 		_phase = 3
 		SFX.play("boss_ceo_phase3", -2.0)
 	# Mitose: bei <=25% HP in zwei Haelften teilen (gen0->gen1->gen2; gen2 ist terminal)

@@ -187,7 +187,7 @@ func _on_health_changed(old_val: float, new_val: float, max_hp: float) -> void:
 	super._on_health_changed(old_val, new_val, max_hp)
 	if EventBus:
 		EventBus.boss_hp_changed.emit(new_val, max_hp)
-	if max_hp <= 0.0:
+	if max_hp <= 0.0 or new_val <= 0.0:
 		return
 	var pct := new_val / max_hp
 	if _phase == 1 and pct <= PHASE2_HP_PCT:
@@ -195,7 +195,7 @@ func _on_health_changed(old_val: float, new_val: float, max_hp: float) -> void:
 		_charge_timer = 1.2
 		_throw_timer = 2.0
 		SFX.play("boss_ceo_phase2", -2.0)
-	elif _phase == 2 and pct <= PHASE3_HP_PCT:
+	if _phase == 2 and pct <= PHASE3_HP_PCT:
 		_phase = 3
 		_charge_timer = 0.8
 		SFX.play("boss_ceo_phase3", -2.0)

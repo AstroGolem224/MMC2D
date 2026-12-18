@@ -158,11 +158,14 @@ func _do_void_beam_coroutine() -> void:
 		start_angle + TAU, TELEGRAPH_TIME)
 
 	await tw_tel.finished
-	if not is_instance_valid(self):
+	if not is_instance_valid(self) or not is_inside_tree() or (health_component and health_component.is_dead):
+		if is_instance_valid(telegraph):
+			telegraph.queue_free()
 		return
 
 	_active_beams.erase(telegraph)
-	telegraph.queue_free()
+	if is_instance_valid(telegraph):
+		telegraph.queue_free()
 
 	var beam := Line2D.new()
 	beam.width = 20.0
@@ -590,7 +593,9 @@ func _show_boss_quote(text: String) -> void:
 
 
 func _damage_player(amount: float) -> void:
-	if not is_instance_valid(target):
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if not EnemyBase.is_live_player(target):
 		return
 	## SWARM-BUG-04: Player-Pfad statt direkter HealthComponent-Zugriff.
 	if target.has_method("take_damage"):

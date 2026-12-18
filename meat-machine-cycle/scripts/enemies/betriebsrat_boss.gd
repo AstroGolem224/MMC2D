@@ -180,7 +180,7 @@ func _rotate_speaker() -> void:
 	## Nach 1.5s wieder aktivieren
 	get_tree().create_timer(1.5).timeout.connect(func() -> void:
 		for m in alive_members:
-			if not is_instance_valid(m) or m._in_dead_state:
+			if not is_instance_valid(m) or not m.is_inside_tree() or m._in_dead_state:
 				continue
 			var sm := m.get_node_or_null("StateMachine")
 			if sm:

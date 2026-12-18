@@ -127,7 +127,7 @@ func _do_slam() -> void:
 func _do_slam_telegraphed(slam_pos: Vector2) -> void:
 	var ring := _spawn_slam_marker(slam_pos)
 	await get_tree().create_timer(SLAM_TELEGRAPH).timeout
-	if not is_instance_valid(self) or not is_inside_tree():
+	if not is_instance_valid(self) or not is_inside_tree() or (health_component and health_component.is_dead):
 		return
 	var impact_pos := ring.global_position if is_instance_valid(ring) else slam_pos
 	_fire_shockwave(impact_pos)
@@ -180,10 +180,11 @@ func _cleanup_markers() -> void:
 ## AoE-Bodenschaden am Slam-Punkt (SLAM_RADIUS war bisher ungenutzt) —
 ## über target.take_damage, damit die Spieler-Schadenspipeline greift.
 func _aoe_damage_at(center: Vector2, radius: float, damage: float) -> void:
-	if not target or not is_instance_valid(target):
+	if CoopManager and not CoopManager.should_simulate():
 		return
-	if target.global_position.distance_to(center) <= radius and target.has_method("take_damage"):
-		target.take_damage(damage, self)
+	for p in EnemyBase.get_live_players(target):
+		if p.global_position.distance_to(center) <= radius and p.has_method("take_damage"):
+			p.take_damage(damage, self)
 
 
 func _fire_shockwave(slam_pos: Vector2) -> void:
@@ -203,14 +204,14 @@ func _on_health_changed(old_val: float, new_val: float, max_hp: float) -> void:
 	super._on_health_changed(old_val, new_val, max_hp)
 	if EventBus:
 		EventBus.boss_hp_changed.emit(new_val, max_hp)
-	if max_hp <= 0.0:
+	if max_hp <= 0.0 or new_val <= 0.0:
 		return
 	var pct := new_val / max_hp
 	if _phase == 1 and pct <= PHASE2_HP_PCT:
 		_phase = 2
 		_slam_timer = 1.0
 		SFX.play("boss_gym_phase2", -2.0)
-	elif _phase == 2 and pct <= PHASE3_HP_PCT:
+	if _phase == 2 and pct <= PHASE3_HP_PCT:
 		_phase = 3
 		_slam_timer = 0.8
 		SFX.play("boss_gym_phase3", -2.0)

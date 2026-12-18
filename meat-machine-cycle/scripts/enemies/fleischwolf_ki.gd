@@ -62,7 +62,7 @@ func _on_health_changed(old_val: float, new_val: float, max_hp: float) -> void:
 	var pct := new_val / max_hp
 	if _phase == 1 and pct <= PHASE2_HP_PCT:
 		_enter_phase2()
-	elif _phase == 2 and pct <= PHASE3_HP_PCT:
+	if _phase == 2 and pct <= PHASE3_HP_PCT:
 		_enter_phase3()
 
 

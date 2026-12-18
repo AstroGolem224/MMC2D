@@ -81,7 +81,7 @@ func _on_health_changed(old_val: float, new_val: float, max_hp: float) -> void:
 	var pct := new_val / max_hp
 	if _phase == 1 and pct <= PHASE2_HP_PCT:
 		_enter_phase2()
-	elif _phase == 2 and pct <= PHASE3_HP_PCT:
+	if _phase == 2 and pct <= PHASE3_HP_PCT:
 		_enter_phase3()
 
 
@@ -212,7 +212,7 @@ func _glitch_teleport() -> void:
 		await tw_out.finished
 	else:
 		await get_tree().create_timer(0.1).timeout
-	if not is_instance_valid(self) or not is_inside_tree():
+	if not is_instance_valid(self) or not is_inside_tree() or (health_component and health_component.is_dead):
 		return
 	## Ziel erst NACH dem await berechnen (Wrap-Shift-sicher) und gegen WrapMapData/void_chasm pruefen.
 	var player := PlayerQueryCache.get_player()
@@ -284,8 +284,9 @@ func _trigger_ueberlast() -> void:
 	# Daten-Sturm: 3 schnelle Ringe
 	for i in 3:
 		await get_tree().create_timer(0.18 * float(i)).timeout
-		if is_instance_valid(self):
-			_fire_ring()
+		if not is_instance_valid(self) or not is_inside_tree() or (health_component and health_component.is_dead):
+			return
+		_fire_ring()
 
 
 func _glitch_flash(color: Color) -> void:

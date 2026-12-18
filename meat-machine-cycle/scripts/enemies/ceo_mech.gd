@@ -220,7 +220,7 @@ func _on_health_changed(old: float, new_val: float, max_hp: float) -> void:
 	super._on_health_changed(old, new_val, max_hp)
 	if EventBus:
 		EventBus.boss_hp_changed.emit(new_val, max_hp)
-	if max_hp <= 0.0:
+	if max_hp <= 0.0 or new_val <= 0.0 or _dying:
 		return
 	var hp_pct := new_val / max_hp
 	var new_phase: int
@@ -318,7 +318,7 @@ func _do_laser_sweep_coroutine() -> void:
 	var elapsed := 0.0
 
 	# Telegraph: der Schnittstrahl "laedt auf" — von duenn+matt (Zielstrahl) bis fast voll.
-	while elapsed < TELEGRAPH_TIME and is_instance_valid(self) and is_inside_tree():
+	while elapsed < TELEGRAPH_TIME and _is_valid_and_alive():
 		var angle := start_angle + (elapsed / total_time) * TAU
 		var charge := elapsed / TELEGRAPH_TIME
 		var thickness := lerpf(0.22, 0.7, charge)
@@ -335,11 +335,12 @@ func _do_laser_sweep_coroutine() -> void:
 		await tree.process_frame
 
 	var active_elapsed := 0.0
-	while active_elapsed < ACTIVE_TIME and is_instance_valid(self) and is_inside_tree():
+	while active_elapsed < ACTIVE_TIME and _is_valid_and_alive():
 		var angle := start_angle + ((TELEGRAPH_TIME + active_elapsed) / total_time) * TAU
 		# Aktiver Schnitt: voller, in der Dicke flackernder Strahl (Energie).
 		var flicker := 0.85 + 0.15 * sin(active_elapsed * 55.0)
-		var hit := false
+		var live_players := EnemyBase.get_live_players(target)
+		var hit_players: Array[Node2D] = []
 		for i in beams.size():
 			var beam := beams[i]
 			if not is_instance_valid(beam):
@@ -350,11 +351,14 @@ func _do_laser_sweep_coroutine() -> void:
 			beam.rotation = beam_angle
 			beam.scale = Vector2(sprite_scale, sprite_scale * flicker)
 			beam.modulate = Color(1.0, 1.0, 1.0, 1.0)
-			if not hit and target and is_instance_valid(target):
-				if _dist_to_segment(target.global_position, global_position, global_position + dir * LASER_LENGTH) < 22.0:
-					hit = true
-		if hit and _laser_dmg_cooldown <= 0.0:
-			_damage_player(LASER_DMG)
+			if _laser_dmg_cooldown <= 0.0:
+				var seg_end := global_position + dir * LASER_LENGTH
+				for p in live_players:
+					if not (p in hit_players) and _dist_to_segment(p.global_position, global_position, seg_end) < 22.0:
+						hit_players.append(p)
+		if not hit_players.is_empty() and _laser_dmg_cooldown <= 0.0:
+			for p in hit_players:
+				_damage_player_node(p, LASER_DMG)
 			_laser_dmg_cooldown = 0.4
 		active_elapsed += get_process_delta_time()
 		await tree.process_frame
@@ -693,9 +697,7 @@ func _create_falling_bomb(target_pos: Vector2) -> Node2D:
 
 
 func _explode_at(pos: Vector2) -> void:
-	if target and is_instance_valid(target):
-		if target.global_position.distance_to(pos) <= BOMB_RADIUS:
-			_damage_player(BOMB_DMG)
+	_aoe_damage_at(pos, BOMB_RADIUS, BOMB_DMG)
 	_spawn_aoe_ring(pos, BOMB_RADIUS, Color(1.0, 0.4, 0.0, 0.9))
 	_do_screen_flash(Color(1.0, 0.4, 0.0, 0.12), 0.22)
 
@@ -703,19 +705,26 @@ func _explode_at(pos: Vector2) -> void:
 # ── Shared helpers ────────────────────────────────────────────────────────────
 
 func _aoe_damage_at(center: Vector2, radius: float, damage: float) -> void:
-	if target and is_instance_valid(target):
-		if target.global_position.distance_to(center) <= radius:
-			_damage_player(damage)
+	for p in EnemyBase.get_live_players(target):
+		if p.global_position.distance_to(center) <= radius:
+			_damage_player_node(p, damage)
 
 
 func _damage_player(damage: float) -> void:
-	if not target or not is_instance_valid(target):
+	_damage_player_node(target, damage)
+
+
+func _damage_player_node(player_node: Node2D, damage: float) -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if not EnemyBase.is_live_player(player_node):
 		return
 	## SWARM-BUG-04: Player-Pfad statt direkter HealthComponent-Zugriff —
 	## respektiert I-Frames, Armor, Dodge und Revive-on-Lethal.
-	if target.has_method("take_damage"):
-		target.take_damage(damage, self)
-	DamageNumber.spawn(get_tree().current_scene, target.global_position, damage, false)
+	if player_node.has_method("take_damage"):
+		player_node.take_damage(damage, self)
+	if is_inside_tree() and get_tree().current_scene:
+		DamageNumber.spawn(get_tree().current_scene, player_node.global_position, damage, false)
 
 
 func _spawn_aoe_ring(center: Vector2, radius: float, color: Color) -> void:

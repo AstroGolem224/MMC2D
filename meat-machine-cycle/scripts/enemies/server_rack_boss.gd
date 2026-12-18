@@ -285,14 +285,18 @@ func _run_datensicherung() -> void:
 	if SFX:
 		SFX.play_varied("boss_server_ueberlast", -3.0, 0.05)
 	await get_tree().create_timer(0.5).timeout
-	if not is_instance_valid(self):
+	if not _is_alive_in_tree():
 		return
 	var dmg := (enemy_data.damage_on_contact if enemy_data else 16.0) * 0.55
 	_fire_ring(12, 270.0, dmg)
 	await get_tree().create_timer(2.5).timeout
-	if is_instance_valid(self):
+	if _is_alive_in_tree():
 		special_damage_multiplier = 1.0
 		_special_active = false
+
+
+func _is_alive_in_tree() -> bool:
+	return is_instance_valid(self) and is_inside_tree() and not (health_component and health_component.is_dead)
 
 
 func _run_uebertaktung() -> void:
@@ -306,10 +310,10 @@ func _run_uebertaktung() -> void:
 	var dmg := (enemy_data.damage_on_contact if enemy_data else 16.0) * 0.70
 	for i in 3:
 		await get_tree().create_timer(0.35 * float(i)).timeout
-		if not is_instance_valid(self):
+		if not _is_alive_in_tree():
 			return
 		_fire_spread(dir, 5, 22.0, dmg, 300.0)
-	if is_instance_valid(self):
+	if _is_alive_in_tree():
 		_special_active = false
 
 
@@ -376,7 +380,7 @@ func _run_burst(dir: Vector2, count: int, dmg: float) -> void:
 		var t := float(i) / float(count - 1) - 0.5 if count > 1 else 0.0
 		_shoot(dir.rotated(deg_to_rad(18.0 * t)), dmg, 300.0)
 		await get_tree().create_timer(0.10).timeout
-		if not is_instance_valid(self):
+		if not _is_alive_in_tree():
 			return
 
 
@@ -397,7 +401,7 @@ func _do_escape_teleport() -> void:
 	if SFX:
 		SFX.play_varied("boss_server_teleport", -2.0, 0.1)
 	await get_tree().create_timer(0.15).timeout
-	if not is_instance_valid(self):
+	if not _is_alive_in_tree():
 		return
 	var player := PlayerQueryCache.get_player()
 	if player:

@@ -1261,3 +1261,29 @@ func has_line_of_sight_to_player() -> bool:
 	if is_instance_valid(WrapFlowField.active):
 		return WrapFlowField.active.has_wall_los(global_position, t.global_position)
 	return true
+
+
+## True when node is a valid, non-queued, living Node2D player (excludes downed/dead Co-op corpses).
+static func is_live_player(node: Node) -> bool:
+	if not is_instance_valid(node) or not (node is Node2D) or node.is_queued_for_deletion():
+		return false
+	var hc: Variant = node.get("health_component")
+	if is_instance_valid(hc) and bool(hc.get("is_dead")):
+		return false
+	return true
+
+
+## Returns all live players in the arena (for Co-op AoE/hazard checks), including fallback_target
+## when set (for isolated tests where target may not be in the "player" group).
+static func get_live_players(fallback_target: Node2D = null) -> Array[Node2D]:
+	var result: Array[Node2D] = []
+	for p in PlayerQueryCache.get_players():
+		if is_live_player(p):
+			result.append(p as Node2D)
+	if result.is_empty():
+		var single := PlayerQueryCache.get_player()
+		if is_live_player(single):
+			result.append(single as Node2D)
+	if is_live_player(fallback_target) and not (fallback_target in result):
+		result.append(fallback_target)
+	return result

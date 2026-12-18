@@ -139,8 +139,10 @@ func _spawn_kettlebell(dir: Vector2) -> void:
 		if not is_instance_valid(kb):
 			return
 		if body.is_in_group("player"):
+			if not EnemyBase.is_live_player(body):
+				return
 			## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
-			if body.has_method("take_damage"):
+			if (not CoopManager or CoopManager.should_simulate()) and body.has_method("take_damage"):
 				body.take_damage(kb.get_meta("damage"), kb)
 			kb.queue_free()
 		elif body.is_in_group("map_wall"):
@@ -156,17 +158,11 @@ func _spawn_kettlebell(dir: Vector2) -> void:
 
 
 func _on_groundwave_triggered() -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	if not is_instance_valid(_instruktor):
 		return
-	var players := PlayerQueryCache.get_players()
-	if players.is_empty():
-		var single := PlayerQueryCache.get_player()
-		if single:
-			players = [single]
-	for player in players:
-		if not is_instance_valid(player) or not (player is Node2D):
-			continue
-		var p2d := player as Node2D
+	for p2d in EnemyBase.get_live_players():
 		var dist: float = _instruktor.global_position.distance_to(p2d.global_position)
 		if dist <= GROUNDWAVE_RADIUS:
 			## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.

@@ -201,6 +201,7 @@ func _spawn_toner_puddle() -> void:
 	## Drop puddle near boss at slight random offset
 	var offset := Vector2(randf_range(-60.0, 60.0), randf_range(-60.0, 60.0))
 	var pool := Node2D.new()
+	pool.name = "Toner-Pfütze"
 	var vfx_node := _TonerVisual.new(TONER_RADIUS)
 	pool.add_child(vfx_node)
 	if not EnemyBase.spawn_into_scene(get_tree(), pool):
@@ -220,6 +221,8 @@ func _spawn_toner_puddle() -> void:
 				"lifetime": TONER_DURATION,
 			})
 
+	# Snapshot outgoing_damage_multiplier by value so pool ticks survive boss death/free without accessing freed self.
+	var tick_dmg: float = TONER_DAMAGE_PER_SEC * 0.4 * outgoing_damage_multiplier
 	var tick_timer := Timer.new()
 	tick_timer.wait_time = 0.4
 	tick_timer.autostart = true
@@ -227,23 +230,20 @@ func _spawn_toner_puddle() -> void:
 	tick_timer.timeout.connect(func() -> void:
 		if not is_instance_valid(pool):
 			return
-		var players := PlayerQueryCache.get_players()
-		if players.is_empty():
-			var single := PlayerQueryCache.get_player()
-			if single:
-				players = [single]
-		for p in players:
-			if not is_instance_valid(p) or not (p is Node2D):
-				continue
-			if (p as Node2D).global_position.distance_to(pool.global_position) <= TONER_RADIUS:
+		if CoopManager and not CoopManager.should_simulate():
+			return
+		for p in EnemyBase.get_live_players():
+			if p.global_position.distance_to(pool.global_position) <= TONER_RADIUS:
 				if p.has_method("take_damage"):
 					## SWARM-BUG-04: Player-Pfad + is_dot=true (kein I-Frame/Hurt-State pro Tick).
-					p.take_damage(TONER_DAMAGE_PER_SEC * 0.4 * outgoing_damage_multiplier, pool, true)
+					p.take_damage(tick_dmg, pool, true)
 	)
-	get_tree().create_timer(TONER_DURATION).timeout.connect(func():
-		if is_instance_valid(pool):
-			pool.queue_free()
-	)
+	var lifetime_timer := Timer.new()
+	lifetime_timer.one_shot = true
+	lifetime_timer.wait_time = TONER_DURATION
+	lifetime_timer.timeout.connect(pool.queue_free)
+	pool.add_child(lifetime_timer)
+	lifetime_timer.start()
 
 
 func _spawn_patch_tuesday() -> void:
@@ -275,14 +275,14 @@ func _on_health_changed(old_val: float, new_val: float, max_hp: float) -> void:
 	super._on_health_changed(old_val, new_val, max_hp)
 	if EventBus:
 		EventBus.boss_hp_changed.emit(new_val, max_hp)
-	if max_hp <= 0.0:
+	if max_hp <= 0.0 or new_val <= 0.0:
 		return
 	var pct := new_val / max_hp
 	if _phase == 1 and pct <= PHASE2_HP_PCT:
 		_phase = 2
 		_shoot_timer = 0.5
 		_toner_timer = 1.5
-	elif _phase == 2 and pct <= PHASE3_HP_PCT:
+	if _phase == 2 and pct <= PHASE3_HP_PCT:
 		_phase = 3
 		_shoot_timer = 0.3
 		_rotation_offset = 0.0

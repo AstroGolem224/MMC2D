@@ -438,7 +438,9 @@ func _do_screen_flash(color: Color, duration: float) -> void:
 
 
 func _damage_player(amount: float) -> void:
-	if not is_instance_valid(target):
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if not EnemyBase.is_live_player(target):
 		return
 	## SWARM-BUG-04: Player-Pfad statt direkter HealthComponent-Zugriff.
 	if target.has_method("take_damage"):

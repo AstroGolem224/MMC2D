@@ -67,6 +67,7 @@ func _ready() -> void:
 	await _test_imp027_hotpath_consolidation_and_culling()
 	await _test_imp028_pickups_magnet_quests_and_modals()
 	await _test_imp029_save_corruption_http_and_rewards()
+	await _test_imp030_boss_phases_coop_aoe_and_teardown()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -1184,7 +1185,7 @@ func _test_imp012_coop_authority_hp_sync_and_weapon_offers() -> void:
 		"res://scripts/enemies/chief_wellbeing_officer_boss.gd",
 	]:
 		var src := FileAccess.get_file_as_string(p)
-		_assert(src.contains("PlayerQueryCache.get_players()"),
+		_assert(src.contains("PlayerQueryCache.get_players()") or src.contains("EnemyBase.get_live_players()"),
 			"IMP-012: %s hazard pool damages all Co-op players" % p.get_file())
 
 	# 3. Behavioral Co-op Client gate on DestructibleDecoration._on_hit & custom summon weapon
@@ -3535,6 +3536,142 @@ func _test_imp029_save_corruption_http_and_rewards() -> void:
 		"IMP-029: BugUploader cancels HTTP requests on _exit_tree() and guards post-await continuations")
 	_assert(mp_src.contains("_write_payload_atomic(cloud_cfg)") and mp_src.contains("if tree == null or not SteamManager:"),
 		"IMP-029: MetaProgression uses atomic cloud write and guards leaderboard timer tree lifetime")
+	await get_tree().process_frame
+
+
+func _test_imp030_boss_phases_coop_aoe_and_teardown() -> void:
+	# 1. Phase-skip & lethal-hit guard on AgileTransformationBoss (100% -> 20% steps 1->2->3; 100% -> 0% stays 1)
+	var ag_script := load("res://scripts/enemies/agile_transformation_boss.gd") as GDScript
+	var ag_burst: Node = ag_script.new()
+	ag_burst._on_health_changed(1000.0, 200.0, 1000.0)
+	_assert(ag_burst._phase == 3 and ag_burst._armor_stacks == 2,
+		"IMP-030: Burst hit 100%%->20%% steps through Phase 2 into Phase 3 without phase-skip (phase=%d, armor=%d)" % [ag_burst._phase, ag_burst._armor_stacks])
+	ag_burst.free()
+
+	var ag_lethal: Node = ag_script.new()
+	ag_lethal._on_health_changed(1000.0, 0.0, 1000.0)
+	_assert(ag_lethal._phase == 1 and ag_lethal._armor_stacks == 0,
+		"IMP-030: Lethal 1-shot hit (new_val=0) does not fire phantom Phase 2/3 transitions (phase=%d, armor=%d)" % [ag_lethal._phase, ag_lethal._armor_stacks])
+	ag_lethal.free()
+
+	# Verify zero elif phase-skip regressions remain across all 15 multi-phase bosses
+	var elif_leaks: Array[String] = []
+	for fname: String in [
+		"abteilungsleiter_boss.gd", "agile_transformation_boss.gd", "chef_biologin_boss.gd",
+		"chief_wellbeing_officer_boss.gd", "der_server_boss.gd", "fleischwolf_ki.gd",
+		"gewichtheber_boss.gd", "inkubator_boss.gd", "kantine_suppentopf_boss.gd",
+		"merger_megalith_boss.gd", "pl_aktenvernichter_boss.gd", "pl_schrottgolem_boss.gd",
+		"printer_jam_boss.gd", "reorg_committee_boss.gd", "rnd_prototyp_boss.gd"
+	]:
+		var bsrc := FileAccess.get_file_as_string("res://scripts/enemies/" + fname)
+		if bsrc.contains("elif _phase == 2 and") or bsrc.contains("elif _current_phase == 2 and"):
+			elif_leaks.append(fname)
+	_assert(elif_leaks.is_empty(),
+		"IMP-030: Zero multi-phase bosses use phase-skipping 'elif _phase == 2' (found=%s)" % [str(elif_leaks)])
+
+	# 2. EnemyBase.get_live_players & multi-player Co-op AoE + Client authority gate + dead-player exclusion
+	var p1 := _DummyPlayer.new()
+	p1.add_to_group("player")
+	p1.global_position = Vector2(200.0, 200.0)
+	var p2 := _DummyPlayer.new()
+	p2.add_to_group("player")
+	p2.global_position = Vector2(220.0, 200.0)
+	var dead_p := CharacterController.new()
+	dead_p.add_to_group("player")
+	dead_p.global_position = Vector2(210.0, 200.0)
+	var dead_hc := HealthComponent.new()
+	dead_hc.name = "HealthComponent"
+	dead_hc.is_dead = true
+	dead_p.add_child(dead_hc)
+	dead_p.health_component = dead_hc
+	add_child(p1)
+	add_child(p2)
+	add_child(dead_p)
+	PlayerQueryCache.invalidate()
+
+	var live := EnemyBase.get_live_players()
+	_assert((p1 in live) and (p2 in live) and not (dead_p in live),
+		"IMP-030: EnemyBase.get_live_players() includes living Co-op teammates and excludes downed corpse")
+
+	var prev_active := CoopManager._active
+	var prev_host := CoopManager._is_host
+	CoopManager._active = false
+	CoopManager._is_host = false
+	var gw_script := load("res://scripts/enemies/gewichtheber_boss.gd") as GDScript
+	var gw: Node = gw_script.new()
+	gw.target = p1
+	gw._aoe_damage_at(Vector2(200.0, 200.0), 100.0, 25.0)
+	_assert(p1.hits.size() == 1 and p2.hits.size() == 1,
+		"IMP-030: GewichtheberBoss._aoe_damage_at() hits BOTH P1 and P2 in Co-op (p1=%d, p2=%d)" % [p1.hits.size(), p2.hits.size()])
+
+	var st_script := load("res://scripts/enemies/kantine_suppentopf_boss.gd") as GDScript
+	var st: Node = st_script.new()
+	st.target = p1
+	st._damage_player_at(Vector2(200.0, 200.0), 30.0, 100.0)
+	_assert(p1.hits.size() == 2 and p2.hits.size() == 2,
+		"IMP-030: KantineSuppentopfBoss._damage_player_at() hits BOTH P1 and P2 in Co-op (p1=%d, p2=%d)" % [p1.hits.size(), p2.hits.size()])
+
+	CoopManager._active = true
+	CoopManager._is_host = false
+	gw._aoe_damage_at(Vector2(200.0, 200.0), 100.0, 25.0)
+	st._damage_player_at(Vector2(200.0, 200.0), 30.0, 100.0)
+	_assert(p1.hits.size() == 2 and p2.hits.size() == 2,
+		"IMP-030: Boss AoE damage helpers no-op on non-authoritative Co-op Client")
+	CoopManager._active = prev_active
+	CoopManager._is_host = prev_host
+	gw.free()
+	st.free()
+
+	# 3. PrinterJamBoss toner pool ticks safely AFTER boss is freed (no freed-self crash) + readable pool.name
+	var pj_script := load("res://scripts/enemies/printer_jam_boss.gd") as GDScript
+	var pj: Node = pj_script.new()
+	var pj_spr := Sprite2D.new()
+	pj_spr.name = "Sprite"
+	pj.add_child(pj_spr)
+	pj.global_position = Vector2(200.0, 200.0)
+	pj.outgoing_damage_multiplier = 1.5
+	add_child(pj)
+	var before_cnt := get_tree().current_scene.get_child_count()
+	pj._spawn_toner_puddle()
+	var toner_pool: Node2D = null
+	for i in range(before_cnt, get_tree().current_scene.get_child_count()):
+		var ch := get_tree().current_scene.get_child(i)
+		if ch.name.begins_with("Toner-Pfütze"):
+			toner_pool = ch as Node2D
+			break
+	# Free boss BEFORE toner ticks -> must NOT crash accessing freed self.outgoing_damage_multiplier
+	remove_child(pj)
+	pj.free()
+	var pool_ok := is_instance_valid(toner_pool)
+	if pool_ok:
+		toner_pool.global_position = p1.global_position
+		var p1_before := p1.hits.size()
+		for ch in toner_pool.get_children():
+			if ch is Timer and not (ch as Timer).one_shot:
+				(ch as Timer).timeout.emit()
+				break
+		_assert(p1.hits.size() == p1_before + 1,
+			"IMP-030: PrinterJamBoss Toner-Pfütze ticks safely after boss death/free without accessing freed self")
+		toner_pool.queue_free()
+	else:
+		_assert(false, "IMP-030: PrinterJamBoss spawned named 'Toner-Pfütze' pool")
+
+	# 4. DerChefkochBoss, CeoMech, ServerRackBoss, ServerCloudBossP3 async & teardown contracts
+	var ck_src := FileAccess.get_file_as_string("res://scripts/enemies/der_chefkoch_boss.gd")
+	var cm_src := FileAccess.get_file_as_string("res://scripts/enemies/ceo_mech.gd")
+	var sr_src := FileAccess.get_file_as_string("res://scripts/enemies/server_rack_boss.gd")
+	var sc3_src := FileAccess.get_file_as_string("res://scripts/enemies/server_cloud_boss_p3.gd")
+	_assert(ck_src.contains("if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(_chefkoch):") and ck_src.contains("func _exit_tree()"),
+		"IMP-030: DerChefkochBoss validates _chefkoch before set_casting(false) and clears buff on _exit_tree()")
+	_assert(cm_src.contains("if max_hp <= 0.0 or new_val <= 0.0 or _dying:") and cm_src.contains("while active_elapsed < ACTIVE_TIME and _is_valid_and_alive():"),
+		"IMP-030: CeoMech blocks lethal Phase 3 triggers and aborts laser sweep on death")
+	_assert(sr_src.contains("func _is_alive_in_tree()") and sc3_src.contains("if not is_instance_valid(self) or not is_inside_tree() or (health_component and health_component.is_dead):"),
+		"IMP-030: ServerRackBoss & ServerCloudBossP3 guard post-await attack continuations against dead/exited boss")
+
+	for n in [p1, p2, dead_p]:
+		if is_instance_valid(n):
+			n.queue_free()
+	PlayerQueryCache.invalidate()
 	await get_tree().process_frame
 
 

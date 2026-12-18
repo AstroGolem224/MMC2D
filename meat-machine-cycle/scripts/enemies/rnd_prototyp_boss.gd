@@ -114,6 +114,7 @@ func _trail_interval_for_phase() -> float:
 
 func _spawn_trail_pool() -> void:
 	var pool := Node2D.new()
+	pool.name = "Bio-Spur"
 	var vfx_node := _PoolVisual.new(TRAIL_POOL_RADIUS)
 	pool.add_child(vfx_node)
 	if not EnemyBase.spawn_into_scene(get_tree(), pool):
@@ -127,15 +128,10 @@ func _spawn_trail_pool() -> void:
 	tick_timer.timeout.connect(func() -> void:
 		if not is_instance_valid(pool):
 			return
-		var players := PlayerQueryCache.get_players()
-		if players.is_empty():
-			var single := PlayerQueryCache.get_player()
-			if single:
-				players = [single]
-		for p in players:
-			if not is_instance_valid(p) or not (p is Node2D):
-				continue
-			if (p as Node2D).global_position.distance_to(pool.global_position) <= TRAIL_POOL_RADIUS:
+		if CoopManager and not CoopManager.should_simulate():
+			return
+		for p in EnemyBase.get_live_players():
+			if p.global_position.distance_to(pool.global_position) <= TRAIL_POOL_RADIUS:
 				if p.has_method("take_damage"):
 					## SWARM-BUG-04: Player-Pfad + is_dot=true (kein I-Frame/Hurt-State pro Tick).
 					p.take_damage(TRAIL_POOL_DAMAGE_PER_SEC * 0.4, pool, true)
@@ -170,14 +166,14 @@ func _on_health_changed(old_val: float, new_val: float, max_hp: float) -> void:
 	super._on_health_changed(old_val, new_val, max_hp)
 	if EventBus:
 		EventBus.boss_hp_changed.emit(new_val, max_hp)
-	if max_hp <= 0.0:
+	if max_hp <= 0.0 or new_val <= 0.0:
 		return
 	var pct := new_val / max_hp
 	if _phase == 1 and pct <= PHASE2_HP_PCT:
 		_phase = 2
 		_overclock_timer = 1.0
 		SFX.play("boss_fleshtek_phase2", -2.0)
-	elif _phase == 2 and pct <= PHASE3_HP_PCT:
+	if _phase == 2 and pct <= PHASE3_HP_PCT:
 		_phase = 3
 		SFX.play("boss_fleshtek_phase3", -2.0)
 

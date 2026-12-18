@@ -92,12 +92,12 @@ func _on_health_changed(old: float, new_val: float, max_hp: float) -> void:
 	super._on_health_changed(old, new_val, max_hp)
 	if EventBus:
 		EventBus.boss_hp_changed.emit(new_val, max_hp)
-	if max_hp <= 0.0:
+	if max_hp <= 0.0 or new_val <= 0.0:
 		return
 	var pct := new_val / max_hp
 	if _current_phase == 1 and pct <= 0.60:
 		_advance_phase(2)
-	elif _current_phase == 2 and pct <= 0.30:
+	if _current_phase == 2 and pct <= 0.30:
 		_advance_phase(3)
 
 
@@ -176,7 +176,7 @@ func _steam_strike(pos: Vector2, dmg: float, radius: float, color: Color, flash:
 		return
 	var ring := _spawn_warning_ring(pos, radius, color, root)
 	await get_tree().create_timer(STEAM_TELEGRAPH).timeout
-	if not is_instance_valid(self) or not is_inside_tree():
+	if not is_instance_valid(self) or not is_inside_tree() or (health_component and health_component.is_dead):
 		return
 	root = get_tree().current_scene
 	if not root:
@@ -268,17 +268,23 @@ func _spawn_aoe_ring(pos: Vector2, radius: float, color: Color, root: Node) -> v
 
 
 func _damage_player_at(pos: Vector2, dmg: float, radius: float) -> void:
-	if not target or not is_instance_valid(target):
+	if CoopManager and not CoopManager.should_simulate():
 		return
-	if target.global_position.distance_squared_to(pos) <= radius * radius:
-		# Über target.take_damage statt HealthComponent direkt, damit die
-		# Spieler-Schadenspipeline (Events/Stats) greift.
-		if target.has_method("take_damage"):
-			target.take_damage(dmg, self)
+	var r_sq := radius * radius
+	for p in EnemyBase.get_live_players(target):
+		if p.global_position.distance_squared_to(pos) <= r_sq:
+			# Über target.take_damage statt HealthComponent direkt, damit die
+			# Spieler-Schadenspipeline (Events/Stats) greift.
+			if p == target and target.has_method("take_damage"):
+				target.take_damage(dmg, self)
+			elif p.has_method("take_damage"):
+				p.take_damage(dmg, self)
 
 
 func _damage_player(damage: float) -> void:
-	if not target or not is_instance_valid(target):
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if not EnemyBase.is_live_player(target):
 		return
 	## SWARM-BUG-04: Player-Pfad statt direkter HealthComponent-Zugriff.
 	if target.has_method("take_damage"):

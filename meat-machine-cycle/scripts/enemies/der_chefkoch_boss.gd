@@ -60,9 +60,14 @@ func _start_tagesmenü() -> void:
 
 func _cook_victim(victim: EnemyBase) -> void:
 	_chefkoch.set_casting(true)
-	await get_tree().create_timer(CAST_TIME).timeout
+	var tree := get_tree()
+	if tree == null:
+		return
+	await tree.create_timer(CAST_TIME).timeout
+	if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(_chefkoch):
+		return
 	_chefkoch.set_casting(false)
-	if not is_instance_valid(victim) or not is_instance_valid(_chefkoch):
+	if not is_instance_valid(victim) or victim.is_queued_for_deletion():
 		return
 	victim.queue_free()
 	_apply_cooking_buff()
@@ -89,6 +94,8 @@ func _remove_cooking_buff() -> void:
 
 
 func _on_kessel_hit(damage: float, _knockback: float, _dir: Vector2, _source: Node) -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	if _kessel_hc and is_instance_valid(_kessel_hc):
 		_kessel_hc.take_damage(damage)
 
@@ -104,3 +111,7 @@ func _on_chefkoch_died() -> void:
 	if EventBus:
 		EventBus.boss_died.emit()
 	queue_free()
+
+
+func _exit_tree() -> void:
+	_remove_cooking_buff()

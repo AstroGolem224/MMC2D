@@ -250,7 +250,7 @@ func _on_health_changed(_old_hp: float, current_hp: float, max_hp: float) -> voi
 	super._on_health_changed(_old_hp, current_hp, max_hp)
 	if EventBus:
 		EventBus.boss_hp_changed.emit(current_hp, max_hp)
-	if max_hp <= 0.0:
+	if max_hp <= 0.0 or current_hp <= 0.0:
 		return
 	var pct := current_hp / max_hp
 	if _phase == 1 and pct <= PHASE2_THRESHOLD:
@@ -261,7 +261,7 @@ func _on_health_changed(_old_hp: float, current_hp: float, max_hp: float) -> voi
 		if sprite:
 			var tw := create_tween()
 			tw.tween_property(self, "modulate", Color(0.9, 0.3, 0.2), 0.5)
-	elif _phase == 2 and pct <= PHASE3_THRESHOLD:
+	if _phase == 2 and pct <= PHASE3_THRESHOLD:
 		_phase = 3
 		_current_speed = SPEED_P3
 		_charge_timer = 2.0

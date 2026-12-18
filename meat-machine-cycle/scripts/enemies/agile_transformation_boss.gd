@@ -148,7 +148,7 @@ func _on_health_changed(old_val: float, new_val: float, max_hp: float) -> void:
 	super._on_health_changed(old_val, new_val, max_hp)
 	if EventBus:
 		EventBus.boss_hp_changed.emit(new_val, max_hp)
-	if max_hp <= 0.0:
+	if max_hp <= 0.0 or new_val <= 0.0:
 		return
 	var pct := new_val / max_hp
 	if _phase == 1 and pct <= PHASE2_HP_PCT:
@@ -159,7 +159,7 @@ func _on_health_changed(old_val: float, new_val: float, max_hp: float) -> void:
 		special_damage_multiplier = 1.0 - ARMOR_STACK * float(_armor_stacks)
 		_teleport_timer = 0.8
 		SFX.play("boss_fleshtek_phase2", -2.0)
-	elif _phase == 2 and pct <= PHASE3_HP_PCT:
+	if _phase == 2 and pct <= PHASE3_HP_PCT:
 		_phase = 3
 		_armor_stacks += 1
 		special_damage_multiplier = 1.0 - ARMOR_STACK * float(_armor_stacks)

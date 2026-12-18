@@ -141,15 +141,15 @@ func _ground_slam() -> void:
 	if sprite:
 		modulate = Color(1.0, 0.3, 0.2)
 	await get_tree().create_timer(SLAM_WINDUP).timeout
-	if not is_inside_tree():
+	if not is_instance_valid(self) or not is_inside_tree() or (health_component and health_component.is_dead):
 		return
 	_slamming = false
 	modulate = Color.WHITE
-	var players := get_tree().get_nodes_in_group("player")
-	for p in players:
-		if p is Node2D and global_position.distance_to(p.global_position) <= SLAM_RADIUS:
-			if p.has_method("take_damage"):
-				p.take_damage(SLAM_DAMAGE * outgoing_damage_multiplier, self)
+	if not CoopManager or CoopManager.should_simulate():
+		for p in EnemyBase.get_live_players():
+			if global_position.distance_to(p.global_position) <= SLAM_RADIUS:
+				if p.has_method("take_damage"):
+					p.take_damage(SLAM_DAMAGE * outgoing_damage_multiplier, self)
 	_spawn_slam_vfx()
 
 
@@ -229,6 +229,7 @@ func _on_token_collected(token: Node2D) -> void:
 
 func _spawn_debris_shard() -> void:
 	var pool := Node2D.new()
+	pool.name = "Schrottfeld"
 	var vfx_node := _DebrisVisual.new(DEBRIS_RADIUS)
 	pool.add_child(vfx_node)
 	if not EnemyBase.spawn_into_scene(get_tree(), pool):
@@ -242,23 +243,20 @@ func _spawn_debris_shard() -> void:
 	tick.timeout.connect(func() -> void:
 		if not is_instance_valid(pool):
 			return
-		var players := PlayerQueryCache.get_players()
-		if players.is_empty():
-			var single := PlayerQueryCache.get_player()
-			if single:
-				players = [single]
-		for p in players:
-			if not is_instance_valid(p) or not (p is Node2D):
-				continue
-			if (p as Node2D).global_position.distance_to(pool.global_position) <= DEBRIS_RADIUS:
+		if CoopManager and not CoopManager.should_simulate():
+			return
+		for p in EnemyBase.get_live_players():
+			if p.global_position.distance_to(pool.global_position) <= DEBRIS_RADIUS:
 				if p.has_method("take_damage"):
 					## SWARM-BUG-04: Player-Pfad + is_dot=true (kein I-Frame/Hurt-State pro Tick).
 					p.take_damage(DEBRIS_DAMAGE_PER_SEC * 0.4, pool, true)
 	)
-	get_tree().create_timer(DEBRIS_DURATION).timeout.connect(func():
-		if is_instance_valid(pool):
-			pool.queue_free()
-	)
+	var lifetime := Timer.new()
+	lifetime.one_shot = true
+	lifetime.wait_time = DEBRIS_DURATION
+	lifetime.timeout.connect(pool.queue_free)
+	pool.add_child(lifetime)
+	lifetime.start()
 
 
 ## ─── Phase Transitions ───
@@ -266,13 +264,13 @@ func _spawn_debris_shard() -> void:
 func _on_health_changed_phase(_old_hp: float, current_hp: float, max_hp: float) -> void:
 	if EventBus:
 		EventBus.boss_hp_changed.emit(current_hp, max_hp)
-	if max_hp <= 0.0:
+	if max_hp <= 0.0 or current_hp <= 0.0:
 		return
 	var pct := current_hp / max_hp
 	if _phase == 1 and pct <= PHASE2_HP_PCT:
 		_phase = 2
 		_magnet_timer = 2.0
-	elif _phase == 2 and pct <= PHASE3_HP_PCT:
+	if _phase == 2 and pct <= PHASE3_HP_PCT:
 		_phase = 3
 		_debris_timer = 1.0
 		_slam_timer = SLAM_INTERVAL - 2.0  ## Faster first slam in collapse mode

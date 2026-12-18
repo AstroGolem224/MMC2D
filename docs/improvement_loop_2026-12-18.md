@@ -797,6 +797,33 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **469 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 leaks**
   - `save_management/run_tests.gd` (**19/0**), `save_management/e2e_driver.tscn` (**E2E 6/0**), `meta_unlocks` (**67/0**), `design_review` (**1035/0**), `features` (**101/0**), `pytest` (**100/0**, 0.78s)
+- **Commit:** `bfeb106`
+
+### Loop 30 — `IMP-030` Boss Phase-Skip Elimination, Multi-Player Co-op AoE/Authority, Post-Await & Freed-Self Pool Crash Fixes + Milestone #4 Full Sweep (`2026-12-18 19:10 CET`)
+- **Category:** Gameplay / Boss Combat / Co-op Authority / Stability / Crash Prevention (High)
+- **Discovery (Full Audit across all 27 Boss Scripts):**
+  1. **Guaranteed freed-instance crashes & corpse attacks across async boss routines:**
+     - `der_chefkoch_boss.gd:64`: `_cook_victim()` called `_chefkoch.set_casting(false)` **before** checking `is_instance_valid(_chefkoch)` after its 2.0s `await`, crashing whenever Chefkoch died mid-cast; lacked `_exit_tree()` `_remove_cooking_buff()` cleanup and `CoopManager.should_simulate()` on `_on_kessel_hit()`.
+     - `printer_jam_boss.gd:241`: Toner puddle `tick_timer` closure captured `self.outgoing_damage_multiplier` directly, causing a freed-instance error whenever a puddle ticked after `PrinterJamBoss` died and was freed; toner/debris/toxic/bio pools also had unnamed `Node2D` roots (`@Node2D@` in death attribution) and used dangling `get_tree().create_timer()` instead of child `Timer`s.
+     - `server_rack_boss.gd` (5 `await`s), `der_server_boss.gd` (`_do_glitch_teleport`, `_fire_triple_ring`), `server_cloud_boss_p3.gd` (`tw_tel.finished`), `ceo_mech.gd` (laser sweep telegraph & active loops), `gewichtheber_boss.gd` (slam telegraph), `kantine_suppentopf_boss.gd` (steam strike), `pl_schrottgolem_boss.gd` (slam windup), and `betriebsrat_boss.gd` (revive timer) failed to guard against dead (`health_component.is_dead` / `_dying`) or exited bosses after `await`, permitting posthumous volleys/explosions/teleports.
+  2. **Phase-skip & phantom lethal-hit phase bugs across 15 multi-phase bosses + `ceo_mech.gd`:**
+     - All 15 3-phase bosses (`abteilungsleiter`, `agile_transformation`, `chef_biologin`, `chief_wellbeing_officer`, `der_server`, `fleischwolf_ki`, `gewichtheber`, `inkubator`, `kantine_suppentopf`, `merger_megalith`, `pl_aktenvernichter`, `pl_schrottgolem`, `printer_jam`, `reorg_committee`, `rnd_prototyp`) used `if _phase == 1 ... elif _phase == 2 ...`, so high burst damage jumping from >60% HP to <=25% HP entered Phase 2 and **skipped** Phase 3 until another hit arrived.
+     - Lethal 1-shot hits (`new_val <= 0.0`) still triggered Phase 2/3 transitions (including `CeoMech` Phase 3 `ScreenFX.invert_flash` + `_run_aerial_loop()` on a corpse).
+  3. **Co-op P2 AoE immunity & missing Client authority gates:**
+     - `CeoMech` (laser sweep, aerial bombs, ground slam), `GewichtheberBoss` (`_aoe_damage_at`), and `KantineSuppentopfBoss` (`_damage_player_at`) only tested `target` (P1) instead of all living Co-op players, giving P2 free immunity to boss AoE/lasers; none of those damage paths (plus `ServerCloudBossP1/P3`, `DerFitnessinstruktorBoss`, `PlSchrottgolemBoss`, `ChiefWellbeingOfficerBoss`, `PrinterJamBoss`, `RndPrototypBoss`) checked `CoopManager.should_simulate()` or rejected downed/dead Co-op corpses (`health_component.is_dead`).
+- **Implementation:**
+  - `meat-machine-cycle/scripts/enemies/enemy_base.gd`: Added static `EnemyBase.is_live_player(node)` (rejects freed/queued/downed Co-op corpses) and `EnemyBase.get_live_players(fallback_target)`.
+  - `meat-machine-cycle/scripts/enemies/der_chefkoch_boss.gd`: Guarded `self`/`is_inside_tree()`/`_chefkoch` BEFORE `_chefkoch.set_casting(false)`, guarded `victim` before `queue_free()`, added `_exit_tree()` `_remove_cooking_buff()`, and gated `_on_kessel_hit()` on `CoopManager.should_simulate()`.
+  - `meat-machine-cycle/scripts/enemies/ceo_mech.gd`: Blocked lethal `new_val <= 0.0` Phase 3 trigger, used `_is_valid_and_alive()` in laser telegraph/active loops, and unified laser/bomb/slam damage through Co-op-authoritative multi-player `_damage_player_node()`.
+  - `meat-machine-cycle/scripts/enemies/{printer_jam,pl_schrottgolem,chief_wellbeing_officer,rnd_prototyp}_boss.gd`: Captured `tick_dmg` by value in `PrinterJamBoss` (zero freed-`self` risk), added readable death-attribution pool names (`"Toner-Pfütze"`, `"Schrottfeld"`, `"Toxische Pfütze"`, `"Bio-Spur"`), replaced dangling tree lifetime timers with pool-owned child `Timer`s, and gated pool/slam damage on `CoopManager.should_simulate()` + `EnemyBase.get_live_players()`.
+  - `meat-machine-cycle/scripts/enemies/{gewichtheber,kantine_suppentopf,der_fitnessinstruktor,server_cloud_boss_p1,server_cloud_boss_p3,server_rack,der_server,betriebsrat}_boss.gd`: Added `is_dead`/`is_inside_tree()` post-`await` guards and Co-op multi-player/authority damage gates.
+  - All 15 multi-phase boss scripts (`abteilungsleiter`, `agile_transformation`, `chef_biologin`, `chief_wellbeing_officer`, `der_server`, `fleischwolf_ki`, `gewichtheber`, `inkubator`, `kantine_suppentopf`, `merger_megalith`, `pl_aktenvernichter`, `pl_schrottgolem`, `printer_jam`, `reorg_committee`, `rnd_prototyp`): Replaced `elif` with sequential `if` for Phase 3 transitions and added `new_val <= 0.0` lethal guards.
+  - Added 11 behavioral & contract assertions in `_test_imp030_boss_phases_coop_aoe_and_teardown()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification (Milestone #4 Full Verification Sweep):**
+  - `test_imp_regressions --verbose`: **480 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 leaks**
+  - **All 40 other standalone Godot test suites** (incl. `boss_spec_fixes` 53/0, `ceo_boss` 19/0, `cloud_bosses` 45/0, `server_boss` 30/0, `soak_transitions` 49/0, `design_review` 1035/0, `perf_stability_r5` 179/0, `coop`, `features`, `save_management`, `meta_unlocks`, `map_quest`, `minimap_route`, `pickups`, `puss_shop`, `wrap_map`, `wayfinding`, `ui`, `vfx`): **40/40 PASS, 0 FAIL** (**41/41 total Godot suites PASS**)
+  - **Biome arena soaks (`soak_biome.tscn`, Biomes 0–8):** **9/9 PASS, 0 FAIL**
+  - **Full Python `pytest` (all 10 `.py` files):** **100 passed, 0 failed** (0.79s)
 - **Commit:** *(pending commit)*
 
 
