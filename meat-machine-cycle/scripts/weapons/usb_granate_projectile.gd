@@ -36,11 +36,7 @@ func _ready() -> void:
 	area_entered.connect(_on_area_entered)
 	body_entered.connect(func(body: Node2D) -> void:
 		if not _landed and not _exploded and body.is_in_group("map_wall"):
-			_landed = true
-			if has_method("_explode"):
-				call("_explode")
-			else:
-				queue_free()
+			_explode()
 	)
 	_proj_sprite = Sprite2D.new()
 	_proj_sprite.texture = _USB_TEX
@@ -71,9 +67,10 @@ func set_aoe_scale(sc: float) -> void:
 
 
 func launch(direction: Vector2, dmg: float, spd: float = -1.0,
-		_pierce: int = 0, _split: int = 0, _proj_scene: PackedScene = null) -> void:
+		_pierce: int = 0, _split: int = 0, _proj_scene: PackedScene = null, is_crit: bool = false) -> void:
 	_direction = direction.normalized()
 	_damage = dmg
+	_is_crit = is_crit
 	if spd > 0.0:
 		_speed = spd
 	rotation = _direction.angle()
@@ -107,53 +104,53 @@ func _explode() -> void:
 	_landed = true
 	if _proj_sprite:
 		_proj_sprite.visible = false
-	# Explosions-VFX: Additive Blend, Scale-Pop 0.05→1 in 0.1s, dann Alpha-Fade
-	var exp_spr := Sprite2D.new()
-	exp_spr.texture = _VFX_SHEET
-	exp_spr.hframes = 2
-	exp_spr.vframes = 2
-	exp_spr.frame = 0
-	exp_spr.material = _ADDITIVE_MAT
-	var radius_vis := EXPLOSION_RADIUS * _size_scale * _aoe_scale
-	exp_spr.scale = Vector2.ONE * ((radius_vis * 2.0) / (float(_VFX_SHEET.get_width()) / 2.0))
-	exp_spr.z_index = 4
-	var exp_node := Node2D.new()
-	exp_node.scale = Vector2.ONE * 0.05
-	exp_node.global_position = global_position
-	exp_node.add_child(exp_spr)
-	# R3-STAB-01: Szenenwechsel-sicher (current_scene kann 1 Frame null sein).
-	if not SceneHelper.spawn_into_scene(get_tree(), exp_node):
-		return
-	var exp_tw := exp_node.create_tween()
-	exp_tw.tween_property(exp_node, "scale", Vector2.ONE, 0.1) \
-		.set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	exp_tw.tween_property(exp_spr, "modulate:a", 0.0, 0.3)
-	exp_tw.tween_callback(exp_node.queue_free)
-	get_tree().create_timer(0.15).timeout.connect(func() -> void:
-		if is_instance_valid(exp_spr): exp_spr.frame = 1)
-	var px_vfx := _HIT_VFX.new()
-	px_vfx.setup(_PIXEL_EXPLODE_TEX, 58.0)
-	px_vfx.global_position = global_position
-	if not SceneHelper.spawn_into_scene(get_tree(), px_vfx):
-		return
-	# AoE: Schaden + CONFUSED auf alle Gegner im Radius
-	var radius := EXPLOSION_RADIUS * _size_scale * _aoe_scale
-	for node in EnemyQueryCache.get_enemies():
-		if not is_instance_valid(node) or not node is Node2D:
-			continue
-		var enemy := node as Node2D
-		if enemy.global_position.distance_to(global_position) > radius:
-			continue
-		# Schaden via Hurtbox
-		for child in enemy.get_children():
-			if child is Hurtbox:
-				var hurtbox := child as Hurtbox
-				var dir := (enemy.global_position - global_position).normalized()
-				hurtbox.receive_hit(_damage, 40.0, dir, self, _is_crit)
-				break
-		# CONFUSED applizieren
-		if enemy.has_method("apply_status"):
-			enemy.apply_status(_CONFUSED)
+	if not (SettingsManager and SettingsManager.vfx_disabled()):
+		# Explosions-VFX: Additive Blend, Scale-Pop 0.05→1 in 0.1s, dann Alpha-Fade
+		var exp_spr := Sprite2D.new()
+		exp_spr.texture = _VFX_SHEET
+		exp_spr.hframes = 2
+		exp_spr.vframes = 2
+		exp_spr.frame = 0
+		exp_spr.material = _ADDITIVE_MAT
+		var radius_vis := EXPLOSION_RADIUS * _size_scale * _aoe_scale
+		exp_spr.scale = Vector2.ONE * ((radius_vis * 2.0) / (float(_VFX_SHEET.get_width()) / 2.0))
+		exp_spr.z_index = 4
+		var exp_node := Node2D.new()
+		exp_node.scale = Vector2.ONE * 0.05
+		exp_node.global_position = global_position
+		exp_node.add_child(exp_spr)
+		# R3-STAB-01: Szenenwechsel-sicher (current_scene kann 1 Frame null sein).
+		if SceneHelper.spawn_into_scene(get_tree(), exp_node):
+			var exp_tw := exp_node.create_tween()
+			exp_tw.tween_property(exp_node, "scale", Vector2.ONE, 0.1) \
+				.set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+			exp_tw.parallel().tween_callback(func() -> void:
+				if is_instance_valid(exp_spr): exp_spr.frame = 1).set_delay(0.15)
+			exp_tw.tween_property(exp_spr, "modulate:a", 0.0, 0.3)
+			exp_tw.tween_callback(exp_node.queue_free)
+		var px_vfx := _HIT_VFX.new()
+		px_vfx.setup(_PIXEL_EXPLODE_TEX, 58.0)
+		px_vfx.global_position = global_position
+		SceneHelper.spawn_into_scene(get_tree(), px_vfx)
+	# AoE: Schaden + CONFUSED auf alle Gegner im Radius (host-autoritativ, Snapshot gegen Cache-Mutation)
+	if CoopManager.should_simulate():
+		var radius := EXPLOSION_RADIUS * _size_scale * _aoe_scale
+		for node in EnemyQueryCache.get_enemies().duplicate():
+			if not is_instance_valid(node) or not node is Node2D:
+				continue
+			var enemy := node as Node2D
+			if enemy.global_position.distance_to(global_position) > radius:
+				continue
+			# Schaden via Hurtbox
+			for child in enemy.get_children():
+				if child is Hurtbox:
+					var hurtbox := child as Hurtbox
+					var dir := (enemy.global_position - global_position).normalized()
+					hurtbox.receive_hit(_damage, 40.0, dir, self, _is_crit)
+					break
+			# CONFUSED applizieren
+			if is_instance_valid(enemy) and enemy.has_method("apply_status"):
+				enemy.apply_status(_CONFUSED)
 	queue_free()
 
 

@@ -61,6 +61,7 @@ func _ready() -> void:
 	await _test_imp021_tribunal_event_room_and_kiosk()
 	await _test_imp022_await_guards_revive_signal_and_npcs()
 	await _test_imp023_coop_sync_carry_revive_and_offers()
+	await _test_imp024_weapons_zones_projectiles_and_timers()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -2784,6 +2785,142 @@ func _test_imp023_coop_sync_carry_revive_and_offers() -> void:
 	CoopManager._player_carry = prev_carry
 	CoopManager._arena_ready_peers = prev_ready
 	await get_tree().process_frame
+
+
+func _test_imp024_weapons_zones_projectiles_and_timers() -> void:
+	# 1. CorruptionPuddle: restores player speed on early _exit_tree() and guards multi-_expire()
+	var pl := _DummyPlayer.new()
+	pl.add_to_group("player")
+	pl.stats.move_speed = 200.0
+	add_child(pl)
+	var pud := CorruptionPuddle.new()
+	add_child(pud)
+	pud._on_body_entered(pl)
+	_assert(is_equal_approx(pl.stats.move_speed, 160.0),
+		"IMP-024: CorruptionPuddle slows player by 20%% (got %.1f)" % pl.stats.move_speed)
+	remove_child(pud)
+	pud.free()
+	_assert(is_equal_approx(pl.stats.move_speed, 200.0),
+		"IMP-024: CorruptionPuddle._exit_tree() restores player move_speed on early teardown (got %.1f)" % pl.stats.move_speed)
+
+	var pud2 := CorruptionPuddle.new()
+	add_child(pud2)
+	pud2._on_body_entered(pl)
+	pud2._expire()
+	pud2._on_body_entered(pl)  # ignored once expiring
+	_assert(pud2._expiring and not pud2.is_processing() and is_equal_approx(pl.stats.move_speed, 200.0),
+		"IMP-024: CorruptionPuddle._expire() disables processing, restores speed, and ignores new entrants")
+	pud2.queue_free()
+
+	# 2. MikrowelleZone: restores enemy speed on early _exit_tree()
+	var en := EnemyBase.new()
+	var ehb := Hurtbox.new()
+	ehb.name = "Hurtbox"
+	ehb.is_player = false
+	en.add_child(ehb)
+	en.move_speed_multiplier = 1.0
+	add_child(en)
+	var mw := MikrowelleZone.new()
+	add_child(mw)
+	mw._on_area_entered(ehb)
+	_assert(is_equal_approx(en.move_speed_multiplier, 0.5),
+		"IMP-024: MikrowelleZone slows enemy by 50%% (got %.2f)" % en.move_speed_multiplier)
+	remove_child(mw)
+	mw.free()
+	_assert(is_equal_approx(en.move_speed_multiplier, 1.0),
+		"IMP-024: MikrowelleZone._exit_tree() restores enemy speed on early teardown (got %.2f)" % en.move_speed_multiplier)
+
+	# 3. UsbGranateProjectile: wall hit detonates & frees grenade (no freeze leak) + 7-arg launch(is_crit)
+	var usb := UsbGranateProjectile.new()
+	add_child(usb)
+	usb.launch(Vector2.RIGHT, 20.0, 220.0, 0, 0, null, true)
+	_assert(usb._is_crit, "IMP-024: UsbGranateProjectile.launch() accepts 7th is_crit argument")
+	var wall := StaticBody2D.new()
+	wall.add_to_group("map_wall")
+	add_child(wall)
+	usb.body_entered.emit(wall)
+	_assert(usb._exploded and usb.is_queued_for_deletion(),
+		"IMP-024: UsbGranateProjectile explodes and frees on map_wall hit instead of freezing forever")
+	wall.queue_free()
+
+	# 4. TackerTurret: leashes to owner_player (Co-op P2) instead of P1
+	var p2 := _DummyPlayer.new()
+	p2.add_to_group("player")
+	pl.global_position = Vector2(0, 0)
+	p2.global_position = Vector2(5000, 0)
+	add_child(p2)
+	var turret := TackerTurret.new()
+	turret.setup(6.0, 0.0, 0, p2)
+	turret.global_position = Vector2(6500, 0)
+	add_child(turret)
+	turret._clamp_to_leash()
+	_assert(turret.global_position.distance_to(p2.global_position) <= TackerTurret.LEASH_RADIUS + 5.0,
+		"IMP-024: TackerTurret leashes to owner_player (P2) in Co-op (dist=%.1f)" % turret.global_position.distance_to(p2.global_position))
+	turret.queue_free()
+
+	# 5. Client Co-op simulation gate & is_player guard on PingProjectile & TackerKlammer
+	var prev_active := CoopManager._active
+	var prev_host := CoopManager._is_host
+	CoopManager._active = true
+	CoopManager._is_host = false
+	var ping := PingProjectile.new()
+	add_child(ping)
+	ping._on_area_entered(ehb)
+	_assert(ping._hit_entities.is_empty(), "IMP-024: PingProjectile ignores hits on Co-op client")
+	CoopManager._active = false
+	var phb := Hurtbox.new()
+	phb.is_player = true
+	pl.add_child(phb)
+	ping._on_area_entered(phb)
+	_assert(ping._hit_entities.is_empty(), "IMP-024: PingProjectile skips player Hurtbox")
+	ping.queue_free()
+
+	CoopManager._active = true
+	CoopManager._is_host = false
+	var klammer := TackerKlammer.new()
+	add_child(klammer)
+	klammer._on_area_entered(ehb)
+	_assert(not klammer._hit, "IMP-024: TackerKlammer ignores hits on Co-op client")
+	CoopManager._active = false
+	klammer._on_area_entered(phb)
+	_assert(not klammer._hit, "IMP-024: TackerKlammer skips player Hurtbox")
+	klammer.queue_free()
+	CoopManager._active = prev_active
+	CoopManager._is_host = prev_host
+
+	# 6. Gas9Cloud instantiates cleanly without child Spr1/Spr2 (get_node_or_null)
+	var cloud := Gas9Cloud.new()
+	add_child(cloud)
+	cloud._process(0.016)
+	_assert(cloud._spr1 == null and cloud._spr2 == null,
+		"IMP-024: Gas9Cloud tolerates missing Spr1/Spr2 via get_node_or_null()")
+	cloud.queue_free()
+
+	# 7. Zero SceneTreeTimer VFX spam in cone/melee/bomb weapons & tween ownership in PowerpointWeapon
+	for wp: String in [
+		"res://scripts/weapons/co2_feuerloescher_weapon.gd",
+		"res://scripts/weapons/kaffeekanne_weapon.gd",
+		"res://scripts/weapons/megaphon_weapon.gd",
+		"res://scripts/weapons/aktenkoffer_weapon.gd",
+		"res://scripts/weapons/pager_bombe_projectile.gd",
+		"res://scripts/weapons/usb_granate_projectile.gd",
+		"res://scripts/weapons/tacker_turret.gd",
+	]:
+		var src := FileAccess.get_file_as_string(wp)
+		_assert(not src.contains("create_timer("),
+			"IMP-024: %s uses node-bound Tweens instead of raw create_timer() VFX spam" % wp.get_file())
+
+	var pp_src := FileAccess.get_file_as_string("res://scripts/weapons/powerpoint_weapon.gd")
+	_assert(pp_src.contains("ring.create_tween()") and pp_src.contains("circ.create_tween()")
+		and pp_src.contains("beam.create_tween()") and pp_src.contains("enemy.create_tween()")
+		and pp_src.contains("sq.create_tween()") and pp_src.contains("wedge.create_tween()"),
+		"IMP-024: PowerpointWeapon binds all world VFX tweens to spawned VFX nodes")
+
+	for n in [pl, p2, en]:
+		if is_instance_valid(n):
+			n.queue_free()
+	await get_tree().process_frame
+
 
 
 

@@ -55,7 +55,14 @@ func _process(delta: float) -> void:
 		_radiation_sprite.rotation += delta * 0.45
 
 
+func _exit_tree() -> void:
+	for enemy in _slowed_enemies.duplicate():
+		_restore_speed(enemy)
+
+
 func _on_area_entered(area: Area2D) -> void:
+	if not CoopManager.should_simulate():
+		return
 	if not (area is Hurtbox) or (area as Hurtbox).is_player:
 		return
 	var enemy := (area as Hurtbox).get_parent()
@@ -87,10 +94,13 @@ func _restore_speed(enemy: Node) -> void:
 func _on_expire() -> void:
 	for enemy in _slowed_enemies.duplicate():
 		_restore_speed(enemy)
-	for area in get_overlapping_areas():
-		if not (area is Hurtbox) or (area as Hurtbox).is_player:
-			continue
-		(area as Hurtbox).receive_hit(EXPLOSION_DMG, 60.0, Vector2.ZERO, self)
+	if CoopManager.should_simulate():
+		for area in get_overlapping_areas():
+			if not (area is Hurtbox) or (area as Hurtbox).is_player:
+				continue
+			(area as Hurtbox).receive_hit(EXPLOSION_DMG, 60.0, Vector2.ZERO, self)
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	var vfx := _DEATH_VFX.instantiate()
 	vfx.global_position = global_position
 	# R3-STAB-01: Szenenwechsel-sicher (current_scene kann 1 Frame null sein).

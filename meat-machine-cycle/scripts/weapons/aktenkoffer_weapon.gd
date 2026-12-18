@@ -41,6 +41,8 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if CoopManager.is_coop() and _owner_body and _owner_body.has_method("_is_my_coop_player") and not _owner_body._is_my_coop_player():
+		return
 	# SWARM-UX-12: Action-basiert (gamepad-fähig) statt hartem Rechtsklick.
 	if WeaponBase.is_weapon_special_pressed(event):
 		_toggle_mode()
@@ -100,7 +102,7 @@ func _do_melee_swing(direction: Vector2) -> void:
 	var range_sq := _current_melee_range * _current_melee_range
 	const COS_ARC_HALF := 0.5  # cos(PI / 3.0) == 0.5 (exact)
 	var dir_n := direction.normalized()
-	for e in EnemyQueryCache.get_enemy_nodes_2d():
+	for e in EnemyQueryCache.get_enemy_nodes_2d().duplicate():
 		if not is_instance_valid(e):
 			continue
 		var diff := (e as Node2D).global_position - origin
@@ -187,12 +189,12 @@ func _play_swing_anim(direction: Vector2, eff_range: float) -> void:
 
 	const FRAMES := 4
 	const DURATION := 0.35
-	var ft := DURATION / FRAMES
-	for f in FRAMES:
-		get_tree().create_timer(ft * f).timeout.connect(func() -> void:
-			if is_instance_valid(spr): spr.frame = f)
-	get_tree().create_timer(DURATION).timeout.connect(func() -> void:
-		if is_instance_valid(anchor): anchor.queue_free())
+	var tw := anchor.create_tween()
+	tw.tween_method(func(idx: int) -> void:
+		if is_instance_valid(spr):
+			spr.frame = clampi(idx, 0, FRAMES - 1)
+	, 0, FRAMES - 1, DURATION)
+	tw.tween_callback(anchor.queue_free)
 
 
 func _fire_ranged() -> void:

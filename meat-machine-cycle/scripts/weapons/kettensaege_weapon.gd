@@ -21,6 +21,8 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if CoopManager.is_coop() and _owner_body and _owner_body.has_method("_is_my_coop_player") and not _owner_body._is_my_coop_player():
+		return
 	# SWARM-UX-12: Action-basiert (gamepad-fähig) statt hartem Rechtsklick.
 	if WeaponBase.is_weapon_special_pressed(event):
 		_try_block()
@@ -89,6 +91,8 @@ func _fire_impl(direction: Vector2) -> void:
 		var dir := _owner_body.global_position.direction_to(e.global_position)
 		hurtbox.receive_hit(effective_dmg, KNOCKBACK, dir, self, is_crit)
 		_spawn_melee_impact(e.global_position, e)
+		if SettingsManager and SettingsManager.vfx_disabled():
+			continue
 		var svfx := _HIT_VFX.new()
 		svfx.setup(_SCHROTT_TEX, 42.0)
 		svfx.global_position = e.global_position

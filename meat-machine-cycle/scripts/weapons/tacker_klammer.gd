@@ -51,7 +51,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _on_area_entered(area: Area2D) -> void:
-	if _hit:
+	if _hit or not CoopManager.should_simulate():
+		return
+	if area is Hurtbox and (area as Hurtbox).is_player:
 		return
 	if not area.has_method("receive_hit"):
 		return

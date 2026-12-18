@@ -24,8 +24,8 @@ func _ready() -> void:
 	collision_layer = 1 << 5
 	collision_mask  = 1 << 4
 	monitoring = true
-	_spr1 = $Spr1
-	_spr2 = $Spr2
+	_spr1 = get_node_or_null("Spr1") as Sprite2D
+	_spr2 = get_node_or_null("Spr2") as Sprite2D
 
 
 func _process(delta: float) -> void:
@@ -49,6 +49,8 @@ func _process(delta: float) -> void:
 
 
 func _damage_tick() -> void:
+	if not CoopManager.should_simulate():
+		return
 	for area in get_overlapping_areas():
 		if not area is Hurtbox:
 			continue
@@ -58,6 +60,6 @@ func _damage_tick() -> void:
 		var dir := (hurtbox.global_position - global_position).normalized()
 		hurtbox.receive_hit(_dmg, 0.0, dir, self)
 		var enemy := hurtbox.get_parent()
-		if enemy and enemy.has_method("apply_status"):
+		if is_instance_valid(enemy) and enemy.has_method("apply_status"):
 			if randf() < 0.55:
 				enemy.apply_status(WEAKEN)

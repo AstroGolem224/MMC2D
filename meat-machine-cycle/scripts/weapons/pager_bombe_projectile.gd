@@ -118,52 +118,52 @@ func _land() -> void:
 func _explode() -> void:
 	if not is_inside_tree():
 		return
-	# Explosions-VFX: Additive Blend, Scale-Pop 0.05→1 in 0.1s, dann Alpha-Fade
-	var exp_spr := Sprite2D.new()
-	exp_spr.texture = _VFX_SHEET
-	exp_spr.hframes = 2
-	exp_spr.vframes = 2
-	exp_spr.frame = 2
-	exp_spr.material = _ADDITIVE_MAT
-	var radius_vis := SLOW_ZONE_RADIUS * _size_scale * _aoe_scale
-	exp_spr.scale = Vector2.ONE * ((radius_vis * 2.0) / (float(_VFX_SHEET.get_width()) / 2.0))
-	exp_spr.z_index = 4
-	var exp_node := Node2D.new()
-	exp_node.scale = Vector2.ONE * 0.05
-	exp_node.global_position = global_position
-	exp_node.add_child(exp_spr)
-	# R3-STAB-01: Szenenwechsel-sicher (current_scene kann 1 Frame null sein).
-	if not SceneHelper.spawn_into_scene(get_tree(), exp_node):
-		return
-	var exp_tw := exp_node.create_tween()
-	exp_tw.tween_property(exp_node, "scale", Vector2.ONE, 0.1) \
-		.set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	exp_tw.tween_property(exp_spr, "modulate:a", 0.0, 0.35)
-	exp_tw.tween_callback(exp_node.queue_free)
-	get_tree().create_timer(0.15).timeout.connect(func() -> void:
-		if is_instance_valid(exp_spr): exp_spr.frame = 3)
-	# Burst damage to all enemies in explosion radius (distance check — collision shape too small)
-	var explosion_radius := SLOW_ZONE_RADIUS * _size_scale * _aoe_scale
-	for node in EnemyQueryCache.get_enemies():
-		if not is_instance_valid(node) or not node is Node2D:
-			continue
-		var enemy := node as Node2D
-		if enemy.global_position.distance_to(global_position) > explosion_radius:
-			continue
-		var hurtbox: Hurtbox = null
-		for child in enemy.get_children():
-			if child is Hurtbox:
-				hurtbox = child as Hurtbox
-				break
-		if hurtbox:
-			var dir := (enemy.global_position - global_position).normalized()
-			hurtbox.receive_hit(_damage, 60.0, dir, self, _is_crit)
+	if not (SettingsManager and SettingsManager.vfx_disabled()):
+		# Explosions-VFX: Additive Blend, Scale-Pop 0.05→1 in 0.1s, dann Alpha-Fade
+		var exp_spr := Sprite2D.new()
+		exp_spr.texture = _VFX_SHEET
+		exp_spr.hframes = 2
+		exp_spr.vframes = 2
+		exp_spr.frame = 2
+		exp_spr.material = _ADDITIVE_MAT
+		var radius_vis := SLOW_ZONE_RADIUS * _size_scale * _aoe_scale
+		exp_spr.scale = Vector2.ONE * ((radius_vis * 2.0) / (float(_VFX_SHEET.get_width()) / 2.0))
+		exp_spr.z_index = 4
+		var exp_node := Node2D.new()
+		exp_node.scale = Vector2.ONE * 0.05
+		exp_node.global_position = global_position
+		exp_node.add_child(exp_spr)
+		# R3-STAB-01: Szenenwechsel-sicher (current_scene kann 1 Frame null sein).
+		if SceneHelper.spawn_into_scene(get_tree(), exp_node):
+			var exp_tw := exp_node.create_tween()
+			exp_tw.tween_property(exp_node, "scale", Vector2.ONE, 0.1) \
+				.set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+			exp_tw.parallel().tween_callback(func() -> void:
+				if is_instance_valid(exp_spr): exp_spr.frame = 3).set_delay(0.15)
+			exp_tw.tween_property(exp_spr, "modulate:a", 0.0, 0.35)
+			exp_tw.tween_callback(exp_node.queue_free)
+	# Burst damage to all enemies in explosion radius (host-authoritative, snapshot against live cache mutation)
+	if CoopManager.should_simulate():
+		var explosion_radius := SLOW_ZONE_RADIUS * _size_scale * _aoe_scale
+		for node in EnemyQueryCache.get_enemies().duplicate():
+			if not is_instance_valid(node) or not node is Node2D:
+				continue
+			var enemy := node as Node2D
+			if enemy.global_position.distance_to(global_position) > explosion_radius:
+				continue
+			var hurtbox: Hurtbox = null
+			for child in enemy.get_children():
+				if child is Hurtbox:
+					hurtbox = child as Hurtbox
+					break
+			if hurtbox:
+				var dir := (enemy.global_position - global_position).normalized()
+				hurtbox.receive_hit(_damage, 60.0, dir, self, _is_crit)
 	# Spawn slow zone
 	var zone: PagerSlowZone = _SLOW_ZONE.instantiate()
 	zone.global_position = global_position
-	if not SceneHelper.spawn_into_scene(get_tree(), zone):
-		return
-	zone.configure(8.0, SLOW_ZONE_RADIUS, _size_scale * _aoe_scale)
+	if SceneHelper.spawn_into_scene(get_tree(), zone):
+		zone.configure(8.0, SLOW_ZONE_RADIUS, _size_scale * _aoe_scale)
 	queue_free()
 
 

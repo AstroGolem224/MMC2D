@@ -40,12 +40,12 @@ func _fire_impl(direction: Vector2) -> void:
 				is_crit = bool(result["is_crit"])
 			var dir := _owner_body.global_position.direction_to(e.global_position)
 			hurtbox.receive_hit(effective_dmg, KNOCKBACK, dir, self, is_crit)
-		if e.has_method("apply_status"):
+		if is_instance_valid(e) and e.has_method("apply_status"):
 			for _i in BURN_LAYERS:
 				e.apply_status(_BURNING_DATA, self)
 	var dir_norm := direction.normalized()
 	var range_sq := eff_range * eff_range
-	for deco: Node2D in DecorationQueryCache.get_decorations():
+	for deco: Node2D in DecorationQueryCache.get_decorations().duplicate():
 		if not is_instance_valid(deco):
 			continue
 		var to_deco := deco.global_position - _owner_body.global_position
@@ -85,13 +85,11 @@ func _draw_flame_vfx(direction: Vector2, eff_range: float) -> void:
 	spr.position = direction.normalized() * (eff_range * 0.45)
 	spr.scale = Vector2(eff_range * 0.9 / 256.0, (2.0 * eff_range * tan(ARC_HALF)) * 0.9 / 144.0)
 	spr_root.add_child(spr)
-	var frame_time := VFX_DURATION / 9.0
-	for f: int in 9:
-		spr.get_tree().create_timer(frame_time * float(f)).timeout.connect(
-			func() -> void:
-				if is_instance_valid(spr):
-					spr.frame = f
-		)
+	var ftw := spr.create_tween()
+	ftw.tween_method(func(idx: int) -> void:
+		if is_instance_valid(spr):
+			spr.frame = clampi(idx, 0, 8)
+	, 0, 8, VFX_DURATION)
 	var tw := spr.create_tween()
 	tw.tween_property(spr, "modulate:a", alpha * 0.9, 0.09).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(VFX_DURATION - 0.20)

@@ -167,6 +167,8 @@ func _slide_fazit(st) -> void:
 # ── VFX Helpers ──────────────────────────────────────────────────────────────
 
 func _spawn_ring_vfx(radius: float, color: Color, world_pos: Vector2) -> void:
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	var ring := Line2D.new()
 	ring.default_color = color
 	ring.width = 3.0
@@ -180,7 +182,7 @@ func _spawn_ring_vfx(radius: float, color: Color, world_pos: Vector2) -> void:
 	ring.scale = Vector2(0.05, 0.05)
 	if not SceneHelper.spawn_into_scene(get_tree(), ring):
 		return  # R3-STAB-02: Szenenwechsel-sicher
-	var tw := create_tween()
+	var tw := ring.create_tween()
 	tw.tween_property(ring, "scale", Vector2.ONE, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO)
 	tw.tween_interval(0.05)
 	tw.tween_property(ring, "modulate:a", 0.0, 0.28)
@@ -188,6 +190,8 @@ func _spawn_ring_vfx(radius: float, color: Color, world_pos: Vector2) -> void:
 
 
 func _spawn_flash_vfx(world_pos: Vector2, color: Color, radius: float, duration: float) -> void:
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	var circ := Polygon2D.new()
 	var pts := PackedVector2Array()
 	for i in 20:
@@ -200,12 +204,14 @@ func _spawn_flash_vfx(world_pos: Vector2, color: Color, radius: float, duration:
 	circ.material = _ADD_MAT
 	if not SceneHelper.spawn_into_scene(get_tree(), circ):
 		return  # R3-STAB-02: Szenenwechsel-sicher
-	var tw := create_tween()
+	var tw := circ.create_tween()
 	tw.tween_property(circ, "modulate:a", 0.0, duration)
 	tw.tween_callback(circ.queue_free)
 
 
 func _spawn_beam_vfx(from: Vector2, dir: Vector2, length: float) -> void:
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	const _ADD_MAT := preload("res://assets/shaders/additive_canvas_mat.tres")
 	var beam := Line2D.new()
 	beam.material = _ADD_MAT
@@ -219,15 +225,17 @@ func _spawn_beam_vfx(from: Vector2, dir: Vector2, length: float) -> void:
 	halo.default_color = Color(0.7, 0.85, 1.0, 0.35)
 	halo.points = beam.points
 	if not SceneHelper.spawn_into_scene(get_tree(), halo):
+		beam.queue_free()
 		return  # R3-STAB-02: Szenenwechsel-sicher
 	if not SceneHelper.spawn_into_scene(get_tree(), beam):
+		halo.queue_free()
 		return  # R3-STAB-02: Szenenwechsel-sicher
-	var tw := create_tween()
+	var tw := beam.create_tween()
 	tw.tween_property(beam, "modulate:a", 0.0, 0.22)
 	tw.parallel().tween_property(halo, "modulate:a", 0.0, 0.22)
 	tw.tween_callback(func() -> void:
-		beam.queue_free()
-		halo.queue_free())
+		if is_instance_valid(beam): beam.queue_free()
+		if is_instance_valid(halo): halo.queue_free())
 
 
 func _spawn_screen_flash(color: Color, duration: float) -> void:
@@ -236,13 +244,17 @@ func _spawn_screen_flash(color: Color, duration: float) -> void:
 
 
 func _flash_enemy_blue(enemy: Node2D) -> void:
-	var tw := create_tween()
+	if not is_instance_valid(enemy):
+		return
+	var tw := enemy.create_tween()
 	tw.tween_property(enemy, "modulate", Color(0.35, 0.55, 2.2, 1.0), 0.07)
 	tw.tween_property(enemy, "modulate", Color(0.6, 0.75, 1.8, 1.0), 0.12)
 	tw.tween_property(enemy, "modulate", Color.WHITE, 0.5)
 
 
 func _spawn_bullet_points(impact_pos: Vector2) -> void:
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	for i in 6:
 		var sq := Polygon2D.new()
 		sq.polygon = PackedVector2Array([Vector2(-2,-2), Vector2(2,-2), Vector2(2,2), Vector2(-2,2)])
@@ -251,13 +263,15 @@ func _spawn_bullet_points(impact_pos: Vector2) -> void:
 		if not SceneHelper.spawn_into_scene(get_tree(), sq):
 			return  # R3-STAB-02: Szenenwechsel-sicher
 		var target := impact_pos + Vector2.from_angle(randf() * TAU) * randf_range(40, 110)
-		var tw := create_tween()
+		var tw := sq.create_tween()
 		tw.tween_property(sq, "global_position", target, 0.28).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(sq, "modulate:a", 0.0, 0.28)
 		tw.tween_callback(sq.queue_free)
 
 
 func _spawn_pie_debris(blast_pos: Vector2, radius: float) -> void:
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	for i in 9:
 		var wedge := Polygon2D.new()
 		var pts := PackedVector2Array([Vector2.ZERO])
@@ -272,7 +286,7 @@ func _spawn_pie_debris(blast_pos: Vector2, radius: float) -> void:
 		if not SceneHelper.spawn_into_scene(get_tree(), wedge):
 			return  # R3-STAB-02: Szenenwechsel-sicher
 		var vel := Vector2.from_angle(randf() * TAU) * randf_range(60, radius * 0.75)
-		var tw := create_tween()
+		var tw := wedge.create_tween()
 		tw.tween_property(wedge, "global_position", blast_pos + vel, 0.65).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 		tw.parallel().tween_property(wedge, "rotation", wedge.rotation + randf_range(-TAU * 1.5, TAU * 1.5), 0.65)
 		tw.parallel().tween_property(wedge, "modulate:a", 0.0, 0.65)

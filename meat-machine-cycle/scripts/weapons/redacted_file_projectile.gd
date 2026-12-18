@@ -40,7 +40,7 @@ func _process(delta: float) -> void:
 
 
 func _on_area_entered(area: Area2D) -> void:
-	if not _hit and area is Hurtbox and area not in _overlaid_targets:
+	if not _hit and area is Hurtbox and not (area as Hurtbox).is_player and area not in _overlaid_targets:
 		var enemy := (area as Hurtbox).get_parent()
 		if is_instance_valid(enemy) and enemy is Node2D:
 			_overlaid_targets.append(area)
@@ -49,7 +49,7 @@ func _on_area_entered(area: Area2D) -> void:
 
 
 func _spawn_hit_overlay(enemy: Node2D) -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or (SettingsManager and SettingsManager.vfx_disabled()):
 		return
 	var vfx := _HIT_VFX.new()
 	vfx.setup(_DENIED_TEX, 50.0)

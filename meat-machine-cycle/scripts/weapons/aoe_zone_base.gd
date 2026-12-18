@@ -70,6 +70,8 @@ func _process(delta: float) -> void:
 
 
 func _apply_tick() -> void:
+	if not CoopManager.should_simulate():
+		return
 	var tick_dmg := dps * TICK_RATE
 	for area in get_overlapping_areas():
 		if not (area is Hurtbox):

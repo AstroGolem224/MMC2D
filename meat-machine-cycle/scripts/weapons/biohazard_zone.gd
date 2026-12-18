@@ -80,14 +80,16 @@ func _draw() -> void:
 
 
 func _apply_tick() -> void:
+	if not CoopManager.should_simulate():
+		return
 	for area in get_overlapping_areas():
-		if not (area is Hurtbox):
+		if not (area is Hurtbox) or (area as Hurtbox).is_player:
 			continue
 		var enemy := area.get_parent()
 		if not is_instance_valid(enemy):
 			continue
 		(area as Hurtbox).receive_hit(ZONE_DAMAGE, 0.0, Vector2.ZERO, self)
-		if _status_effect and enemy.has_method("apply_status"):
+		if _status_effect and is_instance_valid(enemy) and enemy.has_method("apply_status"):
 			enemy.apply_status(_status_effect, self)
 
 

@@ -21,6 +21,7 @@ const _BLEED_DATA    := preload("res://resources/status_effects/bleed_data.tres"
 const _SPRITE_TEX    := preload("res://assets/weapons/automatische_heftmaschine.png")
 
 var is_player_projectile: bool = true
+var owner_player: Node2D = null
 var _damage: float = 6.0
 var _armor_pierce: float = 0.0
 var _split_count: int = 0
@@ -34,10 +35,11 @@ var _retarget_timer: float = 0.0
 const RETARGET_INTERVAL: float = 0.35
 
 
-func setup(damage: float, armor_pierce: float = 0.0, split_count: int = 0) -> void:
+func setup(damage: float, armor_pierce: float = 0.0, split_count: int = 0, p_owner: Node2D = null) -> void:
 	_damage = damage
 	_armor_pierce = armor_pierce
 	_split_count = split_count
+	owner_player = p_owner
 
 
 func _ready() -> void:
@@ -84,6 +86,8 @@ func _process(delta: float) -> void:
 	if _lifetime <= 0.0:
 		_die()
 		return
+	if not CoopManager.should_simulate():
+		return
 	_clamp_to_leash()
 	_retarget_timer -= delta
 	if _retarget_timer <= 0.0:
@@ -97,9 +101,9 @@ func _process(delta: float) -> void:
 		_fire_cooldown = 1.0 / FIRE_RATE
 
 
-## Harte Positions-Klammer: Turret bleibt im 700-px-Radius des Spielers.
+## Harte Positions-Klammer: Turret bleibt im 700-px-Radius des Besitzers (Koop-sicher).
 func _clamp_to_leash() -> void:
-	var owner := PlayerQueryCache.get_player()
+	var owner: Node2D = owner_player if is_instance_valid(owner_player) else PlayerQueryCache.get_player()
 	if owner == null:
 		return
 	var from_owner := global_position - owner.global_position
@@ -124,6 +128,8 @@ func _update_target() -> void:
 
 
 func _fire() -> void:
+	if not CoopManager.should_simulate():
+		return
 	if not _target or not is_instance_valid(_target):
 		return
 	var scene_root := get_tree().current_scene
@@ -154,7 +160,7 @@ func _on_staple_hit(enemy: Node2D) -> void:
 
 
 func _trigger_stapled(enemy: Node2D) -> void:
-	if not is_instance_valid(enemy):
+	if not CoopManager.should_simulate() or not is_instance_valid(enemy):
 		return
 	if enemy.has_method("stun"):
 		enemy.stun(0.5)
@@ -173,7 +179,9 @@ func _trigger_stapled(enemy: Node2D) -> void:
 
 
 func _deal_aoe(radius: float, damage: float) -> void:
-	for enemy: Node2D in EnemyQueryCache.get_enemy_nodes_2d():
+	if not CoopManager.should_simulate():
+		return
+	for enemy: Node2D in EnemyQueryCache.get_enemy_nodes_2d().duplicate():
 		if not is_instance_valid(enemy):
 			continue
 		if global_position.distance_to(enemy.global_position) > radius:
@@ -187,14 +195,13 @@ func _deal_aoe(radius: float, damage: float) -> void:
 func _die() -> void:
 	_deal_aoe(DEATH_RADIUS, DEATH_DAMAGE)
 	_spawn_death_particles()
-	if EventBus:
+	if EventBus and CoopManager.should_simulate():
 		EventBus.minion_died.emit(global_position, &"tacker_turret")
 	queue_free()
 
 
 func _spawn_death_particles() -> void:
-	var scene_root := get_tree().current_scene
-	if not scene_root:
+	if SettingsManager and SettingsManager.vfx_disabled():
 		return
 	var p := CPUParticles2D.new()
 	p.emitting = true
@@ -207,8 +214,9 @@ func _spawn_death_particles() -> void:
 	p.initial_velocity_max = 220.0
 	p.gravity = Vector2(0.0, 400.0)
 	p.color = Color(0.85, 0.85, 0.95)
-	scene_root.add_child(p)
 	p.global_position = global_position
-	get_tree().create_timer(0.6).timeout.connect(func() -> void:
-		if is_instance_valid(p):
-			p.queue_free())
+	if not SceneHelper.spawn_into_scene(get_tree(), p):
+		return
+	var tw := p.create_tween()
+	tw.tween_interval(0.6)
+	tw.tween_callback(p.queue_free)

@@ -630,7 +630,36 @@
   - **25/25 local 2-process ENet Co-op integration smokes PASS** (2 skipped: live Supabase `run_signaling_smoke.sh` & `run_webrtc_smoke.sh`), including re-verified `progression_levelup` (live Level-5 weapon offer + recycle!), `multiarena`, `downstate`, `disconnect`, `player_hp`, `arena_overlay`, `arena_enemy`, `enet`.
   - `test_imp_regressions --verbose`: **379 passed, 0 failed**, 0 `SCRIPT ERROR`s, 0 real Node/Timer/RefCounted leaks
   - `tests/coop/run_tests.tscn`: **PASS 50 / FAIL 0**; full Python `pytest`: **100 passed, 0 failed** (0.80s)
+- **Commit:** `f8322f9`
+
+### Loop 24 — `IMP-024` Deep Audit of All 67 Weapon/Zone/Projectile Scripts: Permanent Slow Leaks, USB-Grenade Wall Freeze, Co-op Gates, Timer Spam Elimination & Tween Ownership (`2026-12-18 18:09 CET`)
+- **Category:** Gameplay / Weapons / Co-op / Performance / Stability (High)
+- **Discovery:**
+  1. **Permanent player & enemy slow leaks + multi-expire tween storm:**
+     - `corruption_puddle.gd`: Lacked `_exit_tree()` cleanup — if the boss freed the oldest puddle or died while the player stood inside, `stats.move_speed` stayed permanently reduced by 20% for the rest of the run. `_expire()` also never set `_expiring = true` or disabled `_process()`/`monitoring`, firing `_expire()` every frame during the 0.4s fade tween (~24 duplicate tweens) and permanently slowing late entrants.
+     - `mikrowelle_zone.gd`: Lacked `_exit_tree()` cleanup for `_slowed_enemies` when freed early.
+  2. **USB-Grenade wall-collision freeze leak (`usb_granate_projectile.gd`):**
+     - The `map_wall` `body_entered` handler set `_landed = true` BEFORE calling `_explode()`, which immediately returned early on `if _landed or not is_inside_tree(): return` — leaving wall-hit USB grenades permanently frozen in midair and never freeing them! `launch()` also lacked the 7th optional `is_crit: bool = false` parameter.
+  3. **Live `EnemyQueryCache` / `DecorationQueryCache` mutation during lethal AoE loops:**
+     - `aktenkoffer_weapon.gd`, `pager_bombe_projectile.gd`, `usb_granate_projectile.gd`, and `tacker_turret.gd` iterated live `EnemyQueryCache` arrays while dealing lethal damage; `co2_feuerloescher_weapon.gd`, `kaffeekanne_weapon.gd`, and `megaphon_weapon.gd` iterated live `DecorationQueryCache.get_decorations()` without `.duplicate()`.
+  4. **Missing Co-op authority/input/leash & player-Hurtbox guards across 13 weapon scripts:**
+     - `aoe_zone_base.gd`, `biohazard_zone.gd`, `corruption_puddle.gd`, `gas9_cloud.gd`, `gas9_projectile.gd`, `mikrowelle_zone.gd`, `pager_bombe_projectile.gd`, `usb_granate_projectile.gd`, `tacker_turret.gd`, `tacker_klammer.gd`, and `ping_projectile.gd` lacked `CoopManager.should_simulate()` gates; `biohazard_zone.gd`, `ping_projectile.gd`, `tacker_klammer.gd`, and `redacted_file_projectile.gd` lacked `is_player` Hurtbox guards.
+     - `aktenkoffer_weapon.gd` and `kettensaege_weapon.gd` triggered weapon special `_unhandled_input()` on remote Co-op players' weapons.
+     - `tacker_turret.gd` always leashed to `PlayerQueryCache.get_player()` (P1) instead of its owning Co-op player.
+     - `gas9_cloud.gd` used raw `$Spr1`/`$Spr2` instead of `get_node_or_null()`.
+  5. **Per-shot `SceneTreeTimer` spam, world VFX tween ownership leaks & `vfx_disabled()` gaps:**
+     - `co2_feuerloescher_weapon.gd`, `kaffeekanne_weapon.gd`, and `megaphon_weapon.gd` spawned **9 `SceneTreeTimer` objects per shot** (`aktenkoffer_weapon.gd` spawned 5 per swing; `pager_bombe_projectile.gd`, `usb_granate_projectile.gd`, and `tacker_turret.gd` spawned 1 each) instead of using node-bound Tweens.
+     - `powerpoint_weapon.gd` bound all 6 world-space VFX tweens to `self.create_tween()` instead of the spawned VFX/enemy nodes — leaking arena `Line2D`/`Polygon2D` nodes if the weapon was swapped or freed — and bypassed `SettingsManager.vfx_disabled()`.
+     - `grease_gun_projectile.gd` and `kabel_peitsche_projectile.gd` spawned duplicate hit VFX on piercing re-entry (`_hit_rids`) and ignored `vfx_disabled()`; `kabel_peitsche_projectile.gd` also called `get_node_or_null("Sprite")` every physics frame instead of caching it in `_ready()`.
+- **Implementation:**
+  - Updated all 19 weapon/zone/projectile scripts (`aktenkoffer_weapon.gd`, `aoe_zone_base.gd`, `automatische_heftmaschine_weapon.gd`, `biohazard_zone.gd`, `co2_feuerloescher_weapon.gd`, `corruption_puddle.gd`, `gas9_cloud.gd`, `gas9_projectile.gd`, `grease_gun_projectile.gd`, `kabel_peitsche_projectile.gd`, `kaffeekanne_weapon.gd`, `kettensaege_weapon.gd`, `megaphon_weapon.gd`, `mikrowelle_zone.gd`, `pager_bombe_projectile.gd`, `ping_projectile.gd`, `powerpoint_weapon.gd`, `redacted_file_projectile.gd`, `tacker_klammer.gd`, `tacker_turret.gd`, `usb_granate_projectile.gd` — 21 files).
+  - Added 21 behavioral & contract assertions in `_test_imp024_weapons_zones_projectiles_and_timers()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **400 passed, 0 failed**, 0 `SCRIPT ERROR`s, 0 real Node/Timer/RefCounted leaks
+  - `perf_stability_r5` (**179/0**), `projectile_vfx` (**73/0**), `weapon_data` (**4/0**), `weapons_softcap` (**6/0**), `features` (**101/0**)
+  - Full Python `pytest` (all 10 `.py` files): **100 passed, 0 failed** (0.79s)
 - **Commit:** *(pending commit)*
+
 
 
 

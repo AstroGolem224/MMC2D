@@ -34,7 +34,7 @@ func _try_spawn_turret() -> void:
 	var ap: float = weapon_data.armor_pierce if weapon_data else 0.0
 	var split: int = st.projectile_split if st else 0
 	var turret := _TURRET_SCENE.instantiate() as TackerTurret
-	turret.setup(base_dmg, ap, split)
+	turret.setup(base_dmg, ap, split, _owner_body)
 	var angle := randf() * TAU
 	turret.position = _owner_body.global_position + Vector2(cos(angle), sin(angle)) * 80.0
 	if not SceneHelper.spawn_into_scene(get_tree(), turret):

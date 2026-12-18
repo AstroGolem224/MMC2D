@@ -84,7 +84,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _on_area_entered(area: Area2D) -> void:
-	if _hit:
+	if _hit or not CoopManager.should_simulate():
 		return
 	if area is Hurtbox and not (area as Hurtbox).is_player:
 		var iid := area.get_instance_id()
@@ -96,7 +96,7 @@ func _on_area_entered(area: Area2D) -> void:
 		hurtbox.receive_hit(_damage, 30.0, dir, self, _is_crit)
 		if _status_effect and _status_chance > 0.0 and randf() <= _status_chance:
 			var enemy := hurtbox.get_parent()
-			if enemy and enemy.has_method("apply_status"):
+			if is_instance_valid(enemy) and enemy.has_method("apply_status"):
 				enemy.apply_status(_status_effect, self)
 		if _pierce_remaining <= 0:
 			_hit = true

@@ -47,9 +47,11 @@ func _draw() -> void:
 
 
 func _on_area_entered(area: Area2D) -> void:
-	if _hit:
+	if _hit or not CoopManager.should_simulate():
 		return
 	if area is Hurtbox:
+		if (area as Hurtbox).is_player:
+			return
 		if area in _hit_entities:
 			return
 		_hit_entities.append(area)

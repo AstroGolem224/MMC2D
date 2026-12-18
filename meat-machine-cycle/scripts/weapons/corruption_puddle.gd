@@ -20,6 +20,7 @@ var _lifetime: float = 0.0
 var _dot_timer: float = 0.0
 var _redraw_accum: float = 0.0
 var _pulse: float = 0.0
+var _expiring: bool = false
 var _slowed: Array[Node] = []
 var _sprite: Sprite2D = null
 var _base_scale: Vector2 = Vector2.ONE
@@ -53,7 +54,13 @@ func _ready() -> void:
 				_sprite.scale = _base_scale
 
 
+func _exit_tree() -> void:
+	_restore_all_slowed()
+
+
 func _process(delta: float) -> void:
+	if _expiring:
+		return
 	_lifetime += delta
 	if _lifetime >= LIFETIME:
 		_expire()
@@ -74,14 +81,18 @@ func _process(delta: float) -> void:
 
 
 func _apply_dot() -> void:
+	if not CoopManager.should_simulate():
+		return
 	var dmg := DOT_PER_SECOND * DOT_TICK
-	for body in _slowed:
+	for body in _slowed.duplicate():
 		if is_instance_valid(body) and body.has_method("take_damage"):
 			## is_dot=true — Tick erzeugt keine I-Frames/Hurt-State (vgl. kantine_pfuetze).
 			body.take_damage(dmg, self, true)
 
 
 func _on_body_entered(body: Node) -> void:
+	if _expiring or not CoopManager.should_simulate():
+		return
 	if not body.is_in_group("player") or _slowed.has(body):
 		return
 	_slowed.append(body)
@@ -103,11 +114,20 @@ func _modify_speed(body: Node, factor: float) -> void:
 		st.move_speed *= factor
 
 
-func _expire() -> void:
+func _restore_all_slowed() -> void:
 	for body in _slowed:
 		if is_instance_valid(body):
 			_modify_speed(body, 1.0 / (1.0 - SLOW_FRACTION))
 	_slowed.clear()
+
+
+func _expire() -> void:
+	if _expiring:
+		return
+	_expiring = true
+	set_process(false)
+	set_deferred("monitoring", false)
+	_restore_all_slowed()
 	if _sprite:
 		var tw := create_tween()
 		tw.tween_property(_sprite, "modulate:a", 0.0, 0.4)
