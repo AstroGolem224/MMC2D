@@ -12,12 +12,16 @@ const _PROJ        := preload("res://scenes/weapons/gas9_projectile.tscn")
 func _fire_impl(direction: Vector2) -> void:
 	var st = _owner_body.get("stats") if _owner_body else null
 	var dmg := weapon_data.damage
+	var is_crit := false
+	var pierce := 0
 	var size_scale := 1.0
 	if st:
 		var r := DamageCalculator.calculate(
 				weapon_data.damage, 1.0, WeaponBase.get_effective_damage_multiplier(st),
 				0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 		dmg = r["damage"]
+		is_crit = bool(r["is_crit"])
+		pierce = st.projectile_pierce
 		size_scale = st.projectile_size_scale
 	var eff_pellets := PELLET_COUNT + (maxi(1, st.projectile_count if st else 1) - 1)
 	for i in eff_pellets:
@@ -29,7 +33,7 @@ func _fire_impl(direction: Vector2) -> void:
 			continue
 		proj.global_position = global_position
 		if proj.has_method("launch"):
-			proj.launch(dir, dmg, weapon_data.projectile_speed, 0, st.projectile_split if st else 0, _PROJ)
+			proj.launch(dir, dmg, weapon_data.projectile_speed, pierce, st.projectile_split if st else 0, _PROJ, is_crit)
 			if proj is Projectile:
 				(proj as Projectile).armor_pierce = weapon_data.armor_pierce
 		if weapon_data.status_effect and proj.has_method("set_status"):

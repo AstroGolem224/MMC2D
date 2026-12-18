@@ -9,6 +9,8 @@ const _BOMB_TEX := preload("res://assets/weapons/sliced_projectiles/p2_matrix_a/
 const _VFX_SHEET := preload("res://assets/sfx/vfx_USB_and_pager.png")
 const _ADDITIVE_MAT := preload("res://assets/shaders/additive_canvas_mat.tres")
 
+@export var is_player_projectile: bool = true
+
 var _bomb_sprite: Sprite2D = null
 var _direction: Vector2 = Vector2.RIGHT
 var _speed: float = 180.0
@@ -19,6 +21,7 @@ var _landed: bool = false
 var _beep_timer: float = 0.0
 var _size_scale: float = 1.0
 var _aoe_scale: float = 1.0
+var _is_crit: bool = false
 
 
 func _ready() -> void:
@@ -61,12 +64,17 @@ func launch_pager(direction: Vector2, dmg: float, spd: float, range_px: float) -
 
 
 func launch(direction: Vector2, dmg: float, spd: float = -1.0,
-		_pierce: int = 0, _split: int = 0, _proj_scene: PackedScene = null) -> void:
+		_pierce: int = 0, _split: int = 0, _proj_scene: PackedScene = null, is_crit: bool = false) -> void:
 	_direction = direction.normalized()
 	_damage = dmg
+	_is_crit = is_crit
 	if spd > 0.0:
 		_speed = spd
 	rotation = _direction.angle()
+
+
+func set_crit(c: bool) -> void:
+	_is_crit = c
 
 
 func set_aoe_scale(sc: float) -> void:
@@ -95,7 +103,6 @@ func _process(delta: float) -> void:
 	var move := _direction * _speed * delta
 	global_position += move
 	_traveled += move.length()
-	queue_redraw()
 	if _traveled >= _range:
 		_land()
 
@@ -105,6 +112,7 @@ func _land() -> void:
 	_direction = Vector2.ZERO
 	if _bomb_sprite:
 		_bomb_sprite.visible = false
+	queue_redraw()
 
 
 func _explode() -> void:
@@ -149,7 +157,7 @@ func _explode() -> void:
 				break
 		if hurtbox:
 			var dir := (enemy.global_position - global_position).normalized()
-			hurtbox.receive_hit(_damage, 60.0, dir, self)
+			hurtbox.receive_hit(_damage, 60.0, dir, self, _is_crit)
 	# Spawn slow zone
 	var zone: PagerSlowZone = _SLOW_ZONE.instantiate()
 	zone.global_position = global_position

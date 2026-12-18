@@ -8,6 +8,7 @@ const _SLOWED_DATA := preload("res://resources/status_effects/slowed_status.tres
 
 ## Koop-Client-Replikat: rein visuell, keine Schadenslogik (Host ist autoritativ).
 ## Wird über init_props in wave_arena_main._rpc_spawn_effect VOR _ready gesetzt.
+var is_player_projectile: bool = true
 var visual_only: bool = false
 
 var _triggered: bool = false

@@ -6,6 +6,7 @@ const LIFETIME : float = 2.2
 const TICK_CD  : float = 0.45
 const WEAKEN   := preload("res://resources/status_effects/weakened_status.tres")
 
+var is_player_projectile: bool = true
 var _dmg      : float = 6.0
 var _elapsed  : float = 0.0
 var _tick     : float = 0.0

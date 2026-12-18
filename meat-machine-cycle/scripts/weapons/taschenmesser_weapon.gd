@@ -72,12 +72,14 @@ func _fire_impl(direction: Vector2) -> void:
 		if backstab:
 			base_crit = minf(1.0, base_crit + 0.50)
 		var effective_dmg := weapon_data.damage
+		var is_crit := false
 		if st:
 			var result := DamageCalculator.calculate(
 				weapon_data.damage, 1.0, WeaponBase.get_effective_damage_multiplier(st),
 				0.0, base_crit, st.crit_multiplier
 			)
 			effective_dmg = result["damage"]
+			is_crit = bool(result["is_crit"])
 		var dir := _owner_body.global_position.direction_to(e.global_position)
-		hurtbox.receive_hit(effective_dmg, KNOCKBACK, dir, self)
+		hurtbox.receive_hit(effective_dmg, KNOCKBACK, dir, self, is_crit)
 		_spawn_melee_impact(e.global_position, e)

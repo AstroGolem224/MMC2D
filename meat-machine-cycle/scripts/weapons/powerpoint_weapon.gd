@@ -33,14 +33,17 @@ func _fire_impl(direction: Vector2) -> void:
 	_current_slide = (_current_slide + 1) % SLIDE_COUNT
 
 
-func _calc_dmg(base: float, st) -> float:
+func _calc_hit(base: float, st) -> Dictionary:
 	if not st:
-		return base
-	var r := DamageCalculator.calculate(base, 1.0, WeaponBase.get_effective_damage_multiplier(st), 0.0, st.get_effective_crit_chance(), st.crit_multiplier)
-	return r["damage"]
+		return {"damage": base, "is_crit": false}
+	return DamageCalculator.calculate(base, 1.0, WeaponBase.get_effective_damage_multiplier(st), 0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 
 
-func _spawn_proj(dir: Vector2, dmg: float, pierce: int, size: float) -> Projectile:
+func _calc_dmg(base: float, st) -> float:
+	return float(_calc_hit(base, st)["damage"])
+
+
+func _spawn_proj(dir: Vector2, dmg: float, pierce: int, size: float, split: int = 0, is_crit: bool = false) -> Projectile:
 	## R5-PROJ-01: Pool-Pfad (acquire) statt instantiate() — wie weapon_base._fire_impl.
 	## Per-Schuss hit_enemy-Lambdas werden in Projectile._reset_for_reuse() getrennt.
 	var proj: Node2D = Projectile.acquire(_PROJ)
@@ -49,7 +52,7 @@ func _spawn_proj(dir: Vector2, dmg: float, pierce: int, size: float) -> Projecti
 		return null
 	proj.global_position = global_position
 	if proj.has_method("launch"):
-		proj.launch(dir, dmg, weapon_data.projectile_speed, pierce)
+		proj.launch(dir, dmg, weapon_data.projectile_speed, pierce, split, _PROJ, is_crit)
 	if proj.has_method("apply_size_scale"):
 		proj.apply_size_scale(size)
 	return proj as Projectile
@@ -59,7 +62,10 @@ func _spawn_proj(dir: Vector2, dmg: float, pierce: int, size: float) -> Projecti
 
 func _slide_einleitung(dir: Vector2, st, size: float) -> void:
 	SFX.play("shoot_pp_click", -2.0)
-	_spawn_proj(dir, _calc_dmg(8.0, st), 0, size)
+	var hit := _calc_hit(8.0, st)
+	var pierce: int = st.projectile_pierce if st else 0
+	var split: int = st.projectile_split if st else 0
+	_spawn_proj(dir, float(hit["damage"]), pierce, size, split, bool(hit["is_crit"]))
 	_spawn_flash_vfx(global_position, Color(1.2, 1.2, 1.2, 0.8), 5.0, 0.12)
 	ScreenShakeSystem.shake(0.06)
 
@@ -71,13 +77,17 @@ func _slide_ueberblick(dir: Vector2, st, size: float) -> void:
 
 
 func _burst_async(dir: Vector2, st, size: float) -> void:
-	var dmg := _calc_dmg(6.0, st)
+	var hit := _calc_hit(6.0, st)
+	var dmg := float(hit["damage"])
+	var is_crit := bool(hit["is_crit"])
+	var pierce: int = st.projectile_pierce if st else 0
+	var split: int = st.projectile_split if st else 0
 	for i in 3:
 		if not is_inside_tree():
 			return
 		SFX.play_varied("shoot_pp_burst", -3.0, 0.1)
 		var t := float(i) / 2.0 - 0.5
-		var proj := _spawn_proj(dir.rotated(deg_to_rad(BURST_SPREAD * t)), dmg, 0, size)
+		var proj := _spawn_proj(dir.rotated(deg_to_rad(BURST_SPREAD * t)), dmg, pierce, size, split, is_crit)
 		if proj:
 			proj.hit_enemy.connect(func(pos: Vector2) -> void:
 					if not is_instance_valid(self):
@@ -92,7 +102,10 @@ func _burst_async(dir: Vector2, st, size: float) -> void:
 
 func _slide_details(dir: Vector2, st, size: float) -> void:
 	SFX.play("shoot_pp_pierce", -1.0)
-	var proj := _spawn_proj(dir, _calc_dmg(15.0, st), 20, size)
+	var hit := _calc_hit(15.0, st)
+	var pierce: int = 20 + (st.projectile_pierce if st else 0)
+	var split: int = st.projectile_split if st else 0
+	var proj := _spawn_proj(dir, float(hit["damage"]), pierce, size, split, bool(hit["is_crit"]))
 	if proj:
 		proj.hit_enemy.connect(func(_pos: Vector2) -> void:
 			if ScreenShakeSystem:
@@ -125,7 +138,9 @@ func _slide_fazit(st) -> void:
 	SFX.play("shoot_pp_wumm", 2.0)
 	var nearest := _find_nearest_enemy()
 	var blast_pos := nearest.global_position if nearest and is_instance_valid(nearest) else global_position
-	var dmg := _calc_dmg(25.0, st)
+	var hit := _calc_hit(25.0, st)
+	var dmg := float(hit["damage"])
+	var is_crit := bool(hit["is_crit"])
 	var radius := AOE_RADIUS * ((st as CharacterStats).aoe_size_scale if st else 1.0)
 	for e in EnemyQueryCache.get_enemies():
 		if not is_instance_valid(e) or not e is Node2D:
@@ -134,7 +149,7 @@ func _slide_fazit(st) -> void:
 			continue
 		var hb := (e as Node2D).get_node_or_null("Hurtbox")
 		if hb is Hurtbox:
-			(hb as Hurtbox).receive_hit(dmg, 80.0, ((e as Node2D).global_position - blast_pos).normalized(), self)
+			(hb as Hurtbox).receive_hit(dmg, 80.0, ((e as Node2D).global_position - blast_pos).normalized(), self, is_crit)
 	# VFX
 	ScreenShakeSystem.shake(0.25)
 	_spawn_screen_flash(Color(1.0, 0.9, 0.3, 0.55), 0.2)

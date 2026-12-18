@@ -8,12 +8,18 @@ const _PELLET_TEX := preload("res://assets/weapons/sliced_projectiles/p2_matrix_
 
 const LILA := Color(0.72, 0.08, 1.0, 0.85)
 
+var is_player_projectile: bool = true
 var _direction : Vector2 = Vector2.RIGHT
 var _speed     : float   = 420.0
 var _damage    : float   = 15.0
 var _range     : float   = 180.0
 var _traveled  : float   = 0.0
 var _hit       : bool    = false
+var _is_crit   : bool    = false
+var _pierce_remaining: int = 0
+var _hit_rids  : Dictionary = {}
+var _status_effect: StatusEffectData = null
+var _status_chance: float = 0.0
 
 
 func _ready() -> void:
@@ -35,12 +41,20 @@ func _ready() -> void:
 
 
 func launch(direction: Vector2, dmg: float, spd: float = -1.0,
-		_pierce: int = 0, _split: int = 0, _proj: PackedScene = null) -> void:
+		pierce: int = 0, _split: int = 0, _proj: PackedScene = null, is_crit: bool = false) -> void:
 	_direction = direction.normalized()
 	_damage    = dmg
+	_pierce_remaining = maxi(0, pierce)
+	_is_crit   = is_crit
+	_hit_rids.clear()
 	if spd > 0.0:
 		_speed = spd
 	rotation = _direction.angle()
+
+
+func set_status(effect: StatusEffectData, chance: float) -> void:
+	_status_effect = effect
+	_status_chance = chance
 
 
 func apply_size_scale(sc: float) -> void:
@@ -65,7 +79,6 @@ func _physics_process(delta: float) -> void:
 	var move := _direction * _speed * delta
 	global_position += move
 	_traveled += move.length()
-	queue_redraw()
 	if _traveled >= _range:
 		_explode()
 
@@ -74,11 +87,22 @@ func _on_area_entered(area: Area2D) -> void:
 	if _hit:
 		return
 	if area is Hurtbox and not (area as Hurtbox).is_player:
-		_hit = true
+		var iid := area.get_instance_id()
+		if iid in _hit_rids:
+			return
+		_hit_rids[iid] = true
 		var hurtbox := area as Hurtbox
 		var dir := (hurtbox.global_position - global_position).normalized()
-		hurtbox.receive_hit(_damage, 30.0, dir, self)
-		_explode()
+		hurtbox.receive_hit(_damage, 30.0, dir, self, _is_crit)
+		if _status_effect and _status_chance > 0.0 and randf() <= _status_chance:
+			var enemy := hurtbox.get_parent()
+			if enemy and enemy.has_method("apply_status"):
+				enemy.apply_status(_status_effect, self)
+		if _pierce_remaining <= 0:
+			_hit = true
+			_explode()
+		else:
+			_pierce_remaining -= 1
 
 
 func _on_body_entered(body: Node2D) -> void:

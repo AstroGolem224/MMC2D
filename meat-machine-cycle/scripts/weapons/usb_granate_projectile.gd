@@ -149,7 +149,7 @@ func _explode() -> void:
 			if child is Hurtbox:
 				var hurtbox := child as Hurtbox
 				var dir := (enemy.global_position - global_position).normalized()
-				hurtbox.receive_hit(_damage, 40.0, dir, self)
+				hurtbox.receive_hit(_damage, 40.0, dir, self, _is_crit)
 				break
 		# CONFUSED applizieren
 		if enemy.has_method("apply_status"):

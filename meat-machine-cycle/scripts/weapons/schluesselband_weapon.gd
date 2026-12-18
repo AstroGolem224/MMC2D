@@ -164,8 +164,6 @@ func _deal_sky_drop_damage(target: Vector2) -> void:
 			var dir := target.direction_to((e as Node2D).global_position)
 			hurtbox.receive_hit(SKY_DROP_DMG, SKY_DROP_KNOCKBACK, dir, self)
 			_spawn_melee_impact((e as Node2D).global_position, e as Node2D)
-			if EventBus:
-				EventBus.damage_dealt.emit(SKY_DROP_DMG, (e as Node2D).global_position, false)
 
 
 

@@ -5,6 +5,7 @@ extends Area2D
 
 const TICK_RATE: float = 0.25
 
+var is_player_projectile: bool = true
 var dps: float = 0.0
 var duration: float = 4.0
 var radius: float = 80.0

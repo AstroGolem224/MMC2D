@@ -91,13 +91,16 @@ func _process(delta: float) -> void:
 	_sprite.modulate.a = lerpf(0.546, 0.7, _pulse)
 	_sprite.rotation += ROTATE_SPEED * delta
 
+	var atk_spd := maxf(0.1, _get_attack_speed())
+	var eff_tick := TICK_RATE / atk_spd
 	_tick_timer += delta
-	if _tick_timer >= TICK_RATE:
-		_tick_timer -= TICK_RATE
+	if _tick_timer >= eff_tick:
+		_tick_timer -= eff_tick
 		_apply_tick()
 
+	var eff_slide := SLIDE_INTERVAL / atk_spd
 	_slide_timer += delta
-	if _slide_timer >= SLIDE_INTERVAL:
+	if _slide_timer >= eff_slide:
 		_slide_timer = 0.0
 		_next_slide()
 
@@ -105,36 +108,40 @@ func _process(delta: float) -> void:
 func _apply_tick() -> void:
 	var st = _owner_body.get("stats") if _owner_body else null
 	var tick_dmg := TICK_DPS * TICK_RATE
+	var is_crit := false
 	if st:
 		var r := DamageCalculator.calculate(
 			TICK_DPS * TICK_RATE, 1.0, WeaponBase.get_effective_damage_multiplier(st),
 			0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 		tick_dmg = r["damage"]
+		is_crit = bool(r["is_crit"])
 	for area in _area.get_overlapping_areas():
 		if not (area is Hurtbox):
 			continue
 		var hb := area as Hurtbox
 		if hb.is_player:
 			continue
-		hb.receive_hit(tick_dmg, 0.0, Vector2.ZERO, self)
+		hb.receive_hit(tick_dmg, 0.0, Vector2.ZERO, self, is_crit)
 
 
 func _next_slide() -> void:
 	ScreenShakeSystem.shake(0.18)
 	var st = _owner_body.get("stats") if _owner_body else null
 	var burst_dmg := SLIDE_BURST_DMG
+	var is_crit := false
 	if st:
 		var r := DamageCalculator.calculate(
 			SLIDE_BURST_DMG, 1.0, WeaponBase.get_effective_damage_multiplier(st),
 			0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 		burst_dmg = r["damage"]
+		is_crit = bool(r["is_crit"])
 	for area in _area.get_overlapping_areas():
 		if not (area is Hurtbox):
 			continue
 		var hb := area as Hurtbox
 		if hb.is_player:
 			continue
-		hb.receive_hit(burst_dmg, 0.0, Vector2.ZERO, self)
+		hb.receive_hit(burst_dmg, 0.0, Vector2.ZERO, self, is_crit)
 		var enemy := hb.get_parent()
 		if enemy and enemy.has_method("apply_status"):
 			enemy.apply_status(_FROZEN)

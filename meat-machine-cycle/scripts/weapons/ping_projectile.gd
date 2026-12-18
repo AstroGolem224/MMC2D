@@ -27,6 +27,7 @@ func _reset_flight_state() -> void:
 	_hit_entities.clear()
 	_pulse_radius = 0.0
 	_origin = global_position
+	is_null_player = false
 
 
 func _process(delta: float) -> void:
@@ -62,11 +63,14 @@ func _on_area_entered(area: Area2D) -> void:
 				if StatusEffectData.StatusType.MARKED in active:
 					hit_dmg *= MARK_BONUS
 		var dir := (hurtbox.global_position - global_position).normalized()
-		hurtbox.receive_hit(hit_dmg, knockback_force, dir, self)
+		hurtbox.receive_hit(hit_dmg, knockback_force, dir, self, _is_crit)
 		if is_instance_valid(target_node) and target_node.has_method("apply_status"):
-			target_node.apply_status(_MARKED_DATA)
+			target_node.apply_status(_MARKED_DATA, self)
 		var _cat: int = int(target_node.get("enemy_category")) if is_instance_valid(target_node) and target_node.get("enemy_category") != null else -1
 		_spawn_impact(_cat)
+		hit_enemy.emit(global_position)
+		if split_count > 0 and randf() < SPLIT_TRIGGER_CHANCE:
+			_spawn_splits(hurtbox)
 		if pierce_remaining <= 0:
 			_hit = true
 			_despawn()  # PERF-204: Pool statt queue_free

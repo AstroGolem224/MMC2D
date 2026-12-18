@@ -39,7 +39,7 @@ func _on_condition_met(upgrade_id: StringName) -> void:
 		for child in enemy.get_children():
 			if child is Hurtbox and not (child as Hurtbox).is_player:
 				var dir: Vector2 = ((enemy as Node2D).global_position - source_pos).normalized()
-				(child as Hurtbox).receive_hit(AOE_DAMAGE, 0.0, dir, null)
+				(child as Hurtbox).receive_hit(AOE_DAMAGE, 0.0, dir, player_node)
 				break
 
 

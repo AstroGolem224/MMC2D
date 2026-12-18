@@ -13,14 +13,20 @@ const _PROJ        := preload("res://scenes/weapons/shuriken_projectile.tscn")
 func _fire_impl(direction: Vector2) -> void:
 	var st = _owner_body.get("stats") if _owner_body else null
 	var dmg := weapon_data.damage
+	var is_crit := false
 	var size_scale := 1.0
+	var pierce := PIERCE_COUNT
+	var split := 0
 	var eff_pellets := PELLET_COUNT
 	if st:
 		var r := DamageCalculator.calculate(
 				weapon_data.damage, 1.0, WeaponBase.get_effective_damage_multiplier(st),
 				0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 		dmg = r["damage"]
+		is_crit = bool(r["is_crit"])
 		size_scale = st.projectile_size_scale
+		pierce = PIERCE_COUNT + st.projectile_pierce
+		split = st.projectile_split
 		eff_pellets = PELLET_COUNT + (maxi(1, st.projectile_count) - 1)
 	for i in eff_pellets:
 		var t: float
@@ -40,7 +46,7 @@ func _fire_impl(direction: Vector2) -> void:
 			return  # R3-STAB-02: Szenenwechsel-sicher
 		proj.global_position = global_position
 		if proj.has_method("launch"):
-			proj.launch(dir, dmg, weapon_data.projectile_speed, PIERCE_COUNT)
+			proj.launch(dir, dmg, weapon_data.projectile_speed, pierce, split, _PROJ, is_crit)
 			(proj as Projectile).armor_pierce = weapon_data.armor_pierce
 		if weapon_data.status_effect and proj.has_method("set_status"):
 			proj.set_status(weapon_data.status_effect, weapon_data.status_chance)

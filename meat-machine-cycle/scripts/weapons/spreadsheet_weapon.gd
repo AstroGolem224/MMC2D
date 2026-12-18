@@ -320,12 +320,14 @@ func _tick_contact(delta: float) -> void:
 			if enemy_id in _contact_timers:
 				continue
 			var dmg := weapon_data.damage if weapon_data else _DEFAULT_DAMAGE
+			var is_crit := false
 			if st is CharacterStats:
 				var result := DamageCalculator.calculate(
 					dmg, 1.0, WeaponBase.get_effective_damage_multiplier(st),
 					0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 				dmg = result["damage"]
-			(area as Hurtbox).receive_hit(dmg, _CONTACT_KNOCKBACK, (enemy.global_position - global_position).normalized(), self)
+				is_crit = bool(result["is_crit"])
+			(area as Hurtbox).receive_hit(dmg, _CONTACT_KNOCKBACK, (enemy.global_position - global_position).normalized(), self, is_crit)
 			_contact_timers[enemy_id] = CONTACT_COOLDOWN
 			if enemy is Node2D:
 				_spawn_roi_burst((enemy as Node2D).global_position)
@@ -349,12 +351,14 @@ func _tick_contact(delta: float) -> void:
 		if not (hurtbox and hurtbox.has_method("receive_hit")):
 			continue
 		var dmg := weapon_data.damage if weapon_data else _DEFAULT_DAMAGE
+		var is_crit := false
 		if st is CharacterStats:
 			var result := DamageCalculator.calculate(
 				dmg, 1.0, WeaponBase.get_effective_damage_multiplier(st),
 				0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 			dmg = result["damage"]
-		hurtbox.receive_hit(dmg, _CONTACT_KNOCKBACK, (deco.global_position - hit_hb.global_position).normalized(), self)
+			is_crit = bool(result["is_crit"])
+		hurtbox.receive_hit(dmg, _CONTACT_KNOCKBACK, (deco.global_position - hit_hb.global_position).normalized(), self, is_crit)
 		_contact_timers[deco_id] = CONTACT_COOLDOWN
 		_spawn_roi_burst(deco.global_position)
 
@@ -418,30 +422,34 @@ func _f_delete_row() -> void:
 		_delete_row_used = true
 		_flash_screen()
 		var dmg := _DELETE_ROW_DAMAGE
+		var is_crit := false
 		var st = _owner_body.get("stats") if _owner_body else null
 		if st is CharacterStats:
 			var result := DamageCalculator.calculate(
 				dmg, 1.0, WeaponBase.get_effective_damage_multiplier(st),
 				0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 			dmg = result["damage"]
-		(hb as Hurtbox).receive_hit(dmg, 0.0, Vector2.ZERO, self)
+			is_crit = bool(result["is_crit"])
+		(hb as Hurtbox).receive_hit(dmg, 0.0, Vector2.ZERO, self, is_crit)
 
 
 func _f_circular_ref() -> void:
 	var dmg := _DEFAULT_DAMAGE
+	var is_crit := false
 	var st = _owner_body.get("stats") if _owner_body else null
 	if st is CharacterStats:
 		var result := DamageCalculator.calculate(dmg, 1.0, WeaponBase.get_effective_damage_multiplier(st), 0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 		dmg = result["damage"]
+		is_crit = bool(result["is_crit"])
 	for i in _CIRC_REF_COUNT:
 		var dir := Vector2.from_angle(deg_to_rad(i * _CIRC_REF_ANGLE_STEP))
-		var proj := _PROJ_SCENE.instantiate() as Node2D
+		var proj: Node2D = Projectile.acquire(_PROJ_SCENE)
 		# R3-STAB-02: Szenenwechsel-sicher (Loop → continue).
 		if not SceneHelper.spawn_into_scene(get_tree(), proj):
 			continue
 		proj.global_position = global_position
 		if proj.has_method("launch"):
-			proj.launch(dir, dmg, _CIRC_REF_SPEED, 0, 0, _PROJ_SCENE)
+			proj.launch(dir, dmg, _CIRC_REF_SPEED, 0, 0, _PROJ_SCENE, is_crit)
 
 
 func _f_ref() -> void:

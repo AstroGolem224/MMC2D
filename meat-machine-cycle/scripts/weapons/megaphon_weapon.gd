@@ -31,17 +31,19 @@ func _fire_impl(direction: Vector2) -> void:
 		var hurtbox: Node = e.get_node_or_null("Hurtbox")
 		if hurtbox and hurtbox.has_method("receive_hit"):
 			var effective_dmg := weapon_data.damage
+			var is_crit := false
 			if st:
 				var result := DamageCalculator.calculate(
 					weapon_data.damage, 1.0, WeaponBase.get_effective_damage_multiplier(st),
 					0.0, st.get_effective_crit_chance(), st.crit_multiplier
 				)
 				effective_dmg = result["damage"]
+				is_crit = bool(result["is_crit"])
 			var dir := _owner_body.global_position.direction_to(e.global_position)
-			hurtbox.receive_hit(effective_dmg, KNOCKBACK, dir, self)
+			hurtbox.receive_hit(effective_dmg, KNOCKBACK, dir, self, is_crit)
 		if e.has_method("apply_status"):
-			e.apply_status(_SLOWED_DATA)
-			e.apply_status(_WEAKENED_DATA)
+			e.apply_status(_SLOWED_DATA, self)
+			e.apply_status(_WEAKENED_DATA, self)
 	var dir_norm := direction.normalized()
 	var range_sq := eff_range * eff_range
 	for deco: Node2D in DecorationQueryCache.get_decorations():
@@ -55,13 +57,15 @@ func _fire_impl(direction: Vector2) -> void:
 		var hurtbox: Node = deco.get_node_or_null("Hurtbox")
 		if hurtbox and hurtbox.has_method("receive_hit"):
 			var effective_dmg := weapon_data.damage
+			var is_crit := false
 			if st:
 				var result := DamageCalculator.calculate(
 					weapon_data.damage, 1.0, WeaponBase.get_effective_damage_multiplier(st),
 					0.0, st.get_effective_crit_chance(), st.crit_multiplier
 				)
 				effective_dmg = result["damage"]
-			hurtbox.receive_hit(effective_dmg, KNOCKBACK, dir_norm, self)
+				is_crit = bool(result["is_crit"])
+			hurtbox.receive_hit(effective_dmg, KNOCKBACK, dir_norm, self, is_crit)
 	_draw_cone_vfx(direction, eff_range)
 
 

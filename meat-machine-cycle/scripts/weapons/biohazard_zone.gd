@@ -7,6 +7,7 @@ const LIFETIME: float = 2.0
 const TICK_INTERVAL: float = 0.5
 const ZONE_DAMAGE: float = 2.0
 
+var is_player_projectile: bool = true
 var _elapsed: float = 0.0
 var _tick_timer: float = 0.0
 var _redraw_accum: float = 0.0

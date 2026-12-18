@@ -9,6 +9,7 @@ const _PROJ := preload("res://scenes/weapons/pager_bombe_projectile.tscn")
 func _fire_impl(direction: Vector2) -> void:
 	var st = _owner_body.get("stats") if _owner_body else null
 	var dmg := weapon_data.damage
+	var is_crit := false
 	var size_scale := 1.0
 	var aoe_scale := 1.0
 	var count := 1
@@ -17,6 +18,7 @@ func _fire_impl(direction: Vector2) -> void:
 				weapon_data.damage, 1.0, WeaponBase.get_effective_damage_multiplier(st),
 				0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 		dmg = r["damage"]
+		is_crit = bool(r["is_crit"])
 		size_scale = st.projectile_size_scale
 		aoe_scale = st.aoe_size_scale
 		count = st.projectile_count
@@ -37,6 +39,8 @@ func _fire_impl(direction: Vector2) -> void:
 			proj.launch_pager(dir, dmg, weapon_data.projectile_speed, weapon_data.range_distance)
 		elif proj.has_method("launch"):
 			proj.launch(dir, dmg, weapon_data.projectile_speed)
+		if proj.has_method("set_crit"):
+			proj.set_crit(is_crit)
 		if proj.has_method("apply_size_scale"):
 			proj.apply_size_scale(size_scale)
 		if proj.has_method("set_aoe_scale"):

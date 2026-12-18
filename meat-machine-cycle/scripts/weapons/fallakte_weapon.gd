@@ -205,13 +205,15 @@ func _tick_contact(delta: float) -> void:
 			if enemy_id in _contact_timers:
 				continue
 			var dmg := weapon_data.damage if weapon_data else 10.0
+			var is_crit := false
 			if st is CharacterStats:
 				var result := DamageCalculator.calculate(
 					dmg, 1.0, WeaponBase.get_effective_damage_multiplier(st),
 					0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 				dmg = result["damage"]
+				is_crit = bool(result["is_crit"])
 			(area as Hurtbox).receive_hit(dmg, 10.0,
-				(enemy.global_position - global_position).normalized(), self)
+				(enemy.global_position - global_position).normalized(), self, is_crit)
 			_contact_timers[enemy_id] = CONTACT_COOLDOWN
 
 	var radius_sq := _COLLISION_RADIUS * _COLLISION_RADIUS
@@ -233,12 +235,14 @@ func _tick_contact(delta: float) -> void:
 		if not (hurtbox and hurtbox.has_method("receive_hit")):
 			continue
 		var dmg := weapon_data.damage if weapon_data else 10.0
+		var is_crit := false
 		if st is CharacterStats:
 			var result := DamageCalculator.calculate(
 				dmg, 1.0, WeaponBase.get_effective_damage_multiplier(st),
 				0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 			dmg = result["damage"]
-		hurtbox.receive_hit(dmg, 10.0, (deco.global_position - hit_hb.global_position).normalized(), self)
+			is_crit = bool(result["is_crit"])
+		hurtbox.receive_hit(dmg, 10.0, (deco.global_position - hit_hb.global_position).normalized(), self, is_crit)
 		_contact_timers[deco_id] = CONTACT_COOLDOWN
 
 

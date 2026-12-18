@@ -51,12 +51,16 @@ func _fire_impl(direction: Vector2) -> void:
 		return
 	var st = _owner_body.get("stats")
 	var effective_dmg := weapon_data.damage
+	var is_crit := false
+	var size_scale := 1.0
 	if st:
 		var result := DamageCalculator.calculate(
 			weapon_data.damage, 1.0, WeaponBase.get_effective_damage_multiplier(st),
 			0.0, st.get_effective_crit_chance(), st.crit_multiplier
 		)
 		effective_dmg = result["damage"]
+		is_crit = bool(result["is_crit"])
+		size_scale = st.projectile_size_scale
 	var count: int = 1
 	var pierce: int = 0
 	var split: int = 0
@@ -71,7 +75,7 @@ func _fire_impl(direction: Vector2) -> void:
 			var side := 1 if (i % 2 == 1) else -1
 			spread_angle = side * ((i + 1) >> 1) * deg_to_rad(12.0)
 		var dir := direction.rotated(spread_angle)
-		var proj: Node2D = weapon_data.projectile_scene.instantiate()
+		var proj: Node2D = Projectile.acquire(weapon_data.projectile_scene)
 		if not SceneHelper.spawn_into_scene(get_tree(), proj):
 			return  # R3-STAB-02: Szenenwechsel-sicher
 		proj.global_position = global_position
@@ -81,7 +85,9 @@ func _fire_impl(direction: Vector2) -> void:
 			if "is_null_player" in proj:
 				proj.set("is_null_player", true)
 		if proj.has_method("launch"):
-			proj.launch(dir, effective_dmg, weapon_data.projectile_speed, pierce, split, weapon_data.projectile_scene)
+			proj.launch(dir, effective_dmg, weapon_data.projectile_speed, pierce, split, weapon_data.projectile_scene, is_crit)
+		if proj.has_method("apply_size_scale"):
+			proj.apply_size_scale(size_scale)
 		# Status MARKED automatisch setzen (status_effect in weapon_data)
 		if proj.has_method("set_status"):
 			proj.set_status(_MARKED_DATA, 1.0)

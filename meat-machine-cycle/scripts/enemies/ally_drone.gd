@@ -162,7 +162,7 @@ func _try_shoot() -> void:
 	var scene_root := get_tree().current_scene
 	if not scene_root:
 		return
-	var proj := _PROJ_SCENE.instantiate()
+	var proj: Node2D = Projectile.acquire(_PROJ_SCENE)
 	scene_root.add_child(proj)
 	proj.global_position = global_position
 	var dir := global_position.direction_to(_target.global_position)

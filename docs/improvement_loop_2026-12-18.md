@@ -174,9 +174,23 @@
 - **Verification:**
   - `tests/improvement_loop/test_imp_regressions.tscn`: **78 passed, 0 failed** (0 SCRIPT ERRORs)
   - `tests/upgrades/run_tests.tscn` (**4/0**), `tests/passives/run_tests.tscn` (**10/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/cloud_bosses` (**45/0**), `tests/wayfinding` (**87/0**)
+- **Commit:** `f7d1815`
 
-
-
-
-
-
+### Loop 7 — `IMP-007` Player Damage Attribution, `UniqueRootkit` Recursion Guard, `Gas9` Status/Pierce & Crit/Stats/Pooling Forwarding Across 17 Weapons (`2026-12-18 14:32 CET`)
+- **Category:** Gameplay / Combat / Performance / Telemetry / Stability (High)
+- **Discovery:**
+  1. **Unattributed player damage sources (`enemy_base.gd:_is_player_damage_source`):** `AOEZoneBase` (Mikrowelle, AcidPool, BurningGround, FrozenGround, PagerSlowZone), `BiohazardZone`, `Gas9Projectile`, `Gas9Cloud`, `PagerBombeProjectile`, `ChainLightningRunner`, `JurgenTrap`, `AllyDrone`, `AktenDaemonAlly`, and 4 unique upgrades (`UniqueKaffeefassExzess`, `UniqueNeuralInterface`, `UniqueRootkit`, `UniqueSystemMalfunction` passing `null`) returned `false` from `_is_player_damage_source()`, silently skipping `EventBus.player_enemy_damage_context` (breaking `Glitch404Effect`/`YoloProtocolEffect`) and `EventBus.damage_dealt` (under-reporting `RunManager.total_damage_dealt` & Telemetry).
+  2. **`UniqueRootkit` infinite splash recursion (`unique_rootkit.gd:25-47`):** Listening on `EventBus.enemy_damaged` without a re-entrancy guard caused two adjacent `enemy_marked` enemies to bounce 50% splash damage back and forth recursively until death or stack overflow.
+  3. **`Gas9Projectile` dead status/pierce & wasted redraws (`gas9_projectile.gd`):** Lacked `set_status()` (so `gas9_data.tres`'s 35% `WEAKENED` never applied on direct hits), ignored `pierce` and `is_crit`, and called `queue_redraw()` every `_physics_process` despite having no `_draw()`.
+  4. **Dropped `is_crit`, `pierce`, `split`, `attack_speed`, `aoe_size_scale` & unpooled projectiles across weapons:** 17 weapons (`buro_tacker`, `locher_shotgun`, `papier_shuriken`, `powerpoint`, `ping`/`ping_projectile`, `gas9`, `usb_granate_projectile`, `pager_bombe`/`pager_bombe_projectile`, `aktenkoffer`, `presentation`, `wischmopp`, `kaffeekanne`, `co2_feuerloescher`, `megaphon`, `locher`, `kettensaege`, `taschenmesser` [including Backstab +50% Crit!], `fallakte`, `spreadsheet`) dropped `is_crit` when calling `launch()` or `receive_hit()` (losing golden crit numbers & crit telemetry). Additionally, `AktenkofferWeapon` ranged mode & `PresentationWeapon` ignored attack speed upgrades, `Co2FeuerloscherWeapon` ignored `aoe_size_scale`, `PingWeapon`/`AktenkofferWeapon`/`SpreadsheetWeapon._f_circular_ref`/`AllyDrone` bypassed `Projectile.acquire()` pooling (`PingProjectile` also retained stale `is_null_player` on reuse & skipped splits), and `SchluesselBandWeapon._deal_sky_drop_damage` emitted `EventBus.damage_dealt` twice per enemy.
+- **Implementation:**
+  - `enemy_base.gd`: Extended `_is_player_damage_source()` to recognize `"ally"` group and `_owner_player` pointing to a player.
+  - `aoe_zone_base.gd`, `biohazard_zone.gd`, `gas9_cloud.gd`, `chain_lightning_runner.gd`, `jurgen_trap.gd`, `gas9_projectile.gd`, `pager_bombe_projectile.gd`: Added `is_player_projectile: bool = true`.
+  - `unique_kaffeefass_exzess.gd`, `unique_neural_interface.gd`, `unique_system_malfunction.gd`, `unique_rootkit.gd`: Passed `player_node` as damage source; added `_splashing` re-entrancy guard in `UniqueRootkit._on_enemy_damaged()`.
+  - `gas9_projectile.gd` & `gas9_weapon.gd`: Implemented `set_status()`, `pierce` + `_hit_rids` deduplication, `_is_crit` forwarding, and removed no-op per-frame `queue_redraw()`.
+  - `buro_tacker_weapon.gd`, `locher_shotgun_weapon.gd`, `papier_shuriken_weapon.gd`, `powerpoint_weapon.gd`, `ping_weapon.gd`, `ping_projectile.gd`, `usb_granate_projectile.gd`, `pager_bombe_weapon.gd`, `pager_bombe_projectile.gd`, `aktenkoffer_weapon.gd`, `presentation_weapon.gd`, `wischmopp_weapon.gd`, `kaffeekanne_weapon.gd`, `co2_feuerloescher_weapon.gd`, `megaphon_weapon.gd`, `locher_weapon.gd`, `kettensaege_weapon.gd`, `taschenmesser_weapon.gd`, `fallakte_weapon.gd`, `spreadsheet_weapon.gd`, `schluesselband_weapon.gd`, `ally_drone.gd`: Forwarded `is_crit`, `pierce`, `split`, `attack_speed`, `aoe_size_scale`, switched remaining `Projectile` spawns to `Projectile.acquire()`, reset `PingProjectile.is_null_player` on reuse, removed airborne `queue_redraw()` in `PagerBombeProjectile`, and removed duplicate `damage_dealt` emit in `SchluesselBandWeapon`.
+  - Added 23 behavioral assertions in `tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `tests/improvement_loop/test_imp_regressions.tscn`: **101 passed, 0 failed** (3/3 deterministic runs, 0 SCRIPT ERRORs, 0 non-audio leaks)
+  - `tests/upgrades` (**4/0**), `tests/passives` (**10/0**), `tests/features` (**101/0**), `tests/weapon_data` (**4/0**), `tests/weapons_softcap` (**6/0**), `tests/spreadsheet_weapon` (**20/0**), `tests/projectile_vfx` (**73/0**), `tests/perf_stability_r5` (**179/0**), `tests/ui/test_shop_char_biome_and_fixes` (**PASS**), `tests/design_review` (**1035/0**)
+- **Commit:** *(pending commit)*

@@ -43,7 +43,8 @@ func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
 		for child in other.get_children():
 			if child is Hurtbox and not (child as Hurtbox).is_player:
 				var dir: Vector2 = ((other as Node2D).global_position - source_pos).normalized()
-				(child as Hurtbox).receive_hit(explosion_damage, 0.0, dir, null)
+				var src: Node = player_node if is_instance_valid(player_node) else null
+				(child as Hurtbox).receive_hit(explosion_damage, 0.0, dir, src)
 				break
 
 

@@ -74,7 +74,7 @@ func _process(delta: float) -> void:
 			if nearest and is_instance_valid(nearest):
 				if _owner_body.global_position.distance_squared_to(nearest.global_position) <= RANGED_RANGE * RANGED_RANGE:
 					_fire_ranged()
-					_ranged_cd = RANGED_COOLDOWN
+					_ranged_cd = RANGED_COOLDOWN / maxf(0.1, _get_attack_speed())
 
 
 func _fire_impl(direction: Vector2) -> void:
@@ -88,10 +88,12 @@ func _do_melee_swing(direction: Vector2) -> void:
 	var bonus := BONUS_DMG_MULT if _bonus_dmg_timer > 0.0 else 1.0
 	var base_dmg := MELEE_DMG * bonus
 	var dmg := base_dmg
+	var is_crit := false
 	if st:
 		var r := DamageCalculator.calculate(base_dmg, 1.0,
 				WeaponBase.get_effective_damage_multiplier(st), 0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 		dmg = r["damage"]
+		is_crit = bool(r["is_crit"])
 	var origin := _owner_body.global_position
 	var range_sq := _current_melee_range * _current_melee_range
 	const COS_ARC_HALF := 0.5  # cos(PI / 3.0) == 0.5 (exact)
@@ -111,7 +113,7 @@ func _do_melee_swing(direction: Vector2) -> void:
 				continue
 		var hb: Hurtbox = (e as EnemyBase).hurtbox if e is EnemyBase else (e as Node2D).get_node_or_null("Hurtbox") as Hurtbox
 		if hb != null:
-			hb.receive_hit(dmg, MELEE_KNOCKBACK, to_enemy, self)
+			hb.receive_hit(dmg, MELEE_KNOCKBACK, to_enemy, self, is_crit)
 			_spawn_melee_impact((e as Node2D).global_position, e as Node2D)
 	_play_swing_anim(direction, _current_melee_range)
 
@@ -197,20 +199,32 @@ func _fire_ranged() -> void:
 	var bonus := BONUS_DMG_MULT if _bonus_dmg_timer > 0.0 else 1.0
 	var base_dmg := RANGED_DMG * bonus
 	var dmg := base_dmg
+	var is_crit := false
+	var pierce := 0
+	var split := 0
+	var size_scale := 1.0
+	var eff_count := RANGED_COUNT
 	if st:
 		var r := DamageCalculator.calculate(base_dmg, 1.0,
 				WeaponBase.get_effective_damage_multiplier(st), 0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 		dmg = r["damage"]
-	for i in RANGED_COUNT:
-		var t := float(i) / float(RANGED_COUNT - 1) - 0.5
+		is_crit = bool(r["is_crit"])
+		pierce = st.projectile_pierce
+		split = st.projectile_split
+		size_scale = st.projectile_size_scale
+		eff_count = RANGED_COUNT + (maxi(1, st.projectile_count) - 1)
+	for i in eff_count:
+		var t := 0.0 if eff_count == 1 else float(i) / float(eff_count - 1) - 0.5
 		var angle := deg_to_rad(RANGED_SPREAD * t)
 		var dir := aim.rotated(angle)
-		var proj: Node2D = _SHURIKEN.instantiate()
+		var proj: Node2D = Projectile.acquire(_SHURIKEN)
 		if not SceneHelper.spawn_into_scene(get_tree(), proj):
 			return  # R3-STAB-02: Szenenwechsel-sicher
 		proj.global_position = global_position
 		if proj.has_method("launch"):
-			proj.launch(dir, dmg, RANGED_SPEED)
+			proj.launch(dir, dmg, RANGED_SPEED, pierce, split, _SHURIKEN, is_crit)
+		if proj.has_method("apply_size_scale"):
+			proj.apply_size_scale(size_scale)
 	if EventBus:
 		EventBus.weapon_fired.emit(self, aim)
 	_draw_ranged_vfx(aim)

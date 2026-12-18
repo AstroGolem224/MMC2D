@@ -34,6 +34,7 @@ func _ready() -> void:
 	await _test_imp004_wrap_shift_overlays_slip_and_void_chasm()
 	await _test_imp005_safe_boss_spawns_and_teleports()
 	await _test_imp006_combat_upgrades_stealth_silence_and_bosses()
+	await _test_imp007_weapons_attribution_crit_pierce_and_rootkit()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -399,6 +400,162 @@ func _test_imp006_combat_upgrades_stealth_silence_and_bosses() -> void:
 	d_dst.queue_free()
 	p.queue_free()
 	await get_tree().process_frame
+
+
+func _test_imp007_weapons_attribution_crit_pierce_and_rootkit() -> void:
+	var drone_scene := load("res://scenes/enemies/01_office/office_drone.tscn") as PackedScene
+	_assert(drone_scene != null, "IMP-007: office_drone.tscn loads")
+	if not drone_scene:
+		return
+
+	var p := _DummyPlayer.new()
+	p.add_to_group("player")
+	p.global_position = Vector2(200.0, 200.0)
+	add_child(p)
+
+	var drone := drone_scene.instantiate() as EnemyBase
+	drone.global_position = Vector2(230.0, 200.0)
+	add_child(drone)
+	await get_tree().process_frame
+	drone.health_component.set_max_hp(500.0, true)
+
+	# 1. _is_player_damage_source recognizes all player zones, custom projectiles, traps, runners, allies
+	var aoe := AOEZoneBase.new()
+	var bio := BiohazardZone.new()
+	var g9p := Gas9Projectile.new()
+	var g9c := Gas9Cloud.new()
+	var pb := PagerBombeProjectile.new()
+	var clr := ChainLightningRunner.new()
+	var jt := JurgenTrap.new()
+	var ally := AllyDrone.new()
+	ally.setup(p, 10.0, 1)
+	var daemon := AktenDaemonAlly.new()
+	daemon.setup(p, 10.0, 1)
+	_assert(drone._is_player_damage_source(aoe), "IMP-007: AOEZoneBase attributed to player")
+	_assert(drone._is_player_damage_source(bio), "IMP-007: BiohazardZone attributed to player")
+	_assert(drone._is_player_damage_source(g9p), "IMP-007: Gas9Projectile attributed to player")
+	_assert(drone._is_player_damage_source(g9c), "IMP-007: Gas9Cloud attributed to player")
+	_assert(drone._is_player_damage_source(pb), "IMP-007: PagerBombeProjectile attributed to player")
+	_assert(drone._is_player_damage_source(clr), "IMP-007: ChainLightningRunner attributed to player")
+	_assert(drone._is_player_damage_source(jt), "IMP-007: JurgenTrap attributed to player")
+	_assert(drone._is_player_damage_source(ally), "IMP-007: AllyDrone attributed to player")
+	_assert(drone._is_player_damage_source(daemon), "IMP-007: AktenDaemonAlly attributed to player")
+	aoe.free(); bio.free(); g9p.free(); g9c.free(); pb.free(); clr.free(); jt.free(); ally.free(); daemon.free()
+
+	# 2. Gas9Projectile applies status_effect, forwards is_crit, respects pierce, emits damage_dealt
+	var dmg_events: Array = []
+	var on_dmg := func(amount: float, _pos: Vector2, is_crit: bool) -> void:
+		dmg_events.append({"amount": amount, "is_crit": is_crit})
+	EventBus.damage_dealt.connect(on_dmg)
+
+	var g9_scene := load("res://scenes/weapons/gas9_projectile.tscn") as PackedScene
+	var g9 := g9_scene.instantiate() as Gas9Projectile
+	add_child(g9)
+	var weak := load("res://resources/status_effects/weakened_status.tres") as StatusEffectData
+	g9.set_status(weak, 1.0)
+	g9.launch(Vector2.RIGHT, 20.0, 420.0, 1, 0, null, true)
+	g9._on_area_entered(drone.hurtbox)
+	_assert(drone.last_hit_was_crit == true, "IMP-007: Gas9Projectile forwards is_crit=true")
+	_assert(drone._status_component != null and drone._status_component._active.has(StatusEffectData.StatusType.WEAKENED),
+		"IMP-007: Gas9Projectile applies WEAKENED via set_status()")
+	_assert(not g9._hit and g9._pierce_remaining == 0, "IMP-007: Gas9Projectile with pierce=1 survives first enemy hit")
+	_assert(dmg_events.size() == 1 and dmg_events[0]["is_crit"] == true,
+		"IMP-007: Gas9Projectile emits EventBus.damage_dealt with is_crit=true")
+	g9.queue_free()
+
+	# 3. UniqueRootkit with two enemy_marked enemies splashes once without infinite recursion
+	var d2 := drone_scene.instantiate() as EnemyBase
+	d2.global_position = Vector2(260.0, 200.0)
+	add_child(d2)
+	await get_tree().process_frame
+	d2.health_component.set_max_hp(500.0, true)
+	drone.add_to_group("enemy_marked")
+	d2.add_to_group("enemy_marked")
+	EnemyQueryCache.invalidate()
+
+	var rootkit := UniqueRootkit.new()
+	rootkit.player_node = p
+	rootkit._on_effect_applied()
+	dmg_events.clear()
+	var hp1_before := drone.health_component.current_hp
+	var hp2_before := d2.health_component.current_hp
+	drone.hurtbox.receive_hit(20.0, 0.0, Vector2.RIGHT, p, false)
+	var lost1 := hp1_before - drone.health_component.current_hp
+	var lost2 := hp2_before - d2.health_component.current_hp
+	var expected_primary := 20.0 * drone.incoming_damage_multiplier
+	var expected_splash := expected_primary * UniqueRootkit.SPLASH_FACTOR * d2.incoming_damage_multiplier
+	_assert(is_equal_approx(lost1, expected_primary), "IMP-007: UniqueRootkit does not bounce splash back onto primary marked enemy (lost %.2f, exp %.2f)" % [lost1, expected_primary])
+	_assert(is_equal_approx(lost2, expected_splash), "IMP-007: UniqueRootkit splashes 50%% damage once onto adjacent marked enemy (lost %.2f, exp %.2f)" % [lost2, expected_splash])
+	_assert(dmg_events.size() == 2, "IMP-007: UniqueRootkit splash attributes damage to player (events=%d)" % dmg_events.size())
+	rootkit.cleanup()
+	drone.remove_from_group("enemy_marked")
+	d2.remove_from_group("enemy_marked")
+
+	# 4. Taschenmesser backstab crit forwards is_crit=true (crit_chance=5.0 -> 100% even after soft cap)
+	p.stats.crit_chance = 5.0
+	p.stats.crit_multiplier = 2.0
+	drone.velocity = Vector2(100.0, 0.0)
+	var tm := TaschenmesserWeapon.new()
+	tm.weapon_data = load("res://resources/weapons/taschenmesser_data.tres") as WeaponData
+	tm.setup(p, func() -> Vector2: return Vector2.RIGHT)
+	add_child(tm)
+	drone.last_hit_was_crit = false
+	dmg_events.clear()
+	EnemyQueryCache.invalidate()
+	tm._fire_impl(Vector2.RIGHT)
+	_assert(drone.last_hit_was_crit == true, "IMP-007: TaschenmesserWeapon forwards is_crit=true to EnemyBase")
+	_assert(dmg_events.size() >= 1 and dmg_events[0]["is_crit"] == true,
+		"IMP-007: TaschenmesserWeapon emits EventBus.damage_dealt with is_crit=true")
+	tm.queue_free()
+
+	# 5. Aktenkoffer ranged cooldown scales with effective attack speed
+	var ak := AktenkofferWeapon.new()
+	ak.weapon_data = load("res://resources/weapons/aktenkoffer_data.tres") as WeaponData
+	ak.setup(p, func() -> Vector2: return Vector2.RIGHT)
+	add_child(ak)
+	p.stats.attack_speed_multiplier = 2.0
+	ak._mode = AktenkofferWeapon.Mode.RANGED
+	ak._ranged_cd = 0.0
+	ak._process(0.016)
+	var exp_cd := AktenkofferWeapon.RANGED_COOLDOWN / p.stats.get_effective_attack_speed()
+	_assert(is_equal_approx(ak._ranged_cd, exp_cd),
+		"IMP-007: AktenkofferWeapon ranged cooldown scales with effective attack speed (got %.2f, exp %.2f)" % [ak._ranged_cd, exp_cd])
+	ak.queue_free()
+
+	# 6. SchluesselBandWeapon._deal_sky_drop_damage emits damage_dealt once per hit enemy (no duplicate)
+	d2.global_position = Vector2(900.0, 900.0)
+	var sb := SchluesselBandWeapon.new()
+	sb.setup(p, func() -> Vector2: return Vector2.RIGHT)
+	add_child(sb)
+	dmg_events.clear()
+	EnemyQueryCache.invalidate()
+	sb._deal_sky_drop_damage(drone.global_position)
+	_assert(dmg_events.size() == 1,
+		"IMP-007: SchluesselBandWeapon sky drop emits EventBus.damage_dealt once per hit (got %d)" % dmg_events.size())
+	sb.queue_free()
+
+	# 7. PingProjectile resets is_null_player on reuse and forwards _is_crit
+	var ping_scene := load("res://scenes/weapons/ping_projectile.tscn") as PackedScene
+	var pp := Projectile.acquire(ping_scene) as PingProjectile
+	pp.is_null_player = true
+	pp._reset_flight_state()
+	_assert(pp.is_null_player == false, "IMP-007: PingProjectile resets is_null_player on pool reuse")
+	add_child(pp)
+	pp.global_position = drone.global_position
+	drone.last_hit_was_crit = false
+	pp.launch(Vector2.RIGHT, 12.0, 600.0, 0, 0, ping_scene, true)
+	pp._on_area_entered(drone.hurtbox)
+	_assert(drone.last_hit_was_crit == true, "IMP-007: PingProjectile forwards _is_crit=true")
+
+	EventBus.damage_dealt.disconnect(on_dmg)
+	drone.queue_free()
+	d2.queue_free()
+	p.queue_free()
+	await get_tree().process_frame
+	Projectile.clear_pool()
+	ImpactVFX.clear_pool()
+	await get_tree().process_frame
+
 
 
 

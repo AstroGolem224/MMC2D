@@ -12,6 +12,8 @@ const HOP_DELAY: float = 0.06
 const JUMP_RADIUS: float = 220.0
 const JUMP_RADIUS_SQ: float = JUMP_RADIUS * JUMP_RADIUS
 
+var is_player_projectile: bool = true
+
 
 ## Startet die Kette. initial_target = bereits getroffener Start-Gegner (Sprung 1 sucht ab hier).
 ## status (optional): wird auf jeden gesprungenen Gegner via apply_status() angewandt (z.B. SHOCK).

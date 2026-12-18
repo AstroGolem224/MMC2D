@@ -714,13 +714,16 @@ func _on_hit_received(damage: float, knockback_force: float, direction: Vector2,
 func _is_player_damage_source(source: Node) -> bool:
 	if not is_instance_valid(source):
 		return false
-	if source.is_in_group("player"):
+	if source.is_in_group("player") or source.is_in_group("ally"):
 		return true
 	var is_player_projectile = source.get("is_player_projectile")
 	if is_player_projectile is bool and bool(is_player_projectile):
 		return true
 	var owner_body = source.get("_owner_body")
-	return is_instance_valid(owner_body) and owner_body is Node and (owner_body as Node).is_in_group("player")
+	if is_instance_valid(owner_body) and owner_body is Node and (owner_body as Node).is_in_group("player"):
+		return true
+	var owner_player = source.get("_owner_player")
+	return is_instance_valid(owner_player) and owner_player is Node and (owner_player as Node).is_in_group("player")
 
 
 ## Friert den Gegner fuer [duration] Sekunden ein (State Machine pausiert).

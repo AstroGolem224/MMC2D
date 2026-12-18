@@ -10,6 +10,7 @@ const SPLASH_RADIUS: float = 120.0
 const SPLASH_FACTOR: float = 0.5
 
 var _connected: bool = false
+var _splashing: bool = false
 
 
 func _on_effect_applied() -> void:
@@ -23,7 +24,7 @@ func _on_stack_added() -> void:
 
 
 func _on_enemy_damaged(enemy: Node, damage: float) -> void:
-	if not is_instance_valid(enemy):
+	if _splashing or not is_instance_valid(enemy):
 		return
 	# Nur fuer MARKED-Gegner
 	if not (enemy is Node2D) or not enemy.is_in_group("enemy_marked"):
@@ -31,7 +32,9 @@ func _on_enemy_damaged(enemy: Node, damage: float) -> void:
 
 	var source_pos: Vector2 = (enemy as Node2D).global_position
 	var splash: float = damage * SPLASH_FACTOR
+	var src: Node = player_node if is_instance_valid(player_node) else null
 
+	_splashing = true
 	for other in EnemyQueryCache.get_enemies():
 		if not is_instance_valid(other) or other == enemy:
 			continue
@@ -44,7 +47,8 @@ func _on_enemy_damaged(enemy: Node, damage: float) -> void:
 			var other_hurtbox: Hurtbox = (other as EnemyBase).hurtbox
 			if other_hurtbox and not other_hurtbox.is_player:
 				var dir: Vector2 = ((other as Node2D).global_position - source_pos).normalized()
-				other_hurtbox.receive_hit(splash, 0.0, dir, null)
+				other_hurtbox.receive_hit(splash, 0.0, dir, src)
+	_splashing = false
 
 
 func cleanup() -> void:
