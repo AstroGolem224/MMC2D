@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/vfx/hit_overlay_vfx.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/weapons/hit.png" id="2_tex"]
+[ext_resource type="Texture2D" path="res://assets/sfx/vfx_hit_blood.png" id="2_tex"]
 
 [node name="HitOverlayVFX" type="Node2D"]
 script = ExtResource("1_script")

@@ -283,6 +283,8 @@ func _test_ad_space_weapon_swap_panel() -> void:
 	w0.weapon_data = ArenaBootstrap.ALL_WEAPON_DATA[0]
 	var w1 := WeaponBase.new()
 	w1.weapon_data = ArenaBootstrap.ALL_WEAPON_DATA[1]
+	wm.add_child(w0)
+	wm.add_child(w1)
 	wm._weapons.append(w0)
 	wm._weapons.append(w1)
 	panel.setup(p)

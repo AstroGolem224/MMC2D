@@ -98,6 +98,16 @@ Emissionsfrequenz. **Ziel: Beobachtbarkeit + fundierte Refactor-Kandidaten — K
 | `passive_bonus_gained` | bonus_text | LOW | KEEP |
 | `passive_bonus_lost` | bonus_text | LOW | KEEP |
 
+## Map Quests & Weapon Swap
+| Signal | Args | Freq | Empfehlung |
+|---|---|---|---|
+| `quest_poi_spawned` | poi, type | LOW | KEEP (MapQuestSpawner→HUD/QuestIndicator/Minimap) |
+| `quest_poi_progress` | poi, fraction | MED | KEEP (nur während aktivem Zone-Capture) |
+| `quest_poi_completed` | poi, type | LOW | KEEP |
+| `map_quest_progressed` | kind | LOW | KEEP (Lifetime-Unlock-Fortschritt) |
+| `weapon_swap_offered` | weapon | LOW | KEEP (Quest-Truhen-Waffenangebot→WeaponSwapPanel) |
+| `weapon_swap_chosen` | index | LOW | KEEP |
+
 ## Hotpath-Methodik (vor jeder Umstellung)
 1. **Trace sammeln:** EventTracer (P4.2) in einem repräsentativen Run (früh → Endgame),
    `export_trace()`, Emissionen je Signal zählen.

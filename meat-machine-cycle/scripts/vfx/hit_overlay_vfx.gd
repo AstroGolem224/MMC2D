@@ -18,13 +18,16 @@ func _ready() -> void:
 
 
 func play(enemy: Node2D) -> void:
+	if not is_instance_valid(enemy) or not is_instance_valid(sprite) or sprite.texture == null:
+		queue_free()
+		return
 	global_position = enemy.global_position
 	z_index = HIT_Z_INDEX
 
 	var size := _get_enemy_visual_size(enemy)
 	var hit_tex_size := sprite.texture.get_size()
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	sprite.scale = Vector2.ONE * (size / maxf(hit_tex_size.x, hit_tex_size.y)) * OVERLAY_SCALE_FACTOR
+	sprite.scale = Vector2.ONE * (size / maxf(1.0, maxf(hit_tex_size.x, hit_tex_size.y))) * OVERLAY_SCALE_FACTOR
 	sprite.modulate.a = 1.0
 	_elapsed = 0.0
 	_active = true

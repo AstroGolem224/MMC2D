@@ -42,8 +42,17 @@ func _headers(extra: PackedStringArray = PackedStringArray()) -> PackedStringArr
 	h.append_array(extra)
 	return h
 
+func _enter_tree() -> void:
+	if _polling and _poll_timer != null and _poll_timer.is_inside_tree() and _poll_timer.is_stopped():
+		_poll_timer.start()
+		_do_poll()
+
+
 ## Schreibt eine Signaling-Zeile (hello/offer/answer/ice) an einen Ziel-Peer.
 func post_signal(room: String, from_id: int, to_id: int, kind: String, payload: Dictionary) -> void:
+	if not is_inside_tree():
+		post_failed.emit("post kind=%s not_in_tree" % kind)
+		return
 	var http := HTTPRequest.new()
 	add_child(http)
 	http.request_completed.connect(func(_res: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
@@ -75,8 +84,9 @@ func start_polling(room: String, my_id: int, interval_sec: float = 0.5) -> void:
 		add_child(_poll_timer)
 		_poll_timer.timeout.connect(_do_poll)
 	_poll_timer.wait_time = max(0.1, interval_sec)
-	_poll_timer.start()
-	_do_poll()
+	if is_inside_tree() and _poll_timer.is_inside_tree():
+		_poll_timer.start()
+		_do_poll()
 
 func stop_polling() -> void:
 	_polling = false
@@ -89,7 +99,7 @@ func stop_polling() -> void:
 	_poll_inflight = false
 
 func _do_poll() -> void:
-	if not _polling or _poll_inflight:
+	if not _polling or _poll_inflight or not is_inside_tree() or _poll_http == null or not _poll_http.is_inside_tree():
 		return
 	_poll_inflight = true
 	var q := "%s?room=eq.%s&to_id=eq.%d&id=gt.%d&order=id.asc" % [_rest, _room, _my_id, _last_id]
@@ -117,6 +127,8 @@ func _on_poll_completed(_result: int, code: int, _h: PackedStringArray, body: Pa
 
 ## Löscht alle Signaling-Zeilen eines Raums (nach erfolgreichem Connect). Awaitable.
 func clear_room(room: String) -> void:
+	if not is_inside_tree():
+		return
 	var http := HTTPRequest.new()
 	add_child(http)
 	var err := http.request("%s?room=eq.%s" % [_rest, room], _headers(), HTTPClient.METHOD_DELETE)

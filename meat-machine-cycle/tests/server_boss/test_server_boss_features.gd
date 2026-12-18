@@ -170,7 +170,7 @@ func _test_revive_wired() -> void:
 	_ok(boss.contains("boss_server_reboot"),
 		"Reboot-Sequenz spielt boss_server_reboot nicht")
 	var arena := FileAccess.get_file_as_string("res://scripts/rooms/server_room_main.gd")
-	_ok(arena.contains("has_revive_shield = true"),
+	_ok(arena.contains("var revive_idx: int = randi()") and arena.contains("has_revive_shield = has_revive"),
 		"server_room_main würfelt keinen Revive-Schild beim Spawn")
 
 

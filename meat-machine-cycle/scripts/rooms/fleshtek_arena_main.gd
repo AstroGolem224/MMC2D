@@ -87,7 +87,6 @@ func _create_decorator() -> ArenaRoomDecorator:
 		"res://assets/biomes/05_fleshtek_lab/decorations/decoration_lab_microscope_station.png",
 		"res://assets/biomes/05_fleshtek_lab/decorations/decoration_lab_server_tower.png",
 		"res://assets/biomes/05_fleshtek_lab/decorations/decoration_lab_instrument_tray.png",
-		"res://assets/biomes/05_fleshtek_lab/decorations/decoration_lab_flesh_surgery_table.png",
 		"res://assets/biomes/05_fleshtek_lab/decorations/decoration_lab_eyeball_tank.png",
 		"res://assets/biomes/05_fleshtek_lab/decorations/decoration_lab_flesh_microscope.png",
 		"res://assets/biomes/05_fleshtek_lab/decorations/decoration_lab_flesh_pod.png",
