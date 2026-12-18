@@ -26,7 +26,7 @@ func process(delta: float) -> void:
 	if _tick_timer < AURA_TICK:
 		return
 	_tick_timer = 0.0
-	for e: Node in EnemyQueryCache.get_enemies():
+	for e: Node in EnemyQueryCache.get_enemies().duplicate():
 		if not is_instance_valid(e) or not e is Node2D:
 			continue
 		var dist := controller.global_position.distance_to((e as Node2D).global_position)

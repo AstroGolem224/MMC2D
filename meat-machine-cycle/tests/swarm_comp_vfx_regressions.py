@@ -41,6 +41,10 @@ def test_chain_lightning_runner_has_freed_guard_after_await() -> None:
 
 def test_stack_overflow_cube_has_freed_guard_after_await() -> None:
     text = read("scripts/vfx/stack_overflow_cube_vfx.gd")
+    if "await " not in text and "create_timer(" not in text:
+        assert "create_tween()" in text
+        assert "tween_callback(queue_free)" in text
+        return
     assert "if not tree:" in text
     idx = text.index("await tree.create_timer(_HOLD_TIME).timeout")
     after = text[idx : idx + 400]

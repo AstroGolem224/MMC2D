@@ -119,6 +119,7 @@ const _SFX_ALIASES: Dictionary = {
 	"slot_machine_win": "levelup",
 	"error_bzzzt": "shoot_pp_glitch",
 	"server_rumble": "boss_server_ueberlast",
+	"boss_spawn": "boss_ceo_spawn",
 }
 
 # LOAD-402: Lazy-Load statt 105 sync load() im Boot-Pfad.
@@ -219,6 +220,9 @@ func _ensure_loaded(key: String) -> AudioStream:
 
 ## Play a sound by name (without extension)
 func play(sound_name: String, volume_db: float = -6.0, pitch_scale: float = 1.0) -> void:
+	if _players.is_empty():
+		return
+	var safe_pitch := maxf(0.05, pitch_scale)
 	var resolved_name := _resolve_sound_name(sound_name)
 	var now_ms := Time.get_ticks_msec()
 	var prev_ms: int = int(_last_play_ms.get(resolved_name, -9999))
@@ -235,23 +239,24 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_scale: float = 1.0)
 		if not player.playing:
 			player.stream = stream
 			player.volume_db = volume_db
-			player.pitch_scale = pitch_scale
+			player.pitch_scale = safe_pitch
 			player.play()
 			return
 
 	# All busy — steal round-robin to avoid always interrupting the same channel
-	_steal_index = (_steal_index + 1) % MAX_PLAYERS
+	_steal_index = (_steal_index + 1) % _players.size()
 	_players[_steal_index].stop()
 	_players[_steal_index].stream = stream
 	_players[_steal_index].volume_db = volume_db
-	_players[_steal_index].pitch_scale = pitch_scale
+	_players[_steal_index].pitch_scale = safe_pitch
 	_players[_steal_index].play()
 
 
 ## Pooled playback for direct AudioStream resources (e.g. enemy death sounds) — zero per-kill node allocations.
 func play_stream(stream: AudioStream, volume_db: float = -3.0, pitch_scale: float = 1.0, max_concurrent: int = MAX_DEATH_PLAYERS) -> void:
-	if stream == null:
+	if stream == null or _death_players.is_empty():
 		return
+	var safe_pitch := maxf(0.05, pitch_scale)
 	# Retrigger-Throttle verhindert phasengleiches Clipping bei AoE-Multikills.
 	var stream_key: String = stream.resource_path if not stream.resource_path.is_empty() else str(stream.get_instance_id())
 	var now_ms := Time.get_ticks_msec()
@@ -272,7 +277,7 @@ func play_stream(stream: AudioStream, volume_db: float = -3.0, pitch_scale: floa
 	_last_play_ms[stream_key] = now_ms
 	free_player.stream = stream
 	free_player.volume_db = volume_db
-	free_player.pitch_scale = pitch_scale
+	free_player.pitch_scale = safe_pitch
 	free_player.play()
 
 

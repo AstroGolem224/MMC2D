@@ -658,7 +658,40 @@
   - `test_imp_regressions --verbose`: **400 passed, 0 failed**, 0 `SCRIPT ERROR`s, 0 real Node/Timer/RefCounted leaks
   - `perf_stability_r5` (**179/0**), `projectile_vfx` (**73/0**), `weapon_data` (**4/0**), `weapons_softcap` (**6/0**), `features` (**101/0**)
   - Full Python `pytest` (all 10 `.py` files): **100 passed, 0 failed** (0.79s)
+- **Commit:** `929121c`
+
+### Loop 25 — `IMP-025` Project-Wide Scene/Collision/SFX/Loc/VFX Audit: Hitbox Co-op Authority, Audio Pitch/Alias Hardening, GameManager Time-Scale Safety, VFX Tween Cleanup & Co-op Attribution (`2026-12-18 18:15 CET`)
+- **Category:** Combat / Audio / VFX / Co-op / Scene Lifecycle (High)
+- **Discovery:**
+  1. **Full project integrity scan across all `.tscn`, `.tres`, `loc.gd`, `sfx_manager.gd`, and `scripts/`:**
+     - Verified **0 broken `ext_resource` paths** outside `_archive/`, **0 broken literal `preload/load/change_scene_to_file` paths**, **0 incomplete 5-language `Loc` entries** (592 keys × 5 languages), **106/106 SFX files present on disk**, and **0 enemy Hurtbox/Hitbox `is_player` flag mismatches**.
+     - Found 1 unregistered SFX key (`"boss_spawn"` in `kantine_suppentopf_boss.gd`), unguarded negative `pitch_scale` / shutdown empty-pool access in `sfx_manager.gd`.
+  2. **Combat & Co-op authority bugs:**
+     - `hitbox.gd`: Lacked `CoopManager.should_simulate()` gates in `_on_area_entered()` / `_physics_process()`, lacked `source_is_player != hurtbox.is_player` friendly-fire guard, and iterated live `get_overlapping_areas()` without `.duplicate()`.
+     - `unique_cyber_organik.gd`: `_on_player_healed()` omitted `EventBus.is_event_for_player(player_node)` (granting P2 temp armor from P1's overheals!) and emitted `stats_recalculated` without `active_event_player` context.
+     - `screen_shake.gd`: `_on_player_damaged()` triggered camera shake and hit-freeze on the Host when a remote Co-op peer took damage across the map.
+     - `chain_lightning_runner.gd`: Dealt damage and SHOCK status without `CoopManager.should_simulate()` and spawned visual segments even when `SettingsManager.vfx_disabled()`.
+     - `passive_regulatorisch.gd`: Iterated live `EnemyQueryCache.get_enemies()` without `.duplicate()`.
+  3. **Scene-transition, listener & VFX lifecycle bugs:**
+     - `cloud_arena_main.gd`: Connected `EventBus.boss_died` via `.bind(2/3)` `CONNECT_ONE_SHOT` without `_exit_tree()` disconnect if exited mid-boss.
+     - `game_manager.gd`: `_run_threaded_transition()` polled with `create_timer(_LOAD_POLL_INTERVAL)` (affected by low `Engine.time_scale` during death slow-mo/hit-freeze), never cleared `tree.paused = false` before scene swaps, and omitted post-`await` `is_inside_tree()` guards.
+     - `stack_overflow_cube_vfx.gd`: Allocated a `SceneTreeTimer` + 3 `await`s per trigger instead of a single sequential node-bound `Tween`.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/components/hitbox.gd`: Added `CoopManager.should_simulate()`, `source_is_player == hurtbox.is_player` guard, and `get_overlapping_areas().duplicate()`.
+  - `meat-machine-cycle/scripts/upgrades/effects/unique_cyber_organik.gd`: Added `EventBus.is_event_for_player(player_node)` filter and `active_event_player` context on `stats_recalculated.emit()`.
+  - `meat-machine-cycle/scripts/systems/screen_shake.gd`: Filtered `_on_player_damaged()` against remote Co-op peers.
+  - `meat-machine-cycle/scripts/core/sfx_manager.gd`: Added `"boss_spawn": "boss_ceo_spawn"` alias, clamped `pitch_scale >= 0.05`, and guarded empty `_players`/`_death_players` pools.
+  - `meat-machine-cycle/scripts/rooms/cloud_arena_main.gd`: Stored `_boss_died_cb` and disconnected it cleanly in `_exit_tree()`.
+  - `meat-machine-cycle/scripts/core/game_manager.gd`: Switched poll timer to `ignore_time_scale = true`, cleared `tree.paused = false` before scene swaps, and added `is_inside_tree()` guards after `await`s.
+  - `meat-machine-cycle/scripts/vfx/chain_lightning_runner.gd`, `stack_overflow_cube_vfx.gd`, `scripts/passives/passive_regulatorisch.gd`, and `tests/swarm_comp_vfx_regressions.py`.
+  - Added 13 behavioral & contract assertions in `_test_imp025_hitbox_audio_vfx_and_coop_attribution()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **413 passed, 0 failed**, 0 `SCRIPT ERROR`s, 0 real Node/Timer/RefCounted leaks
+  - `design_review` (**1035/0**), `cloud_bosses` (**45/0**), `perf_stability_r3` (**14/0**), `perf_stability_r5` (**179/0**), `upgrades` (**4/0**), `passives` (**10/0**), `coop` (**50/0**)
+  - `soak_biome`: `main_cloud` & `main_kantine` (**2/2 PASS, 8/8 checks each**)
+  - Full Python `pytest` (all 10 `.py` files): **100 passed, 0 failed** (0.79s)
 - **Commit:** *(pending commit)*
+
 
 
 

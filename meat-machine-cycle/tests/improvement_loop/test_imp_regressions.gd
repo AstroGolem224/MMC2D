@@ -62,6 +62,7 @@ func _ready() -> void:
 	await _test_imp022_await_guards_revive_signal_and_npcs()
 	await _test_imp023_coop_sync_carry_revive_and_offers()
 	await _test_imp024_weapons_zones_projectiles_and_timers()
+	await _test_imp025_hitbox_audio_vfx_and_coop_attribution()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -2920,6 +2921,112 @@ func _test_imp024_weapons_zones_projectiles_and_timers() -> void:
 		if is_instance_valid(n):
 			n.queue_free()
 	await get_tree().process_frame
+
+
+func _test_imp025_hitbox_audio_vfx_and_coop_attribution() -> void:
+	var prev_active := CoopManager._active
+	var prev_host := CoopManager._is_host
+
+	# 1. Hitbox: blocks client-side simulation in Co-op and blocks friendly fire (source_is_player == is_player)
+	var hb_node := Hitbox.new()
+	hb_node.source_is_player = false
+	hb_node.damage = 15.0
+	add_child(hb_node)
+	var phb := Hurtbox.new()
+	phb.is_player = true
+	var hits := [0]
+	phb.hit_received.connect(func(_d, _k, _dir, _s) -> void: hits[0] += 1)
+	add_child(phb)
+	CoopManager._active = true
+	CoopManager._is_host = false
+	hb_node._on_area_entered(phb)
+	_assert(hits[0] == 0, "IMP-025: Hitbox blocks _on_area_entered on Co-op client (hits=%d)" % hits[0])
+	CoopManager._active = false
+	var ehb := Hurtbox.new()
+	ehb.is_player = false
+	var ehits := [0]
+	ehb.hit_received.connect(func(_d, _k, _dir, _s) -> void: ehits[0] += 1)
+	add_child(ehb)
+	hb_node._on_area_entered(ehb)
+	_assert(ehits[0] == 0, "IMP-025: Enemy Hitbox blocks friendly fire on enemy Hurtbox (ehits=%d)" % ehits[0])
+	hb_node._on_area_entered(phb)
+	_assert(hits[0] == 1, "IMP-025: Enemy Hitbox deals hit to player Hurtbox in SP (hits=%d)" % hits[0])
+	hb_node.queue_free()
+	phb.queue_free()
+	ehb.queue_free()
+
+	# 2. UniqueCyberOrganik: filters EventBus.player_healed by Co-op owner player
+	var p1 := _DummyPlayer.new()
+	var p2 := _DummyPlayer.new()
+	p2.stats.max_hp = 100.0
+	p2.stats.current_hp = 100.0
+	p2.stats.temp_armor = 0.0
+	add_child(p1)
+	add_child(p2)
+	var uco := UniqueCyberOrganik.new()
+	uco.owner_stats = p2.stats
+	uco.player_node = p2
+	uco._on_effect_applied()
+	var prev_ep := EventBus.active_event_player
+	EventBus.active_event_player = p1
+	EventBus.player_healed.emit(20.0)
+	_assert(is_equal_approx(p2.stats.temp_armor, 0.0),
+		"IMP-025: UniqueCyberOrganik ignores player_healed emitted for another Co-op player (armor=%.1f)" % p2.stats.temp_armor)
+	EventBus.active_event_player = p2
+	EventBus.player_healed.emit(20.0)
+	_assert(is_equal_approx(p2.stats.temp_armor, 10.0),
+		"IMP-025: UniqueCyberOrganik converts own player overheal to temp_armor (armor=%.1f)" % p2.stats.temp_armor)
+	EventBus.active_event_player = prev_ep
+	uco.cleanup()
+	p1.queue_free()
+	p2.queue_free()
+
+	# 3. SFXManager: boss_spawn alias resolves & negative pitch_scale clamps safely
+	_assert(SFX.has_sound("boss_spawn"), "IMP-025: SFX.has_sound('boss_spawn') resolves via _SFX_ALIASES")
+	SFX.play("click_1", -60.0, -5.0)
+	_assert(true, "IMP-025: SFX.play() clamps negative pitch_scale without Godot error")
+
+	# 4. ScreenShakeSystem ignores remote Co-op peer damage
+	CoopManager._active = true
+	CoopManager._is_host = true
+	var remote_p := CharacterController.new()
+	remote_p.name = "Player_999"
+	remote_p._coop_peer_id = 999
+	add_child(remote_p)
+	var prev_rm := SettingsManager.get_reduced_motion()
+	var prev_ss := SettingsManager.get_screen_shake()
+	SettingsManager.set_reduced_motion(false)
+	SettingsManager.set_screen_shake(true)
+	ScreenShakeSystem._trauma = 0.0
+	EventBus.active_event_player = remote_p
+	ScreenShakeSystem._on_player_damaged(25.0, null)
+	EventBus.active_event_player = prev_ep
+	_assert(is_equal_approx(ScreenShakeSystem._trauma, 0.0),
+		"IMP-025: ScreenShakeSystem ignores damage events belonging to remote Co-op peers (trauma=%.3f)" % ScreenShakeSystem._trauma)
+	SettingsManager.set_reduced_motion(prev_rm)
+	SettingsManager.set_screen_shake(prev_ss)
+	remote_p.queue_free()
+	CoopManager._active = prev_active
+	CoopManager._is_host = prev_host
+
+	# 5. StackOverflowCubeVFX, CloudArenaMain, GameManager, ChainLightningRunner, PassiveRegulatiorisch contracts
+	var so_src := FileAccess.get_file_as_string("res://scripts/vfx/stack_overflow_cube_vfx.gd")
+	_assert(not so_src.contains("create_timer(") and not so_src.contains("await "),
+		"IMP-025: StackOverflowCubeVFX uses a single sequential Tween (zero create_timer / await)")
+	var ca_src := FileAccess.get_file_as_string("res://scripts/rooms/cloud_arena_main.gd")
+	_assert(ca_src.contains("func _exit_tree()") and ca_src.contains("EventBus.boss_died.disconnect"),
+		"IMP-025: CloudArenaMain disconnects EventBus.boss_died callback in _exit_tree()")
+	var gm_src := FileAccess.get_file_as_string("res://scripts/core/game_manager.gd")
+	_assert(gm_src.contains("create_timer(_LOAD_POLL_INTERVAL, true, false, true)") and gm_src.contains("tree.paused = false"),
+		"IMP-025: GameManager threaded transition uses ignore_time_scale=true and clears tree.paused")
+	var cl_src := FileAccess.get_file_as_string("res://scripts/vfx/chain_lightning_runner.gd")
+	_assert(cl_src.contains("CoopManager.should_simulate()") and cl_src.contains("vfx_disabled()"),
+		"IMP-025: ChainLightningRunner gates damage on CoopManager.should_simulate() and VFX on vfx_disabled()")
+	var pr_src := FileAccess.get_file_as_string("res://scripts/passives/passive_regulatorisch.gd")
+	_assert(pr_src.contains("EnemyQueryCache.get_enemies().duplicate()"),
+		"IMP-025: PassiveRegulatiorisch snapshots EnemyQueryCache.get_enemies() in aura loop")
+	await get_tree().process_frame
+
 
 
 

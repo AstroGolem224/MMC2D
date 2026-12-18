@@ -32,7 +32,7 @@ func start(initial_target: Node2D, jumps: int, dmg_per_jump: float, is_crit: boo
 		var next_pos := next.global_position
 		_spawn_segment(current_pos, next_pos)
 		var hb := _get_hurtbox(next)
-		if hb and not hb.invincible:
+		if CoopManager.should_simulate() and hb and not hb.invincible:
 			var dir := (next_pos - current_pos).normalized()
 			hb.receive_hit(dmg_per_jump, 0.0, dir, self, is_crit)
 			if is_instance_valid(next) and status and next.has_method("apply_status"):
@@ -79,7 +79,7 @@ func _get_hurtbox(enemy: Node) -> Hurtbox:
 
 
 func _spawn_segment(a: Vector2, b: Vector2) -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or (SettingsManager and SettingsManager.vfx_disabled()):
 		return
 	var scene := get_tree().current_scene
 	if not scene:

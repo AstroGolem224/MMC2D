@@ -50,10 +50,15 @@ func _on_regen_tick() -> void:
 	owner_stats.temp_armor += ARMOR_REGEN_AMOUNT
 	_temp_armor_added += ARMOR_REGEN_AMOUNT
 	if EventBus:
+		var prev_ep := EventBus.active_event_player
+		EventBus.active_event_player = player_node
 		EventBus.stats_recalculated.emit()
+		EventBus.active_event_player = prev_ep
 
 
 func _on_player_healed(amount: float) -> void:
+	if EventBus and not EventBus.is_event_for_player(player_node):
+		return
 	if not owner_stats:
 		return
 	if owner_stats.current_hp < owner_stats.max_hp:
@@ -63,7 +68,10 @@ func _on_player_healed(amount: float) -> void:
 	owner_stats.temp_armor += bonus
 	_temp_armor_added += bonus
 	if EventBus:
+		var prev_ep := EventBus.active_event_player
+		EventBus.active_event_player = player_node
 		EventBus.stats_recalculated.emit()
+		EventBus.active_event_player = prev_ep
 
 
 func cleanup() -> void:

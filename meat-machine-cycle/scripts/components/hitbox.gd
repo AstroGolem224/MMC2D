@@ -50,7 +50,7 @@ func set_active(active: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not _active or not monitoring or _hurtbox_overlaps <= 0:
+	if not _active or not monitoring or _hurtbox_overlaps <= 0 or not CoopManager.should_simulate():
 		set_physics_process(false)
 		return
 	_tick_accum += delta
@@ -58,8 +58,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_tick_accum = 0.0
 	var found_hurtbox := false
-	for area in get_overlapping_areas():
-		if area is Hurtbox:
+	for area in get_overlapping_areas().duplicate():
+		if is_instance_valid(area) and area is Hurtbox:
 			found_hurtbox = true
 			_deal_hit(area as Hurtbox)
 	if not found_hurtbox:
@@ -68,9 +68,11 @@ func _physics_process(delta: float) -> void:
 
 
 func _on_area_entered(area: Area2D) -> void:
-	if not _active:
+	if not _active or not CoopManager.should_simulate():
 		return
 	if area is Hurtbox:
+		if source_is_player == (area as Hurtbox).is_player:
+			return
 		# Tick-Akku zurücksetzen, damit der Nachprüf-Tick nicht direkt nach dem
 		# Eintritts-Treffer nochmal feuert.
 		_tick_accum = 0.0
@@ -88,6 +90,8 @@ func _on_area_exited(area: Area2D) -> void:
 
 
 func _deal_hit(hurtbox: Hurtbox) -> void:
+	if not is_instance_valid(hurtbox) or source_is_player == hurtbox.is_player:
+		return
 	# Richtung: von Hitbox zu Hurtbox für konsistenten Knockback
 	var direction := (hurtbox.global_position - global_position).normalized()
 	# Zur Laufzeit erzeugte Hitboxen (Boss-Kontaktboxen) haben keinen `owner` —

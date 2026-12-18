@@ -150,6 +150,10 @@ func _process(_delta: float) -> void:
 ## bekommen nur einen Mini-Shake und keinen Hitstop — sonst stottert das Spiel
 ## chronisch, solange der Spieler in einer tickenden Schadenszone steht.
 func _on_player_damaged(amount: float, _source: Node) -> void:
+	if CoopManager and CoopManager.is_coop() and EventBus and EventBus.active_event_player:
+		var ep := EventBus.active_event_player
+		if ep.has_method("_is_my_coop_player") and not ep._is_my_coop_player():
+			return
 	shake(clampf(amount / 25.0, 0.1, 0.45))
 	if amount >= 10.0:
 		hit_freeze(clampi(int(amount * 2.0), 40, 110))

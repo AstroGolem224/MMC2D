@@ -147,6 +147,9 @@ func _run_threaded_transition(path: String) -> void:
 	# Mindestens einen Frame warten, damit das Overlay garantiert gezeichnet wird,
 	# bevor der (potenziell blockierende) erste Loader-Zugriff passiert.
 	await get_tree().process_frame
+	if not is_instance_valid(self) or not is_inside_tree():
+		_transition_active = false
+		return
 
 	var err := ResourceLoader.load_threaded_request(path)
 	if err != OK:
@@ -181,28 +184,40 @@ func _run_threaded_transition(path: String) -> void:
 			push_warning("[GameManager] threaded load Timeout für '%s' → synchroner Fallback" % path)
 			_finish_transition_fallback(path)
 			return
-		await get_tree().create_timer(_LOAD_POLL_INTERVAL).timeout
+		# ignore_time_scale=true: Lade-Polling darf bei Death-Slow/Hit-Freeze nicht einfrieren.
+		await get_tree().create_timer(_LOAD_POLL_INTERVAL, true, false, true).timeout
+		if not is_instance_valid(self) or not is_inside_tree():
+			_transition_active = false
+			return
 
 
 ## Wechselt zur fertig geladenen PackedScene und räumt den Transition-State auf.
 func _finish_transition_packed(packed: PackedScene) -> void:
 	var tree := get_tree()
-	var err := tree.change_scene_to_packed(packed)
-	if err != OK:
-		push_error("[GameManager] change_scene_to_packed fehlgeschlagen (%d)" % err)
+	if tree:
+		tree.paused = false
+		var err := tree.change_scene_to_packed(packed)
+		if err != OK:
+			push_error("[GameManager] change_scene_to_packed fehlgeschlagen (%d)" % err)
 	_end_transition()
 
 
 ## Synchroner Fallback wenn das threaded Laden scheitert — niemals im Loading hängen bleiben.
 func _finish_transition_fallback(path: String) -> void:
-	get_tree().change_scene_to_file(path)
+	var tree := get_tree()
+	if tree:
+		tree.paused = false
+		tree.change_scene_to_file(path)
 	_end_transition()
 
 
 ## Overlay ausblenden + Guard zurücksetzen. Overlay erst nach einem Frame freigeben,
 ## damit es den Scene-Swap noch überdeckt (kein kurzer Blackscreen-Flash).
 func _end_transition() -> void:
-	await get_tree().process_frame
+	if is_inside_tree():
+		await get_tree().process_frame
+	if not is_instance_valid(self):
+		return
 	# R2-REN-03: Nach dem Scene-Swap den hdr_2d-Viewport-State re-synchronisieren.
 	# Einmal pro Transition (nicht pro Node/tree_changed!) — beide Pfade
 	# (packed + Fallback) laufen durch _end_transition, daher der einzige,

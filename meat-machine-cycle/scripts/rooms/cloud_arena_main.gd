@@ -38,6 +38,23 @@ const BOSS_PAUSE: float = 120.0
 enum Stage { WAVE, BOSS1, PAUSE1, BOSS2, PAUSE2, BOSS3, DONE }
 var _stage: int = Stage.WAVE
 var _pause_timer: float = 0.0
+var _boss_died_cb: Callable = Callable()
+
+
+func _exit_tree() -> void:
+	if EventBus and _boss_died_cb.is_valid() and EventBus.boss_died.is_connected(_boss_died_cb):
+		EventBus.boss_died.disconnect(_boss_died_cb)
+	_boss_died_cb = Callable()
+	super._exit_tree()
+
+
+func _connect_boss_died(n: int) -> void:
+	if not EventBus:
+		return
+	if _boss_died_cb.is_valid() and EventBus.boss_died.is_connected(_boss_died_cb):
+		EventBus.boss_died.disconnect(_boss_died_cb)
+	_boss_died_cb = _on_boss_down.bind(n)
+	EventBus.boss_died.connect(_boss_died_cb, CONNECT_ONE_SHOT)
 
 
 func _ready() -> void:
@@ -186,8 +203,7 @@ func _spawn_boss(n: int) -> void:
 			var b2: Node = _BOSS_P3_SCENE.instantiate()
 			room.add_child(b2)
 			b2.global_position = _get_spawn_position()
-			if EventBus:
-				EventBus.boss_died.connect(_on_boss_down.bind(2), CONNECT_ONE_SHOT)
+			_connect_boss_died(2)
 			_show_boss_label("BOSS 2: DAS VOID-PROTOKOLL")
 		3:
 			_stage = Stage.BOSS3
@@ -199,8 +215,7 @@ func _spawn_boss(n: int) -> void:
 				(b3 as DerServerBoss).arena_bottom_y = 100000.0
 			room.add_child(b3)
 			b3.global_position = _get_spawn_position()
-			if EventBus:
-				EventBus.boss_died.connect(_on_boss_down.bind(3), CONNECT_ONE_SHOT)
+			_connect_boss_died(3)
 			_show_boss_label("BOSS 3: DER SERVER")
 
 
@@ -223,8 +238,7 @@ func _spawn_boss_coop(n: int) -> void:
 		2:
 			_stage = Stage.BOSS2
 			_coop_spawn_boss("server_cloud_boss_p3", _get_spawn_position(), 1.0, 1.0)
-			if EventBus:
-				EventBus.boss_died.connect(_on_boss_down.bind(2), CONNECT_ONE_SHOT)
+			_connect_boss_died(2)
 			_show_boss_label("BOSS 2: DAS VOID-PROTOKOLL")
 		3:
 			_stage = Stage.BOSS3
@@ -233,8 +247,7 @@ func _spawn_boss_coop(n: int) -> void:
 			if b3 is DerServerBoss:
 				(b3 as DerServerBoss).arena_top_y = -100000.0
 				(b3 as DerServerBoss).arena_bottom_y = 100000.0
-			if EventBus:
-				EventBus.boss_died.connect(_on_boss_down.bind(3), CONNECT_ONE_SHOT)
+			_connect_boss_died(3)
 			_show_boss_label("BOSS 3: DER SERVER")
 
 
