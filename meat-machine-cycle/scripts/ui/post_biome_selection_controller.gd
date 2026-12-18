@@ -110,8 +110,13 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _count_tween != null and _count_tween.is_valid():
+		_count_tween.kill()
+		_count_tween = null
 	if Loc and Loc.has_signal(&"language_changed") and Loc.language_changed.is_connected(_on_language_changed):
 		Loc.language_changed.disconnect(_on_language_changed)
+	if OptionsMenu and OptionsMenu.has_signal(&"closed") and OptionsMenu.closed.is_connected(_restore_focus):
+		OptionsMenu.closed.disconnect(_restore_focus)
 
 
 func _t(key: String) -> String:

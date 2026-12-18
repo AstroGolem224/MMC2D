@@ -20,7 +20,10 @@ func enter(_previous_state_path: String, _data := {}) -> void:
 		# sonst machen alle 9 Tank-Mobs (firewall/sr_*/ceo_*/kt_*) null Schaden.
 		_hitbox = _enemy.get_node_or_null("Hitbox") as Hitbox
 		if _hitbox:
-			_hitbox.set_active(_enemy.can_attack and not _enemy.is_target_stealthed())
+			if _enemy.can_attack and not _enemy.is_target_stealthed():
+				_hitbox.set_active(true)
+			else:
+				_hitbox.set_active(false)
 
 
 func exit() -> void:

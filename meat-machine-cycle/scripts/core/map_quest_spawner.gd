@@ -128,6 +128,8 @@ func _process(delta: float) -> void:
 
 
 func spawn_next(forced_type: int = -1, force_golden: bool = false) -> void:
+	if not is_instance_valid(_player) and PlayerQueryCache:
+		_player = PlayerQueryCache.get_player()
 	if not _running or not _should_simulate() or is_instance_valid(_active_poi) or not is_instance_valid(_player):
 		return
 	var quest_type := forced_type if forced_type >= 0 and forced_type < SCENES.size() else pick_type(_rng)
@@ -136,8 +138,9 @@ func spawn_next(forced_type: int = -1, force_golden: bool = false) -> void:
 		return
 	_seq += 1
 	_replace_poi(quest_type, pos, _seq, false, force_golden)
+	var is_golden: bool = is_instance_valid(_active_poi) and _active_poi.get("is_golden") == true
 	if _is_coop() and _arena and _arena.has_method("_coop_spawn_quest_poi"):
-		_arena._coop_spawn_quest_poi(quest_type, pos, _seq)
+		_arena._coop_spawn_quest_poi(quest_type, pos, _seq, is_golden)
 
 
 func _shortest_wrap_delta(target: Vector2, origin: Vector2, map_data: WrapMapData) -> Vector2:
@@ -243,7 +246,7 @@ func _replace_poi(quest_type: int, pos: Vector2, seq: int, visual_only: bool, fo
 	var poi := scene.instantiate() as Node2D
 	poi.name = "QuestPoi_%d" % seq
 	poi.visual_only = visual_only
-	if quest_type == Type.ZONE_CAPTURE and not visual_only and (force_golden or _rng.randf() < 0.08):
+	if quest_type == Type.ZONE_CAPTURE and (force_golden or (not visual_only and _rng.randf() < 0.08)):
 		poi.set("is_golden", true)
 	poi.position = to_local(pos)
 	_active_poi = poi
@@ -255,10 +258,10 @@ func _replace_poi(quest_type: int, pos: Vector2, seq: int, visual_only: bool, fo
 		EventBus.quest_poi_spawned.emit(poi, quest_type)
 
 
-func receive_spawn(quest_type: int, pos: Vector2, seq: int) -> void:
+func receive_spawn(quest_type: int, pos: Vector2, seq: int, is_golden: bool = false) -> void:
 	if _should_simulate() or seq <= _seq or quest_type < 0 or quest_type >= SCENES.size():
 		return
-	_replace_poi(quest_type, pos, seq, true)
+	_replace_poi(quest_type, pos, seq, true, is_golden)
 
 
 func receive_progress(seq: int, fraction: float) -> void:
@@ -319,6 +322,11 @@ func _on_quest_poi_completed(poi: Node, quest_type: int) -> void:
 				_grant_chest_reward(0.5)
 				if is_instance_valid(_arena) and "_upgrade_manager" in _arena and _arena._upgrade_manager:
 					_arena._upgrade_manager.legendary_inject_pending = true
+				if _is_coop():
+					for p in _players():
+						var um: Variant = p.get("_coop_upgrades")
+						if is_instance_valid(um) and "legendary_inject_pending" in um:
+							um.legendary_inject_pending = true
 		Type.CHEST:
 			_grant_chest_reward()
 		Type.ELITE_TRIGGER:
@@ -588,6 +596,8 @@ func _apply_weapon(pid: int, weapon_index: int, replace_index: int) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_apply_weapon(pid: int, weapon_index: int, replace_index: int) -> void:
+	if weapon_index < 0 or weapon_index >= ArenaBootstrap.ALL_WEAPON_DATA.size():
+		return
 	var p := _player_for_peer(pid)
 	if p == null:
 		return
@@ -595,6 +605,8 @@ func _rpc_apply_weapon(pid: int, weapon_index: int, replace_index: int) -> void:
 	if wm == null:
 		return
 	var data: WeaponData = ArenaBootstrap.ALL_WEAPON_DATA[weapon_index]
+	if data == null:
+		return
 	var scene := load("res://scenes/weapons/%s.tscn" % data.weapon_id) as PackedScene
 	if scene == null:
 		return

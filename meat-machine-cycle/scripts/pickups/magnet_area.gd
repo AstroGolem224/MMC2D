@@ -119,10 +119,12 @@ func increase_radius(amount: float) -> void:
 func _on_magnet_radius_changed(multiplier: float) -> void:
 	if not is_finite(multiplier) or multiplier <= 0.0:
 		return
+	var parent_node := get_parent()
+	if EventBus and not EventBus.is_event_for_player(parent_node):
+		return
 	magnet_radius = maxf(10.0, _base_radius * multiplier)
 	if _shape:
 		_shape.radius = magnet_radius
-	var parent_node := get_parent()
 	if _is_owner_eligible(parent_node):
 		_sweep_pickups_by_distance(parent_node as Node2D)
 

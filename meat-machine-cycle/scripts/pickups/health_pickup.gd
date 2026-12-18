@@ -36,11 +36,20 @@ func _ready() -> void:
 	set_physics_process(false)
 
 
+func _is_live_player(node: Node) -> bool:
+	if not is_instance_valid(node) or not node.is_in_group("player"):
+		return false
+	var hc: Variant = node.get("health_component")
+	if is_instance_valid(hc) and bool(hc.get("is_dead")):
+		return false
+	return true
+
+
 func _physics_process(delta: float) -> void:
 	if _being_collected or not _being_magnetized:
 		set_physics_process(false)
 		return
-	if not is_instance_valid(_target):
+	if not _is_live_player(_target):
 		_target = null
 		_being_magnetized = false
 		set_physics_process(false)
@@ -60,9 +69,11 @@ func _physics_process(delta: float) -> void:
 
 
 func start_magnetize(player: Node2D) -> void:
-	if _being_collected or not is_instance_valid(player):
+	if _being_collected or not _is_live_player(player):
 		return
-	if _being_magnetized and is_instance_valid(_target):
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if _being_magnetized and _is_live_player(_target):
 		return
 	_being_magnetized = true
 	_target = player
@@ -87,7 +98,9 @@ func _create_collision() -> void:
 
 
 func _on_body_entered(body: Node2D) -> void:
-	if body.is_in_group("player"):
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if _is_live_player(body):
 		_target = body
 		_collect()
 
@@ -95,11 +108,14 @@ func _on_body_entered(body: Node2D) -> void:
 func _collect() -> void:
 	if _being_collected:
 		return
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	_being_collected = true
+	set_physics_process(false)
 	var healer: Node2D = _target
-	if not healer or not is_instance_valid(healer):
+	if not _is_live_player(healer):
 		healer = PlayerQueryCache.get_player()
-	if healer and healer.has_method("heal"):
+	if _is_live_player(healer) and healer.has_method("heal"):
 		healer.heal(heal_amount)
 	var tween := create_tween()
 	tween.tween_property(self, "scale", Vector2(0.1, 0.1), 0.1)
@@ -110,9 +126,18 @@ func _collect() -> void:
 ## Statische Methode: Würfelt ob ein Health-Pickup droppen soll.
 ## luck skaliert die Drop-Chance: DROP_CHANCE * (1 + luck * 0.03).
 static func try_drop(parent: Node, pos: Vector2, luck: float = 0.0) -> void:
+	if not is_instance_valid(parent) or not parent.is_inside_tree():
+		return
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	var chance := DROP_CHANCE * (1.0 + luck * 0.03)
 	if randf() > chance:
 		return
 	var pickup := HealthPickup.new()
 	pickup.global_position = pos
-	parent.call_deferred("add_child", pickup)
+	(func() -> void:
+		if is_instance_valid(parent) and parent.is_inside_tree():
+			parent.add_child(pickup)
+		elif is_instance_valid(pickup):
+			pickup.queue_free()
+	).call_deferred()

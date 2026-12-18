@@ -31,11 +31,20 @@ func _ready() -> void:
 	tween.tween_property(self, "scale", Vector2.ONE, 0.2).from(Vector2(0.3, 0.3)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 
+func _is_live_player(node: Node) -> bool:
+	if not is_instance_valid(node) or not node.is_in_group("player"):
+		return false
+	var hc: Variant = node.get("health_component")
+	if is_instance_valid(hc) and bool(hc.get("is_dead")):
+		return false
+	return true
+
+
 func _physics_process(delta: float) -> void:
 	if _being_collected or not _being_magnetized:
 		set_physics_process(false)
 		return
-	if not is_instance_valid(_target):
+	if not _is_live_player(_target):
 		_target = null
 		_being_magnetized = false
 		set_physics_process(false)
@@ -56,9 +65,11 @@ func _physics_process(delta: float) -> void:
 
 
 func start_magnetize(player: Node2D) -> void:
-	if _being_collected or not is_instance_valid(player):
+	if _being_collected or not _is_live_player(player):
 		return
-	if _being_magnetized and is_instance_valid(_target):
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if _being_magnetized and _is_live_player(_target):
 		return
 	_being_magnetized = true
 	_target = player
@@ -96,13 +107,17 @@ func _create_collision() -> void:
 
 
 func _on_body_entered(body: Node2D) -> void:
-	if body.is_in_group("player"):
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if _is_live_player(body):
 		_target = body
 		_collect()
 
 
 func _collect() -> void:
 	if _being_collected:
+		return
+	if CoopManager and not CoopManager.should_simulate():
 		return
 	_being_collected = true
 	set_physics_process(false)

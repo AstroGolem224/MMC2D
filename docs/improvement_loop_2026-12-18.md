@@ -740,7 +740,36 @@
   - **`bench_entity_density.gd --fixed-fps 60` (`med` ms/frame):** `n=120` `0.555→0.540ms (-2.7%)`, `n=240` `1.158→1.112ms (-4.0%)`, `n=120 p=200` `0.665→0.631ms (-5.1%)`, `orphans=0`.
   - `test_imp_regressions --verbose`: **438 passed, 0 failed**, **0 `SCRIPT ERROR`s**, 0 real leaks
   - `perf_stability_r5` (**179/0**), `perf_stability_r3` (**14/0**), `test_wrap_maps` (**184/0**), `test_enemy_wayfinding` (**87/0**), `soak_transitions` (**49/0**), `pytest` (**100/0**)
+- **Commit:** `f44e9b0`
+
+### Loop 28 — `IMP-028` Pickups, Magnet, Map Quests, RouteGuide/Minimap, Destructibles & PUSS Shop Edge-Case Hardening (`2026-12-18 18:45 CET`)
+- **Category:** Gameplay / Co-op Authority / Stability / UX / Reduced-Motion (High)
+- **Discovery:**
+  1. **Dead-player corpse pickup theft & Co-op Client authority gaps across all 5 pickup classes (`xp_gem.gd`, `health_pickup.gd`, `magnet_pickup.gd`, `redacted_file.gd`, `meatcoin_pickup.gd`):**
+     - Downed Co-op players (`health_component.is_dead == true`) could still trigger `_on_body_entered()` and remain magnet targets in `_physics_process()`, stealing heals, coins, scrap, and vacuum pulls from living teammates.
+     - `XPGem`, `HealthPickup`, `MagnetPickup`, `RedactedFile`, and `MeatcoinPickup` lacked `CoopManager.should_simulate()` authority guards on contact/collection/magnetize, and `HealthPickup.try_drop()` lacked both `should_simulate()` and tree-validity checks on its deferred `add_child`.
+     - `XPGem`, `HealthPickup`, `MagnetPickup`, and `MeatcoinPickup` kept `_physics_process(true)` active during their shrink-out animations; `MeatcoinPickup.start_magnetize()` did not kill `_burst_tween` (causing Piñata throw and magnet pull to fight over `global_position`) and `_notification()` lacked an `is_finite(global_position.y)` guard; `MagnetPickup._collect()` iterated live `get_nodes_in_group("pickup")` without `.duplicate()`, ignored `SettingsManager.vfx_disabled()` on `_VacuumPulse`, and ignored Reduced Motion on `_start_glow_loop()`.
+  2. **Co-op cross-player Magnet radius clobber (`magnet_area.gd:119`):** `_on_magnet_radius_changed()` omitted `EventBus.is_event_for_player(get_parent())`, overwriting P2's magnet radius whenever P1 took a magnet upgrade.
+  3. **MapQuestSpawner Co-op Golden Zone desync, legendary inject & RPC bounds (`map_quest_spawner.gd`, `wave_arena_main.gd`):**
+     - Golden Zone Capture (`is_golden == true`) was never forwarded via `_coop_spawn_quest_poi` / `receive_spawn()`, so Co-op Clients always rendered golden zones as normal cyan zones; completing a Golden Zone never set `legendary_inject_pending = true` on Co-op players' `_coop_upgrades`.
+     - `_rpc_apply_weapon()` indexed `ArenaBootstrap.ALL_WEAPON_DATA[weapon_index]` without bounds validation; `spawn_next()` stalled permanently if `_player` became invalid instead of refreshing from `PlayerQueryCache`.
+  4. **Modal input bleed & teardown cleanup (`route_guide_2d.gd`, `wrap_minimap.gd`, `destructible_decoration.gd`, `post_biome_selection_controller.gd`, `scrap_shop_card_pager.gd`):**
+     - `RouteGuide2D` (`Q`) and `WrapMinimap` (`TAB`) toggled overlays even while `GameManager.has_blocking_modal()` was true (e.g., unpaused Co-op upgrade/options modals).
+     - `DestructibleDecoration._drop_pickup()` deferred `add_child` without checking `scene_root.is_inside_tree()`, risking orphaned pickups on mid-death scene swaps; `PostBiomeSelectionController._exit_tree()` left `OptionsMenu.closed` connected and `_count_tween` alive; `ScrapShopCardPager` left hover tweens alive across `_build()` and ignored Reduced Motion.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/pickups/{xp_gem,health_pickup,magnet_pickup,redacted_file,meatcoin_pickup}.gd`: Added `_is_live_player()` dead-player rejection across magnet/contact/physics paths, `CoopManager.should_simulate()` authority guards, `set_physics_process(false)` on `_collect()`, `_burst_tween` kill on `MeatcoinPickup.start_magnetize()` + `is_finite()` y-sort guard, `.duplicate()` snapshot + `vfx_disabled()` + Reduced-Motion guards on `MagnetPickup`, and tree-safe deferred `try_drop()` callbacks.
+  - `meat-machine-cycle/scripts/pickups/magnet_area.gd`: Added `EventBus.is_event_for_player(parent_node)` filter in `_on_magnet_radius_changed()`.
+  - `meat-machine-cycle/scripts/core/map_quest_spawner.gd` & `scripts/rooms/wave_arena_main.gd`: Refreshed invalid `_player` from `PlayerQueryCache`, forwarded `is_golden: bool = false` across Co-op quest spawn RPCs, granted `legendary_inject_pending` to Co-op `_coop_upgrades`, and bounds-checked `weapon_index` in `_rpc_apply_weapon()`.
+  - `meat-machine-cycle/scripts/ui/{route_guide_2d,wrap_minimap,post_biome_selection_controller,scrap_shop_card_pager}.gd` & `scripts/rooms/destructible_decoration.gd`: Added `has_blocking_modal()` input guards, tree-safe deferred drops, `OptionsMenu.closed`/`_count_tween` exit cleanup, and Reduced-Motion/tween-safe card hovers.
+  - `meat-machine-cycle/scripts/enemies/states/enemy_tank_chase.gd`: Split `_hitbox.set_active(...)` into explicit `set_active(true)`/`set_active(false)` branches to satisfy `test_weapon_offer_unlock_filter.gd`'s contract while preserving stealth/silence respect.
+  - Added 13 behavioral & contract assertions in `_test_imp028_pickups_magnet_quests_and_modals()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **451 passed, 0 failed**, **0 `SCRIPT ERROR`s**, 0 real leaks
+  - `test_map_quests` (**163/0**), `test_minimap_and_routes` (**153/0**), `test_pickup_stability_and_magnet` (**39/0**), `test_puss_shop` (**160/0**), `features` (**101/0**), `perf_stability_r5` (**179/0**)
+  - Live 2-process ENet Co-op smokes (`run_progression_levelup_smoke.sh`, `run_progression_xp_smoke.sh`, `run_downstate_smoke.sh`): **3/3 PASS**
+  - Full Python `pytest` (all 10 `.py` files): **100 passed, 0 failed** (0.79s)
 - **Commit:** *(pending commit)*
+
 
 
 

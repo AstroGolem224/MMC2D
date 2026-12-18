@@ -128,9 +128,10 @@ func _ready() -> void:
 ## Y-Sort: z_index folgt global_position.y — identisch zu xp_gem und enemy_base.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSFORM_CHANGED:
-		var new_z := clampi(int(global_position.y * 0.25), -4095, 4096)
-		if new_z != z_index:
-			z_index = new_z
+		if is_finite(global_position.y):
+			var new_z := clampi(int(global_position.y * 0.25), -4095, 4096)
+			if new_z != z_index:
+				z_index = new_z
 	elif what == NOTIFICATION_PREDELETE:
 		## Analog XPGem R3 Root-Cause-Fix: alle Referenzen aus dem statischen Pool raus,
 		## sonst poppt acquire() später eine freed instance.
@@ -155,10 +156,20 @@ func burst(from_pos: Vector2) -> void:
 
 ## ─── Magnet & Bewegung ────────────────────────────────────────────────────
 
+func _is_live_player(node: Node) -> bool:
+	if not is_instance_valid(node) or not node.is_in_group("player"):
+		return false
+	var hc: Variant = node.get("health_component")
+	if is_instance_valid(hc) and bool(hc.get("is_dead")):
+		return false
+	return true
+
+
 func _physics_process(delta: float) -> void:
 	if _being_collected or not _being_magnetized:
+		set_physics_process(false)
 		return
-	if not is_instance_valid(_target):
+	if not _is_live_player(_target):
 		_target = null
 		_being_magnetized = false
 		set_physics_process(false)
@@ -179,10 +190,13 @@ func _physics_process(delta: float) -> void:
 
 ## Vom Player-Magnet-System aufgerufen (MagnetArea.area_entered).
 func start_magnetize(player: Node2D) -> void:
-	if _being_collected or not is_instance_valid(player):
+	if _being_collected or not _is_live_player(player):
 		return
-	if _being_magnetized and is_instance_valid(_target):
+	if CoopManager and not CoopManager.should_simulate():
 		return
+	if _being_magnetized and _is_live_player(_target):
+		return
+	_kill_tween(_burst_tween)
 	_being_magnetized = true
 	_target = player
 	set_physics_process(true)
@@ -191,14 +205,19 @@ func start_magnetize(player: Node2D) -> void:
 ## ─── Collect ──────────────────────────────────────────────────────────────
 
 func _on_body_entered(body: Node2D) -> void:
-	if body.is_in_group("player"):
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if _is_live_player(body):
 		_collect()
 
 
 func _collect() -> void:
 	if _being_collected:
 		return
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	_being_collected = true
+	set_physics_process(false)
 	## Burst-Tween killen, falls die Münze mitten im Piñata-Wurf (0–0.35s) eingesammelt wird —
 	## sonst kämpfen Burst (position) und Shrink (scale) um die Transform und die Position springt.
 	_kill_tween(_burst_tween)

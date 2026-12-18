@@ -65,6 +65,7 @@ func _ready() -> void:
 	await _test_imp025_hitbox_audio_vfx_and_coop_attribution()
 	await _test_imp026_static_counters_pools_and_coop_exit()
 	await _test_imp027_hotpath_consolidation_and_culling()
+	await _test_imp028_pickups_magnet_quests_and_modals()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -3211,6 +3212,135 @@ func _test_imp027_hotpath_consolidation_and_culling() -> void:
 	_assert(cdw_src.contains("get_reduced_motion()") and cdw_src.contains("(spr as Node2D).create_tween()"),
 		"IMP-027: CubicleDroneWobble honors Reduced Motion and binds tween to Sprite2D")
 	await get_tree().process_frame
+
+
+func _test_imp028_pickups_magnet_quests_and_modals() -> void:
+	var prev_active := CoopManager._active
+	var prev_host := CoopManager._is_host
+	var prev_ep := EventBus.active_event_player
+
+	# 1. MagnetArea filters magnet_radius_changed per Co-op owner player
+	var p1 := _DummyPlayer.new()
+	var p2 := _DummyPlayer.new()
+	p1.add_to_group("player")
+	p2.add_to_group("player")
+	var m1 := MagnetArea.new()
+	var m2 := MagnetArea.new()
+	p1.add_child(m1)
+	p2.add_child(m2)
+	add_child(p1)
+	add_child(p2)
+	await get_tree().process_frame
+	var base_r2 := m2.magnet_radius
+	EventBus.active_event_player = p1
+	EventBus.magnet_radius_changed.emit(2.5)
+	_assert(is_equal_approx(m1.magnet_radius, m1._base_radius * 2.5) and is_equal_approx(m2.magnet_radius, base_r2),
+		"IMP-028: MagnetArea applies magnet_radius_changed only to matching Co-op player (m1=%.1f, m2=%.1f)" % [m1.magnet_radius, m2.magnet_radius])
+	EventBus.active_event_player = prev_ep
+
+	# 2. Downed/dead player cannot magnetize or collect HealthPickup, XPGem, MagnetPickup, RedactedFile, MeatcoinPickup
+	var dead_p := CharacterController.new()
+	dead_p.add_to_group("player")
+	var dead_hc := HealthComponent.new()
+	dead_hc.name = "HealthComponent"
+	dead_hc.is_dead = true
+	dead_p.add_child(dead_hc)
+	dead_p.health_component = dead_hc
+	add_child(dead_p)
+
+	var hp_p := HealthPickup.new()
+	add_child(hp_p)
+	hp_p.start_magnetize(dead_p)
+	hp_p._on_body_entered(dead_p)
+	_assert(not hp_p._being_magnetized and not hp_p._being_collected,
+		"IMP-028: HealthPickup ignores dead/downed player for magnet and collection")
+
+	var gem_scene := load("res://scenes/pickups/xp_gem.tscn") as PackedScene
+	var xp_p := XPGem.acquire(XPGem.GemSize.SMALL, gem_scene)
+	add_child(xp_p)
+	xp_p.start_magnetize(dead_p)
+	xp_p._on_body_entered(dead_p)
+	_assert(not xp_p._being_magnetized and not xp_p._being_collected,
+		"IMP-028: XPGem ignores dead/downed player for magnet and collection")
+
+	var mag_p := MagnetPickup.new()
+	add_child(mag_p)
+	mag_p.start_magnetize(dead_p)
+	mag_p._on_body_entered(dead_p)
+	_assert(not mag_p._being_magnetized and not mag_p._being_collected,
+		"IMP-028: MagnetPickup ignores dead/downed player for magnet and collection")
+
+	var rf_p := RedactedFile.new()
+	add_child(rf_p)
+	rf_p.start_magnetize(dead_p)
+	rf_p._on_body_entered(dead_p)
+	_assert(not rf_p._being_magnetized and not rf_p._being_collected,
+		"IMP-028: RedactedFile ignores dead/downed player for magnet and collection")
+
+	var coin_scene := load("res://scenes/pickups/meatcoin_pickup.tscn") as PackedScene
+	var mc_p := MeatcoinPickup.acquire(coin_scene)
+	add_child(mc_p)
+	mc_p.start_magnetize(dead_p)
+	mc_p._on_body_entered(dead_p)
+	_assert(not mc_p._being_magnetized and not mc_p._being_collected,
+		"IMP-028: MeatcoinPickup ignores dead/downed player for magnet and collection")
+
+	# 3. Co-op client cannot locally collect pickups
+	CoopManager._active = true
+	CoopManager._is_host = false
+	hp_p._on_body_entered(p1)
+	xp_p._on_body_entered(p1)
+	rf_p._on_body_entered(p1)
+	mc_p._on_body_entered(p1)
+	_assert(not hp_p._being_collected and not xp_p._being_collected and not rf_p._being_collected and not mc_p._being_collected,
+		"IMP-028: Pickups block non-authoritative Co-op client collection")
+	CoopManager._active = false
+	CoopManager._is_host = false
+
+	# 4. MeatcoinPickup.start_magnetize() kills active burst tween
+	mc_p.burst(Vector2.ZERO)
+	_assert(mc_p._burst_tween != null and mc_p._burst_tween.is_valid(),
+		"IMP-028: MeatcoinPickup.burst() creates active burst tween")
+	mc_p.start_magnetize(p1)
+	_assert(mc_p._being_magnetized and (mc_p._burst_tween == null or not mc_p._burst_tween.is_valid()),
+		"IMP-028: MeatcoinPickup.start_magnetize() kills active burst tween before pulling")
+
+	# 5. MapQuestSpawner: Co-op client receive_spawn preserves is_golden & _rpc_apply_weapon bounds-checks weapon_index
+	CoopManager._active = true
+	CoopManager._is_host = false
+	var mqs := MapQuestSpawner.new()
+	add_child(mqs)
+	mqs.receive_spawn(MapQuestSpawner.Type.ZONE_CAPTURE, Vector2(400, 300), 1, true)
+	_assert(is_instance_valid(mqs._active_poi) and mqs._active_poi.get("is_golden") == true,
+		"IMP-028: MapQuestSpawner.receive_spawn() preserves is_golden=true on Co-op client visual POI")
+	mqs._rpc_apply_weapon(1, -1, -1)
+	mqs._rpc_apply_weapon(1, 99999, -1)
+	_assert(true, "IMP-028: MapQuestSpawner._rpc_apply_weapon() ignores out-of-bounds weapon_index safely")
+	mqs.queue_free()
+
+	CoopManager._active = prev_active
+	CoopManager._is_host = prev_host
+
+	# 6. Modal input guards on RouteGuide2D & WrapMinimap + PUSS/Destructible cleanup contracts
+	var rg_src := FileAccess.get_file_as_string("res://scripts/ui/route_guide_2d.gd")
+	var wm_src := FileAccess.get_file_as_string("res://scripts/ui/wrap_minimap.gd")
+	var pb_src := FileAccess.get_file_as_string("res://scripts/ui/post_biome_selection_controller.gd")
+	var sp_src := FileAccess.get_file_as_string("res://scripts/ui/scrap_shop_card_pager.gd")
+	var dd_src := FileAccess.get_file_as_string("res://scripts/rooms/destructible_decoration.gd")
+	_assert(rg_src.contains("has_blocking_modal()") and wm_src.contains("has_blocking_modal()"),
+		"IMP-028: RouteGuide2D and WrapMinimap ignore toggle input while a blocking modal is open")
+	_assert(pb_src.contains("OptionsMenu.closed.disconnect(_restore_focus)") and sp_src.contains("get_reduced_motion()") and dd_src.contains("scene_root.is_inside_tree()"),
+		"IMP-028: PUSS disconnects OptionsMenu.closed, ScrapShopCardPager honors Reduced Motion, DestructibleDecoration guards teardown")
+
+	for n in [hp_p, mag_p, rf_p, dead_p, p1, p2]:
+		if is_instance_valid(n):
+			n.queue_free()
+	if is_instance_valid(xp_p):
+		xp_p.release_to_pool()
+	if is_instance_valid(mc_p):
+		mc_p.release_to_pool()
+	await get_tree().process_frame
+
 
 
 

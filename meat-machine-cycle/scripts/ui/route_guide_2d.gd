@@ -116,7 +116,7 @@ func clear_routes() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if get_tree().paused:
+	if get_tree().paused or (GameManager and GameManager.has_blocking_modal()):
 		return
 	if event.is_action_pressed(&"show_route", false):
 		toggle_routes()

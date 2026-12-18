@@ -1246,14 +1246,14 @@ func _setup_map_quests() -> void:
 	_quest_spawner.setup(local_player, _get_wall_top_y(), _get_wall_bottom_y())
 
 
-func _coop_spawn_quest_poi(quest_type: int, pos: Vector2, seq: int) -> void:
-	rpc("_rpc_spawn_quest_poi", quest_type, pos, seq)
+func _coop_spawn_quest_poi(quest_type: int, pos: Vector2, seq: int, is_golden: bool = false) -> void:
+	rpc("_rpc_spawn_quest_poi", quest_type, pos, seq, is_golden)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_spawn_quest_poi(quest_type: int, pos: Vector2, seq: int) -> void:
+func _rpc_spawn_quest_poi(quest_type: int, pos: Vector2, seq: int, is_golden: bool = false) -> void:
 	if _quest_spawner:
-		_quest_spawner.receive_spawn(quest_type, pos, seq)
+		_quest_spawner.receive_spawn(quest_type, pos, seq, is_golden)
 
 
 func _coop_broadcast_quest_progress(seq: int, fraction: float) -> void:

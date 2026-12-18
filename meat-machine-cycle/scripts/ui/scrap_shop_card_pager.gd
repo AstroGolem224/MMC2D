@@ -72,6 +72,9 @@ func set_bought(upgrade_id: StringName) -> void:
 
 
 func _build() -> void:
+	for tw_val in _hover_tweens.values():
+		if tw_val is Tween and (tw_val as Tween).is_valid():
+			(tw_val as Tween).kill()
 	for c in get_children():
 		c.queue_free()
 	_slots.clear()
@@ -238,13 +241,16 @@ func _on_card_hover(upgrade_id: StringName, is_hovering: bool) -> void:
 	if _bought.has(upgrade_id):
 		return
 	var card: Control = _card_controls.get(upgrade_id)
-	if card == null:
+	if card == null or not is_instance_valid(card):
 		return
 	var old: Tween = _hover_tweens.get(upgrade_id)
 	if old and is_instance_valid(old):
 		old.kill()
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		card.scale = Vector2.ONE
+		return
 	var target := Vector2(1.035, 1.035) if is_hovering else Vector2.ONE
-	var tween := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var tween := card.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_hover_tweens[upgrade_id] = tween
 	tween.tween_property(card, "scale", target, 0.12)
 

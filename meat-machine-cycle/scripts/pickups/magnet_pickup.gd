@@ -56,11 +56,20 @@ func _notification(what: int) -> void:
 				z_index = new_z
 
 
+func _is_live_player(node: Node) -> bool:
+	if not is_instance_valid(node) or not node.is_in_group("player"):
+		return false
+	var hc: Variant = node.get("health_component")
+	if is_instance_valid(hc) and bool(hc.get("is_dead")):
+		return false
+	return true
+
+
 func _physics_process(delta: float) -> void:
 	if _being_collected or not _being_magnetized:
 		set_physics_process(false)
 		return
-	if not is_instance_valid(_target):
+	if not _is_live_player(_target):
 		_target = null
 		_being_magnetized = false
 		set_physics_process(false)
@@ -80,9 +89,11 @@ func _physics_process(delta: float) -> void:
 
 
 func start_magnetize(player: Node2D) -> void:
-	if _being_collected or not is_instance_valid(player):
+	if _being_collected or not _is_live_player(player):
 		return
-	if _being_magnetized and is_instance_valid(_target):
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if _being_magnetized and _is_live_player(_target):
 		return
 	_being_magnetized = true
 	_target = player
@@ -104,6 +115,8 @@ func _start_glow_loop() -> void:
 		return
 	if _glow_tween and _glow_tween.is_valid():
 		_glow_tween.kill()
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		return
 	_glow_tween = create_tween().set_loops()
 	_glow_tween.tween_property(_sprite, "modulate", Color(1.15, 1.45, 1.55, 1.0), 0.45)
 	_glow_tween.tween_property(_sprite, "modulate", Color.WHITE, 0.45)
@@ -118,7 +131,9 @@ func _create_collision() -> void:
 
 
 func _on_body_entered(body: Node2D) -> void:
-	if body.is_in_group("player"):
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if _is_live_player(body):
 		_target = body
 		_collect()
 
@@ -126,17 +141,20 @@ func _on_body_entered(body: Node2D) -> void:
 func _collect() -> void:
 	if _being_collected:
 		return
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	_being_collected = true
+	set_physics_process(false)
 	if _glow_tween and _glow_tween.is_valid():
 		_glow_tween.kill()
 	var collector: Node2D = _target
-	if not is_instance_valid(collector) and PlayerQueryCache:
+	if not _is_live_player(collector) and PlayerQueryCache:
 		collector = PlayerQueryCache.get_player()
 	# Pull-Effekt: alle Pickups in der gesamten Arena zum einsammelnden Spieler ziehen (Host/SP).
-	if is_instance_valid(collector) and (not CoopManager or not CoopManager.is_coop() or CoopManager.is_host()):
+	if _is_live_player(collector) and (not CoopManager or not CoopManager.is_coop() or CoopManager.is_host()):
 		var tree := get_tree()
 		if tree:
-			for p: Node in tree.get_nodes_in_group("pickup"):
+			for p: Node in tree.get_nodes_in_group("pickup").duplicate():
 				if p == self or not is_instance_valid(p) or p.is_queued_for_deletion():
 					continue
 				if p.has_method("start_magnetize"):
@@ -152,6 +170,8 @@ func _collect() -> void:
 
 
 func _spawn_vacuum_pulse(origin: Vector2) -> void:
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	if not is_finite(origin.x) or not is_finite(origin.y):
 		return
 	var parent_node := get_parent()
@@ -186,7 +206,7 @@ class _VacuumPulse extends Node2D:
 ## Statische Methode: Würfelt ob ein Magnet-Pickup droppen soll.
 ## Flat 1% pro Gegner-Tod (halbiert von 2%, kein Luck-Scaling, anders als HealthPickup).
 static func try_drop(parent: Node, pos: Vector2) -> void:
-	if not is_instance_valid(parent):
+	if not is_instance_valid(parent) or not parent.is_inside_tree():
 		return
 	if CoopManager and CoopManager.is_coop() and not CoopManager.is_host():
 		return
@@ -194,4 +214,9 @@ static func try_drop(parent: Node, pos: Vector2) -> void:
 		return
 	var pickup := MagnetPickup.new()
 	pickup.global_position = pos
-	parent.call_deferred("add_child", pickup)
+	(func() -> void:
+		if is_instance_valid(parent) and parent.is_inside_tree():
+			parent.add_child(pickup)
+		elif is_instance_valid(pickup):
+			pickup.queue_free()
+	).call_deferred()

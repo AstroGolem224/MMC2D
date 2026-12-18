@@ -90,15 +90,28 @@ func _on_hit(damage: float, _kf: float, _dir: Vector2, _src: Node) -> void:
 
 func _drop_pickup() -> void:
 	var scene_root := get_tree().current_scene
-	if not scene_root:
+	if not is_instance_valid(scene_root) or not scene_root.is_inside_tree():
 		return
+	var drop_pos := global_position
 	match _drop_type:
 		DropType.HEALTH:
 			var pickup := HealthPickup.new()
-			pickup.global_position = global_position
-			scene_root.call_deferred("add_child", pickup)
+			pickup.global_position = drop_pos
+			(func() -> void:
+				if is_instance_valid(scene_root) and scene_root.is_inside_tree():
+					scene_root.add_child(pickup)
+				elif is_instance_valid(pickup):
+					pickup.queue_free()
+			).call_deferred()
 		DropType.XP_GEM:
 			var gem_scene := preload("res://scenes/pickups/xp_gem.tscn") as PackedScene
 			var gem := XPGem.acquire(XPGem.GemSize.MEDIUM, gem_scene)
-			gem.global_position = global_position
-			scene_root.call_deferred("add_child", gem)
+			if not is_instance_valid(gem):
+				return
+			gem.global_position = drop_pos
+			(func() -> void:
+				if is_instance_valid(scene_root) and scene_root.is_inside_tree():
+					scene_root.add_child(gem)
+				elif is_instance_valid(gem):
+					gem.release_to_pool()
+			).call_deferred()
