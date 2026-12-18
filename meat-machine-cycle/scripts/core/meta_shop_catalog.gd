@@ -97,7 +97,8 @@ const ENTRIES: Array[Dictionary] = [
 	{ "id": &"albune",     "category": &"charaktere", "price": 0 },
 
 	# ── Uniques (Leistungspakete) — SWARM-ARCH-01 ──
-	{ "id": &"golden_parachute",      "category": &"uniques", "price": 2000 },
+	{ "id": &"random_access_memory",   "category": &"uniques", "price": 2000 },
+	{ "id": &"golden_parachute",       "category": &"uniques", "price": 2000 },
 	{ "id": &"rootkit",               "category": &"uniques", "price": 2250 },
 	{ "id": &"kaffeefass_exzess",     "category": &"uniques", "price": 1875 },
 	{ "id": &"schwarzmarkt_garantie", "category": &"uniques", "price": 1750 },

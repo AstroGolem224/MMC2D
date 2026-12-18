@@ -547,6 +547,7 @@ func _on_quit_to_menu_pressed() -> void:
 		_active_confirm_dialog = null
 		visible = false
 		if RunManager:
+			RunManager.is_victory = false
 			RunManager.end_run()
 		if GameManager:
 			GameManager.resume_game()

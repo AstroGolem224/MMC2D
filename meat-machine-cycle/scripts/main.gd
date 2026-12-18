@@ -767,6 +767,7 @@ func _on_player_died() -> void:
 	if _upgrade_manager:
 		_upgrade_manager.cleanup_effects()
 	if RunManager:
+		RunManager.is_victory = false
 		if _xp_manager:
 			RunManager.xp_level = _xp_manager.current_level
 		RunManager.end_run()
@@ -792,8 +793,10 @@ func _on_victory() -> void:
 	if RunManager:
 		RunManager.save_player_state(player)
 		if RunManager.is_final_arena():
+			RunManager.is_victory = true
 			RunManager.end_run()
 		else:
+			RunManager.is_victory = false
 			RunManager.complete_arena()
 	await get_tree().create_timer(2.0, true, false, true).timeout
 	if not is_inside_tree():

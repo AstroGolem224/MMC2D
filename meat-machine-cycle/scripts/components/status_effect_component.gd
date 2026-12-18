@@ -58,6 +58,8 @@ const STATUS_GROUPS: Dictionary = {
 	StatusEffectData.StatusType.TOXIC:       &"enemy_poisoned",
 	StatusEffectData.StatusType.MARKED:      &"enemy_marked",
 	StatusEffectData.StatusType.OVERCLOCKED: &"enemy_overclocked",
+	StatusEffectData.StatusType.SHOCK:       &"enemy_shocked",
+	StatusEffectData.StatusType.CORRUPTED:   &"enemy_corrupted",
 }
 
 const SLOW_DELTA: float = 0.25

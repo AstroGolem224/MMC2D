@@ -85,6 +85,7 @@ const ARTEFAKT_ICON_PATHS: Dictionary = {
 }
 
 const UNIQUE_ICON_PATHS: Dictionary = {
+	"random_access_memory":  "res://assets/ui/powerups/sliced/icons/powerup_icon_random_access_memory.png",
 	"golden_parachute":      "res://assets/ui/shop_icons_pretty/uniq_golden_parachute.png",
 	"rootkit":               "res://assets/ui/shop_icons_pretty/uniq_rootkit.png",
 	"kaffeefass_exzess":     "res://assets/ui/shop_icons_pretty/uniq_kaffeefass_exzess.png",
@@ -178,6 +179,7 @@ const CHARAKTER_ITEMS: Array[Dictionary] = [
 
 # GD-REV P2.1 / GD-001: Artefakte kommen aus MetaShopCatalog (einzige Preisquelle).
 const UNIQUE_ITEMS: Array[Dictionary] = [
+	{ "id": "random_access_memory",   "label": "RANDOM ACCESS MEMORY",    "desc": "Beim Level-Up erscheint eine zusaetzliche 4. Upgrade-Karte.",           "max_tier": 1, "char": "" },
 	{ "id": "golden_parachute",       "label": "GOLDEN PARACHUTE",        "desc": "Bei Tod: Scrap → NCPFs 1:1. Kein Verlust.",                               "max_tier": 1, "char": "" },
 	{ "id": "rootkit",                "label": "ROOTKIT",                 "desc": "Ping-markierte Gegner leiten 50% Schaden im Radius weiter. [NULL]",        "max_tier": 1, "char": "null" },
 	{ "id": "kaffeefass_exzess",      "label": "KAFFEEFASS-EXZESS",       "desc": "Einmalige Wiederbelebung mit 50% HP + Kaffee-AoE. [KLAUS]",               "max_tier": 1, "char": "klaus" },
@@ -188,7 +190,7 @@ const UNIQUE_ITEMS: Array[Dictionary] = [
 	{ "id": "neural_interface",       "label": "NEURAL-INTERFACE",        "desc": "NERVE+VOLT: Dash erzeugt Chain-Lightning (Schaden = Move-Speed).",        "max_tier": 1, "char": "" },
 	{ "id": "viral_code",             "label": "VIRAL-CODE",              "desc": "GLITCH+FLESH: Status-Effekte springen mit 30% auf naechsten Gegner.",     "max_tier": 1, "char": "" },
 	{ "id": "precision_engineering",  "label": "PRECISION-ENGINEERING",   "desc": "CHROME+NERVE: Kritische Treffer ignorieren Armor.",                       "max_tier": 1, "char": "" },
-	{ "id": "system_malfunction",     "label": "SYSTEM-MALFUNCTION",      "desc": "VOLT+GLITCH: Gegner unter Overclocked explodieren (50% HP AoE).",         "max_tier": 1, "char": "" },
+	{ "id": "system_malfunction",     "label": "SYSTEM-MALFUNCTION",      "desc": "VOLT+GLITCH: Gegner unter Shock/Corrupted/Overclocked explodieren (50% HP AoE).", "max_tier": 1, "char": "" },
 	{ "id": "hostile_takeover",       "label": "HOSTILE TAKEOVER",        "desc": "Bosse: +2 Scrap + Legendary. Gegner +15% HP.",                            "max_tier": 1, "char": "" },
 ]
 

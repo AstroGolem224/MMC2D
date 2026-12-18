@@ -990,6 +990,7 @@ func _do_quit() -> void:
 		return
 	_leaving = true
 	if RunManager:
+		RunManager.is_victory = false
 		RunManager.end_run()
 	if GameManager:
 		GameManager.quit_to_main_menu()

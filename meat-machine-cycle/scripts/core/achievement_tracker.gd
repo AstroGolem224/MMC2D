@@ -33,7 +33,7 @@ const ACHIEVEMENTS: Dictionary = {
 	&"befoerderung": {"title": "Befoerderung", "desc": "Erreiche Level 20 in einem Run.", "steam_id": "BEFOERDERUNG"},
 	# --- Upgrade-Achievements ---
 	&"upgrade_junkie": {"title": "Upgrade-Junkie", "desc": "Sammle insgesamt 20 verschiedene Upgrades.", "steam_id": "UPGRADE_JUNKIE"},
-	&"upgrade_sucht": {"title": "Upgrade-Sucht", "desc": "Sammle insgesamt 50 verschiedene Upgrades.", "steam_id": "UPGRADE_SUCHT"},
+	&"upgrade_sucht": {"title": "Upgrade-Sucht", "desc": "Sammle insgesamt 40 verschiedene Upgrades.", "steam_id": "UPGRADE_SUCHT"},
 	# --- Meta-Achievements ---
 	&"investition": {"title": "Investition", "desc": "Kaufe 5 Upgrades im MeatCoins-Shop.", "steam_id": "INVESTITION"},
 	&"komplettausstattung": {"title": "Komplettausstattung", "desc": "Schalte alle 4 Artefakte frei.", "steam_id": "KOMPLETTAUSSTATTUNG"},
@@ -204,6 +204,7 @@ func _check_lifetime_achievements() -> void:
 	_check_ally_kills()
 	_check_playtime()
 	_check_meta_purchases()
+	_check_artefakte()
 	_check_event_rooms()
 
 
@@ -279,7 +280,7 @@ func _check_unique_upgrades() -> void:
 	var count := _current_unique_upgrade_count()
 	if count >= 20:
 		unlock(&"upgrade_junkie")
-	if count >= 50:
+	if count >= 40:
 		unlock(&"upgrade_sucht")
 
 

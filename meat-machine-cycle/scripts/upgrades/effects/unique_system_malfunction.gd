@@ -21,7 +21,7 @@ func _on_stack_added() -> void:
 func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
 	if not is_instance_valid(enemy):
 		return
-	if not enemy.is_in_group("enemy_overclocked"):
+	if not (enemy.is_in_group("enemy_overclocked") or enemy.is_in_group("enemy_shocked") or enemy.is_in_group("enemy_corrupted")):
 		return
 	if not enemy is Node2D:
 		return
@@ -33,7 +33,7 @@ func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
 	if hc:
 		explosion_damage = hc.max_hp * 0.5
 
-	for other in EnemyQueryCache.get_enemies():
+	for other in EnemyQueryCache.get_enemies().duplicate():
 		if not is_instance_valid(other) or other == enemy:
 			continue
 		if not other is Node2D:

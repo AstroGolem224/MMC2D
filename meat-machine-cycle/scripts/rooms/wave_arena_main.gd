@@ -981,8 +981,10 @@ func _on_wave_complete() -> void:
 		# (Final-Victory-Reward = biomes×25) eingeht.
 		RunManager.biomes_completed += 1
 		if RunManager.is_final_arena():
+			RunManager.is_victory = true
 			RunManager.end_run()
 		else:
+			RunManager.is_victory = false
 			RunManager.complete_arena()
 	await get_tree().create_timer(2.0).timeout
 	get_tree().paused = false
@@ -1003,6 +1005,7 @@ func _on_player_died() -> void:
 	if GameManager:
 		GameManager.set_state(GameManager.GameState.DEAD)
 	if RunManager:
+		RunManager.is_victory = false
 		if _xp_manager:
 			RunManager.xp_level = _xp_manager.current_level
 			RunManager.xp_current = _xp_manager.current_xp

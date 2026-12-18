@@ -12,10 +12,11 @@ const ARMOR_PER_STACK: float = 5.0
 
 var _fallen_off: bool = false
 var _armor_removed: float = 0.0
+var _restore_timer: Timer = null
 
 
 func on_player_damaged(_damage: float, _source: Node) -> void:
-	if _fallen_off or not owner_stats or not player_node:
+	if _fallen_off or not owner_stats or not is_instance_valid(player_node) or not player_node.is_inside_tree():
 		return
 	if randf() >= FALL_CHANCE:
 		return
@@ -23,14 +24,22 @@ func on_player_damaged(_damage: float, _source: Node) -> void:
 
 
 func _trigger_fall_off() -> void:
+	if not is_instance_valid(player_node) or not player_node.is_inside_tree():
+		return
 	_fallen_off = true
 	_armor_removed = ARMOR_PER_STACK * float(stack_count)
 	owner_stats.armor -= _armor_removed
-	player_node.get_tree().create_timer(RESTORE_DELAY).timeout.connect(_restore_armor)
+	if not is_instance_valid(_restore_timer):
+		_restore_timer = Timer.new()
+		_restore_timer.name = "DiscountPanzerungTimer"
+		_restore_timer.one_shot = true
+		_restore_timer.timeout.connect(_restore_armor)
+		player_node.add_child(_restore_timer)
+	_restore_timer.start(RESTORE_DELAY)
 
 
 func _restore_armor() -> void:
-	if not is_instance_valid(self):
+	if not _fallen_off:
 		return
 	if owner_stats:
 		owner_stats.armor += _armor_removed
@@ -39,6 +48,12 @@ func _restore_armor() -> void:
 
 
 func cleanup() -> void:
+	if is_instance_valid(_restore_timer):
+		_restore_timer.stop()
+		if _restore_timer.timeout.is_connected(_restore_armor):
+			_restore_timer.timeout.disconnect(_restore_armor)
+		_restore_timer.queue_free()
+	_restore_timer = null
 	if _fallen_off and owner_stats:
 		owner_stats.armor += _armor_removed
 	_fallen_off = false

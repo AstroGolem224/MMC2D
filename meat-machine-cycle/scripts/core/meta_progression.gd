@@ -144,8 +144,10 @@ func _on_run_ended(stats: Dictionary) -> void:
 	# Coins werden im Death/Victory Screen berechnet und direkt addiert (GDD-Formel).
 	# Hier NICHT nochmal addieren — war Ursache für Doppel-Coins.
 	# SWARM-BUG-65: Quit-Spam aus Raum 0 zählt nicht als Run (Kosta-Unlock
-	# 'runs_completed >= 5' war sonst per Sofort-Quit farmbar).
-	if bool(stats.get("is_victory", false)) or int(stats.get("rooms_cleared", 0)) > 0:
+	# 'runs_completed >= 5' war sonst per Sofort-Quit farmbar). Wave-Arenas
+	# emittieren kein room_cleared, daher zählen auch biomes_completed > 0 oder kills > 0.
+	if bool(stats.get("is_victory", false)) or int(stats.get("rooms_cleared", 0)) > 0 \
+			or int(stats.get("biomes_completed", 0)) > 0 or int(stats.get("kills", 0)) > 0:
 		runs_completed += 1
 	total_kills_all_time += int(stats.get("kills", 0))
 	total_playtime_seconds += float(stats.get("time_seconds", 0.0))
@@ -296,6 +298,8 @@ func _buy_stat(var_name: StringName, cost: int, max_count: int) -> bool:
 	if current >= max_count or not spend_coins(cost, false):
 		return false
 	set(var_name, current + 1)
+	if EventBus:
+		EventBus.meta_upgrade_purchased.emit(var_name)
 	save_progression()
 	return true
 
@@ -318,6 +322,8 @@ func unlock_reroll() -> bool:
 	if reroll_unlocked or not spend_coins(COST, false):
 		return false
 	reroll_unlocked = true
+	if EventBus:
+		EventBus.meta_upgrade_purchased.emit(&"reroll")
 	save_progression()
 	return true
 
@@ -335,6 +341,8 @@ func unlock_start_upgrade() -> bool:
 	if start_upgrade_unlocked or not spend_coins(cost, false):
 		return false
 	start_upgrade_unlocked = true
+	if EventBus:
+		EventBus.meta_upgrade_purchased.emit(&"start_upgrade")
 	save_progression()
 	return true
 
@@ -342,17 +350,23 @@ func unlock_start_upgrade() -> bool:
 ## SWARM-ARCH-01: Preis kommt aus MetaShopCatalog — die UI kann keinen eigenen
 ## (divergierenden) Preis mehr durchreichen.
 func unlock_weapon(weapon_id: StringName) -> bool:
-	if weapon_id in unlocked_weapon_ids or not spend_coins(MetaShopCatalog.price_of(weapon_id), false):
+	var cost := MetaShopCatalog.price_of(weapon_id)
+	if cost <= 0 or weapon_id in unlocked_weapon_ids or not spend_coins(cost, false):
 		return false
 	unlocked_weapon_ids.append(weapon_id)
+	if EventBus:
+		EventBus.meta_upgrade_purchased.emit(weapon_id)
 	save_progression()
 	return true
 
 
 func unlock_character(char_id: StringName) -> bool:
-	if char_id in unlocked_characters or not spend_coins(MetaShopCatalog.price_of(char_id), false):
+	var cost := MetaShopCatalog.price_of(char_id)
+	if cost <= 0 or char_id in unlocked_characters or not spend_coins(cost, false):
 		return false
 	unlocked_characters.append(char_id)
+	if EventBus:
+		EventBus.meta_upgrade_purchased.emit(char_id)
 	save_progression()
 	return true
 
@@ -497,6 +511,8 @@ func buy_catalog_item(id: StringName, persist: bool = true) -> bool:
 	if not spend_coins(int(entry["price"]), false):
 		return false
 	set(prop, true)
+	if persist and EventBus:
+		EventBus.meta_upgrade_purchased.emit(id)
 	if persist and Telemetry:  # GD-REV P4.1
 		Telemetry.log_shop_transaction("buy", String(id), int(entry["price"]), balance_before, meat_coins)
 	if persist:
@@ -642,12 +658,11 @@ func is_unique_unlocked(upgrade_id: StringName) -> bool:
 ## SWARM-ARCH-01: Preis aus MetaShopCatalog statt UI-Parameter.
 func unlock_unique(upgrade_id: StringName) -> bool:
 	var cost := MetaShopCatalog.price_of(upgrade_id)
-	if not can_afford(cost):
+	if cost <= 0 or upgrade_id in unlocked_uniques or not spend_coins(cost, false):
 		return false
-	if upgrade_id in unlocked_uniques:
-		return false
-	spend_coins(cost, false)
 	unlocked_uniques.append(upgrade_id)
+	if EventBus:
+		EventBus.meta_upgrade_purchased.emit(upgrade_id)
 	save_progression()
 	return true
 
@@ -881,8 +896,8 @@ func _build_save_config() -> ConfigFile:
 	cfg.set_value("meta", "damage_upgrades", damage_upgrades_bought)
 	cfg.set_value("meta", "xp_upgrades", xp_upgrades_bought)
 	cfg.set_value("meta", "start_upgrade_unlocked", start_upgrade_unlocked)
-	cfg.set_value("meta", "unlocked_weapons", unlocked_weapon_ids)
-	cfg.set_value("meta", "unlocked_characters", unlocked_characters)
+	cfg.set_value("meta", "unlocked_weapons", unlocked_weapon_ids.duplicate())
+	cfg.set_value("meta", "unlocked_characters", unlocked_characters.duplicate())
 	cfg.set_value("highscores", "best_kills", best_kills)
 	cfg.set_value("highscores", "best_level", best_level)
 	cfg.set_value("highscores", "best_run_time", best_run_time)
@@ -900,15 +915,15 @@ func _build_save_config() -> ConfigFile:
 	cfg.set_value("lifetime", "map_quest_elites_killed", map_quest_elites_killed)
 	cfg.set_value("lifetime", "map_quest_zones_completed", map_quest_zones_completed)
 	cfg.set_value("lifetime", "map_quest_chests_opened", map_quest_chests_opened)
-	cfg.set_value("lifetime", "characters_won_with", characters_won_with)
-	cfg.set_value("lifetime", "unique_upgrade_ids", total_unique_upgrade_ids)
+	cfg.set_value("lifetime", "characters_won_with", characters_won_with.duplicate())
+	cfg.set_value("lifetime", "unique_upgrade_ids", total_unique_upgrade_ids.duplicate())
 	cfg.set_value("artefakte", "notfallkoffer", artefakt_notfallkoffer)
 	cfg.set_value("artefakte", "sicherheitsausweis", artefakt_sicherheitsausweis)
 	cfg.set_value("artefakte", "ueberstunden_chip", artefakt_ueberstunden_chip)
 	cfg.set_value("artefakte", "magnet_implantat", artefakt_magnet_implantat)
-	cfg.set_value("achievements", "unlocked", unlocked_achievements)
+	cfg.set_value("achievements", "unlocked", unlocked_achievements.duplicate())
 	cfg.set_value("lifetime", "ncpf_earned_total", ncpf_earned_total)
-	cfg.set_value("uniques", "unlocked", unlocked_uniques)
+	cfg.set_value("uniques", "unlocked", unlocked_uniques.duplicate())
 	cfg.set_value("integrity", "checksum", _compute_integrity_checksum())
 	return cfg
 
@@ -1011,30 +1026,27 @@ func _download_from_cloud() -> void:
 	var cloud_data := SteamManager.cloud_read_file(CLOUD_FILENAME)
 	if cloud_data.is_empty():
 		return
-	# Konflikt-Erkennung: Cloud-Save laden und Progress vergleichen.
+	# Integritaets- & Konflikt-Pruefung vor dem Ueberschreiben: korrupte/manipulierte
+	# Cloud-Daten werden abgelehnt, bevor SAVE_PATH angefasst wird.
+	var cloud_cfg := ConfigFile.new()
+	if cloud_cfg.parse(cloud_data) != OK or not verify_save_integrity(cloud_cfg):
+		push_warning("[MetaProgression] Cloud-Save korrupt oder Integritaet ungültig — Download verworfen.")
+		return
 	# Wenn Cloud neuer ist aber weniger Fortschritt hat, ist der lokale Save vorzuziehen.
 	if FileAccess.file_exists(SAVE_PATH):
-		var cloud_cfg := ConfigFile.new()
-		var tmp_file := FileAccess.open(SAVE_PATH + ".cloud_check_tmp", FileAccess.WRITE)
-		if tmp_file:
-			tmp_file.store_string(cloud_data)
-			tmp_file.close()
-			if cloud_cfg.load(SAVE_PATH + ".cloud_check_tmp") == OK:
-				var cloud_coins: int = int(cloud_cfg.get_value("meta", KEY_COINS, 0))
-				var cloud_runs: int = int(cloud_cfg.get_value("meta", "runs_completed", 0))
-				var cloud_kills: int = int(cloud_cfg.get_value("lifetime", "total_kills", 0))
-				var local_cfg := ConfigFile.new()
-				if local_cfg.load(SAVE_PATH) == OK:
-					var local_coins: int = int(local_cfg.get_value("meta", KEY_COINS, 0))
-					var local_runs: int = int(local_cfg.get_value("meta", "runs_completed", 0))
-					var local_kills: int = int(local_cfg.get_value("lifetime", "total_kills", 0))
-					var cloud_score: int = cloud_coins + cloud_runs * 1000 + cloud_kills
-					var local_score: int = local_coins + local_runs * 1000 + local_kills
-					if local_score > cloud_score:
-						push_warning("[MetaProgression] Cloud-Save neuer aber weniger Progress (cloud=%d, local=%d) — lokaler Save behalten." % [cloud_score, local_score])
-						DirAccess.remove_absolute(SAVE_PATH + ".cloud_check_tmp")
-						return
-			DirAccess.remove_absolute(SAVE_PATH + ".cloud_check_tmp")
+		var cloud_coins: int = int(cloud_cfg.get_value("meta", KEY_COINS, 0))
+		var cloud_runs: int = int(cloud_cfg.get_value("meta", "runs_completed", 0))
+		var cloud_kills: int = int(cloud_cfg.get_value("lifetime", "total_kills", 0))
+		var local_cfg := ConfigFile.new()
+		if local_cfg.load(SAVE_PATH) == OK:
+			var local_coins: int = int(local_cfg.get_value("meta", KEY_COINS, 0))
+			var local_runs: int = int(local_cfg.get_value("meta", "runs_completed", 0))
+			var local_kills: int = int(local_cfg.get_value("lifetime", "total_kills", 0))
+			var cloud_score: int = cloud_coins + cloud_runs * 1000 + cloud_kills
+			var local_score: int = local_coins + local_runs * 1000 + local_kills
+			if local_score > cloud_score:
+				push_warning("[MetaProgression] Cloud-Save neuer aber weniger Progress (cloud=%d, local=%d) — lokaler Save behalten." % [cloud_score, local_score])
+				return
 	# Backup: lokalen Save sichern bevor Cloud-Daten ihn ueberschreiben.
 	if FileAccess.file_exists(SAVE_PATH):
 		var bak_src := FileAccess.open(SAVE_PATH, FileAccess.READ)
@@ -1077,10 +1089,10 @@ func _queue_leaderboard_upload(board_name: String, sort: int, display: int, scor
 	var lb_ready_cb: Callable
 	var timeout_timer := get_tree().create_timer(_LB_TIMEOUT_SEC)
 	lb_ready_cb = func(lbname: String, _h: int) -> void:
-		if SteamManager.leaderboard_ready.is_connected(lb_ready_cb):
-			SteamManager.leaderboard_ready.disconnect(lb_ready_cb)
 		if lbname != board_name:
 			return
+		if SteamManager.leaderboard_ready.is_connected(lb_ready_cb):
+			SteamManager.leaderboard_ready.disconnect(lb_ready_cb)
 		SteamManager.upload_leaderboard_score(board_name, score)
 	timeout_timer.timeout.connect(func() -> void:
 		if not SteamManager.leaderboard_ready.is_connected(lb_ready_cb):
@@ -1129,7 +1141,7 @@ func unlock_all() -> void:
 	artefakt_sicherheitsausweis = true
 	artefakt_ueberstunden_chip = true
 	artefakt_magnet_implantat = true
-	unlocked_uniques = [&"golden_parachute", &"rootkit",
+	unlocked_uniques = [&"random_access_memory", &"golden_parachute", &"rootkit",
 		&"kaffeefass_exzess", &"schwarzmarkt_garantie", &"akte_x7",
 		&"unpaid_overtime", &"cyber_organik", &"neural_interface",
 		&"viral_code", &"precision_engineering", &"system_malfunction",
@@ -1141,6 +1153,7 @@ func unlock_all() -> void:
 ## Setzt alle Meta-Daten auf Defaults zurueck und loescht den Save-File.
 ## Kein Backup wird erstellt (expliziter Reset durch den User).
 func reset_progression() -> void:
+	_run_payouts.clear()
 	meat_coins = 0
 	hp_upgrades_bought = 0
 	reroll_unlocked = false
@@ -1189,6 +1202,8 @@ func reset_progression() -> void:
 func restore_from_backup() -> bool:
 	if not FileAccess.file_exists(BACKUP_PATH):
 		return false
+	_join_save_task()
+	_save_queued = false
 	var bak := FileAccess.open(BACKUP_PATH, FileAccess.READ)
 	if not bak:
 		return false
@@ -1199,7 +1214,8 @@ func restore_from_backup() -> bool:
 		return false
 	dst.store_string(content)
 	dst.close()
-	load_progression()
+	_load_local_save()
+	call_deferred(&"_upload_to_cloud")
 	return true
 
 
@@ -1266,13 +1282,16 @@ func import_save(source_path: String) -> int:
 			_copy_file(PREIMPORT_BACKUP_PATH, SAVE_PATH)
 		save_import_failed.emit(SaveTransfer.ImportResult.WRITE_FAILED)
 		return SaveTransfer.ImportResult.WRITE_FAILED
-	load_progression()
+	_load_local_save()
+	call_deferred(&"_upload_to_cloud")
 	save_imported.emit(source_path)
 	return SaveTransfer.ImportResult.OK
 
 
 ## Setzt den Spielstand zurück — mit Auto-Backup. Wrappt reset_progression().
 func reset_save() -> void:
+	_join_save_task()
+	_save_queued = false
 	if FileAccess.file_exists(SAVE_PATH):
 		_copy_file(SAVE_PATH, PRERESET_BACKUP_PATH)
 	reset_progression()

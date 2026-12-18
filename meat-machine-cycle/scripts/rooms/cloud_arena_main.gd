@@ -274,11 +274,12 @@ func _finish_victory() -> void:
 	if GameManager:
 		GameManager.set_state(GameManager.GameState.VICTORY)
 	if RunManager:
-		RunManager.is_victory = true
 		RunManager.biomes_completed += 1
 		if RunManager.is_final_arena():
+			RunManager.is_victory = true
 			RunManager.end_run()
 		else:
+			RunManager.is_victory = false
 			RunManager.complete_arena()
 	await get_tree().create_timer(2.5).timeout
 	get_tree().paused = false

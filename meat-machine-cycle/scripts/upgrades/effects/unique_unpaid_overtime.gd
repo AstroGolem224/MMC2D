@@ -11,10 +11,7 @@ const SPEED_BONUS_PER_STACK: float = 0.10
 const MAX_STACKS: int = 10
 
 var _speed_stacks: int = 0
-## Epoch-Token: invalidiert pendende await-Timer beim Reset (room_cleared/cleanup),
-## sonst ketten sich pro Raum-Clear zusaetzliche parallele Timer-Schleifen fort.
-var _timer_epoch: int = 0
-var _timer_active: bool = false
+var _overtime_timer: Timer = null
 var _connected: bool = false
 
 
@@ -30,52 +27,61 @@ func _on_stack_added() -> void:
 
 
 func _start_timer() -> void:
-	if _timer_active or _speed_stacks >= MAX_STACKS:
+	if _speed_stacks >= MAX_STACKS:
 		return
-	if not player_node or not is_instance_valid(player_node):
+	if not is_instance_valid(player_node) or not player_node.is_inside_tree():
 		return
-	_timer_active = true
-	var epoch := _timer_epoch
-	await player_node.get_tree().create_timer(INTERVAL).timeout
-	if epoch != _timer_epoch:
-		return  # Reset waehrend des await — diese Timer-Kette ist veraltet
-	_timer_active = false
-	if not is_instance_valid(player_node):
+	if not is_instance_valid(_overtime_timer):
+		_overtime_timer = Timer.new()
+		_overtime_timer.name = "UnpaidOvertimeTimer"
+		_overtime_timer.wait_time = INTERVAL
+		_overtime_timer.one_shot = false
+		_overtime_timer.timeout.connect(_on_overtime_tick)
+		player_node.add_child(_overtime_timer)
+	_overtime_timer.start(INTERVAL)
+
+
+func _on_overtime_tick() -> void:
+	if not is_instance_valid(player_node) or not owner_stats:
+		cleanup()
 		return
 	_add_speed_stack()
 
 
 func _add_speed_stack() -> void:
 	if _speed_stacks >= MAX_STACKS:
+		if is_instance_valid(_overtime_timer):
+			_overtime_timer.stop()
 		return
 	if not owner_stats:
 		return
 	_speed_stacks += 1
 	owner_stats.move_speed *= (1.0 + SPEED_BONUS_PER_STACK)
-	if _speed_stacks < MAX_STACKS:
-		_start_timer()
+	if _speed_stacks >= MAX_STACKS and is_instance_valid(_overtime_timer):
+		_overtime_timer.stop()
 
 
 func _on_room_cleared() -> void:
-	if not owner_stats or _speed_stacks == 0:
+	if not owner_stats:
 		return
-	# Remove accumulated stacks
-	var total_factor: float = pow(1.0 + SPEED_BONUS_PER_STACK, _speed_stacks)
-	owner_stats.move_speed /= total_factor
-	_speed_stacks = 0
-	# Pendende Timer-Kette invalidieren, dann genau EINE neue starten
-	_timer_epoch += 1
-	_timer_active = false
+	if _speed_stacks > 0:
+		var total_factor: float = pow(1.0 + SPEED_BONUS_PER_STACK, _speed_stacks)
+		owner_stats.move_speed /= total_factor
+		_speed_stacks = 0
 	_start_timer()
 
 
 func cleanup() -> void:
+	if is_instance_valid(_overtime_timer):
+		_overtime_timer.stop()
+		if _overtime_timer.timeout.is_connected(_on_overtime_tick):
+			_overtime_timer.timeout.disconnect(_on_overtime_tick)
+		_overtime_timer.queue_free()
+	_overtime_timer = null
 	if owner_stats and _speed_stacks > 0:
 		var total_factor: float = pow(1.0 + SPEED_BONUS_PER_STACK, _speed_stacks)
 		owner_stats.move_speed /= total_factor
 	_speed_stacks = 0
-	_timer_epoch += 1
-	_timer_active = false
 	if EventBus and _connected and EventBus.room_cleared.is_connected(_on_room_cleared):
 		EventBus.room_cleared.disconnect(_on_room_cleared)
 	_connected = false

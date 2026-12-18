@@ -537,6 +537,8 @@ func _on_recycle_pressed() -> void:
 	visible = false
 	_set_tree_paused(false)
 	_set_crt_haze(true)
+	if Achievements:
+		Achievements.notify_offer_declined()
 	if CoopManager.is_coop() and is_instance_valid(_coop_local_player) and _coop_local_player.has_method("coop_pick_weapon"):
 		_coop_local_player.coop_pick_weapon("")
 	elif EventBus:

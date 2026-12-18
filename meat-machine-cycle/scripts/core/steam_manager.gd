@@ -102,12 +102,16 @@ func cloud_write_file(filename: String, data_string: String) -> bool:
 		return false
 	var steam = Engine.get_singleton("Steam")
 	var data_bytes: PackedByteArray = data_string.to_utf8_buffer()
-	var quota: Array = steam.call("getQuota") as Array
-	if quota.size() >= 2:
-		var available: int = int(quota[1])
-		if available < data_bytes.size():
-			push_warning("[SteamManager] Cloud-Quota erschöpft: %d Bytes verfügbar, %d benötigt — Schreiben abgebrochen." % [available, data_bytes.size()])
-			return false
+	var quota_raw: Variant = steam.call("getQuota")
+	var available: int = -1
+	if quota_raw is Dictionary:
+		if (quota_raw as Dictionary).has("available"):
+			available = int((quota_raw as Dictionary)["available"])
+	elif quota_raw is Array and (quota_raw as Array).size() >= 2:
+		available = int((quota_raw as Array)[1])
+	if available >= 0 and available < data_bytes.size():
+		push_warning("[SteamManager] Cloud-Quota erschöpft: %d Bytes verfügbar, %d benötigt — Schreiben abgebrochen." % [available, data_bytes.size()])
+		return false
 	var result: bool = steam.call("fileWrite", filename, data_bytes)
 	if result:
 		print("[SteamManager] Cloud: '%s' hochgeladen (%d Bytes)." % [filename, data_bytes.size()])
@@ -126,7 +130,19 @@ func cloud_read_file(filename: String) -> String:
 	var size: int = int(steam.call("getFileSize", filename))
 	if size <= 0:
 		return ""
-	var data_bytes: PackedByteArray = steam.call("fileRead", filename, size)
+	var read_raw: Variant = steam.call("fileRead", filename, size)
+	var data_bytes: PackedByteArray = PackedByteArray()
+	if read_raw is PackedByteArray:
+		data_bytes = read_raw as PackedByteArray
+	elif read_raw is Dictionary:
+		var rd := read_raw as Dictionary
+		if not bool(rd.get("ret", true)):
+			return ""
+		var buf: Variant = rd.get("buf", PackedByteArray())
+		if buf is PackedByteArray:
+			data_bytes = buf as PackedByteArray
+	if data_bytes.is_empty():
+		return ""
 	return data_bytes.get_string_from_utf8()
 
 
@@ -156,6 +172,7 @@ var _leaderboard_handles: Dictionary = {}
 ## Serialisierter Request-Queue: nur ein Steam-Request gleichzeitig aktiv.
 var _queued_leaderboard_requests: Array[Dictionary] = []
 var _active_leaderboard_request: Dictionary = {}
+var _lb_request_epoch: int = 0
 
 ## Signal: wird emittiert wenn ein Leaderboard-Handle gefunden/erstellt wurde.
 signal leaderboard_ready(name: String, handle: int)
@@ -182,15 +199,27 @@ func _dispatch_next_leaderboard_request() -> void:
 	if not _active_leaderboard_request.is_empty() or _queued_leaderboard_requests.is_empty():
 		return
 	_active_leaderboard_request = _queued_leaderboard_requests.pop_front()
+	_lb_request_epoch += 1
+	var req_epoch := _lb_request_epoch
+	var req_name := String(_active_leaderboard_request["name"])
 	var steam = Engine.get_singleton("Steam")
 	if not steam.is_connected("leaderboard_find_result", _on_leaderboard_found):
 		steam.connect("leaderboard_find_result", _on_leaderboard_found)
 	steam.call(
 		"findOrCreateLeaderboard",
-		_active_leaderboard_request["name"],
+		req_name,
 		_active_leaderboard_request["sort_method"],
 		_active_leaderboard_request["display_type"]
 	)
+	var tree := get_tree()
+	if tree:
+		tree.create_timer(12.0).timeout.connect(func() -> void:
+			if not is_instance_valid(self) or _lb_request_epoch != req_epoch or _active_leaderboard_request.is_empty():
+				return
+			push_warning("[SteamManager] Leaderboard-Request '%s' Timeout — Queue wird fortgesetzt." % req_name)
+			_active_leaderboard_request = {}
+			_dispatch_next_leaderboard_request()
+		)
 
 
 func _on_leaderboard_found(lb_handle: int, found: int) -> void:
@@ -198,6 +227,7 @@ func _on_leaderboard_found(lb_handle: int, found: int) -> void:
 		return
 	var lb_name: String = _active_leaderboard_request["name"]
 	_active_leaderboard_request = {}
+	_lb_request_epoch += 1
 	if found == 0:
 		push_warning("[SteamManager] Leaderboard '%s' nicht gefunden." % lb_name)
 	else:

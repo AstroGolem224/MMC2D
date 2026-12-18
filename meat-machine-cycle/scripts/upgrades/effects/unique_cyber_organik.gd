@@ -11,7 +11,7 @@ const ARMOR_REGEN_AMOUNT: float = 1.0
 const TEMP_ARMOR_PER_HEAL: float = 0.5  # 50% der Ueberschuss-Heilung → Armor
 
 var _temp_armor_added: float = 0.0
-var _timer_active: bool = false
+var _regen_timer: Timer = null
 var _connected: bool = false
 
 
@@ -27,14 +27,22 @@ func _on_stack_added() -> void:
 
 
 func _start_regen_timer() -> void:
-	if _timer_active:
+	if is_instance_valid(_regen_timer):
 		return
-	if not player_node or not is_instance_valid(player_node):
+	if not is_instance_valid(player_node) or not player_node.is_inside_tree():
 		return
-	_timer_active = true
-	await player_node.get_tree().create_timer(ARMOR_REGEN_INTERVAL).timeout
-	_timer_active = false
+	_regen_timer = Timer.new()
+	_regen_timer.name = "CyberOrganikRegenTimer"
+	_regen_timer.wait_time = ARMOR_REGEN_INTERVAL
+	_regen_timer.one_shot = false
+	_regen_timer.timeout.connect(_on_regen_tick)
+	player_node.add_child(_regen_timer)
+	_regen_timer.start()
+
+
+func _on_regen_tick() -> void:
 	if not is_instance_valid(player_node) or not owner_stats:
+		cleanup()
 		return
 	## Bug #19 (2026-05-28): Addiere zu temp_armor statt zur Base armor —
 	## HUD kann die transiente Cyber-Organik-Schicht jetzt als separate Bar
@@ -43,7 +51,6 @@ func _start_regen_timer() -> void:
 	_temp_armor_added += ARMOR_REGEN_AMOUNT
 	if EventBus:
 		EventBus.stats_recalculated.emit()
-	_start_regen_timer()
 
 
 func _on_player_healed(amount: float) -> void:
@@ -60,10 +67,15 @@ func _on_player_healed(amount: float) -> void:
 
 
 func cleanup() -> void:
+	if is_instance_valid(_regen_timer):
+		_regen_timer.stop()
+		if _regen_timer.timeout.is_connected(_on_regen_tick):
+			_regen_timer.timeout.disconnect(_on_regen_tick)
+		_regen_timer.queue_free()
+	_regen_timer = null
 	if owner_stats and _temp_armor_added > 0.0:
 		owner_stats.temp_armor = maxf(0.0, owner_stats.temp_armor - _temp_armor_added)
 	_temp_armor_added = 0.0
-	_timer_active = false
 	if EventBus and _connected and EventBus.player_healed.is_connected(_on_player_healed):
 		EventBus.player_healed.disconnect(_on_player_healed)
 	_connected = false

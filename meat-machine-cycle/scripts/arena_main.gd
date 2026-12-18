@@ -878,6 +878,7 @@ func _on_player_died() -> void:
 	if GameManager:
 		GameManager.set_state(GameManager.GameState.DEAD)
 	if RunManager:
+		RunManager.is_victory = false
 		if _xp_manager:
 			RunManager.xp_level = _xp_manager.current_level
 		RunManager.end_run()
@@ -922,7 +923,6 @@ func _on_victory() -> void:
 	if GameManager:
 		GameManager.set_state(GameManager.GameState.VICTORY)
 	if RunManager:
-		RunManager.is_victory = true
 		if _xp_manager:
 			RunManager.xp_level = _xp_manager.current_level
 			RunManager.xp_current = _xp_manager.current_xp
@@ -930,8 +930,10 @@ func _on_victory() -> void:
 		# VOR end_run() zaehlen, damit das Biom in die Run-Stats (Final-Reward biomes×25) eingeht.
 		RunManager.biomes_completed += 1
 		if RunManager.is_final_arena():
+			RunManager.is_victory = true
 			RunManager.end_run()
 		else:
+			RunManager.is_victory = false
 			RunManager.complete_arena()
 	# Naechstes Biom freischalten
 	if MetaProgression and RunManager:

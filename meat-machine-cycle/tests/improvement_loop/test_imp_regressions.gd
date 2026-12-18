@@ -53,6 +53,7 @@ func _ready() -> void:
 	await _test_imp012_coop_authority_hp_sync_and_weapon_offers()
 	await _test_imp013_options_settings_gamepad_shop_death_and_telemetry()
 	await _test_imp014_gym_layers_vfx_crashes_music_and_audio()
+	await _test_imp015_victory_save_safety_upgrade_leaks_and_achievements()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -1509,4 +1510,118 @@ func _test_imp014_gym_layers_vfx_crashes_music_and_audio() -> void:
 	var sw_src := FileAccess.get_file_as_string("res://scripts/weapons/spreadsheet_weapon.gd")
 	_assert(sw_src.contains("ScreenFX.flash("), "IMP-014: SpreadsheetWeapon._flash_screen uses ADR-3 ScreenFX.flash")
 	await get_tree().process_frame
+
+
+func _test_imp015_victory_save_safety_upgrade_leaks_and_achievements() -> void:
+	# 1. RunManager.advance_arena() resets is_victory = false
+	var prev_idx: int = RunManager.arena_index
+	var prev_vic: bool = RunManager.is_victory
+	var prev_trans: bool = RunManager.is_arena_transition
+	RunManager.is_victory = true
+	RunManager.advance_arena()
+	_assert(not RunManager.is_victory, "IMP-015: RunManager.advance_arena() resets is_victory to false")
+	RunManager.arena_index = prev_idx
+	RunManager.is_victory = prev_vic
+	RunManager.is_arena_transition = prev_trans
+
+	# 2. MetaProgression._on_run_ended counts wave-arena runs (biomes/kills > 0) while blocking Room-0 instant quits
+	var mp_script := load("res://scripts/core/meta_progression.gd")
+	var mp = mp_script.new()
+	mp.runs_completed = 0
+	mp._on_run_ended({"is_victory": false, "rooms_cleared": 0, "biomes_completed": 0, "kills": 0})
+	_assert(mp.runs_completed == 0, "IMP-015: Instant Room-0 quit does NOT increment runs_completed (SWARM-BUG-65)")
+	mp._on_run_ended({"is_victory": false, "rooms_cleared": 0, "biomes_completed": 1, "kills": 15})
+	_assert(mp.runs_completed == 1, "IMP-015: Wave-arena run with biomes/kills > 0 increments runs_completed")
+
+	# 3. _build_save_config() snapshots duplicated Arrays (thread-safe for WorkerThreadPool)
+	mp.unlocked_weapon_ids.assign([&"toaster_arm"])
+	var cfg: ConfigFile = mp._build_save_config()
+	mp.unlocked_weapon_ids.append(&"buro_tacker")
+	var saved_w: Array = cfg.get_value("meta", "unlocked_weapons", [])
+	_assert(saved_w.size() == 1, "IMP-015: _build_save_config() stores duplicated Array snapshots (got %d)" % saved_w.size())
+
+	# 4. 0-MC / unknown shop items rejected by unlock_weapon/character/unique
+	mp.meat_coins = 9999
+	_assert(not mp.unlock_weapon(&"staubsauger"), "IMP-015: unlock_weapon rejects 0-MC starter weapon")
+	_assert(not mp.unlock_character(&"carmen"), "IMP-015: unlock_character rejects 0-MC achievement character")
+	_assert(not mp.unlock_unique(&"nonexistent_unique"), "IMP-015: unlock_unique rejects unknown/0-MC unique")
+	mp.free()
+
+	# 5. random_access_memory is purchasable in MetaShopCatalog & UnlockShopController with valid icon
+	_assert(MetaShopCatalog.price_of(&"random_access_memory") > 0,
+		"IMP-015: random_access_memory has positive price in MetaShopCatalog")
+	var ram_icon: String = UnlockShopController.UNIQUE_ICON_PATHS.get("random_access_memory", "")
+	_assert(not ram_icon.is_empty() and ResourceLoader.exists(ram_icon),
+		"IMP-015: random_access_memory has existing icon asset (%s)" % ram_icon)
+	var found_ram_ui := false
+	for u in UnlockShopController.UNIQUE_ITEMS:
+		if String(u.get("id", "")) == "random_access_memory":
+			found_ram_ui = true
+			break
+	_assert(found_ram_ui, "IMP-015: random_access_memory is listed in UnlockShopController.UNIQUE_ITEMS")
+
+	# 6. UniqueCyberOrganik, UniqueUnpaidOvertime, DiscountPanzerungEffect use owned Timers & clean up without leaks
+	var dp := _DummyPlayer.new()
+	add_child(dp)
+	var co := UniqueCyberOrganik.new()
+	co.setup(null, dp.stats, null, dp)
+	_assert(is_instance_valid(co._regen_timer) and co._regen_timer.get_parent() == dp,
+		"IMP-015: UniqueCyberOrganik creates owned Timer child on player_node")
+	co.cleanup()
+	_assert(co._regen_timer == null, "IMP-015: UniqueCyberOrganik.cleanup() frees owned Timer")
+
+	var uo := UniqueUnpaidOvertime.new()
+	uo.setup(null, dp.stats, null, dp)
+	_assert(is_instance_valid(uo._overtime_timer) and uo._overtime_timer.get_parent() == dp,
+		"IMP-015: UniqueUnpaidOvertime creates owned Timer child on player_node")
+	uo.cleanup()
+	_assert(uo._overtime_timer == null, "IMP-015: UniqueUnpaidOvertime.cleanup() frees owned Timer")
+
+	var disc := DiscountPanzerungEffect.new()
+	disc.setup(null, dp.stats, null, dp)
+	var base_arm: float = dp.stats.armor
+	disc._trigger_fall_off()
+	_assert(is_instance_valid(disc._restore_timer) and dp.stats.armor < base_arm,
+		"IMP-015: DiscountPanzerungEffect uses owned Timer on fall-off")
+	disc.cleanup()
+	_assert(disc._restore_timer == null and is_equal_approx(dp.stats.armor, base_arm),
+		"IMP-015: DiscountPanzerungEffect.cleanup() restores armor once and frees Timer")
+	dp.queue_free()
+
+	# 7. StatusEffectComponent exposes SHOCK/CORRUPTED groups & UniqueSystemMalfunction triggers on enemy_shocked
+	_assert(StatusEffectComponent.STATUS_GROUPS.get(StatusEffectData.StatusType.SHOCK) == &"enemy_shocked",
+		"IMP-015: StatusEffectComponent exposes enemy_shocked group")
+	_assert(StatusEffectComponent.STATUS_GROUPS.get(StatusEffectData.StatusType.CORRUPTED) == &"enemy_corrupted",
+		"IMP-015: StatusEffectComponent exposes enemy_corrupted group")
+	var sm_eff := UniqueSystemMalfunction.new()
+	var dead_shocked := Node2D.new()
+	dead_shocked.global_position = Vector2(100, 100)
+	dead_shocked.add_to_group("enemy_shocked")
+	var dead_hc := HealthComponent.new()
+	dead_hc.name = "HealthComponent"
+	dead_hc.max_hp = 80.0
+	dead_shocked.add_child(dead_hc)
+	var victim := Node2D.new()
+	victim.global_position = Vector2(130, 100)
+	victim.add_to_group("enemy")
+	var v_hb := Hurtbox.new()
+	v_hb.is_player = false
+	var got_blast := [0.0]
+	v_hb.hit_received.connect(func(dmg: float, _kb: float, _dir: Vector2, _src: Node) -> void: got_blast[0] = dmg)
+	victim.add_child(v_hb)
+	add_child(dead_shocked)
+	add_child(victim)
+	await get_tree().physics_frame
+	sm_eff.on_enemy_killed(dead_shocked, dead_shocked.global_position)
+	_assert(is_equal_approx(got_blast[0], 40.0),
+		"IMP-015: UniqueSystemMalfunction explodes enemy_shocked for 50%% max_hp AoE (got %.1f)" % got_blast[0])
+	dead_shocked.queue_free()
+	victim.queue_free()
+
+	# 8. AchievementTracker upgrade_sucht reachable (<= 44 total upgrades) & _check_artefakte in lifetime checks
+	var at_src := FileAccess.get_file_as_string("res://scripts/core/achievement_tracker.gd")
+	_assert(at_src.contains("if count >= 40:"), "IMP-015: upgrade_sucht threshold lowered from impossible 50 to 40")
+	_assert(at_src.contains("_check_artefakte()"), "IMP-015: _check_artefakte() wired in AchievementTracker")
+	await get_tree().process_frame
+
 
