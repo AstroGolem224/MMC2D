@@ -217,6 +217,14 @@ func _refresh_q_indicator() -> void:
 	_hud_q_lbl.add_theme_color_override("font_color", COL_ZONE if active else COL_TEXT_DIM)
 
 
+func _input(event: InputEvent) -> void:
+	if not _full_open or get_tree().paused:
+		return
+	if event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause"):
+		set_full_open(false)
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().paused:
 		return

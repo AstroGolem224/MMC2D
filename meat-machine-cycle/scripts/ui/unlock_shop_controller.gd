@@ -195,11 +195,11 @@ const UNIQUE_ITEMS: Array[Dictionary] = [
 ]
 
 const _TAB_DEFS: Array[Dictionary] = [
-	{ "name": "BoniTab",           "label": "BONI" },
-	{ "name": "WaffenTab",         "label": "WAFFEN" },
-	{ "name": "CharaktereTab",     "label": "CHARAKTERE" },
-	{ "name": "ArtefakteTab",      "label": "ARTEFAKTE" },
-	{ "name": "LeistungspaketTab", "label": "LEISTUNGSPAKET" },
+	{ "name": "BoniTab",           "label": "BONI",           "loc_key": "SHOP_TAB_BONI" },
+	{ "name": "WaffenTab",         "label": "WAFFEN",         "loc_key": "SHOP_TAB_WEAPONS" },
+	{ "name": "CharaktereTab",     "label": "CHARAKTERE",     "loc_key": "SHOP_TAB_CHARS" },
+	{ "name": "ArtefakteTab",      "label": "ARTEFAKTE",      "loc_key": "SHOP_TAB_ARTIFACTS" },
+	{ "name": "LeistungspaketTab", "label": "LEISTUNGSPAKET", "loc_key": "SHOP_TAB_BUNDLE" },
 ]
 
 var _current_tab: int = 0
@@ -400,7 +400,7 @@ func _build_ui() -> void:
 	footer.add_child(_back_button)
 
 	var hint_lbl := Label.new()
-	hint_lbl.text = "[Q / E] TAB WECHSELN  ·  [ESC] ZURÜCK"
+	hint_lbl.text = Loc.t("SHOP_HINT") if Loc else "[Q / E] SWITCH TAB  ·  [ESC] BACK"
 	hint_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -433,7 +433,9 @@ func _update_tab_styles() -> void:
 		var btn: Button = _tab_buttons[i]
 		var selected: bool = (i == _current_tab)
 		var count_str := _tab_progress_suffix(i)
-		btn.text = "%s %s" % [str(_TAB_DEFS[i]["label"]), count_str]
+		var loc_key := str(_TAB_DEFS[i].get("loc_key", ""))
+		var tab_lbl := Loc.t(loc_key) if (Loc and not loc_key.is_empty()) else str(_TAB_DEFS[i]["label"])
+		btn.text = "%s %s" % [tab_lbl, count_str]
 		_apply_tab_style(btn, selected)
 
 
@@ -702,7 +704,7 @@ func _make_item_card(item: Dictionary) -> PanelContainer:
 		fl.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL)
 		fl.add_theme_font_size_override("font_size", 12)
 		fl.add_theme_color_override("font_color", PixelMenuStyle.COL_STEEL_DIM)
-		fl.text = "STANDARD"
+		fl.text = Loc.t("SHOP_DEFAULT") if Loc else "DEFAULT"
 		fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		sv.add_child(fl)
 	elif is_maxed:
@@ -710,7 +712,7 @@ func _make_item_card(item: Dictionary) -> PanelContainer:
 		ml.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL_BOLD)
 		ml.add_theme_font_size_override("font_size", 13)
 		ml.add_theme_color_override("font_color", PixelMenuStyle.COL_GREEN)
-		ml.text = "✓ MAX" if max_tier > 1 else "✓ OWNED"
+		ml.text = "✓ MAX" if max_tier > 1 else (Loc.t("SHOP_OWNED") if Loc else "✓ OWNED")
 		ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		sv.add_child(ml)
 		if max_tier > 1:
@@ -751,16 +753,16 @@ func _make_item_card(item: Dictionary) -> PanelContainer:
 
 	if has_hint:
 		if tier > 0:
-			var ob := _make_compact_btn("✓ OWNED", PixelMenuStyle.COL_GREEN, Color(0.03, 0.10, 0.06, 0.9), true)
+			var ob := _make_compact_btn(Loc.t("SHOP_OWNED") if Loc else "✓ OWNED", PixelMenuStyle.COL_GREEN, Color(0.03, 0.10, 0.06, 0.9), true)
 			rv.add_child(ob)
 		else:
-			var lb := _make_compact_btn("GESPERRT", PixelMenuStyle.COL_STEEL_DIM, Color(0.04, 0.05, 0.08, 0.8), true)
+			var lb := _make_compact_btn(Loc.t("SHOP_LOCKED") if Loc else "LOCKED", PixelMenuStyle.COL_STEEL_DIM, Color(0.04, 0.05, 0.08, 0.8), true)
 			rv.add_child(lb)
 	elif is_free:
-		var sb_std := _make_compact_btn("AKTIV", PixelMenuStyle.COL_CYAN, Color(0.04, 0.08, 0.12, 0.85), true)
+		var sb_std := _make_compact_btn(Loc.t("SHOP_ACTIVE") if Loc else "ACTIVE", PixelMenuStyle.COL_CYAN, Color(0.04, 0.08, 0.12, 0.85), true)
 		rv.add_child(sb_std)
 	elif is_maxed:
-		var ob := _make_compact_btn("✓ MAX" if max_tier > 1 else "✓ OWNED", PixelMenuStyle.COL_GREEN, Color(0.03, 0.10, 0.06, 0.9), true)
+		var ob := _make_compact_btn("✓ MAX" if max_tier > 1 else (Loc.t("SHOP_OWNED") if Loc else "✓ OWNED"), PixelMenuStyle.COL_GREEN, Color(0.03, 0.10, 0.06, 0.9), true)
 		rv.add_child(ob)
 		if can_refund:
 			var ref_btn := _make_compact_btn(Loc.t("SHOP_REFUND") if Loc else "REFUND", PixelMenuStyle.COL_DANGER_SOFT, Color(0.13, 0.03, 0.05, 0.92), false, PixelMenuStyle.COL_DANGER)

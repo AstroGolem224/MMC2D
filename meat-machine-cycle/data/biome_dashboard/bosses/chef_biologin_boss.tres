@@ -6,4 +6,4 @@
 script = ExtResource("1_5rif6")
 class_name_ref = &"chef_biologin_boss"
 script_path = "res://scripts/enemies/chef_biologin_boss.gd"
-scene_path = "res://scenes/enemies/05_fleshtek_lab/chef_biologin_boss.tscn"
+scene_path = "res://scenes/enemies/07_fleshtek_outpost/chef_biologin_boss.tscn"

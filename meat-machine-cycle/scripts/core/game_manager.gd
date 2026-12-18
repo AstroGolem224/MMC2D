@@ -242,7 +242,7 @@ func _show_loading_overlay() -> void:
 
 	var lbl := Label.new()
 	lbl.name = "LoadingLabel"
-	lbl.text = "LADE…"
+	lbl.text = Loc.t("UI_LOADING") if Loc else "LOADING…"
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_size_override("font_size", 28)
 	lbl.add_theme_color_override("font_color", UITheme.ACCENT_CYAN if UITheme else Color(0.051, 0.910, 0.961, 1.0))

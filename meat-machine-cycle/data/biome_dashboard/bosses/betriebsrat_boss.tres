@@ -6,7 +6,7 @@
 script = ExtResource("1_tb8qt")
 class_name_ref = &"betriebsrat_boss"
 script_path = "res://scripts/enemies/betriebsrat_boss.gd"
-scene_path = "res://scenes/enemies/05_fleshtek_lab/betriebsrat_boss.tscn"
+scene_path = "res://scenes/enemies/05_fleshtek_lab/der_betriebsrat_boss.tscn"
 boss_tier = 2
 role_tags = PackedStringArray("multi-target", "revive", "fusion", "fleshtek")
 designer_notes = "Multi-Member-Boss: 5 Mitglieder à 120 HP / 110 px/s. Revive 15 s @ 40 % HP. Tagesordnung-Intervall 20 s (Combat-Unterbrechung). Fusions-Trigger bei ≥3 gleichzeitig toten Mitgliedern → Phase 3 'Einheitsfront'."

@@ -6,4 +6,4 @@
 script = ExtResource("1_20gyr")
 class_name_ref = &"inkubator_boss"
 script_path = "res://scripts/enemies/inkubator_boss.gd"
-scene_path = "res://scenes/enemies/05_fleshtek_lab/inkubator_boss.tscn"
+scene_path = "res://scenes/enemies/07_fleshtek_outpost/inkubator_boss.tscn"

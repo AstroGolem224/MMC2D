@@ -6,17 +6,17 @@
 extends Control
 
 const _STAT_ROWS: Array = [
-	["stat_hp",        "HP"],
-	["stat_armor",     "RÜSTUNG"],
-	["stat_dodge",     "DODGE"],
-	["stat_dmg",       "DMG"],
-	["stat_crit",      "CRIT"],
-	["stat_critdmg",   "CRIT DMG"],
-	["stat_multishot", "MULTISHOT"],
-	["stat_split",     "SPLIT"],
-	["stat_pierce",    "DURCHDRING"],
-	["stat_atkspeed",  "ATK SPEED"],
-	["stat_luck",      "GLÜCK"],
+	["stat_hp",        "PAUSE_STAT_HP",        "HP"],
+	["stat_armor",     "PAUSE_STAT_ARMOR",     "ARMOR"],
+	["stat_dodge",     "PAUSE_STAT_DODGE",     "DODGE"],
+	["stat_dmg",       "PAUSE_STAT_DMG",       "DMG"],
+	["stat_crit",      "PAUSE_STAT_CRIT",      "CRIT"],
+	["stat_critdmg",   "PAUSE_STAT_CRITDMG",   "CRIT DMG"],
+	["stat_multishot", "PAUSE_STAT_MULTISHOT", "MULTISHOT"],
+	["stat_split",     "PAUSE_STAT_SPLIT",     "SPLIT"],
+	["stat_pierce",    "PAUSE_STAT_PIERCE",    "PIERCE"],
+	["stat_atkspeed",  "PAUSE_STAT_ATKSPEED",  "ATK SPEED"],
+	["stat_luck",      "PAUSE_STAT_LUCK",      "LUCK"],
 ]
 
 @onready var _modal: PanelContainer          = %Modal
@@ -35,6 +35,7 @@ const _STAT_ROWS: Array = [
 @onready var _weapons_row: HBoxContainer     = %WeaponsRow
 @onready var _char_stats_grid: GridContainer = %CharStatsGrid
 
+var _stat_name_labels: Dictionary = {}
 var _stat_value_labels: Dictionary = {}
 var _ordered_buttons: Array[Button] = []
 var _weapon_by_id: Dictionary = {}
@@ -50,6 +51,8 @@ func _ready() -> void:
 		EventBus.pause_toggled.connect(_on_pause_toggled)
 	if Loc:
 		Loc.language_changed.connect(_on_language_changed)
+	if OptionsMenu and OptionsMenu.has_signal(&"closed") and not OptionsMenu.closed.is_connected(_on_options_closed):
+		OptionsMenu.closed.connect(_on_options_closed)
 	_apply_pixelart_styling()
 	_build_char_stats_grid()
 	_refresh_loc()
@@ -64,6 +67,8 @@ func _exit_tree() -> void:
 		EventBus.pause_toggled.disconnect(_on_pause_toggled)
 	if Loc and Loc.language_changed.is_connected(_on_language_changed):
 		Loc.language_changed.disconnect(_on_language_changed)
+	if OptionsMenu and OptionsMenu.has_signal(&"closed") and OptionsMenu.closed.is_connected(_on_options_closed):
+		OptionsMenu.closed.disconnect(_on_options_closed)
 
 
 func _apply_pixelart_styling() -> void:
@@ -171,9 +176,11 @@ func _build_char_stats_grid() -> void:
 		return
 	for child: Node in _char_stats_grid.get_children():
 		child.queue_free()
+	_stat_name_labels.clear()
 	_stat_value_labels.clear()
 	for row: Array in _STAT_ROWS:
-		_build_stat_cell(_char_stats_grid, str(row[0]), str(row[1]))
+		var lbl_txt := Loc.t(str(row[1])) if Loc else str(row[2])
+		_build_stat_cell(_char_stats_grid, str(row[0]), lbl_txt)
 
 
 func _build_stat_cell(grid: GridContainer, icon_id: String, lbl_text: String) -> void:
@@ -225,6 +232,7 @@ func _build_stat_cell(grid: GridContainer, icon_id: String, lbl_text: String) ->
 	hbox.add_child(val_lbl)
 
 	grid.add_child(cell)
+	_stat_name_labels[icon_id] = name_lbl
 	_stat_value_labels[icon_id] = val_lbl
 
 
@@ -264,6 +272,10 @@ func _refresh_loc() -> void:
 	var dossier_hdr := get_node_or_null("%DossierHeader") as Label
 	if dossier_hdr:
 		dossier_hdr.text = str(_DOSSIER_HEADER_LOC.get(lang, _DOSSIER_HEADER_LOC["en"]))
+	for row: Array in _STAT_ROWS:
+		var sid := str(row[0])
+		if _stat_name_labels.has(sid) and is_instance_valid(_stat_name_labels[sid]):
+			(_stat_name_labels[sid] as Label).text = Loc.t(str(row[1]))
 	if _resume_btn:
 		_resume_btn.text = Loc.t("HUD_RESUME")
 	if _restart_btn:
@@ -286,6 +298,11 @@ func _on_pause_toggled(is_paused: bool) -> void:
 			_resume_btn.grab_focus()
 
 
+func _on_options_closed() -> void:
+	if visible and is_inside_tree() and is_instance_valid(_options_btn):
+		_options_btn.grab_focus.call_deferred()
+
+
 ## _input statt _unhandled_input: wenn das Menue offen ist, schluckt Godot's GUI ESC als
 ## ui_cancel (Focus auf Buttons), bevor _unhandled_input feuert. Wir greifen frueh ab
 ## und akzeptieren das Event, damit's nicht zusaetzlich main.gd toggled.
@@ -298,7 +315,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _active_confirm_dialog != null and is_instance_valid(_active_confirm_dialog) and _active_confirm_dialog.visible:
 		return
-	if event.is_action_pressed(&"pause"):
+	if event.is_action_pressed(&"pause") or event.is_action_pressed(&"ui_cancel"):
 		_on_resume_pressed()
 		get_viewport().set_input_as_handled()
 		return
@@ -377,7 +394,7 @@ func _update_context_and_weapons() -> void:
 		child.queue_free()
 
 	var weapon_ids: Array[StringName] = []
-	var player: Node = get_tree().get_first_node_in_group("player")
+	var player: Node = _get_local_player()
 	if player:
 		var wm := player.get_node_or_null("WeaponManager")
 		if wm and wm.has_method("get_weapon_ids"):
@@ -436,11 +453,19 @@ func _update_context_and_weapons() -> void:
 		_weapons_row.add_child(chip)
 
 
+func _get_local_player() -> Node:
+	if CoopManager and CoopManager.is_coop():
+		for p in get_tree().get_nodes_in_group("player"):
+			if is_instance_valid(p) and p.has_method("_is_my_coop_player") and bool(p.call("_is_my_coop_player")):
+				return p
+	return get_tree().get_first_node_in_group("player")
+
+
 func _update_char_stats() -> void:
 	if _stat_value_labels.is_empty():
 		return
 
-	var player: Node = get_tree().get_first_node_in_group("player")
+	var player: Node = _get_local_player()
 	var stats: CharacterStats = null
 	var hp_current := 0.0
 	var hp_max     := 0.0
@@ -461,7 +486,7 @@ func _update_char_stats() -> void:
 		hp_lbl.add_theme_color_override("font_color", hp_col)
 
 	_set_stat("stat_armor",     "%d" % int(stats.get_effective_armor()) if stats else "—")
-	_set_stat("stat_dodge",     _fmt_pct(minf(stats.dodge_chance, 1.0)) if stats else "—")
+	_set_stat("stat_dodge",     _fmt_pct(stats.get_effective_dodge_chance()) if stats else "—")
 	_set_stat("stat_dmg",       "%.1f" % stats.get_effective_damage() if stats else "—")
 	_set_stat("stat_crit",      _fmt_pct(stats.get_effective_crit_chance()) if stats else "—")
 	_set_stat("stat_critdmg",   "%.1f ×" % stats.crit_multiplier if stats else "—")
@@ -533,6 +558,8 @@ func _on_options_pressed() -> void:
 ## Resume vor Quit noetig — GameManager speichert State; ohne resume bleibt Pause aktiv.
 ## Confirm-Dialog analog Desktop-Quit: Run-Fortschritt geht verloren.
 func _on_quit_to_menu_pressed() -> void:
+	if _active_confirm_dialog != null and is_instance_valid(_active_confirm_dialog) and _active_confirm_dialog.visible:
+		return
 	if SFX: SFX.play("menu_select", -5.0)
 	var dlg := ConfirmationDialog.new()
 	dlg.title = Loc.t("PAUSE_QUIT_MENU_TITLE") if Loc else "Quit to Main Menu?"
@@ -557,11 +584,15 @@ func _on_quit_to_menu_pressed() -> void:
 		if _active_confirm_dialog == dlg:
 			_active_confirm_dialog = null
 		dlg.queue_free()
+		if visible and is_instance_valid(_quit_btn):
+			_quit_btn.grab_focus.call_deferred()
 	dlg.canceled.connect(cleanup)
 	dlg.close_requested.connect(cleanup)
 
 
 func _on_quit_game_pressed() -> void:
+	if _active_confirm_dialog != null and is_instance_valid(_active_confirm_dialog) and _active_confirm_dialog.visible:
+		return
 	if SFX: SFX.play("menu_select", -5.0)
 	var dlg := ConfirmationDialog.new()
 	dlg.title = Loc.t("PAUSE_QUIT_DESKTOP_TITLE") if Loc else "Quit to Desktop?"
@@ -582,5 +613,7 @@ func _on_quit_game_pressed() -> void:
 		if _active_confirm_dialog == dlg:
 			_active_confirm_dialog = null
 		dlg.queue_free()
+		if visible and is_instance_valid(_quit_desktop_btn):
+			_quit_desktop_btn.grab_focus.call_deferred()
 	dlg.canceled.connect(cleanup)
 	dlg.close_requested.connect(cleanup)

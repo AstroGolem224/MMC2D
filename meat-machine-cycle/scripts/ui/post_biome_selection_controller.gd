@@ -559,9 +559,14 @@ func _make_row(entry: Dictionary, index: int) -> Button:
 
 
 func _fill_row(row: Button) -> void:
+	if row.has_meta(&"deny_tween"):
+		var old_tw = row.get_meta(&"deny_tween")
+		if old_tw is Tween and (old_tw as Tween).is_valid():
+			(old_tw as Tween).kill()
+		row.remove_meta(&"deny_tween")
 	for c in row.get_children():
 		row.remove_child(c)
-		c.free()
+		c.queue_free()
 
 	var entry: Dictionary = row.get_meta("entry")
 	var st := _state_of(entry)
@@ -906,7 +911,12 @@ func _deny_row(row: Button) -> void:
 	var reduced := SettingsManager != null and SettingsManager.has_method("get_reduced_motion") and SettingsManager.get_reduced_motion()
 	var content := row.get_node_or_null("Content") as Control
 	if content != null and not reduced:
+		if row.has_meta(&"deny_tween"):
+			var old_tw = row.get_meta(&"deny_tween")
+			if old_tw is Tween and (old_tw as Tween).is_valid():
+				(old_tw as Tween).kill()
 		var tw := create_tween()
+		row.set_meta(&"deny_tween", tw)
 		var offsets: Array[float] = [10.0, -10.0, 6.0, 0.0]
 		for dx: float in offsets:
 			tw.tween_property(content, "offset_left", 18.0 + dx, 0.05)

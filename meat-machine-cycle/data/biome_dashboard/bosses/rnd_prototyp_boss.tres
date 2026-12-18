@@ -6,4 +6,4 @@
 script = ExtResource("1_k6xv1")
 class_name_ref = &"rnd_prototyp_boss"
 script_path = "res://scripts/enemies/rnd_prototyp_boss.gd"
-scene_path = "res://scenes/enemies/05_fleshtek_lab/rnd_prototyp_boss.tscn"
+scene_path = "res://scenes/enemies/07_fleshtek_outpost/rnd_prototyp_boss.tscn"

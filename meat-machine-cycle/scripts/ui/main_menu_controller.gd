@@ -44,10 +44,12 @@ func _ready() -> void:
 		Loc.language_changed.connect(_on_language_changed)
 
 	_setup_menu_button_texts()
+	_setup_save_mgmt_link()
 	_wire_focus_chain()
 	_connect_menu_sfx()
-	_setup_save_mgmt_link()
 	_setup_16_9_wrapper()
+	if OptionsMenu and OptionsMenu.has_signal(&"closed") and not OptionsMenu.closed.is_connected(_on_options_closed):
+		OptionsMenu.closed.connect(_on_options_closed)
 
 	if _title_image:
 		_logo_base_offset_top = _title_image.offset_top
@@ -166,6 +168,16 @@ func _wire_focus_chain() -> void:
 		btn.focus_neighbor_bottom = btn.get_path_to(next_btn)
 		btn.focus_previous = btn.get_path_to(prev_btn)
 		btn.focus_next = btn.get_path_to(next_btn)
+		if is_instance_valid(_save_mgmt_btn):
+			btn.focus_neighbor_right = btn.get_path_to(_save_mgmt_btn)
+	if is_instance_valid(_save_mgmt_btn):
+		var last_btn: Button = _ordered_buttons[n - 1]
+		var first_btn: Button = _ordered_buttons[0]
+		_save_mgmt_btn.focus_neighbor_left = _save_mgmt_btn.get_path_to(last_btn)
+		_save_mgmt_btn.focus_neighbor_top = _save_mgmt_btn.get_path_to(last_btn)
+		_save_mgmt_btn.focus_neighbor_bottom = _save_mgmt_btn.get_path_to(first_btn)
+		_save_mgmt_btn.focus_previous = _save_mgmt_btn.get_path_to(last_btn)
+		_save_mgmt_btn.focus_next = _save_mgmt_btn.get_path_to(first_btn)
 
 
 func _update_version_label() -> void:
@@ -232,11 +244,43 @@ func _setup_save_mgmt_link() -> void:
 func _on_save_mgmt_pressed() -> void:
 	if SFX: SFX.play("menu_select", -5.0)
 	var panel := SaveManagementPanel.new()
-	panel.closed.connect(_update_coins)
+	panel.closed.connect(_on_save_mgmt_closed)
 	if _ui_root:
 		_ui_root.add_child(panel)
 	else:
 		add_child(panel)
+
+
+func _on_save_mgmt_closed() -> void:
+	_update_coins()
+	_refresh_best_run_panel()
+	_restore_menu_focus(_save_mgmt_btn)
+
+
+func _on_options_closed() -> void:
+	_restore_menu_focus(_get_menu_button("OptionsButton"))
+
+
+func _restore_menu_focus(preferred: Button = null) -> void:
+	if not is_inside_tree():
+		return
+	var target := preferred if is_instance_valid(preferred) and preferred.is_visible_in_tree() else _get_menu_button("NewRunButton")
+	if is_instance_valid(target):
+		target.grab_focus.call_deferred()
+
+
+func _refresh_best_run_panel() -> void:
+	var root: Node = _ui_root if _ui_root != null else self
+	var old_panel := root.get_node_or_null("BestRunPanel")
+	if old_panel:
+		root.remove_child(old_panel)
+		old_panel.queue_free()
+	_best_run_labels.clear()
+	_build_best_run_panel()
+	if _ui_root != null:
+		var new_panel := get_node_or_null("BestRunPanel")
+		if new_panel:
+			new_panel.reparent(_ui_root, false)
 
 
 func _on_language_changed(_lang: String) -> void:
@@ -450,9 +494,20 @@ func _input(event: InputEvent) -> void:
 		step = -1
 	elif key_event.keycode == KEY_S or key_event.physical_keycode == KEY_S or key_event.keycode == KEY_DOWN:
 		step = 1
+	elif key_event.keycode == KEY_D or key_event.physical_keycode == KEY_D or key_event.keycode == KEY_RIGHT:
+		if is_instance_valid(_save_mgmt_btn) and _save_mgmt_btn.is_visible_in_tree():
+			_save_mgmt_btn.grab_focus()
+			get_viewport().set_input_as_handled()
+		return
+	elif key_event.keycode == KEY_A or key_event.physical_keycode == KEY_A or key_event.keycode == KEY_LEFT:
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused == _save_mgmt_btn and not _ordered_buttons.is_empty():
+			_ordered_buttons[_ordered_buttons.size() - 1].grab_focus()
+			get_viewport().set_input_as_handled()
+		return
 	elif key_event.keycode == KEY_SPACE or key_event.keycode == KEY_ENTER or key_event.keycode == KEY_KP_ENTER:
 		var focused := get_viewport().gui_get_focus_owner()
-		if focused is Button and _ordered_buttons.has(focused):
+		if focused is Button and (_ordered_buttons.has(focused) or focused == _save_mgmt_btn):
 			(focused as Button).emit_signal("pressed")
 			get_viewport().set_input_as_handled()
 		return
@@ -516,6 +571,7 @@ func _on_shop_pressed() -> void:
 func _on_credits_pressed() -> void:
 	if SFX: SFX.play("menu_select", -5.0)
 	var credits := CreditsScreen.new()
+	credits.tree_exited.connect(_restore_menu_focus.bind(_get_menu_button("CreditsButton")), CONNECT_ONE_SHOT)
 	if _ui_root:
 		_ui_root.add_child(credits)
 	else:
@@ -530,6 +586,8 @@ func _on_quit_pressed() -> void:
 func _exit_tree() -> void:
 	if Loc and Loc.language_changed.is_connected(_on_language_changed):
 		Loc.language_changed.disconnect(_on_language_changed)
+	if OptionsMenu and OptionsMenu.has_signal(&"closed") and OptionsMenu.closed.is_connected(_on_options_closed):
+		OptionsMenu.closed.disconnect(_on_options_closed)
 	# PERF-202: User-FPS-Limit beim Verlassen des Menüs wiederherstellen.
 	if SettingsManager:
 		SettingsManager.restore_user_fps()

@@ -6,4 +6,4 @@
 script = ExtResource("1_o4ou6")
 class_name_ref = &"ceo_mech"
 script_path = "res://scripts/enemies/ceo_mech.gd"
-scene_path = "res://scenes/enemies/03_ceo/ceo_mech.tscn"
+scene_path = "res://scenes/enemies/01_office/ceo_mech.tscn"

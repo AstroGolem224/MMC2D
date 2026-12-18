@@ -57,6 +57,7 @@ func _ready() -> void:
 	await _test_imp016_hud_reduced_motion_modals_and_shaders()
 	await _test_imp017_coop_upgrades_passives_and_effects()
 	await _test_imp018_non_boss_enemies_hazards_and_cleanup()
+	await _test_imp019_focus_loc_and_dashboard_data()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -2293,6 +2294,167 @@ func _test_imp018_non_boss_enemies_hazards_and_cleanup() -> void:
 		if is_instance_valid(n):
 			n.queue_free()
 	await get_tree().process_frame
+
+
+func _test_imp019_focus_loc_and_dashboard_data() -> void:
+	# 1. All new 5-language Loc keys resolve across de/en/fr/it/es
+	var prev_lang := Loc.get_language()
+	var required_keys := [
+		"CHAR_NAME_ALBUNE", "CHAR_NAME_MAXIM", "CHAR_NAME_ROBERT",
+		"PASSIVE_BLUTROTE_BUEROKRATIE", "PASSIVE_UNTERLASSUNGSERKLAERUNG", "PASSIVE_NOTFALL_BREMSE",
+		"FLAVOR_ALBUNE", "FLAVOR_MAXIM", "FLAVOR_ROBERT",
+		"QUOTE_ALBUNE", "QUOTE_MAXIM", "QUOTE_ROBERT",
+		"PAUSE_STAT_HP", "PAUSE_STAT_ARMOR", "PAUSE_STAT_DODGE", "PAUSE_STAT_DMG",
+		"PAUSE_STAT_CRIT", "PAUSE_STAT_CRITDMG", "PAUSE_STAT_MULTISHOT", "PAUSE_STAT_SPLIT",
+		"PAUSE_STAT_PIERCE", "PAUSE_STAT_ATKSPEED", "PAUSE_STAT_LUCK",
+		"UI_LOADING",
+		"SHOP_TAB_BONI", "SHOP_TAB_WEAPONS", "SHOP_TAB_CHARS", "SHOP_TAB_ARTIFACTS", "SHOP_TAB_BUNDLE",
+		"SHOP_LOCKED", "SHOP_ACTIVE", "SHOP_OWNED", "SHOP_DEFAULT", "SHOP_HINT",
+	]
+	var all_langs_ok := true
+	var missing_detail := ""
+	for lang in ["de", "en", "fr", "it", "es"]:
+		Loc.set_language(lang)
+		for k in required_keys:
+			var val := Loc.t(k)
+			if val == k or val.is_empty():
+				all_langs_ok = false
+				missing_detail = "%s[%s]" % [k, lang]
+				break
+		if not all_langs_ok:
+			break
+	Loc.set_language(prev_lang)
+	_assert(all_langs_ok, "IMP-019: All 34 new character/pause/loading/shop Loc keys resolve in all 5 languages (missing: %s)" % missing_detail)
+
+	# 2. MetaProgression.count_null_unlock_wins() counts ONLY the 9 required base characters
+	var prev_won := MetaProgression.characters_won_with.duplicate()
+	MetaProgression.characters_won_with = [&"klaus", &"roxy", &"albune", &"maxim", &"robert"] as Array[StringName]
+	_assert(MetaProgression.count_null_unlock_wins() == 2,
+		"IMP-019: count_null_unlock_wins() ignores non-required chars albune/maxim/robert (got %d)" % MetaProgression.count_null_unlock_wins())
+	MetaProgression.characters_won_with = prev_won
+
+	# 3. All biome_dashboard boss & enemy .tres scene_path/script_path files exist on disk
+	var broken_paths: Array[String] = []
+	for sub: String in ["bosses", "enemies"]:
+		var dir_path: String = "res://data/biome_dashboard/" + sub
+		var da := DirAccess.open(dir_path)
+		if da:
+			da.list_dir_begin()
+			var fn := da.get_next()
+			while fn != "":
+				if fn.ends_with(".tres"):
+					var txt := FileAccess.get_file_as_string(dir_path + "/" + fn)
+					for line in txt.split("\n"):
+						var s := line.strip_edges()
+						if s.begins_with("scene_path = \"res://") or s.begins_with("script_path = \"res://"):
+							var p := s.split("\"")[1]
+							if not ResourceLoader.exists(p):
+								broken_paths.append("%s/%s -> %s" % [sub, fn, p])
+				fn = da.get_next()
+			da.list_dir_end()
+	_assert(broken_paths.is_empty(),
+		"IMP-019: All biome_dashboard boss/enemy .tres scene_path & script_path exist (%s)" % ", ".join(broken_paths))
+
+	# 4. WrapMinimap closes full map on ui_cancel without triggering Pause
+	var wm := WrapMinimap.new()
+	add_child(wm)
+	await get_tree().process_frame
+	wm.set_full_open(true)
+	_assert(wm.is_full_open(), "IMP-019: WrapMinimap opens full map")
+	var ev_cancel := InputEventAction.new()
+	ev_cancel.action = &"ui_cancel"
+	ev_cancel.pressed = true
+	wm._input(ev_cancel)
+	_assert(not wm.is_full_open(), "IMP-019: WrapMinimap closes full map on ui_cancel")
+	wm.queue_free()
+
+	# 5. MainMenu: SaveMgmtButton is reachable via keyboard/gamepad right/left focus neighbors
+	var mm_scene := load("res://scenes/ui/main_menu.tscn") as PackedScene
+	if mm_scene:
+		var mm := mm_scene.instantiate()
+		add_child(mm)
+		await get_tree().process_frame
+		var save_btn := mm.get("_save_mgmt_btn") as Button
+		var ordered: Array = mm.get("_ordered_buttons")
+		var first_btn: Button = ordered[0] if not ordered.is_empty() else null
+		_assert(save_btn != null and first_btn != null and not first_btn.focus_neighbor_right.is_empty() and not save_btn.focus_neighbor_left.is_empty(),
+			"IMP-019: MainMenu SaveMgmtButton is reachable via keyboard/gamepad focus neighbors")
+		mm.queue_free()
+
+	# 6. CharacterSelect & BiomeSelect: arrow and pip buttons use FOCUS_NONE
+	var cs_scene := load("res://scenes/ui/character_select_new.tscn") as PackedScene
+	if cs_scene:
+		var cs := cs_scene.instantiate()
+		add_child(cs)
+		await get_tree().process_frame
+		var pips: Array = cs.get("_pip_buttons")
+		var pips_ok := not pips.is_empty()
+		for pb in pips:
+			if (pb as Button).focus_mode != Control.FOCUS_NONE:
+				pips_ok = false
+		_assert(pips_ok, "IMP-019: CharacterSelectNewController pip buttons use Control.FOCUS_NONE")
+		cs.queue_free()
+
+	var bs_scene := load("res://scenes/ui/biome_select.tscn") as PackedScene
+	if bs_scene:
+		var bs := bs_scene.instantiate()
+		add_child(bs)
+		await get_tree().process_frame
+		var bpips: Array = bs.get("_pip_buttons")
+		var bpips_ok := not bpips.is_empty()
+		for pb in bpips:
+			if (pb as Button).focus_mode != Control.FOCUS_NONE:
+				bpips_ok = false
+		_assert(bpips_ok, "IMP-019: BiomeSelectController pip buttons use Control.FOCUS_NONE")
+		bs.queue_free()
+
+	# 7. CoopLobbyController: _on_failed resets _is_ready & LineEdit focus blocks ui_cancel exit
+	var cl_scene := load("res://scenes/ui/coop_lobby.tscn") as PackedScene
+	if cl_scene:
+		var cl := cl_scene.instantiate()
+		add_child(cl)
+		await get_tree().process_frame
+		cl.set("_is_ready", true)
+		cl._on_failed("timeout")
+		_assert(not bool(cl.get("_is_ready")), "IMP-019: CoopLobbyController._on_failed resets _is_ready to false")
+		cl.queue_free()
+
+	# 8. PauseMenuController: dodge display capped at 60% & quit dialog guard prevents overlapping dialogs
+	var pm_scene := load("res://scenes/ui/pause_menu.tscn") as PackedScene
+	if pm_scene:
+		var p_dummy := _DummyPlayer.new()
+		p_dummy.add_to_group("player")
+		p_dummy.stats.dodge_chance = 0.95
+		add_child(p_dummy)
+		var pm := pm_scene.instantiate()
+		add_child(pm)
+		await get_tree().process_frame
+		pm._update_char_stats()
+		var stat_lbls: Dictionary = pm.get("_stat_value_labels")
+		var dodge_txt := (stat_lbls["stat_dodge"] as Label).text if stat_lbls.has("stat_dodge") else ""
+		_assert(dodge_txt == "60 %",
+			"IMP-019: PauseMenu caps dodge display at 60%% via get_effective_dodge_chance() (got '%s')" % dodge_txt)
+		pm._on_quit_to_menu_pressed()
+		var dlg1: ConfirmationDialog = pm.get("_active_confirm_dialog")
+		pm._on_quit_game_pressed()
+		var dlg2: ConfirmationDialog = pm.get("_active_confirm_dialog")
+		_assert(dlg1 != null and dlg1 == dlg2,
+			"IMP-019: PauseMenu prevents overlapping Quit confirmation dialogs")
+		if is_instance_valid(dlg1):
+			dlg1.queue_free()
+		pm.queue_free()
+		p_dummy.queue_free()
+
+	# 9. WeaponSwapPanel & PostBiomeSelectionController source contracts
+	var ws_src := FileAccess.get_file_as_string("res://scripts/ui/weapon_swap_panel.gd")
+	var pb_src := FileAccess.get_file_as_string("res://scripts/ui/post_biome_selection_controller.gd")
+	_assert(ws_src.contains("unlocked_any") and ws_src.contains("_buttons[0].grab_focus()"),
+		"IMP-019: WeaponSwapPanel re-focuses _buttons[0] when unlocking after INPUT_DELAY")
+	_assert(pb_src.contains("deny_tween") and not pb_src.contains("c.free()"),
+		"IMP-019: PostBiomeSelectionController kills deny_tween before rebuilding row and uses queue_free()")
+
+	await get_tree().process_frame
+
 
 
 

@@ -371,6 +371,7 @@ func _build_shaft_carousel() -> void:
 	_pip_buttons.clear()
 	for bi: int in range(BIOME_DATA.size()):
 		var pip := Button.new()
+		pip.focus_mode = Control.FOCUS_NONE
 		pip.text = str(BIOME_DATA[bi]["number"])
 		pip.custom_minimum_size = Vector2(36, 26)
 		pip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -782,6 +783,7 @@ func _add_stat_card(grid: GridContainer, label_text: String) -> Label:
 func _make_arrow_btn(txt: String) -> Button:
 	var b := Button.new()
 	b.text = txt
+	b.focus_mode = Control.FOCUS_NONE
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL_BOLD)

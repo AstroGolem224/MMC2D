@@ -245,15 +245,22 @@ func check_unlocks() -> Array[StringName]:
 	return newly_unlocked
 
 
+const NULL_REQUIRED_CHARS: Array[StringName] = [
+	&"klaus", &"roxy", &"unit_404", &"dr_fleisch",
+	&"ingrid", &"kosta", &"sabine", &"carmen", &"jurgen",
+]
+
+
+func count_null_unlock_wins() -> int:
+	var count := 0
+	for char_id in NULL_REQUIRED_CHARS:
+		if char_id in characters_won_with:
+			count += 1
+	return count
+
+
 func _has_won_with_all_others() -> bool:
-	const ALL_CHARS: Array[StringName] = [
-		&"klaus", &"roxy", &"unit_404", &"dr_fleisch",
-		&"ingrid", &"kosta", &"sabine", &"carmen", &"jurgen",
-	]
-	for char_id in ALL_CHARS:
-		if not (char_id in characters_won_with):
-			return false
-	return true
+	return count_null_unlock_wins() >= NULL_REQUIRED_CHARS.size()
 
 ## Zentrale Methode für alle Coin-Zugänge (Run-End, Pickups, Events).
 ## Positive Coin-Gains erhalten global den COIN_GAIN_MULTIPLIER.

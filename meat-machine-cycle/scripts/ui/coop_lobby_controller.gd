@@ -76,6 +76,13 @@ func _exit_tree() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
+		if is_instance_valid(_ip_edit) and _ip_edit.has_focus():
+			_ip_edit.release_focus()
+			if not _host_btn.disabled:
+				_host_btn.grab_focus()
+			elif is_instance_valid(_back_btn):
+				_back_btn.grab_focus()
+			return
 		_on_back()
 
 
@@ -332,11 +339,17 @@ func _on_connected() -> void:
 
 
 func _on_failed(reason: String) -> void:
+	_is_ready = false
+	if is_instance_valid(_ready_btn):
+		_ready_btn.text = "BEREIT"
 	_status.text = "Verbindung fehlgeschlagen: %s" % reason
 	_refresh()
 
 
 func _on_session_ended(reason: String) -> void:
+	_is_ready = false
+	if is_instance_valid(_ready_btn):
+		_ready_btn.text = "BEREIT"
 	_status.text = "Sitzung beendet: %s" % reason
 	_refresh()
 
@@ -382,6 +395,16 @@ func _refresh() -> void:
 		_char_dd.visible = coop
 	if _net_toggle:
 		_net_toggle.disabled = coop
+	# Fokus retten, falls der aktuell fokussierte Button gerade deaktiviert/versteckt wurde
+	var vp := get_viewport()
+	if vp:
+		var focused := vp.gui_get_focus_owner()
+		var lost := focused == null or not focused.is_visible_in_tree() or (focused is BaseButton and (focused as BaseButton).disabled)
+		if lost:
+			for cand: Control in [_start_btn, _ready_btn, _host_btn, _back_btn]:
+				if is_instance_valid(cand) and cand.is_visible_in_tree() and not (cand is BaseButton and (cand as BaseButton).disabled):
+					cand.grab_focus.call_deferred()
+					break
 	# Spielerliste neu aufbauen (Name + Charakter + Ready) im PixelMenuStyle.
 	for child in _player_list.get_children():
 		child.queue_free()

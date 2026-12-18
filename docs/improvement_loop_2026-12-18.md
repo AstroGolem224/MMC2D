@@ -495,7 +495,40 @@
   - `test_imp_regressions` (`--verbose`): **333 passed, 0 failed** (415/415 scripts compile cleanly, 0 `SCRIPT ERROR`s, 0 Node/Timer/RefCounted leaks)
   - `coop/run_tests` (**50/0**), `perf_stability_r5` (**179/0**), `boss_spec_fixes` (**53/0**), `cloud_bosses` (**45/0**), `server_boss` (**30/0**), `design_review` (**1035/0**)
   - `soak_biome`: `main_gym`, `main_kantine`, `main_recycling`, `main_fleshtek`, `main_fleshtek_outpost`, `main_cloud` — **6/6 PASS (8/8 checks each)**
+- **Commit:** `7608f60`
+
+### Loop 19 — `IMP-019` Controller/Keyboard Focus Traps, 5-Language Localization Completion, Dashboard `.tres` Fixes & Milestone #3 Full Sweep (`2026-12-18 17:31 CET`)
+- **Category:** UX / UI / Controller & Keyboard / Localization / Data Integrity (High)
+- **Discovery:**
+  1. **Keyboard & Gamepad focus traps and modal ergonomics across 7 UI screens:**
+     - `main_menu_controller.gd`: `SaveMgmtButton` was unreachable via keyboard/gamepad; closing `SaveManagementPanel`, `CreditsScreen`, or `OptionsMenu` left focus orphaned; importing or resetting a save did not refresh `BestRunPanel`.
+     - `pause_menu_controller.gd`: Gamepad `B` (`ui_cancel`) did not resume; closing `OptionsMenu` or `ConfirmationDialog` did not restore focus; repeated Quit clicks could stack overlapping confirmation dialogs; Co-op always showed P1's stats & weapons instead of the local player's; dodge display showed uncapped `minf(dodge_chance, 1.0)` instead of `get_effective_dodge_chance()` (60% cap); stat labels (`RÜSTUNG`, `DURCHDRING`, `GLÜCK`) were hardcoded German.
+     - `weapon_swap_panel.gd`: Calling `grab_focus()` while buttons were `disabled = true` during `INPUT_DELAY` was ignored by Godot, leaving zero button focused when unlocked 0.15s later.
+     - `character_select_new_controller.gd` & `biome_select_controller.gd`: Carousel arrow and pip buttons used default focus mode and stole `ui_left`/`ui_right`/`ui_accept`; `&"null"` unlock progress counted `characters_won_with.size()` instead of only the 9 base characters required by `MetaProgression._has_won_with_all_others()`.
+     - `coop_lobby_controller.gd`: Disabling `_host_btn`/`_join_btn` stranded focus; pressing `ui_cancel` while typing in `_ip_edit` immediately quit the lobby instead of releasing focus; `_is_ready` stayed `true` after disconnect/failure.
+     - `wrap_minimap.gd`: Pressing `ESC`/`B` (`ui_cancel`/`pause`) while the full map was open triggered PauseMenu instead of closing the map.
+     - `post_biome_selection_controller.gd`: `_fill_row()` called `c.free()` while `_deny_row()` could still hold an active `Tween` targeting `Content`.
+  2. **Missing 5-language localization (`loc.gd`, `game_manager.gd`, `unlock_shop_controller.gd`):**
+     - `albune`, `maxim`, and `robert` lacked all 12 character keys (`CHAR_NAME_*`, `PASSIVE_*`, `FLAVOR_*`, `QUOTE_*`) in `loc.gd` across all 5 languages (`de`, `en`, `fr`, `it`, `es`). *(Verified `card_localization.gd` intentionally omits `WEAPON_*_DESC` so `CardView.from_weapon()` synthesizes live `DMG | RATE | RANGE` stats.)*
+     - Hardcoded German labels remained in `game_manager.gd` (`"LADE…"`), `pause_menu_controller.gd` (`_STAT_ROWS`), and `unlock_shop_controller.gd` (tabs, hint, `GESPERRT`, `AKTIV`, `STANDARD`, `OWNED`).
+  3. **Broken `data/biome_dashboard/` metadata paths:**
+     - 5 `.tres` files pointed to non-existent scenes (`betriebsrat_boss.tres`, `chef_biologin_boss.tres`, `inkubator_boss.tres`, `rnd_prototyp_boss.tres`, `ceo_mech.tres`).
+- **Implementation:**
+  - `main_menu_controller.gd`: Wired `SaveMgmtButton` via `focus_neighbor_right`/`focus_neighbor_left` + `D`/`Right` and `A`/`Left` + `Space`/`Enter` (preserving the vertical `W`/`S` ring); restored focus on `SaveManagementPanel.closed`, `CreditsScreen.tree_exited`, and `OptionsMenu.closed` (disconnected in `_exit_tree()`); added `_refresh_best_run_panel()` after save management closes.
+  - `pause_menu_controller.gd`: Enabled `ui_cancel` resume, connected `OptionsMenu.closed` focus restore, guarded overlapping quit confirmation dialogs + restored focus on cancel/close, added `_get_local_player()` for Co-op, used `stats.get_effective_dodge_chance()`, and localized all 11 `_STAT_ROWS` labels dynamically on `language_changed`.
+  - `weapon_swap_panel.gd`: Re-grabbed focus on `_buttons[0]` when buttons transition from `disabled` → enabled in `_process()`.
+  - `meta_progression.gd` & `character_select_new_controller.gd` & `biome_select_controller.gd`: Set `Control.FOCUS_NONE` on all arrow and pip buttons; exposed `MetaProgression.NULL_REQUIRED_CHARS` + `count_null_unlock_wins()` as single authority for `&"null"` unlock progress.
+  - `coop_lobby_controller.gd`: Released `_ip_edit` focus on `ui_cancel`, reset `_is_ready` on `_on_failed`/`_on_session_ended`, and rescued lost focus in `_refresh()`.
+  - `wrap_minimap.gd`: Added `_input()` handler closing `_full_open` on `ui_cancel`/`pause` before PauseMenu.
+  - `post_biome_selection_controller.gd`: Tracked and killed `deny_tween` metadata in `_fill_row()` and replaced `c.free()` with `c.queue_free()`.
+  - `loc.gd`, `game_manager.gd`, `unlock_shop_controller.gd`: Added 32 missing 5-language keys (`de`/`en`/`fr`/`it`/`es`) covering `albune`/`maxim`/`robert`, `PAUSE_STAT_*`, `UI_LOADING`, and `SHOP_*` labels.
+  - Fixed all 5 broken `scene_path` entries under `meat-machine-cycle/data/biome_dashboard/{bosses,enemies}/`.
+  - Added 13 behavioral assertions in `_test_imp019_focus_loc_and_dashboard_data()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification (Milestone #3 Full Sweep):**
+  - **41/41 standalone Godot test suites PASS (0 failures, 0 `SCRIPT ERROR`s)**, including `test_imp_regressions` (**346/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `test_result_screens` (**85/0**), `test_shop_char_biome_and_fixes` (**34/0**), `test_puss_shop` (**160/0**), `test_map_quests` (**163/0**), `test_minimap_and_routes` (**153/0**), `test_wrap_maps` (**184/0**), `test_character_sprites_v2` (**654/0**), `perf_stability_r5` (**179/0**), `design_review` (**1035/0**), `bench_gameplay` (`FPS avg=144.9 med=145.1`).
+  - **9/9 biome arena soaks PASS (8/8 checks each):** `arena_main`, `main_server_room`, `main_ceo_arena`, `main_kantine`, `main_fleshtek`, `main_recycling`, `main_fleshtek_outpost`, `main_gym`, `main_cloud`.
 - **Commit:** *(pending commit)*
+
 
 
 

@@ -191,12 +191,16 @@ func _process(delta: float) -> void:
 		return
 	_input_delay = maxf(0.0, _input_delay - delta)
 	if _input_delay <= 0.0 and not Input.is_action_pressed("ui_accept") and not Input.is_physical_key_pressed(KEY_SPACE) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		var unlocked_any := false
 		for button in _buttons:
 			if button.disabled:
 				button.disabled = false
+				unlocked_any = true
 				var arr := button.get_node_or_null("PixelFocusArrow") as Control
 				if arr:
 					arr.visible = button.has_focus() or button.is_hovered()
+		if unlocked_any and _focused_button_index() < 0 and not _buttons.is_empty():
+			_buttons[0].grab_focus()
 
 
 func _input(event: InputEvent) -> void:

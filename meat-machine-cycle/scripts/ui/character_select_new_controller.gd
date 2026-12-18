@@ -435,6 +435,7 @@ func _build_stage_carousel() -> void:
 	_pip_buttons.clear()
 	for ci: int in range(CHARACTERS.size()):
 		var pip := Button.new()
+		pip.focus_mode = Control.FOCUS_NONE
 		pip.custom_minimum_size = Vector2(24, 10)
 		pip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var target_i := ci
@@ -837,6 +838,7 @@ func _add_weapon_stat_row(parent: VBoxContainer, label: String) -> Label:
 func _make_arrow_btn(txt: String) -> Button:
 	var b := Button.new()
 	b.text = txt
+	b.focus_mode = Control.FOCUS_NONE
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL_BOLD)
@@ -969,7 +971,7 @@ func _get_unlock_progress(char_id: StringName) -> String:
 		&"kosta":      return "[%d/5]" % mini(mp.runs_completed, 5)
 		&"sabine":     return "[%d/5]" % mini(mp.total_bosses_killed, 5)
 		&"jurgen":     return "[%d/15]" % mini(mp.event_rooms_completed, 15)
-		&"null":       return "[%d/9]" % mini(mp.characters_won_with.size(), 9)
+		&"null":       return "[%d/9]" % mini(mp.count_null_unlock_wins(), 9)
 	return ""
 
 
