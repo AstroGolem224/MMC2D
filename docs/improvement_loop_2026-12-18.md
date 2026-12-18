@@ -907,7 +907,32 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **547 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 leaks**
   - `tests/coop/run_tests.tscn` (**50/0**), `tests/ui/test_pixel_menus.tscn` (**58/0**), `tests/ui/test_remaining_menus.tscn` (**66/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/design_review/run_tests.gd` (**1035/0**), `tests/perf_stability_r5/run_tests.gd` (**EXIT=0**), `pytest` (**100/0**, 0.78s)
+- **Commit:** `e691a47`
+
+### Loop 34 — `IMP-034` Full 25/25 2-Process ENet Co-op Verification & Complete `@rpc` / Transport / Disconnected-Peer Hardening (`2026-12-18 19:44 CET`)
+- **Category:** Co-op Networking / Security & Input Validation / Stability / Teardown (High)
+- **Discovery:**
+  1. **Full 25/25 local 2-process ENet Co-op integration smoke verification:** Re-verified all 25 local ENet smoke scripts (`meat-machine-cycle/tests/coop/integration/run_*_smoke.sh`, skipping `run_signaling_smoke.sh` & `run_webrtc_smoke.sh` which touch live Supabase) — **25/25 PASS**, confirming zero Co-op regressions across Loops 24–33.
+  2. **Complete project-wide `@rpc` & transport audit (`coop_manager.gd`, `signaling_client.gd`, `webrtc_transport.gd`, `character_controller.gd`, `wave_arena_main.gd`, `server_room_main.gd`, `enemy_base.gd`, `map_quest_spawner.gd`):**
+     - **`CharacterController._rpc_set_input(mv)`:** Lacked host check, owning-peer check (`sender != _coop_peer_id`), `is_finite()` check, and unit-length clamp — any client could spoof input for another player, send `Vector2(500, 0)` for speed hacks, or inject `(NaN, NaN)` position corruption!
+     - **`CharacterController._rpc_pick_weapon` & `_rpc_sync_add_weapon`:** Interpolated untrusted `weapon_id` directly into `load("res://scenes/weapons/%s.tscn" % weapon_id)` without rejecting `"/"`/`"\\"`/`".."` path traversal or checking `ResourceLoader.exists()`. `_rpc_sync_player_hp()` lacked finite/range sanitization.
+     - **`CoopManager`:** `_rpc_set_peer_density(scale)` accepted `NaN`/`0.0`/`-10.0`, which poisoned `get_min_density_scale()` (breaking enemy spawn caps); `_rpc_register_peer()` accepted empty/unbounded names & path characters; `host_game_internet`/`join_game_internet` accepted blank room codes; `_rpc_load_scene` lacked `res://`/`ResourceLoader.exists()` validation; `leave()` did not call `multiplayer_peer.close()`; missing `_exit_tree()` disconnecting all 5 `multiplayer` signals; `host_start_session()` sent `rpc_id` without checking peer presence.
+     - **`SignalingClient`:** Zero `HTTPRequest.timeout` on `_poll_http`, `post_signal`, and `clear_room` (a single dropped HTTP response could freeze `_poll_inflight = true` permanently); room query params were NOT `.uri_encode()`d; missing `_exit_tree()` `stop_polling()`; `post_signal` lambda lacked `is_instance_valid()` checks.
+     - **`WebRTCTransport`:** Missing `_exit_tree()` calling `teardown()` (allowing `.bind(remote_id)` reference cycles to leak if freed directly); `_on_signal()` accepted `"offer"` on clients, accepted empty SDPs and `from_id <= 0`/`== _my_id`, and had no `MAX_PLAYERS` cap.
+     - **`WaveArenaMain` & `ServerRoomMain` & `EnemyBase`:** Multiple Client-side RPCs (`_instantiate_synced_*`, `_rpc_spawn_projectile`, `_rpc_spawn_effect*`, `_rpc_boss_vfx`, `_rpc_setup_aura`, `_rpc_aura_flash`) dereferenced `room` without `is_instance_valid(room)`; `_rpc_spawn_effect_class` called `load(script_path)` without `res://`/`..`/`ResourceLoader.exists()` checks; `_rpc_spawn_projectile`, `_rpc_sync_boss_countdown`, `EnemyBase._rpc_sync_hp`, and `EnemyBase._rpc_set_scale` lacked finite/range clamps.
+     - **`MapQuestSpawner`:** `_grant_currency()` and `_send_offer()` called `rpc_id(pid, ...)` for disconnected ghost peers still in `_roster` (missing `_peer_connected(pid)`); `_players()` & `_player_for_peer()` lacked `is_instance_valid(_arena)`; `_rpc_receive_coins()` accepted non-positive coins.
+     - **`SfxConnector` & `CoopLobbyController`:** Fixed `SfxConnector._on_player_damaged()` to check `CharacterStats.source_character_data` (real property name) before `character_data`; guarded `CoopLobbyController._unhandled_input()` against `OptionsMenu.visible`.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/coop/{coop_manager,signaling_client,webrtc_transport}.gd`: Hardened all peer/density/scene RPCs, added `_exit_tree()` cleanups, `close()` on `leave()`, 10s HTTP timeouts + `.uri_encode()`, and client-offer/SDP/MAX_PLAYERS checks.
+  - `meat-machine-cycle/scripts/characters/character_controller.gd`, `scripts/enemies/enemy_base.gd`, `scripts/rooms/{wave_arena_main,server_room_main}.gd`, `scripts/core/map_quest_spawner.gd`, `scripts/core/sfx_connector.gd`, `scripts/ui/coop_lobby_controller.gd`: Applied all sender/finite/range/path/room/disconnected-peer guards and `source_character_data` lookup.
+  - Added 21 behavioral assertions in `_test_imp034_coop_rpc_transport_and_security()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - Full local 2-process ENet Co-op integration sweep: **25/25 PASS** (0 failures)
+  - Post-edit 2-process ENet Co-op re-verification (`enet`, `player_sync`, `player_hp`, `enemy_combat`, `disconnect`, `progression_levelup`): **6/6 PASS** (0 failures)
+  - `test_imp_regressions --verbose`: **568 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 leaks**
+  - `tests/coop/run_tests.tscn` (**50/0**), `tests/map_quest/test_map_quests.tscn` (**EXIT=0**), `tests/features/run_tests.tscn` (**101/0**), `tests/design_review/run_tests.gd` (**1035/0**), `tests/perf_stability_r5/run_tests.gd` (**EXIT=0**), `pytest` (**100/0**, 0.79s)
 - **Commit:** *(pending commit)*
+
 
 
 

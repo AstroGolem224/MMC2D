@@ -366,7 +366,7 @@ func _players() -> Array[Node2D]:
 	if not _is_coop():
 		if is_instance_valid(_player):
 			players.append(_player)
-	else:
+	elif is_instance_valid(_arena):
 		for peer_id: int in CoopManager.get_roster():
 			var p := _arena.get_node_or_null("Room/Player_%d" % peer_id) as Node2D
 			if p:
@@ -395,11 +395,12 @@ func _grant_currency(p: Node, coins: int, xp: int) -> void:
 		if p.has_method("gain_xp"):
 			p.gain_xp(xp)
 		_coin_reward_seq += 1
-		if _peer_id(p) == CoopManager.local_peer_id():
+		var pid := _peer_id(p)
+		if pid == CoopManager.local_peer_id():
 			if MetaProgression:
 				MetaProgression.add_dropped_meat_coins(coins)
-		else:
-			rpc_id(_peer_id(p), "_rpc_receive_coins", _coin_reward_seq, coins)
+		elif _peer_connected(pid):
+			rpc_id(pid, "_rpc_receive_coins", _coin_reward_seq, coins)
 	else:
 		if MetaProgression:
 			MetaProgression.add_dropped_meat_coins(coins)
@@ -409,7 +410,7 @@ func _grant_currency(p: Node, coins: int, xp: int) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_receive_coins(reward_id: int, coins: int) -> void:
-	if reward_id <= _last_coin_reward:
+	if reward_id <= _last_coin_reward or coins <= 0:
 		return
 	_last_coin_reward = reward_id
 	if MetaProgression:
@@ -485,7 +486,7 @@ func _send_offer(pid: int) -> void:
 	var offer: Dictionary = _pending_swaps[pid][0]
 	if not _is_coop() or pid == CoopManager.local_peer_id():
 		_rpc_offer_weapon(offer.id, offer.weapon)
-	else:
+	elif _peer_connected(pid):
 		rpc_id(pid, "_rpc_offer_weapon", offer.id, offer.weapon)
 
 
@@ -585,7 +586,11 @@ func _rpc_cancel_offer() -> void:
 
 
 func _player_for_peer(pid: int) -> Node2D:
-	return _arena.get_node_or_null("Room/Player_%d" % pid) as Node2D if _is_coop() else _player
+	if not _is_coop():
+		return _player
+	if not is_instance_valid(_arena):
+		return null
+	return _arena.get_node_or_null("Room/Player_%d" % pid) as Node2D
 
 
 func _apply_weapon(pid: int, weapon_index: int, replace_index: int) -> void:

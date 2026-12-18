@@ -169,11 +169,19 @@ func _rpc_register_peer(peer_name: String, character_id: String) -> void:
 	if not _is_host:
 		return
 	var sender := multiplayer.get_remote_sender_id()
+	if sender <= 0:
+		return
+	var safe_name := peer_name.strip_edges().substr(0, 32)
+	if safe_name.is_empty():
+		safe_name = "Spieler %d" % sender
+	var safe_cid := character_id.strip_edges()
+	if safe_cid.is_empty() or safe_cid.contains("/") or safe_cid.contains("\\") or safe_cid.contains(".."):
+		safe_cid = "klaus"
 	if not _peers.has(sender):
-		_peers[sender] = {"name": peer_name, "ready": false, "character_id": character_id}
+		_peers[sender] = {"name": safe_name, "ready": false, "character_id": safe_cid}
 	else:
-		_peers[sender]["name"] = peer_name
-		_peers[sender]["character_id"] = character_id
+		_peers[sender]["name"] = safe_name
+		_peers[sender]["character_id"] = safe_cid
 	_broadcast_peer_list()
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -208,7 +216,10 @@ func get_peer_character(peer_id: int) -> String:
 func _rpc_set_peer_meta(snap: Dictionary) -> void:
 	if not _is_host:
 		return
-	_peer_meta[multiplayer.get_remote_sender_id()] = snap
+	var sender := multiplayer.get_remote_sender_id()
+	if sender <= 0:
+		return
+	_peer_meta[sender] = snap
 
 ## Meta-Boni-Snapshot eines Peers (host-seitig; leer = keine Meta / Default).
 func get_peer_meta(peer_id: int) -> Dictionary:
@@ -219,7 +230,10 @@ func get_peer_meta(peer_id: int) -> Dictionary:
 func _rpc_set_peer_density(scale: float) -> void:
 	if not _is_host:
 		return
-	_peer_density[multiplayer.get_remote_sender_id()] = scale
+	var sender := multiplayer.get_remote_sender_id()
+	if sender <= 0 or not is_finite(scale):
+		return
+	_peer_density[sender] = clampf(scale, 0.5, 1.0)
 
 ## LOWEND-R4-01: Meldet den lokalen Entity-Density-Scale (Quality-Preset) an den Host.
 ## Client-only; im SP/als Host no-op (der Host-Wert geht direkt über SettingsManager ein).
@@ -233,9 +247,11 @@ func announce_density_scale() -> void:
 ## Peer bestimmt die Gegnerdichte (sein Preset wäre sonst im Koop wirkungslos, weil nur der
 ## Host spawnt). Basis ist der lokale Wert; nicht gemeldete Peers zählen als 1.0 (Default).
 func get_min_density_scale() -> float:
-	var scale: float = SettingsManager.get_entity_density_scale() if SettingsManager else 1.0
+	var scale: float = clampf(SettingsManager.get_entity_density_scale(), 0.5, 1.0) if SettingsManager else 1.0
 	for pid in _peers:
-		scale = minf(scale, float(_peer_density.get(pid, 1.0)))
+		var raw_p := float(_peer_density.get(pid, 1.0))
+		if is_finite(raw_p):
+			scale = minf(scale, clampf(raw_p, 0.5, 1.0))
 	return scale
 
 ## M5-Politur: Host → ein Peer; setzt dessen Acquired-Mod-IDs für die HUD-Anzeige.
@@ -314,6 +330,24 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
+
+func _exit_tree() -> void:
+	_teardown_net()
+	if multiplayer:
+		if multiplayer.peer_connected.is_connected(_on_peer_connected):
+			multiplayer.peer_connected.disconnect(_on_peer_connected)
+		if multiplayer.peer_disconnected.is_connected(_on_peer_disconnected):
+			multiplayer.peer_disconnected.disconnect(_on_peer_disconnected)
+		if multiplayer.connected_to_server.is_connected(_on_connected_to_server):
+			multiplayer.connected_to_server.disconnect(_on_connected_to_server)
+		if multiplayer.connection_failed.is_connected(_on_connection_failed):
+			multiplayer.connection_failed.disconnect(_on_connection_failed)
+		if multiplayer.server_disconnected.is_connected(_on_server_disconnected):
+			multiplayer.server_disconnected.disconnect(_on_server_disconnected)
+		if multiplayer.multiplayer_peer != null:
+			multiplayer.multiplayer_peer.close()
+			multiplayer.multiplayer_peer = null
+
 # ── Session-Lifecycle ───────────────────────────────────────────────────────
 ## Startet einen Host (Server + lokaler Spieler). Gibt true bei Erfolg.
 func host_game(port: int = DEFAULT_PORT) -> bool:
@@ -340,24 +374,32 @@ func join_game(ip: String, port: int = DEFAULT_PORT) -> bool:
 ## Hostet übers Internet. room_code teilen Spieler manuell (Lobby/P3). Transport = WebRTC-P2P,
 ## Signaling = Supabase. Gibt true, wenn der Aufbau startete (Verbindung folgt asynchron).
 func host_game_internet(room_code: String) -> bool:
+	var clean_code := room_code.strip_edges().to_upper()
+	if clean_code.is_empty():
+		emit_signal("connection_failed", "Kein Room-Code angegeben")
+		return false
 	var cfg := SignalingClient.load_config()
 	if cfg.is_empty():
 		emit_signal("connection_failed", "Keine Supabase-Config (res://coop_net_config.cfg)")
 		return false
 	_setup_net(cfg)
-	_net_room = room_code
-	_begin_host(_webrtc.host(_signaling, room_code))
+	_net_room = clean_code
+	_begin_host(_webrtc.host(_signaling, clean_code))
 	return true
 
 ## Joint einen Internet-Host per room_code (WebRTC, Signaling über Supabase).
 func join_game_internet(room_code: String) -> bool:
+	var clean_code := room_code.strip_edges().to_upper()
+	if clean_code.is_empty():
+		emit_signal("connection_failed", "Kein Room-Code angegeben")
+		return false
 	var cfg := SignalingClient.load_config()
 	if cfg.is_empty():
 		emit_signal("connection_failed", "Keine Supabase-Config (res://coop_net_config.cfg)")
 		return false
 	_setup_net(cfg)
-	_net_room = room_code
-	_begin_client(_webrtc.join(_signaling, room_code))
+	_net_room = clean_code
+	_begin_client(_webrtc.join(_signaling, clean_code))
 	_join_attempt_id += 1
 	_awaiting_internet_connect = true
 	_arm_internet_connect_timeout()
@@ -458,6 +500,7 @@ func _teardown_net() -> void:
 func leave() -> void:
 	_teardown_net()
 	if multiplayer.multiplayer_peer != null:
+		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = null
 	_active = false
 	_is_host = false
@@ -627,7 +670,7 @@ func host_start_session(scene_path: String) -> void:
 		var ids := PackedStringArray(carry.get("upgrade_ids", []))
 		if pid == multiplayer.get_unique_id():
 			_acquired_mods = ids
-		else:
+		elif multiplayer.has_multiplayer_peer() and pid in multiplayer.get_peers():
 			rpc_id(pid, "_rpc_set_acquired_mods", ids)
 	emit_signal("session_started")
 	rpc("_rpc_load_scene", scene_path)
@@ -678,13 +721,16 @@ func _rpc_sync_run_state(state: Dictionary) -> void:
 	if not _is_host and is_inside_tree():
 		var tree := get_tree()
 		if tree != null and tree.current_scene != null:
-			var t: float = _run_state.get("enemy_time_scale_mult", 1.0)
-			if t > 1.0:
+			var t: float = float(_run_state.get("enemy_time_scale_mult", 1.0))
+			if is_finite(t) and t > 1.0:
 				EnemyTimeScaler.apply_target(tree.get_nodes_in_group(&"enemy"), t)
 
 ## Läuft auf Host (call_local) UND allen Clients. Jeder lädt dieselbe Szene.
 @rpc("authority", "call_local", "reliable")
 func _rpc_load_scene(scene_path: String) -> void:
+	if scene_path.is_empty() or not scene_path.begins_with("res://") or scene_path.contains("..") or not ResourceLoader.exists(scene_path):
+		push_warning("[CoopManager] _rpc_load_scene rejected invalid path: '%s'" % scene_path)
+		return
 	var tree := get_tree()
 	if tree:
 		tree.paused = false

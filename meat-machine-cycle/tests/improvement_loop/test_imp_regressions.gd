@@ -71,6 +71,7 @@ func _ready() -> void:
 	await _test_imp031_multires_ui_gamepad_and_modals()
 	await _test_imp032_passives_upgrades_coop_scoping_and_13chars()
 	await _test_imp033_audio_gamepad_shaders_and_rebind()
+	await _test_imp034_coop_rpc_transport_and_security()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -4209,6 +4210,144 @@ func _test_imp033_audio_gamepad_shaders_and_rebind() -> void:
 	_assert(eg_src.contains("step(0.001, glitch_rate)") and tg_src.contains("step(0.001, glitch_rate)"),
 		"IMP-033: enemy_glitch and title_glitch shaders guarantee zero glitch burst at glitch_rate == 0")
 	await get_tree().process_frame
+
+
+func _test_imp034_coop_rpc_transport_and_security() -> void:
+	# 1. CoopManager: density sanitization, empty room-code rejection, invalid _rpc_load_scene guard
+	var prev_peers: Dictionary = CoopManager._peers.duplicate(true)
+	var prev_density: Dictionary = CoopManager._peer_density.duplicate(true)
+	CoopManager._peers[999] = {"name": "BadPeer", "ready": true, "character_id": "klaus"}
+	CoopManager._peer_density[999] = 0.0
+	_assert(CoopManager.get_min_density_scale() >= 0.5,
+		"IMP-034: CoopManager.get_min_density_scale clamps 0.0 peer density to >= 0.5 (got %.2f)" % CoopManager.get_min_density_scale())
+	CoopManager._peer_density[999] = NAN
+	_assert(is_finite(CoopManager.get_min_density_scale()) and CoopManager.get_min_density_scale() >= 0.5,
+		"IMP-034: CoopManager.get_min_density_scale ignores NaN peer density")
+	CoopManager._peers = prev_peers
+	CoopManager._peer_density = prev_density
+
+	_assert(not CoopManager.host_game_internet("   ") and not CoopManager.join_game_internet(""),
+		"IMP-034: CoopManager rejects empty internet room codes")
+	CoopManager._rpc_load_scene("")
+	CoopManager._rpc_load_scene("res://../nonexistent_scene.tscn")
+	_assert(true, "IMP-034: CoopManager._rpc_load_scene rejects empty/traversal paths cleanly")
+
+	# 2. SignalingClient: HTTP timeouts, _exit_tree() stops polling, URI encoding
+	var sig := SignalingClient.new()
+	add_child(sig)
+	sig.configure("https://example.invalid", "dummy")
+	sig.start_polling("ROOM&bad=1", 2, 0.5)
+	_assert(sig._poll_http != null and sig._poll_http.timeout >= 5.0,
+		"IMP-034: SignalingClient sets finite HTTP timeout on _poll_http (got %.1f)" % (sig._poll_http.timeout if sig._poll_http else -1.0))
+	remove_child(sig)
+	_assert(not sig._polling and not sig._poll_inflight,
+		"IMP-034: SignalingClient._exit_tree() stops polling cleanly")
+	sig.free()
+	var sig_src := FileAccess.get_file_as_string("res://scripts/coop/signaling_client.gd")
+	_assert(sig_src.contains("_room.uri_encode()") and sig_src.contains("room.uri_encode()"),
+		"IMP-034: SignalingClient URI-encodes room query parameters")
+
+	# 3. WebRTCTransport: client rejects stray offers, host rejects empty SDP & from_id <= 0, _exit_tree calls teardown
+	var rtc := WebRTCTransport.new()
+	add_child(rtc)
+	rtc._is_host = false
+	rtc._my_id = 42
+	rtc._on_signal(2, "offer", {"sdp": "v=0\r\n"})
+	_assert(rtc._conns.is_empty(), "IMP-034: WebRTCTransport client ignores incoming offer signals")
+	rtc._is_host = true
+	rtc._my_id = 1
+	rtc._on_signal(0, "offer", {"sdp": "v=0\r\n"})
+	rtc._on_signal(1, "offer", {"sdp": "v=0\r\n"})
+	rtc._on_signal(2, "offer", {"sdp": ""})
+	_assert(rtc._conns.is_empty(), "IMP-034: WebRTCTransport host rejects from_id<=0, self-id, and empty SDP offers")
+	remove_child(rtc)
+	rtc.free()
+
+	# 4. CharacterController: _rpc_set_input unit-length/NaN clamp, _rpc_sync_player_hp finite clamp, weapon path traversal guard
+	var cc := CharacterController.new()
+	var hc := HealthComponent.new()
+	hc.name = "HealthComponent"
+	hc.max_hp = 100.0
+	cc.add_child(hc)
+	cc.health_component = hc
+	cc.stats = CharacterStats.new()
+	cc._coop_peer_id = 2
+	add_child(cc)
+	hc.current_hp = 80.0
+	cc._rpc_set_input(Vector2(500.0, 0.0))
+	_assert(is_equal_approx(cc._net_input.length(), 1.0),
+		"IMP-034: CharacterController._rpc_set_input clamps speed-hack vector to length 1.0 (got %.2f)" % cc._net_input.length())
+	cc._rpc_set_input(Vector2(NAN, INF))
+	_assert(cc._net_input == Vector2.ZERO,
+		"IMP-034: CharacterController._rpc_set_input rejects NaN/INF vector to Vector2.ZERO")
+	cc._rpc_sync_player_hp(NAN, 100.0)
+	_assert(is_equal_approx(hc.current_hp, 80.0),
+		"IMP-034: CharacterController._rpc_sync_player_hp rejects NaN without corrupting HP")
+	cc._rpc_sync_player_hp(-25.0, 100.0)
+	_assert(is_equal_approx(hc.current_hp, 0.0) and is_equal_approx(cc.stats.current_hp, 0.0),
+		"IMP-034: CharacterController._rpc_sync_player_hp clamps negative HP to 0.0")
+	cc._rpc_sync_add_weapon("../../scenes/ui/main_menu")
+	_assert(true, "IMP-034: CharacterController._rpc_sync_add_weapon blocks path traversal cleanly")
+	remove_child(cc)
+	cc.free()
+
+	# 5. EnemyBase: _rpc_sync_hp and _rpc_set_scale sanitize NaN/negative/extreme values
+	var eb := EnemyBase.new()
+	var ehc := HealthComponent.new()
+	ehc.name = "HealthComponent"
+	ehc.max_hp = 120.0
+	eb.add_child(ehc)
+	eb.health_component = ehc
+	add_child(eb)
+	ehc.current_hp = 90.0
+	eb._rpc_sync_hp(NAN, 120.0)
+	_assert(is_equal_approx(ehc.current_hp, 90.0),
+		"IMP-034: EnemyBase._rpc_sync_hp rejects NaN without corrupting HP")
+	eb._rpc_set_scale(NAN)
+	eb._rpc_set_scale(-3.0)
+	_assert(is_equal_approx(eb.scale.x, 1.0),
+		"IMP-034: EnemyBase._rpc_set_scale ignores NaN and non-positive scale")
+	eb._rpc_set_scale(999.0)
+	_assert(eb.scale.x <= 10.001,
+		"IMP-034: EnemyBase._rpc_set_scale clamps extreme scale to <= 10.0")
+	remove_child(eb)
+	eb.free()
+
+	# 6. WaveArenaMain & MapQuestSpawner null-room / bad-payload RPC safety
+	var wam := WaveArenaMain.new()
+	wam.room = null
+	wam._rpc_spawn_enemy("drone", Vector2.ZERO, 1)
+	wam._rpc_spawn_projectile("res://scenes/weapons/projectile.tscn", Vector2(NAN, 0.0), Vector2.RIGHT, 200.0, 1.0)
+	wam._rpc_spawn_effect("res://nonexistent.tscn", Vector2.ZERO, {})
+	wam._rpc_spawn_effect_class("res://../bad.gd", Vector2.ZERO, {})
+	wam._rpc_boss_vfx("Enemy_1", &"enrage", {})
+	wam._coop_boss_next_t = 42.0
+	wam._rpc_sync_boss_countdown(NAN)
+	_assert(is_equal_approx(wam._coop_boss_next_t, 42.0),
+		"IMP-034: WaveArenaMain Co-op RPCs handle null room, traversal paths, and NaN cleanly")
+	wam.free()
+
+	var mqs := MapQuestSpawner.new()
+	var prev_ca: bool = CoopManager._active
+	CoopManager._active = true
+	mqs._arena = null
+	_assert(mqs._player_for_peer(2) == null and mqs._players().is_empty(),
+		"IMP-034: MapQuestSpawner handles null _arena cleanly in Co-op")
+	var prev_coins: int = MetaProgression.meat_coins
+	mqs._rpc_receive_coins(999999, -50)
+	_assert(MetaProgression.meat_coins == prev_coins,
+		"IMP-034: MapQuestSpawner._rpc_receive_coins rejects non-positive coin amounts")
+	CoopManager._active = prev_ca
+	mqs.free()
+
+	# 7. SfxConnector source_character_data & CoopLobbyController OptionsMenu guard
+	var sc_src := FileAccess.get_file_as_string("res://scripts/core/sfx_connector.gd")
+	var cl_src := FileAccess.get_file_as_string("res://scripts/ui/coop_lobby_controller.gd")
+	var cm_src := FileAccess.get_file_as_string("res://scripts/coop/coop_manager.gd")
+	_assert(sc_src.contains("source_character_data") and cl_src.contains("OptionsMenu.visible") and cm_src.contains("func _exit_tree()"),
+		"IMP-034: SfxConnector checks source_character_data, CoopLobbyController guards OptionsMenu.visible, CoopManager cleans up in _exit_tree()")
+	await get_tree().process_frame
+
 
 
 

@@ -59,6 +59,10 @@ func join(sig: SignalingClient, room: String) -> WebRTCMultiplayerPeer:
 ## Die .bind(remote_id)-Closures verweisen zyklisch auf diese Instanz zurück — ein echter
 ## Referenzzyklus, den Godots Refcounting nie abräumt. Ohne teardown() akkumulieren bei
 ## Join-Retries tote WebRTCPeerConnection-Objekte bis Prozessende. Vor queue_free() aufrufen.
+func _exit_tree() -> void:
+	teardown()
+
+
 func teardown() -> void:
 	for remote_id: int in _conns:
 		var conn: WebRTCPeerConnection = _conns[remote_id]
@@ -98,18 +102,30 @@ func _on_ice(media: String, index: int, sdp_name: String, remote_id: int) -> voi
 
 ## Signaling-Nachricht der Gegenseite verarbeiten.
 func _on_signal(from_id: int, kind: String, payload: Dictionary) -> void:
+	if from_id <= 0 or from_id == _my_id:
+		return
 	match kind:
 		"offer":
+			if not _is_host:
+				return
+			var sdp_offer: String = str(payload.get("sdp", ""))
+			if sdp_offer.is_empty():
+				return
 			# Host-Seite: neuer Client meldet sich per Offer → Answerer-Verbindung anlegen.
 			# set_remote_description("offer") erzeugt automatisch die Answer (session_description_created).
 			var conn: WebRTCPeerConnection = _conns.get(from_id)
 			if conn == null:
+				if _conns.size() >= CoopManager.MAX_PLAYERS:
+					return
 				conn = _make_conn(from_id)
-			conn.set_remote_description("offer", str(payload.get("sdp", "")))
+			conn.set_remote_description("offer", sdp_offer)
 		"answer":
+			var sdp_answer: String = str(payload.get("sdp", ""))
+			if sdp_answer.is_empty():
+				return
 			var c: WebRTCPeerConnection = _conns.get(from_id)
 			if c != null:
-				c.set_remote_description("answer", str(payload.get("sdp", "")))
+				c.set_remote_description("answer", sdp_answer)
 		"ice":
 			# Reihenfolge sicher: der Offerer postet sein Offer (via session_description_created) STRIKT
 			# vor seinen ICE-Zeilen (ICE-Gathering startet erst nach set_local_description). Da Polling

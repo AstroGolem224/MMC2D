@@ -330,7 +330,7 @@ func _rpc_spawn_rack(rack_idx: int, rack_type: int, spawn_pos: Vector2, rack_nam
 ## bleiben host-seitig; der Client zeichnet nur die Verbund-Linien).
 @rpc("authority", "call_remote", "reliable")
 func _rpc_setup_aura() -> void:
-	if is_instance_valid(_aura):
+	if is_instance_valid(_aura) or not is_instance_valid(room):
 		return
 	var racks: Array[Node] = []
 	for i in 3:
@@ -362,7 +362,7 @@ func coop_broadcast_aura_flash(rack_name: String) -> void:
 ## Kosmetik, ein verlorener Flash ist egal).
 @rpc("authority", "call_remote", "unreliable")
 func _rpc_aura_flash(rack_name: String) -> void:
-	if is_instance_valid(_aura):
+	if is_instance_valid(_aura) and is_instance_valid(room):
 		var r := room.get_node_or_null(rack_name)
 		if r:
 			_aura.flash_for(r)

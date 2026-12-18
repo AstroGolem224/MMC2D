@@ -618,6 +618,8 @@ func _rpc_spawn_enemy(type_name: String, pos: Vector2, seq: int) -> void:
 ## Baut den Gegner auf JEDEM Peer identisch (Name Enemy_<seq>, Synchronizer), haengt ihn an room.
 ## Deterministischer Pfad Room/Enemy_<seq> auf allen Peers → M2/M3-Sync greift unveraendert.
 func _instantiate_synced_enemy(type_name: String, pos: Vector2, seq: int) -> void:
+	if not is_instance_valid(room):
+		return
 	var scenes := _get_enemy_scenes()
 	if not scenes.has(type_name):
 		return
@@ -654,6 +656,8 @@ func _rpc_spawn_enemy_scene(scene_path: String, pos: Vector2, seq: int) -> void:
 
 
 func _instantiate_synced_enemy_scene(scene_path: String, pos: Vector2, seq: int) -> Node:
+	if not is_instance_valid(room):
+		return null
 	var scene := _load_packed_scene(scene_path)
 	if scene == null:
 		return null
@@ -709,6 +713,8 @@ func _rpc_spawn_boss(type_name: String, pos: Vector2, seq: int, scale_val: float
 ## Baut einen Boss auf JEDEM Peer identisch (Name Enemy_<seq>, Synchronizer, Scale), haengt
 ## ihn an room. Deterministischer Pfad Room/Enemy_<seq> → M2/M3-Sync greift unveraendert.
 func _instantiate_synced_boss(type_name: String, pos: Vector2, seq: int, scale_val: float) -> Node:
+	if not is_instance_valid(room):
+		return null
 	var scenes := _get_enemy_scenes()
 	if not scenes.has(type_name):
 		return null
@@ -720,7 +726,7 @@ func _instantiate_synced_boss(type_name: String, pos: Vector2, seq: int, scale_v
 	boss.add_child(_make_enemy_sync())
 	room.add_child(boss)
 	boss.global_position = pos
-	if scale_val != 1.0 and boss is Node2D:
+	if is_finite(scale_val) and scale_val > 0.0 and scale_val != 1.0 and boss is Node2D:
 		(boss as Node2D).scale = Vector2(scale_val, scale_val)
 	EnemyQueryCache.invalidate()
 	return boss
@@ -751,6 +757,8 @@ func _rpc_spawn_split_boss(scene_path: String, pos: Vector2, seq: int, init_prop
 ## Baut den Klon auf JEDEM Peer identisch: Klon-State (init_props) VOR add_child, Name Enemy_<seq>,
 ## Synchronizer, an room gehängt, Position. KEIN register_extra_boss (nur Host trackt Victory).
 func _instantiate_split_boss(scene_path: String, pos: Vector2, seq: int, init_props: Dictionary) -> Node:
+	if not is_instance_valid(room):
+		return null
 	var scene := _load_packed_scene(scene_path)
 	if scene == null:
 		return null
@@ -784,6 +792,10 @@ func _coop_spawn_projectile(scene_path: String, pos: Vector2, dir: Vector2, spee
 
 @rpc("authority", "call_remote", "unreliable")
 func _rpc_spawn_projectile(scene_path: String, pos: Vector2, dir: Vector2, speed: float, size_scale: float) -> void:
+	if not is_instance_valid(room):
+		return
+	if not is_finite(pos.x) or not is_finite(pos.y) or not is_finite(dir.x) or not is_finite(dir.y) or not is_finite(speed) or not is_finite(size_scale):
+		return
 	var scene := _load_packed_scene(scene_path)
 	if scene == null:
 		return
@@ -791,11 +803,11 @@ func _rpc_spawn_projectile(scene_path: String, pos: Vector2, dir: Vector2, speed
 	room.add_child(proj)
 	if proj is Node2D:
 		(proj as Node2D).global_position = pos
-	if size_scale != 1.0 and proj.has_method("apply_size_scale"):
-		proj.call("apply_size_scale", size_scale)
+	if size_scale != 1.0 and size_scale > 0.0 and proj.has_method("apply_size_scale"):
+		proj.call("apply_size_scale", clampf(size_scale, 0.1, 10.0))
 	if proj.has_method("launch"):
 		# dmg=0; launch setzt Collision je nach Owner → danach deferred auf 0 (visual-only).
-		proj.call("launch", dir, 0.0, speed)
+		proj.call("launch", dir, 0.0, maxf(0.0, speed))
 	if proj is CollisionObject2D:
 		(proj as CollisionObject2D).set_deferred("collision_layer", 0)
 		(proj as CollisionObject2D).set_deferred("collision_mask", 0)
@@ -813,6 +825,8 @@ func _coop_spawn_effect(scene_path: String, pos: Vector2, init_props: Dictionary
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_spawn_effect(scene_path: String, pos: Vector2, init_props: Dictionary) -> void:
+	if not is_instance_valid(room) or not is_finite(pos.x) or not is_finite(pos.y):
+		return
 	var scene := _load_packed_scene(scene_path)
 	if scene == null:
 		return
@@ -839,6 +853,10 @@ func _coop_spawn_effect_class(script_path: String, pos: Vector2, init_props: Dic
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_spawn_effect_class(script_path: String, pos: Vector2, init_props: Dictionary) -> void:
+	if not is_instance_valid(room) or not is_finite(pos.x) or not is_finite(pos.y):
+		return
+	if not script_path.begins_with("res://") or script_path.contains("..") or not ResourceLoader.exists(script_path):
+		return
 	var scr := load(script_path) as Script
 	if scr == null:
 		return
@@ -865,6 +883,8 @@ func _coop_boss_vfx(node_name: String, vfx_id: StringName, params: Dictionary = 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_boss_vfx(node_name: String, vfx_id: StringName, params: Dictionary) -> void:
+	if not is_instance_valid(room):
+		return
 	var n := room.get_node_or_null(node_name)
 	if n and n.has_method("apply_coop_vfx"):
 		n.call("apply_coop_vfx", vfx_id, params)
@@ -876,7 +896,8 @@ func _rpc_boss_vfx(node_name: String, vfx_id: StringName, params: Dictionary) ->
 ## verlorenes Paket korrigiert sich beim nächsten selbst.
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _rpc_sync_boss_countdown(next_boss_t: float) -> void:
-	_coop_boss_next_t = next_boss_t
+	if is_finite(next_boss_t):
+		_coop_boss_next_t = next_boss_t
 
 
 func _get_spawn_position() -> Vector2:

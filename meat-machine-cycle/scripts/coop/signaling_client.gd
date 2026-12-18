@@ -11,6 +11,7 @@ signal signal_received(from_id: int, kind: String, payload: Dictionary)
 signal post_failed(msg: String)
 
 const CONFIG_PATH := "res://coop_net_config.cfg"
+const HTTP_TIMEOUT_SEC: float = 10.0
 
 var _rest := ""          # <base>/rest/v1/signals
 var _key := ""
@@ -48,16 +49,22 @@ func _enter_tree() -> void:
 		_do_poll()
 
 
+func _exit_tree() -> void:
+	stop_polling()
+
+
 ## Schreibt eine Signaling-Zeile (hello/offer/answer/ice) an einen Ziel-Peer.
 func post_signal(room: String, from_id: int, to_id: int, kind: String, payload: Dictionary) -> void:
 	if not is_inside_tree():
 		post_failed.emit("post kind=%s not_in_tree" % kind)
 		return
 	var http := HTTPRequest.new()
+	http.timeout = HTTP_TIMEOUT_SEC
 	add_child(http)
 	http.request_completed.connect(func(_res: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
-		http.queue_free()
-		if code < 200 or code >= 300:
+		if is_instance_valid(http):
+			http.queue_free()
+		if is_instance_valid(self) and (code < 200 or code >= 300):
 			post_failed.emit("post kind=%s code=%d" % [kind, code]))
 	var body := JSON.stringify({
 		"room": room, "from_id": from_id, "to_id": to_id, "kind": kind, "payload": payload,
@@ -76,6 +83,7 @@ func start_polling(room: String, my_id: int, interval_sec: float = 0.5) -> void:
 	_polling = true
 	if _poll_http == null:
 		_poll_http = HTTPRequest.new()
+		_poll_http.timeout = HTTP_TIMEOUT_SEC
 		add_child(_poll_http)
 		_poll_http.request_completed.connect(_on_poll_completed)
 	if _poll_timer == null:
@@ -102,7 +110,7 @@ func _do_poll() -> void:
 	if not _polling or _poll_inflight or not is_inside_tree() or _poll_http == null or not _poll_http.is_inside_tree():
 		return
 	_poll_inflight = true
-	var q := "%s?room=eq.%s&to_id=eq.%d&id=gt.%d&order=id.asc" % [_rest, _room, _my_id, _last_id]
+	var q := "%s?room=eq.%s&to_id=eq.%d&id=gt.%d&order=id.asc" % [_rest, _room.uri_encode(), _my_id, _last_id]
 	var err := _poll_http.request(q, _headers(), HTTPClient.METHOD_GET)
 	if err != OK:
 		_poll_inflight = false
@@ -130,8 +138,9 @@ func clear_room(room: String) -> void:
 	if not is_inside_tree():
 		return
 	var http := HTTPRequest.new()
+	http.timeout = HTTP_TIMEOUT_SEC
 	add_child(http)
-	var err := http.request("%s?room=eq.%s" % [_rest, room], _headers(), HTTPClient.METHOD_DELETE)
+	var err := http.request("%s?room=eq.%s" % [_rest, room.uri_encode()], _headers(), HTTPClient.METHOD_DELETE)
 	if err != OK:
 		if is_instance_valid(http):
 			http.queue_free()

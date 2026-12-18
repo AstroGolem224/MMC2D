@@ -914,13 +914,17 @@ func _rpc_sync_hp(new_val: float, max_hp: float) -> void:
 	# M4-D.3: Guard gegen Race bei dynamischem Wellen-Spawn (RPC kommt an bevor Node da / schon free'd).
 	if not is_inside_tree() or health_component == null:
 		return
+	if not is_finite(new_val) or not is_finite(max_hp):
+		return
+	var safe_max: float = maxf(1.0, max_hp)
+	var safe_hp: float = clampf(new_val, 0.0, safe_max)
 	# Client: HP in die lokale Komponente spiegeln + Bar updaten (take_damage ist auf
 	# Clients gegated, daher kommt der einzige HP-Update-Pfad hierher).
-	var old_hp: float = health_component.current_hp if health_component else new_val
+	var old_hp: float = health_component.current_hp if health_component else safe_hp
 	if health_component:
-		health_component.max_hp = max_hp
-		health_component.current_hp = new_val
-	_on_health_changed(old_hp, new_val, max_hp)
+		health_component.max_hp = safe_max
+		health_component.current_hp = safe_hp
+	_on_health_changed(old_hp, safe_hp, safe_max)
 
 
 ## ─── M5-Politur: Scale-Sync (Mitose-Original-Schrumpf) ───
@@ -928,9 +932,10 @@ func _rpc_sync_hp(new_val: float, max_hp: float) -> void:
 ## (geroutet über den deterministischen Enemy_<seq>-NodePath, exakt wie _rpc_sync_hp). Visual-only.
 @rpc("authority", "call_remote", "reliable")
 func _rpc_set_scale(s: float) -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or not is_finite(s) or s <= 0.0:
 		return
-	scale = Vector2(s, s)
+	var safe_s: float = clampf(s, 0.1, 10.0)
+	scale = Vector2(safe_s, safe_s)
 
 
 # Hit-Flash: weiß (oder gold-weiß bei Crit) aufblitzen → weich zurück zum aktuellen Basis-/Status-Tint.

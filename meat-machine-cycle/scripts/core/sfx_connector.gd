@@ -169,7 +169,9 @@ func _on_player_damaged(_amount: float, _source: Node) -> void:
 	if ep != null:
 		var ep_stats = ep.get("stats")
 		if ep_stats:
-			var cdata = ep_stats.get("character_data")
+			var cdata = ep_stats.get("source_character_data")
+			if cdata == null:
+				cdata = ep_stats.get("character_data")
 			if cdata and cdata.get("character_id") != null and cdata.character_id != &"":
 				char_id = str(cdata.character_id)
 	if char_id == "" and not is_remote and RunManager and RunManager.selected_character_id != &"":

@@ -136,10 +136,14 @@ func _on_player_health_changed(_old: float, new_val: float, max_hp: float) -> vo
 func _rpc_sync_player_hp(new_hp: float, max_hp: float) -> void:
 	if health_component == null:
 		return
-	health_component.max_hp = max_hp
-	health_component.current_hp = new_hp
+	if not is_finite(new_hp) or not is_finite(max_hp):
+		return
+	var safe_max: float = maxf(1.0, max_hp)
+	var safe_hp: float = clampf(new_hp, 0.0, safe_max)
+	health_component.max_hp = safe_max
+	health_component.current_hp = safe_hp
 	if stats:
-		stats.current_hp = new_hp
+		stats.current_hp = safe_hp
 	_emit_player_stats()
 
 
@@ -174,7 +178,15 @@ func _net_input_send_due(mv: Vector2) -> bool:
 ## Läuft auf dem Host: speichert den Input eines Client-Spielers für die Simulation.
 @rpc("any_peer", "unreliable_ordered")
 func _rpc_set_input(mv: Vector2) -> void:
-	_net_input = mv
+	if CoopManager and CoopManager.is_coop() and not CoopManager.is_host():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if sender != 0 and _coop_peer_id > 0 and sender != _coop_peer_id:
+		return
+	if not is_finite(mv.x) or not is_finite(mv.y):
+		_net_input = Vector2.ZERO
+		return
+	_net_input = mv.limit_length(1.0)
 
 
 ## M4: Im Koop trägt jeder Spieler seinen EIGENEN XPManager (attributed). XP kommt per
@@ -457,10 +469,11 @@ func _rpc_pick_weapon(weapon_id: String) -> void:
 		_send_next_coop_offer()
 		return
 	var wm := get_node_or_null("WeaponManager") as WeaponManager
-	if wm:
+	if wm and not weapon_id.contains("/") and not weapon_id.contains("\\") and not weapon_id.contains(".."):
 		var wid := StringName(weapon_id)
-		if not (wid in wm.get_weapon_ids()):
-			var scene := load("res://scenes/weapons/%s.tscn" % weapon_id) as PackedScene
+		var scene_path := "res://scenes/weapons/%s.tscn" % weapon_id
+		if not (wid in wm.get_weapon_ids()) and ResourceLoader.exists(scene_path):
+			var scene := load(scene_path) as PackedScene
 			if scene:
 				var w := scene.instantiate() as WeaponBase
 				if w:
@@ -474,12 +487,15 @@ func _rpc_pick_weapon(weapon_id: String) -> void:
 ## Host → Clients: spiegelt eine neu gewaehlte Koop-Waffe in den lokalen WeaponManager (HUD/Visuals).
 @rpc("authority", "call_remote", "reliable")
 func _rpc_sync_add_weapon(weapon_id: String) -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or weapon_id.is_empty() or weapon_id.contains("/") or weapon_id.contains("\\") or weapon_id.contains(".."):
 		return
 	var wm := get_node_or_null("WeaponManager") as WeaponManager
 	if not wm or StringName(weapon_id) in wm.get_weapon_ids():
 		return
-	var scene := load("res://scenes/weapons/%s.tscn" % weapon_id) as PackedScene
+	var scene_path := "res://scenes/weapons/%s.tscn" % weapon_id
+	if not ResourceLoader.exists(scene_path):
+		return
+	var scene := load(scene_path) as PackedScene
 	if scene:
 		var w := scene.instantiate() as WeaponBase
 		if w:
