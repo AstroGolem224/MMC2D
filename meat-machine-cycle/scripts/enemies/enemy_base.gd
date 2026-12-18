@@ -559,6 +559,22 @@ static var _frame_player_tick: int = -1
 static var _frame_player: Node2D = null
 static var _frame_player_pos: Vector2 = Vector2.ZERO
 static var _frame_player_stats: CharacterStats = null
+static var _frame_player_hc: HealthComponent = null
+static var _frame_player_alive: bool = false
+
+var _on_screen_tick: int = -1
+var _on_screen_val: bool = true
+
+
+static func clear_frame_caches() -> void:
+	_cam_cull_frame = -1
+	_cam_cull_valid = false
+	_frame_player_tick = -1
+	_frame_player = null
+	_frame_player_pos = Vector2.ZERO
+	_frame_player_stats = null
+	_frame_player_hc = null
+	_frame_player_alive = false
 
 
 static func _refresh_frame_player_cache(pf: int) -> void:
@@ -566,18 +582,30 @@ static func _refresh_frame_player_cache(pf: int) -> void:
 		return
 	_frame_player_tick = pf
 	var p: Node2D = PlayerQueryCache.get_player() if PlayerQueryCache else null
-	if p != null and is_instance_valid(p):
+	if p != null and is_instance_valid(p) and not p.is_queued_for_deletion():
 		_frame_player = p
 		_frame_player_pos = p.global_position
 		if p is CharacterController:
-			_frame_player_stats = (p as CharacterController).stats
+			var cc := p as CharacterController
+			_frame_player_stats = cc.stats
+			_frame_player_hc = cc.health_component if is_instance_valid(cc.health_component) else null
+			_frame_player_alive = (_frame_player_hc == null or not _frame_player_hc.is_dead)
 		else:
 			var raw_st = p.get("stats")
 			_frame_player_stats = raw_st as CharacterStats if raw_st is CharacterStats else null
+			var raw_hc: Variant = p.get("health_component")
+			if is_instance_valid(raw_hc) and raw_hc is HealthComponent:
+				_frame_player_hc = raw_hc as HealthComponent
+				_frame_player_alive = not _frame_player_hc.is_dead
+			else:
+				_frame_player_hc = null
+				_frame_player_alive = not (is_instance_valid(raw_hc) and bool(raw_hc.get("is_dead")))
 	else:
 		_frame_player = null
 		_frame_player_pos = Vector2.ZERO
 		_frame_player_stats = null
+		_frame_player_hc = null
+		_frame_player_alive = false
 
 
 func _get_target_pos_fast(t: Node2D) -> Vector2:
@@ -593,7 +621,10 @@ func _get_target_pos_fast(t: Node2D) -> Vector2:
 ## Adapts automatically to any viewport aspect ratio (incl. 32:9 ultrawide) and Camera2D zoom;
 ## returns true when no Camera2D is active (e.g. headless unit tests).
 func is_on_screen_cached() -> bool:
-	var f := Engine.get_physics_frames()
+	var f := int(Engine.get_physics_frames())
+	if f == _on_screen_tick:
+		return _on_screen_val
+	_on_screen_tick = f
 	if f != _cam_cull_frame:
 		_cam_cull_frame = f
 		_cam_cull_valid = false
@@ -611,9 +642,11 @@ func is_on_screen_cached() -> bool:
 				_cam_max_y = c.y + hh
 				_cam_cull_valid = true
 	if not _cam_cull_valid:
+		_on_screen_val = true
 		return true
 	var p := global_position
-	return p.x >= _cam_min_x and p.x <= _cam_max_x and p.y >= _cam_min_y and p.y <= _cam_max_y
+	_on_screen_val = p.x >= _cam_min_x and p.x <= _cam_max_x and p.y >= _cam_min_y and p.y <= _cam_max_y
+	return _on_screen_val
 
 
 ## Nur normale Trash-Gegner separieren — Bosse/Elites behalten ihr bisheriges
@@ -641,8 +674,8 @@ func _apply_separation_steering(_delta: float) -> void:
 		return
 	if not EnemyQueryCache:
 		return
-	var enemies := EnemyQueryCache.get_enemy_nodes_2d()
 	var positions := EnemyQueryCache.get_enemy_positions()
+	var enemies := EnemyQueryCache._cache_2d
 	var total := positions.size()
 	if total <= 1:
 		return
@@ -1230,6 +1263,11 @@ func _drop_meatcoins() -> void:
 
 
 func _get_target() -> Node2D:
+	var pf := int(Engine.get_physics_frames())
+	if pf != _frame_player_tick:
+		_refresh_frame_player_cache(pf)
+	if _frame_player_alive and target != null and target == _frame_player and is_instance_valid(target) and (_frame_player_hc == null or not _frame_player_hc.is_dead):
+		return target
 	if not is_live_player(target):
 		_find_player()
 	return target
@@ -1256,8 +1294,8 @@ var _nav_cached_dir: Vector2 = Vector2.ZERO
 var _nav_cache_next_tick: int = -1
 var _nav_cache_gen: int = -1
 
-const _NAV_CACHE_TICKS: int = 4
-const _NAV_CACHE_TICKS_OFFSCREEN: int = 8
+const _NAV_CACHE_TICKS: int = 6
+const _NAV_CACHE_TICKS_OFFSCREEN: int = 12
 const _NAV_CLOSE_RANGE_SQ: float = 110.0 * 110.0
 const _NAV_GEN_IMMEDIATE_SQ: float = 360.0 * 360.0
 
@@ -1285,15 +1323,15 @@ func get_navigation_direction_to_player(known_dist_sq: float = -1.0) -> Vector2:
 		var cur_tick := int(Engine.get_physics_frames())
 		var my_pos := global_position
 		var dsq := known_dist_sq if known_dist_sq >= 0.0 else my_pos.distance_squared_to(tpos)
-		var gen_stale := _nav_cache_gen != ff.flow_gen and dsq <= _NAV_GEN_IMMEDIATE_SQ
+		var gen_stale := _nav_cache_gen != ff.flow_gen and dsq <= _NAV_GEN_IMMEDIATE_SQ and (cur_tick & 3) == _sep_phase
 		if wall_hit or dsq <= _NAV_CLOSE_RANGE_SQ or cur_tick >= _nav_cache_next_tick or gen_stale:
 			var deco_pass := _deco_passthrough_cached if _perf_flags_synced else _wants_decoration_passthrough()
 			dir = ff.sample_direction(my_pos, tpos, deco_pass)
 			_nav_cached_dir = dir
 			_nav_cache_gen = ff.flow_gen
-			var cadence := _NAV_CACHE_TICKS if (deco_pass or is_on_screen_cached()) else _NAV_CACHE_TICKS_OFFSCREEN
+			var cadence := 4 if deco_pass else (_NAV_CACHE_TICKS if is_on_screen_cached() else _NAV_CACHE_TICKS_OFFSCREEN)
 			if _nav_cache_next_tick < 0:
-				_nav_cache_next_tick = cur_tick + 1 + (get_instance_id() & (cadence - 1))
+				_nav_cache_next_tick = cur_tick + 1 + (get_instance_id() % cadence)
 			else:
 				_nav_cache_next_tick = cur_tick + cadence
 		else:
@@ -1342,9 +1380,15 @@ static func is_live_player(node: Variant) -> bool:
 	var n := node as Node2D
 	if n.is_queued_for_deletion():
 		return false
-	var hc: Variant = n.get("health_component")
-	if is_instance_valid(hc) and bool(hc.get("is_dead")):
-		return false
+	if n is CharacterController:
+		var hc := (n as CharacterController).health_component
+		return not (is_instance_valid(hc) and hc.is_dead)
+	var raw_hc: Variant = n.get("health_component")
+	if is_instance_valid(raw_hc):
+		if raw_hc is HealthComponent:
+			return not (raw_hc as HealthComponent).is_dead
+		if bool(raw_hc.get("is_dead")):
+			return false
 	return true
 
 

@@ -1643,7 +1643,36 @@
   - `test_imp_regressions --verbose`: **1062 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `test_minimap_and_routes` (**153/0**), `test_puss_shop` (**160/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `coop` (**50/0**), `features` (**101/0**), `ceo_boss` (**19/0**), `boss_spec_fixes` (**53/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `perf_stability_r3` (**14/0**), `pytest` (**147/0**, 0.93s)
   - **2/2 ENet 2-process Co-op smokes PASS:** `run_arena_overlay_smoke.sh`, `run_arena_load_smoke.sh`
+- **Commit:** `9ac7ce2`
+
+### Loop 61 (`IMP-061`) — Hot-Path Profiling, 27/27 Biome×Boss Live Soaks, O(1) Enemy Target/Visibility Caching, Zero-Allocation Flat Dial Flow-Field & Packed Wrap Scan
+- **Scope:** Executed full live simulation soaks across all 9 true biome arenas × all 3 boss tiers (27/27 soaks) + `soak_transitions`, profiled 240-enemy physics hot paths via subsystem ablation (`MMC_DIAG_DISABLE`), and eliminated three measured CPU bottlenecks across `EnemyBase`, `EnemyQueryCache`, `WrapWorldController`, `WrapFlowField`, and `RunManager` — lifting 90-enemy 1% Low FPS to **115.1 FPS** (+18.8% vs Loop 0) and recovering 240-enemy physics latency (`4.94 ms -> 4.47 ms`).
+- **Discovery:**
+  1. **27/27 Live Biome × Boss Soak Audit:** All 9 true biome arenas (`arena_main`, `main_server_room`, `main_ceo_arena`, `main_kantine`, `main_recycling`, `main_fleshtek`, `main_fleshtek_outpost`, `main_gym`, `main_cloud`) × Boss 0/1/2 soaked cleanly (**216/216 checks passed, 0 failures, 0 `SCRIPT ERROR`s**), and `soak_transitions` passed **49/0** with flat node counts (`224/224/224`) and `0` orphans.
+  2. **P1 — `EnemyBase._get_target()` Dynamic Reflection Regression & Redundant Per-Tick Frustum Checks:**
+     - `EnemyBase._get_target()` called `is_live_player(target)` ~3.5× per enemy per physics tick (~840–1,680 calls/tick), running 2× dynamic `Object.get()` lookups (`"health_component"`, `"is_dead"`) each time and inflating 240-enemy `phys_ms` from `4.46 ms` to `4.94 ms`.
+     - `is_on_screen_cached()` re-read `Engine.get_physics_frames()` and `global_position` up to 3× per enemy per tick (`EnemyChase`/`EnemyIdle`, `_apply_separation_steering`, `_physics_process`), and `EnemyBase` static frame caches (`_frame_player`, `_frame_player_stats`) were not cleared in `RunManager._clear_static_pools()` or on `WrapWorldController._apply_world_shift()`.
+  3. **P1 — `WrapFlowField` Sweep Boxing, Long-Range Raymarching & Synchronized `flow_gen` Herd:**
+     - Ablating `WrapFlowField` (`MMC_DIAG_DISABLE=flow`) at 240 enemies accounted for **-1.26 ms (-25%) of total physics CPU**.
+     - Both `_step_incremental_sweep()` and `_run_dial_sweep_full()` pushed/popped boxed `Variant` ints into untyped `Array` buckets (`SWEEP_CELL_BUDGET = 900`), `sample_direction()` ran up to 32-step `has_grid_los()` raymarches out to `760 px` plus a second `has_grid_los()` on collinear 2-step flow paths, and `flow_gen` increments invalidated every enemy within `360 px` on the same tick.
+  4. **P1 — `WrapWorldController` Full Enemy Group Invalidation on Seam Wrap:**
+     - Wrapping a single offscreen enemy triggered full `EnemyQueryCache.invalidate()` (discarding and rescanning `tree.get_nodes_in_group(&"enemy")`) instead of marking only the packed position array dirty, and scanned individual `Node2D.global_position` getters for all 240 enemies even when no boss was present.
+  5. **Engine Invariant Verified (Godot 4.8):** Setting `monitorable = false` on `Area2D` (`Projectile`/`Hitbox`) breaks `body_entered` against `StaticBody2D` (`map_wall`) in Godot 4.8 (`test_wrap_maps` caught immediately); both kept their safe `monitorable` state.
+- **Implementation:**
+  - `scripts/enemies/enemy_base.gd`: Cached `_frame_player_hc` + `_frame_player_alive` once per physics tick in `_refresh_frame_player_cache()` with O(1) fast-path in `_get_target()` (preserving instantaneous mid-tick death detection), typed `CharacterController` fast-path in `is_live_player()`, per-enemy `_on_screen_tick` memoization in `is_on_screen_cached()`, single-call `get_enemy_positions()` in `_apply_separation_steering()`, `clear_frame_caches()`, staggered 4-tick `gen_stale` refresh, and 6/12-tick trash nav cadence (keeping 4-tick cadence for bosses).
+  - `scripts/core/enemy_query_cache.gd` & `scripts/rooms/wrap_map/wrap_world_controller.gd`: Added `EnemyQueryCache.mark_positions_dirty()`, fast-path packed-position enemy wrap scan when no boss is active, and `EnemyBase.clear_frame_caches()` + `mark_positions_dirty()` on `_apply_world_shift()`.
+  - `scripts/rooms/wrap_map/wrap_flow_field.gd`: Replaced untyped `Array` Dial buckets with single zero-allocation flat `PackedInt32Array` buffers (`_sweep_buf`/`_sync_buf`, `4 * _bucket_stride`), tuned `SWEEP_CELL_BUDGET = 450` / `UPDATE_MIN_INTERVAL = 0.28` / `DIRECT_LOS_MAX_SQ = 384^2`, typed `CharacterController` check in `_is_player_alive()`, and O(1) collinear 2-step fast-path for non-boss enemies (`sample_dir` **-34%**: `0.96 ms -> 0.63 ms`).
+  - `scripts/core/run_manager.gd`: Called `EnemyBase.clear_frame_caches()` in `_clear_static_pools()`.
+  - Added 10 assertions in `_test_imp061_hotpath_caches_monitorable_and_flowfield()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1072 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `test_enemy_wayfinding` (**87/0**, 3× back-to-back), `test_wrap_maps` (**184/0**), `test_map_quests` (**163/0**), `test_minimap_and_routes` (**153/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `perf_stability_r3` (**14/0**), `projectile_vfx` (**73/0**), `pytest` (**147/0**, 0.94s)
+  - **27/27 Live Biome × Boss Soaks PASS** (`passed=8 failed=0` each), `soak_transitions` (**49/0**, `0` orphans), **2/2 ENet smokes PASS** (`run_multiarena_smoke.sh`, `run_downstate_smoke.sh`)
+  - **Benchmarks (`bench_gameplay.tscn`, headless, `arena_main.tscn`, Q-Route ON):**
+    - **90 enemies (`loop61_final_90`):** `avg_fps=145.0`, **`1%low=115.1` (+18.8% vs Loop 0 `96.9`)**, `frame_ms p95=8.56 / p99=8.69 / max=8.90` (**-22.7% max** vs `11.51`), `proc=0.75ms` (**-57.4%** vs `1.76ms`), `phys=2.50ms (max=2.92ms)` (**-41.2%** vs `4.25ms`), `0 spikes > 16ms`
+    - **240 enemies (`loop61_final_240`):** `avg_fps=144.9`, `1%low=86.3` (`min=85.7`), `frame_ms p95=10.78 / p99=11.59 / max=11.67`, `phys=4.47ms (max=5.00ms)` (**-9.5% vs Loop 60 `4.94ms`**), `0 spikes > 16ms`
 - **Commit:** *(pending commit)*
+
 
 
 

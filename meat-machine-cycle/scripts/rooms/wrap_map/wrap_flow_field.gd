@@ -16,10 +16,10 @@ const INV_CELL_SIZE: float = 1.0 / 32.0
 const WALL_MARGIN: float = 18.0      # Clearance around solid walls so enemies never snag wall corners
 const PROP_MARGIN: float = 16.0      # Clearance around plants, desks, racks, tables
 const DIRECT_CLOSE_SQ: float = 24.0 * 24.0
-const DIRECT_LOS_MAX_SQ: float = 760.0 * 760.0
+const DIRECT_LOS_MAX_SQ: float = 384.0 * 384.0
 const LOS_STEP: float = 24.0
-const UPDATE_MIN_INTERVAL: float = 0.24
-const SWEEP_CELL_BUDGET: int = 900   # Max popped cells per physics tick (~0.14 ms, spreads sweep smoothly)
+const UPDATE_MIN_INTERVAL: float = 0.28
+const SWEEP_CELL_BUDGET: int = 450   # Max popped cells per physics tick (~0.18 ms, spreads sweep smoothly)
 const INF_DIST: int = 0x3fffffff
 
 const CELL_FREE: int = 0
@@ -75,21 +75,25 @@ var _dirty: bool = true
 var _boss_dirty: bool = false
 
 ## Double-buffered incremental sweep state (0 = idle, 1 = normal, 2 = boss).
+## Single flat PackedInt32Array (4 * _bucket_stride) eliminates Variant boxing AND PackedArray CoW clones.
 var _sweep_mode: int = 0
-var _sweep_buckets: Array = [[], [], [], []]
+var _bucket_stride: int = 0
+var _sweep_buf: PackedInt32Array = PackedInt32Array()
+var _sweep_lens: PackedInt32Array = PackedInt32Array([0, 0, 0, 0])
 var _sweep_cur_d: int = 0
 var _sweep_head: int = 0
 var _sweep_remaining: int = 0
 
-## Dedicated buckets for synchronous rebuild_for_world_pos().
-var _sync_buckets: Array = [[], [], [], []]
+## Dedicated flat PackedInt32Array buckets for synchronous rebuild_for_world_pos().
+var _sync_buf: PackedInt32Array = PackedInt32Array()
+var _sync_lens: PackedInt32Array = PackedInt32Array([0, 0, 0, 0])
 
 
 func _ready() -> void:
 	add_to_group("wrap_flow_field")
 	process_physics_priority = -40 # Run right after WrapWorldController (-50), before enemies (0/1)
-	_sweep_buckets = [[], [], [], []]
-	_sync_buckets = [[], [], [], []]
+	_sweep_lens = PackedInt32Array([0, 0, 0, 0])
+	_sync_lens = PackedInt32Array([0, 0, 0, 0])
 
 
 func _exit_tree() -> void:
@@ -146,6 +150,13 @@ func _build_grid() -> void:
 	_dist_boss_work.fill(INF_DIST)
 	_best_nbr_normal.fill(-1)
 	_best_nbr_boss.fill(-1)
+
+	# Upper bound per Dial bucket: a cell can be pushed at most twice (diag then ortho).
+	_bucket_stride = maxi(64, total * 2)
+	var needed := _bucket_stride * 4
+	if _sweep_buf.size() < needed:
+		_sweep_buf.resize(needed)
+		_sync_buf.resize(needed)
 
 	_cell_type.fill(CELL_FREE)
 	if not _wrap_y:
@@ -430,6 +441,9 @@ static func _is_player_alive(p: Variant) -> bool:
 	var pnode := p as Node
 	if pnode.is_queued_for_deletion():
 		return false
+	if pnode is CharacterController:
+		var cc := pnode as CharacterController
+		return not (is_instance_valid(cc.health_component) and cc.health_component.is_dead)
 	if pnode.get("is_downed") == true:
 		return false
 	var hc := pnode.get_node_or_null("HealthComponent")
@@ -492,8 +506,10 @@ func _begin_incremental_sweep(mode: int, raw_cell: Vector2i) -> void:
 	var start := _nearest_cell_of_max_type(raw_cell, max_type)
 	var work_dist := _dist_normal_work if mode == 1 else _dist_boss_work
 	work_dist.fill(INF_DIST)
-	for i in 4:
-		(_sweep_buckets[i] as Array).clear()
+	_sweep_lens[0] = 0
+	_sweep_lens[1] = 0
+	_sweep_lens[2] = 0
+	_sweep_lens[3] = 0
 
 	if start.x < 0:
 		if mode == 1:
@@ -513,7 +529,8 @@ func _begin_incremental_sweep(mode: int, raw_cell: Vector2i) -> void:
 
 	var start_idx := start.y * grid_w + start.x
 	work_dist[start_idx] = 0
-	(_sweep_buckets[0] as Array).append(start_idx)
+	_sweep_buf[0] = start_idx
+	_sweep_lens[0] = 1
 	_sweep_cur_d = 0
 	_sweep_head = 0
 	_sweep_remaining = 1
@@ -530,28 +547,35 @@ func _step_incremental_sweep(budget: int) -> void:
 	var adj_ortho_end := _adj_n_ortho_end if mode == 1 else _adj_b_ortho_end
 	var adj_nbrs := _adj_n_nbrs if mode == 1 else _adj_b_nbrs
 
-	var buckets := _sweep_buckets
+	var buf := _sweep_buf
+	var lens := _sweep_lens
+	var stride := _bucket_stride
 	var cur_d := _sweep_cur_d
 	var head := _sweep_head
 	var remaining := _sweep_remaining
 	var processed := 0
 
 	while remaining > 0 and processed < budget:
-		var bucket: Array = buckets[cur_d & 3]
-		var b_size := bucket.size()
+		var slot := cur_d & 3
+		var b_size: int = lens[slot]
 		if head >= b_size:
-			bucket.clear()
+			lens[slot] = 0
 			head = 0
 			cur_d += 1
 			continue
 
+		var base_cur := slot * stride
 		var nd_o := cur_d + COST_ORTHO
 		var nd_d := cur_d + COST_DIAG
-		var bo: Array = buckets[nd_o & 3]
-		var bd: Array = buckets[nd_d & 3]
+		var slot_o := nd_o & 3
+		var slot_d := nd_d & 3
+		var base_o := slot_o * stride
+		var base_d := slot_d * stride
+		var bo_len: int = lens[slot_o]
+		var bd_len: int = lens[slot_d]
 
 		while head < b_size and processed < budget:
-			var idx: int = bucket[head]
+			var idx: int = buf[base_cur + head]
 			head += 1
 			remaining -= 1
 			if out_dist[idx] != cur_d:
@@ -566,19 +590,24 @@ func _step_incremental_sweep(budget: int) -> void:
 				var n_idx: int = adj_nbrs[k]
 				if nd_o < out_dist[n_idx]:
 					out_dist[n_idx] = nd_o
-					bo.append(n_idx)
+					buf[base_o + bo_len] = n_idx
+					bo_len += 1
 					remaining += 1
 				k += 1
 			while k < e:
 				var n_idx: int = adj_nbrs[k]
 				if nd_d < out_dist[n_idx]:
 					out_dist[n_idx] = nd_d
-					bd.append(n_idx)
+					buf[base_d + bd_len] = n_idx
+					bd_len += 1
 					remaining += 1
 				k += 1
 
+		lens[slot_o] = bo_len
+		lens[slot_d] = bd_len
+
 		if head >= b_size:
-			bucket.clear()
+			lens[slot] = 0
 			head = 0
 			cur_d += 1
 
@@ -881,11 +910,23 @@ func sample_direction(from_pos: Vector2, to_pos: Vector2, is_boss: bool = false)
 	var s2_idx := _best_neighbor_idx(s1_idx, dist_arr, adj_start, adj_nbrs, adj_obs, nbr_cache)
 
 	@warning_ignore("integer_division")
-	var wp := cell_to_world(s1_idx % grid_w, s1_idx / grid_w)
+	var s1_x := s1_idx % grid_w
+	@warning_ignore("integer_division")
+	var s1_y := s1_idx / grid_w
+	var wp := cell_to_world(s1_x, s1_y)
 	if s2_idx != s1_idx:
 		@warning_ignore("integer_division")
-		var wp2 := cell_to_world(s2_idx % grid_w, s2_idx / grid_w)
-		if has_grid_los(from_pos, wp2, max_type):
+		var s2_x := s2_idx % grid_w
+		@warning_ignore("integer_division")
+		var s2_y := s2_idx / grid_w
+		var wp2 := cell_to_world(s2_x, s2_y)
+		var d1x := s1_x - start.x
+		var d1y := s1_y - start.y
+		var d2x := s2_x - s1_x
+		var d2y := s2_y - s1_y
+		if (not is_boss) and d1x == d2x and d1y == d2y and absi(d1x) <= 1 and absi(d1y) <= 1:
+			wp = wp2
+		elif has_grid_los(from_pos, wp2, max_type):
 			wp = wp2
 
 	var step_delta := _inline_shortest_delta(from_pos, wp)
@@ -977,31 +1018,41 @@ func _run_dial_sweep_full(
 	out_dist: PackedInt32Array
 ) -> void:
 	out_dist.fill(INF_DIST)
-	var buckets := _sync_buckets
-	for i in 4:
-		(buckets[i] as Array).clear()
+	var buf := _sync_buf
+	var lens := _sync_lens
+	var stride := _bucket_stride
+	lens[0] = 0
+	lens[1] = 0
+	lens[2] = 0
+	lens[3] = 0
 
 	out_dist[start_idx] = 0
-	(buckets[0] as Array).append(start_idx)
+	buf[0] = start_idx
+	lens[0] = 1
 
 	var remaining := 1
 	var cur_d := 0
 
 	while remaining > 0:
-		var bucket: Array = buckets[cur_d & 3]
-		var b_size := bucket.size()
+		var slot := cur_d & 3
+		var b_size: int = lens[slot]
 		if b_size == 0:
 			cur_d += 1
 			continue
 
+		var base_cur := slot * stride
 		var nd_o := cur_d + COST_ORTHO
 		var nd_d := cur_d + COST_DIAG
-		var bo: Array = buckets[nd_o & 3]
-		var bd: Array = buckets[nd_d & 3]
+		var slot_o := nd_o & 3
+		var slot_d := nd_d & 3
+		var base_o := slot_o * stride
+		var base_d := slot_d * stride
+		var bo_len: int = lens[slot_o]
+		var bd_len: int = lens[slot_d]
 		var head := 0
 
 		while head < b_size:
-			var idx: int = bucket[head]
+			var idx: int = buf[base_cur + head]
 			head += 1
 			remaining -= 1
 			if out_dist[idx] != cur_d:
@@ -1015,16 +1066,20 @@ func _run_dial_sweep_full(
 				var n_idx: int = adj_nbrs[k]
 				if nd_o < out_dist[n_idx]:
 					out_dist[n_idx] = nd_o
-					bo.append(n_idx)
+					buf[base_o + bo_len] = n_idx
+					bo_len += 1
 					remaining += 1
 				k += 1
 			while k < e:
 				var n_idx: int = adj_nbrs[k]
 				if nd_d < out_dist[n_idx]:
 					out_dist[n_idx] = nd_d
-					bd.append(n_idx)
+					buf[base_d + bd_len] = n_idx
+					bd_len += 1
 					remaining += 1
 				k += 1
 
-		bucket.clear()
+		lens[slot_o] = bo_len
+		lens[slot_d] = bd_len
+		lens[slot] = 0
 		cur_d += 1

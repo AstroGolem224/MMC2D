@@ -98,6 +98,7 @@ func _ready() -> void:
 	await _test_imp058_boss_adr3_authority_screenfx_and_live_ui()
 	await _test_imp059_five_language_ui_and_boss_banner_loc()
 	await _test_imp060_preload_cycle_modal_input_and_hud_guards()
+	await _test_imp061_hotpath_caches_monitorable_and_flowfield()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -9246,6 +9247,109 @@ func _test_imp060_preload_cycle_modal_input_and_hud_guards() -> void:
 	GameManager.is_paused = prev_paused
 	SettingsManager.set_reduced_motion(prev_rm)
 	await get_tree().process_frame
+
+
+func _test_imp061_hotpath_caches_monitorable_and_flowfield() -> void:
+	# 1. EnemyBase O(1) live-player cache detects mid-tick death instantaneously & clears cleanly
+	EnemyBase.clear_frame_caches()
+	var p1 := CharacterController.new()
+	p1.name = "Imp061P1"
+	p1.add_to_group(&"player")
+	var hc1 := HealthComponent.new()
+	hc1.name = "HealthComponent"
+	hc1.is_dead = false
+	p1.add_child(hc1)
+	p1.health_component = hc1
+	var p2 := CharacterController.new()
+	p2.name = "Imp061P2"
+	p2.add_to_group(&"player")
+	var hc2 := HealthComponent.new()
+	hc2.name = "HealthComponent"
+	hc2.is_dead = false
+	p2.add_child(hc2)
+	p2.health_component = hc2
+	add_child(p1)
+	add_child(p2)
+	PlayerQueryCache.invalidate()
+
+	var eb := EnemyBase.new()
+	eb.target = p1
+	add_child(eb)
+	var t_alive := eb._get_target()
+	_assert(t_alive == p1 and EnemyBase._frame_player == p1 and EnemyBase._frame_player_alive,
+		"IMP-061: EnemyBase._get_target() populates O(1) per-tick live-player cache")
+	# Simulate mid-tick death on the SAME physics frame (no tick advance)
+	hc1.is_dead = true
+	var t_after_death := eb._get_target()
+	_assert(t_after_death == p2,
+		"IMP-061: EnemyBase._get_target() immediately retargets away from mid-tick dead primary player")
+	_assert(eb.is_on_screen_cached() and eb._on_screen_tick == int(Engine.get_physics_frames()),
+		"IMP-061: EnemyBase.is_on_screen_cached() memoizes per-enemy tick result")
+	_assert(not WrapFlowField._is_player_alive(p1) and WrapFlowField._is_player_alive(p2),
+		"IMP-061: WrapFlowField._is_player_alive() handles dead/live CharacterController cleanly")
+	remove_child(eb)
+	eb.free()
+	remove_child(p1)
+	p1.free()
+	remove_child(p2)
+	p2.free()
+	PlayerQueryCache.invalidate()
+	EnemyBase.clear_frame_caches()
+	_assert(EnemyBase._frame_player == null and EnemyBase._frame_player_hc == null and EnemyBase._frame_player_tick == -1,
+		"IMP-061: EnemyBase.clear_frame_caches() releases static player/HC refs cleanly")
+
+	# 2. EnemyQueryCache.mark_positions_dirty() refreshes packed positions without dropping cached array
+	var en_node := Node2D.new()
+	en_node.add_to_group(&"enemy")
+	en_node.global_position = Vector2(100.0, 200.0)
+	add_child(en_node)
+	EnemyQueryCache.invalidate()
+	var pos_before := EnemyQueryCache.get_enemy_positions()
+	var idx_en := EnemyQueryCache._cache_2d.find(en_node)
+	var p0_ok := idx_en >= 0 and pos_before[idx_en].is_equal_approx(Vector2(100.0, 200.0))
+	en_node.global_position = Vector2(450.0, 620.0)
+	EnemyQueryCache.mark_positions_dirty()
+	var pos_after := EnemyQueryCache.get_enemy_positions()
+	var p1_ok := idx_en >= 0 and pos_after[idx_en].is_equal_approx(Vector2(450.0, 620.0)) and not EnemyQueryCache._dirty
+	_assert(p0_ok and p1_ok,
+		"IMP-061: EnemyQueryCache.mark_positions_dirty() refreshes packed positions in-place without full group rescan")
+	remove_child(en_node)
+	en_node.free()
+	EnemyQueryCache.invalidate()
+
+	# 3. WrapFlowField flat PackedInt32Array Dial sweep (sync + incremental) produces valid distances & collinear steering
+	var md := WrapMapData.new()
+	md.width = 1024.0
+	md.height = 1024.0
+	md.wrap_y = true
+	var ff := WrapFlowField.new()
+	ff.setup(null, md)
+	ff.rebuild_for_world_pos(Vector2(512.0, 512.0))
+	var dir_far := ff.sample_direction(Vector2(64.0, 512.0), Vector2(512.0, 512.0), false)
+	_assert(ff._bucket_stride >= 64 and ff._sweep_buf.size() >= ff._bucket_stride * 4 and dir_far.x > 0.9,
+		"IMP-061: WrapFlowField flat PackedInt32Array sync Dial sweep builds valid field and steers collinearly (dir=%s)" % str(dir_far))
+	var gen_before := ff.flow_gen
+	var inc_cell := ff.world_to_cell(Vector2(256.0, 512.0))
+	ff._last_player_cell = inc_cell
+	ff._begin_incremental_sweep(1, inc_cell)
+	for _s in 20:
+		if ff._sweep_mode == 0:
+			break
+		ff._step_incremental_sweep(WrapFlowField.SWEEP_CELL_BUDGET)
+	var dir_inc := ff.sample_direction(Vector2(704.0, 512.0), Vector2(256.0, 512.0), false)
+	_assert(ff._sweep_mode == 0 and ff.flow_gen == gen_before + 1 and dir_inc.x < -0.9,
+		"IMP-061: WrapFlowField flat PackedInt32Array incremental Dial sweep finishes cleanly and steers toward target (dir=%s, gen=%d->%d)" % [str(dir_inc), gen_before, ff.flow_gen])
+	ff.free()
+
+	# 4. WrapWorldController packed-position enemy scan & RunManager static cache cleanup contract
+	var wwc_src := FileAccess.get_file_as_string("res://scripts/rooms/wrap_map/wrap_world_controller.gd")
+	var rm_src := FileAccess.get_file_as_string("res://scripts/core/run_manager.gd")
+	_assert(wwc_src.contains("EnemyQueryCache.get_enemy_positions()") and wwc_src.contains("EnemyQueryCache.mark_positions_dirty()") and wwc_src.contains("EnemyBase.clear_frame_caches()"),
+		"IMP-061: WrapWorldController uses packed positions, mark_positions_dirty(), and EnemyBase.clear_frame_caches() on shift")
+	_assert(rm_src.contains("EnemyBase.clear_frame_caches()"),
+		"IMP-061: RunManager._clear_static_pools() clears EnemyBase static player/camera caches")
+	await get_tree().process_frame
+
 
 
 

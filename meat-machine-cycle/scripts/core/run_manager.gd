@@ -406,6 +406,7 @@ func _clear_static_pools() -> void:
 	ChainLightningSegment._active_count = 0
 	GroundSmoke._active_count = 0
 	WeaponBase._firing_depth = 0
+	EnemyBase.clear_frame_caches()
 
 
 # ---- Arena-Sequenz ----

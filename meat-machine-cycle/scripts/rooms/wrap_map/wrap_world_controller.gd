@@ -266,45 +266,74 @@ func _physics_process(_delta: float) -> void:
 	if shifted or (tick & 1) == 0:
 		var wrapped_any_enemy := false
 		var has_boss := tree.get_node_count_in_group(&"boss") > 0
-		if has_boss:
-			_wrapped_parents.clear()
-		var enemies: Array = EnemyQueryCache.get_enemy_nodes_2d() if EnemyQueryCache else tree.get_nodes_in_group(&"enemy")
-		for e in enemies:
-			if not is_instance_valid(e):
-				continue
-			var en := e as Node2D
-			if en == null:
-				continue
-			# Composite bosses (DieAgoBoss, DerFitnessinstruktorBoss) must wrap atomically
-			# as a parent coordinator rather than splitting child limbs across the seam.
-			var target_node: Node2D = en
-			if has_boss:
-				var parent := en.get_parent()
-				if parent is Node2D and parent.is_in_group(&"boss") and not parent.is_in_group(&"wrap_map_container"):
-					var pid := parent.get_instance_id()
-					if _wrapped_parents.has(pid):
+		if not has_boss and EnemyQueryCache:
+			var positions := EnemyQueryCache.get_enemy_positions()
+			var enemies_2d := EnemyQueryCache._cache_2d
+			var count := mini(positions.size(), enemies_2d.size())
+			for i in count:
+				var ep := positions[i]
+				var ex := ep.x
+				var ey := ep.y
+				var adj_x := 0.0
+				var rx := ex - px
+				if rx > half_w or rx < -half_w:
+					if not is_finite(ex) or ex > 1e8:
 						continue
-					_wrapped_parents[pid] = true
-					target_node = parent as Node2D
-			var ep := target_node.global_position
-			var ex := ep.x
-			var ey := ep.y
-			if not is_finite(ex) or not is_finite(ey):
-				continue
-			var adj_x := 0.0
-			var rx := ex - px
-			if rx > half_w or rx < -half_w:
-				adj_x = -w * floorf((rx + half_w) / w)
-			var adj_y := 0.0
-			if wrap_y:
-				var ry := ey - py
-				if ry > half_h or ry < -half_h:
-					adj_y = -h * floorf((ry + half_h) / h)
-			if adj_x != 0.0 or adj_y != 0.0:
-				target_node.global_position = Vector2(ex + adj_x, ey + adj_y)
-				wrapped_any_enemy = true
+					adj_x = -w * floorf((rx + half_w) / w)
+				var adj_y := 0.0
+				if wrap_y:
+					var ry := ey - py
+					if ry > half_h or ry < -half_h:
+						if not is_finite(ey) or ey > 1e8:
+							continue
+						adj_y = -h * floorf((ry + half_h) / h)
+				if adj_x != 0.0 or adj_y != 0.0:
+					var en := enemies_2d[i]
+					if is_instance_valid(en):
+						var cur := en.global_position
+						if is_finite(cur.x) and is_finite(cur.y):
+							en.global_position = Vector2(cur.x + adj_x, cur.y + adj_y)
+							wrapped_any_enemy = true
+		else:
+			if has_boss:
+				_wrapped_parents.clear()
+			var enemies: Array = EnemyQueryCache.get_enemy_nodes_2d() if EnemyQueryCache else tree.get_nodes_in_group(&"enemy")
+			for e in enemies:
+				if not is_instance_valid(e):
+					continue
+				var en := e as Node2D
+				if en == null:
+					continue
+				# Composite bosses (DieAgoBoss, DerFitnessinstruktorBoss) must wrap atomically
+				# as a parent coordinator rather than splitting child limbs across the seam.
+				var target_node: Node2D = en
+				if has_boss:
+					var parent := en.get_parent()
+					if parent is Node2D and parent.is_in_group(&"boss") and not parent.is_in_group(&"wrap_map_container"):
+						var pid := parent.get_instance_id()
+						if _wrapped_parents.has(pid):
+							continue
+						_wrapped_parents[pid] = true
+						target_node = parent as Node2D
+				var ep := target_node.global_position
+				var ex := ep.x
+				var ey := ep.y
+				if not is_finite(ex) or not is_finite(ey):
+					continue
+				var adj_x := 0.0
+				var rx := ex - px
+				if rx > half_w or rx < -half_w:
+					adj_x = -w * floorf((rx + half_w) / w)
+				var adj_y := 0.0
+				if wrap_y:
+					var ry := ey - py
+					if ry > half_h or ry < -half_h:
+						adj_y = -h * floorf((ry + half_h) / h)
+				if adj_x != 0.0 or adj_y != 0.0:
+					target_node.global_position = Vector2(ex + adj_x, ey + adj_y)
+					wrapped_any_enemy = true
 		if wrapped_any_enemy and EnemyQueryCache:
-			EnemyQueryCache.invalidate()
+			EnemyQueryCache.mark_positions_dirty()
 
 	# Keep allies and turrets wrapped within the local player's half-map window
 	if shifted or (tick & 3) == 2:
@@ -466,7 +495,8 @@ func _apply_world_shift(shift: Vector2) -> void:
 		tree.call_group(&"wrap_shift_listener", &"on_wrap_world_shift", shift)
 	world_shifted.emit(shift)
 
+	EnemyBase.clear_frame_caches()
 	if EnemyQueryCache:
-		EnemyQueryCache.invalidate()
+		EnemyQueryCache.mark_positions_dirty()
 	if DecorationQueryCache:
 		DecorationQueryCache.invalidate()

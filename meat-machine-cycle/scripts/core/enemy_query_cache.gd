@@ -66,6 +66,10 @@ func get_enemy_positions() -> PackedVector2Array:
 	return _cache_pos
 
 
+func mark_positions_dirty() -> void:
+	_pos_dirty = true
+
+
 func invalidate() -> void:
 	# Bewusst KEIN super-Aufruf (wuerde _last_frame=-1 setzen und damit den
 	# per-Frame-Cap aushebeln) — nur Flag setzen, Rescan macht _refresh() lazy.
