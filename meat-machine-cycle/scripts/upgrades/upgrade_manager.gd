@@ -384,7 +384,11 @@ func _on_upgrade_collected(upgrade_data: Resource) -> void:
 	# Bug #19: ALLE Stats-Modifikationen abgeschlossen → controller darf jetzt
 	# health_component syncen und player_stats_changed mit korrekten Werten emit.
 	if EventBus:
+		var prev_ep: Node = EventBus.active_event_player
+		if _attributed and is_instance_valid(_player_node):
+			EventBus.active_event_player = _player_node
 		EventBus.stats_recalculated.emit()
+		EventBus.active_event_player = prev_ep
 
 
 func _apply_upgrade(ud: UpgradeData) -> void:

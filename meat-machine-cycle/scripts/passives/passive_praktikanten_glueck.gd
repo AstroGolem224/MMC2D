@@ -51,7 +51,10 @@ func _on_level_up(_new_level: int) -> void:
 					controller.health_component.set_max_hp(stats.max_hp, false)
 				controller.heal(HP_GAIN)
 			if EventBus:
+				var prev_ep: Node = EventBus.active_event_player
+				EventBus.active_event_player = controller
 				EventBus.stats_recalculated.emit()
+				EventBus.active_event_player = prev_ep
 			bonus_text = "+%.0f MAX HP" % HP_GAIN
 	if EventBus and not bonus_text.is_empty():
 		EventBus.passive_bonus_gained.emit(bonus_text)

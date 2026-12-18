@@ -16,10 +16,13 @@ extends UpgradeEffectBase
 
 const CRIT_MULT_BONUS: float = 0.50  # +50% Crit-Multiplier als Armor-Pierce-Simulation
 
+var _applied: bool = false
+
 
 func _on_effect_applied() -> void:
-	if owner_stats:
+	if owner_stats and not _applied:
 		owner_stats.crit_multiplier += CRIT_MULT_BONUS
+		_applied = true
 
 
 func _on_stack_added() -> void:
@@ -27,5 +30,6 @@ func _on_stack_added() -> void:
 
 
 func cleanup() -> void:
-	if owner_stats:
+	if owner_stats and _applied:
 		owner_stats.crit_multiplier -= CRIT_MULT_BONUS
+	_applied = false

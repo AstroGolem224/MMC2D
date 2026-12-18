@@ -69,6 +69,7 @@ func _ready() -> void:
 	await _test_imp029_save_corruption_http_and_rewards()
 	await _test_imp030_boss_phases_coop_aoe_and_teardown()
 	await _test_imp031_multires_ui_gamepad_and_modals()
+	await _test_imp032_passives_upgrades_coop_scoping_and_13chars()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -3821,6 +3822,195 @@ func _test_imp031_multires_ui_gamepad_and_modals() -> void:
 	var ds_src := FileAccess.get_file_as_string("res://scripts/ui/death_screen_controller.gd")
 	_assert(cc_src.contains("OptionsMenu.visible") and ds_src.contains("OptionsMenu.visible"),
 		"IMP-031: CoopConnectedController and DeathScreenController guard input against OptionsMenu.visible")
+	await get_tree().process_frame
+
+
+func _test_imp032_passives_upgrades_coop_scoping_and_13chars() -> void:
+	# 1. Idempotent cleanup() on PassiveBlutrotesBuerokratie, UniquePrecisionEngineering, and multiplicative YoloProtocolEffect
+	var pbb := PassiveBlutrotesBuerokratie.new()
+	var st_a := CharacterStats.new()
+	st_a.projectile_count = 2
+	pbb.stats = st_a
+	pbb._on_passive_setup()
+	_assert(st_a.projectile_count == 3, "IMP-032: PassiveBlutrotesBuerokratie adds +1 projectile_count on setup")
+	pbb.cleanup()
+	pbb.cleanup()
+	_assert(st_a.projectile_count == 2,
+		"IMP-032: PassiveBlutrotesBuerokratie double cleanup() is idempotent (got %d)" % st_a.projectile_count)
+
+	var upe := UniquePrecisionEngineering.new()
+	st_a.crit_multiplier = 2.0
+	upe.owner_stats = st_a
+	upe._on_effect_applied()
+	upe.cleanup()
+	upe.cleanup()
+	_assert(is_equal_approx(st_a.crit_multiplier, 2.0),
+		"IMP-032: UniquePrecisionEngineering double cleanup() is idempotent (got %.2f)" % st_a.crit_multiplier)
+
+	var yolo := YoloProtocolEffect.new()
+	st_a.healing_multiplier = 2.0
+	yolo.owner_stats = st_a
+	yolo._on_effect_applied()
+	_assert(is_equal_approx(st_a.healing_multiplier, 2.0 * YoloProtocolEffect.HEAL_FACTOR),
+		"IMP-032: YoloProtocolEffect applies healing_multiplier multiplicatively (got %.3f)" % st_a.healing_multiplier)
+	yolo.cleanup()
+	yolo.cleanup()
+	_assert(is_equal_approx(st_a.healing_multiplier, 2.0),
+		"IMP-032: YoloProtocolEffect double cleanup() restores prior healing_multiplier cleanly (got %.3f)" % st_a.healing_multiplier)
+
+	# 2. GlassCannonChipEffect.cleanup() syncs HealthComponent.max_hp (ADR-4)
+	var gc_p := CharacterController.new()
+	gc_p.stats = CharacterStats.new()
+	gc_p.stats.max_hp = 100.0
+	gc_p.stats.current_hp = 100.0
+	var gc_hc := HealthComponent.new()
+	gc_hc.name = "HealthComponent"
+	gc_p.add_child(gc_hc)
+	gc_p.health_component = gc_hc
+	add_child(gc_p)
+	gc_hc.set_max_hp(100.0, true)
+	var gc := GlassCannonChipEffect.new()
+	gc.owner_stats = gc_p.stats
+	gc.player_node = gc_p
+	gc._on_effect_applied()
+	gc_hc.set_max_hp(gc_p.stats.max_hp, false)
+	_assert(is_equal_approx(gc_hc.max_hp, 50.0), "IMP-032: GlassCannon halves HealthComponent.max_hp to 50")
+	gc.cleanup()
+	_assert(is_equal_approx(gc_p.stats.max_hp, 100.0) and is_equal_approx(gc_hc.max_hp, 100.0),
+		"IMP-032: GlassCannonChipEffect.cleanup() syncs HealthComponent.max_hp back to 100 (hc=%.1f)" % gc_hc.max_hp)
+
+	# 3. Co-op stats_recalculated scoping on CharacterController._on_stats_recalculated()
+	var gc_p2 := CharacterController.new()
+	gc_p2.stats = CharacterStats.new()
+	gc_p2.stats.max_hp = 140.0
+	var gc_hc2 := HealthComponent.new()
+	gc_hc2.name = "HealthComponent"
+	gc_p2.add_child(gc_hc2)
+	gc_p2.health_component = gc_hc2
+	add_child(gc_p2)
+	gc_hc2.set_max_hp(100.0, true)
+	gc_p.stats.max_hp = 130.0
+	var prev_ep := EventBus.active_event_player
+	EventBus.active_event_player = gc_p
+	EventBus.stats_recalculated.emit()
+	EventBus.active_event_player = prev_ep
+	_assert(is_equal_approx(gc_hc.max_hp, 130.0) and is_equal_approx(gc_hc2.max_hp, 100.0),
+		"IMP-032: CharacterController._on_stats_recalculated() only updates scoped Co-op player (p1=%.1f, p2=%.1f)" % [gc_hc.max_hp, gc_hc2.max_hp])
+	gc_p.queue_free()
+	gc_p2.queue_free()
+
+	# 4. Co-op Client authority gates on PassiveGebaeudemanagement, JurgenTrap, StackOverflow, SystemMalfunction, YoloProtocol
+	var prev_active := CoopManager._active
+	var prev_host := CoopManager._is_host
+	CoopManager._active = true
+	CoopManager._is_host = false
+
+	var pg := PassiveGebaeudemanagement.new()
+	var dummy_ctrl := CharacterController.new()
+	dummy_ctrl.stats = CharacterStats.new()
+	add_child(dummy_ctrl)
+	pg.controller = dummy_ctrl
+	pg.stats = dummy_ctrl.stats
+	pg.process(PassiveGebaeudemanagement.TRAP_INTERVAL + 1.0)
+	_assert(pg._active_traps.is_empty(),
+		"IMP-032: PassiveGebaeudemanagement does not spawn live traps on Co-op Client")
+	pg.cleanup()
+
+	var trap_scene := load("res://scenes/passives/jurgen_trap.tscn") as PackedScene
+	var trap := trap_scene.instantiate() as JurgenTrap
+	add_child(trap)
+	var has_child_timer := false
+	for ch in trap.get_children():
+		if ch is Timer:
+			has_child_timer = true
+			break
+	_assert(has_child_timer, "IMP-032: JurgenTrap uses a trap-owned child Timer instead of dangling SceneTreeTimer")
+	var en_dummy := EnemyBase.new()
+	var en_hb := Hurtbox.new()
+	en_hb.name = "Hurtbox"
+	en_hb.is_player = false
+	var trap_hits := [0]
+	en_hb.hit_received.connect(func(_d, _k, _dir, _s) -> void: trap_hits[0] += 1)
+	en_dummy.add_child(en_hb)
+	en_dummy.add_to_group("enemy_overclocked")
+	add_child(en_dummy)
+	trap._on_area_entered(en_hb)
+	_assert(trap_hits[0] == 0 and not trap._triggered,
+		"IMP-032: JurgenTrap ignores area_entered on non-authoritative Co-op Client")
+	trap.queue_free()
+
+	var usm := UniqueSystemMalfunction.new()
+	usm.player_node = dummy_ctrl
+	usm.on_enemy_killed(en_dummy, en_dummy.global_position)
+	_assert(trap_hits[0] == 0, "IMP-032: UniqueSystemMalfunction skips AoE explosion on Co-op Client")
+
+	var so := StackOverflowEffect.new()
+	so.player_node = dummy_ctrl
+	so._trigger_overflow()
+	_assert(trap_hits[0] == 0, "IMP-032: StackOverflowEffect skips AoE overflow on Co-op Client")
+
+	CoopManager._active = prev_active
+	CoopManager._is_host = prev_host
+	dummy_ctrl.queue_free()
+	en_dummy.queue_free()
+
+	# 5. ScreenShakeSystem._exit_tree() disconnects all 4 EventBus signals cleanly
+	var ss_script := load("res://scripts/systems/screen_shake.gd") as GDScript
+	var ss: Node = ss_script.new()
+	add_child(ss)
+	_assert(EventBus.player_damaged.is_connected(ss._on_player_damaged) and EventBus.boss_died.is_connected(ss._on_boss_died),
+		"IMP-032: ScreenShakeSystem connects EventBus signals on _ready()")
+	remove_child(ss)
+	_assert(not EventBus.player_damaged.is_connected(ss._on_player_damaged)
+		and not EventBus.enemy_killed.is_connected(ss._on_enemy_killed)
+		and not EventBus.boss_died.is_connected(ss._on_boss_died)
+		and not EventBus.player_died.is_connected(ss._on_player_died_slow),
+		"IMP-032: ScreenShakeSystem._exit_tree() disconnects all 4 EventBus signals cleanly")
+	ss.free()
+
+	# 6. Live 13-character passive setup + process(0.1) + double-cleanup soak
+	var char_files := [
+		"albune_data.tres", "carmen_data.tres", "dr_fleisch_data.tres", "ingrid_data.tres",
+		"jurgen_data.tres", "klaus_data.tres", "kosta_data.tres", "maxim_data.tres",
+		"null_data.tres", "robert_data.tres", "roxy_data.tres", "sabine_data.tres", "unit_404_data.tres",
+	]
+	var chars_ok := 0
+	for cf: String in char_files:
+		var cdata := load("res://resources/characters/" + cf) as CharacterData
+		if not cdata:
+			continue
+		var ctrl := CharacterController.new()
+		ctrl.stats = CharacterStats.new()
+		ctrl.stats.init_from_character_data(cdata)
+		var hc := HealthComponent.new()
+		hc.name = "HealthComponent"
+		ctrl.add_child(hc)
+		add_child(ctrl)
+		if ctrl._passive != null:
+			ctrl._passive.process(0.1)
+			ctrl._passive.cleanup()
+			ctrl._passive.cleanup()
+		var finite_stats := is_finite(ctrl.stats.max_hp) and is_finite(ctrl.stats.move_speed) and is_finite(ctrl.stats.damage_multiplier)
+		if finite_stats:
+			chars_ok += 1
+		remove_child(ctrl)
+		ctrl.free()
+	_assert(chars_ok == 13,
+		"IMP-032: All 13 playable characters instantiate, tick passive, and survive double-cleanup cleanly (%d/13)" % chars_ok)
+
+	# 7. PlayerQueryCache.get_player() never returns a same-frame freed instance
+	var temp_p := Node2D.new()
+	temp_p.add_to_group("player")
+	add_child(temp_p)
+	PlayerQueryCache.invalidate()
+	var got1 := PlayerQueryCache.get_player()
+	_assert(got1 == temp_p, "IMP-032: PlayerQueryCache.get_player() caches live player")
+	remove_child(temp_p)
+	temp_p.free()
+	var got2 := PlayerQueryCache.get_player()
+	_assert(got2 == null,
+		"IMP-032: PlayerQueryCache.get_player() returns null instead of freed instance in the same physics frame")
+	PlayerQueryCache.invalidate()
 	await get_tree().process_frame
 
 

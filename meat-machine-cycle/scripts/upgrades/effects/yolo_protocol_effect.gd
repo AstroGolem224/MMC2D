@@ -12,15 +12,19 @@ const HEAL_FACTOR: float = 1.0 / 3.0 # Heilung wird gedrittelt
 
 var _first_hit_done: Dictionary = {}  # instance_id -> true
 var _applying_bonus: bool = false
+var _applied: bool = false
 
 
 func _on_effect_applied() -> void:
-	if owner_stats:
-		owner_stats.healing_multiplier = HEAL_FACTOR
+	if owner_stats and not _applied:
+		owner_stats.healing_multiplier *= HEAL_FACTOR
+		_applied = true
 
 
 func on_player_hit(damage: float, hit_position: Vector2) -> void:
 	if _applying_bonus or damage <= 0.0:
+		return
+	if CoopManager and not CoopManager.should_simulate():
 		return
 	var enemy := _find_nearest_unhit_enemy(hit_position)
 	if not enemy:
@@ -58,8 +62,9 @@ func on_room_entered() -> void:
 
 
 func cleanup() -> void:
-	if owner_stats:
-		owner_stats.healing_multiplier = 1.0
+	if owner_stats and _applied:
+		owner_stats.healing_multiplier /= HEAL_FACTOR
+	_applied = false
 	_first_hit_done.clear()
 	_applying_bonus = false
 

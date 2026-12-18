@@ -38,6 +38,19 @@ func _ready() -> void:
 		EventBus.player_died.connect(_on_player_died_slow)
 
 
+func _exit_tree() -> void:
+	if not EventBus:
+		return
+	if EventBus.player_damaged.is_connected(_on_player_damaged):
+		EventBus.player_damaged.disconnect(_on_player_damaged)
+	if EventBus.enemy_killed.is_connected(_on_enemy_killed):
+		EventBus.enemy_killed.disconnect(_on_enemy_killed)
+	if EventBus.boss_died.is_connected(_on_boss_died):
+		EventBus.boss_died.disconnect(_on_boss_died)
+	if EventBus.player_died.is_connected(_on_player_died_slow):
+		EventBus.player_died.disconnect(_on_player_died_slow)
+
+
 func _wake_process() -> void:
 	if not is_processing():
 		_last_ms = Time.get_ticks_msec()

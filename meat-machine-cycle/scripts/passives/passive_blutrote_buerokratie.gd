@@ -10,10 +10,13 @@ const AOE_DAMAGE: float = 50.0
 
 const _CORRUPTED_DATA := preload("res://resources/status_effects/corrupted_data.tres")
 
+var _applied: bool = false
+
 
 func _on_passive_setup() -> void:
-	if stats:
+	if stats and not _applied:
 		stats.projectile_count += 1
+		_applied = true
 	if EventBus:
 		EventBus.minion_died.connect(_on_minion_died)
 
@@ -25,6 +28,8 @@ func _on_minion_died(position: Vector2, _minion_id: StringName) -> void:
 
 
 func _trigger_death_aoe(origin: Vector2) -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	var corrupted := _CORRUPTED_DATA.duplicate() as StatusEffectData
 	for enemy: Node2D in EnemyQueryCache.get_enemy_nodes_2d().duplicate():
 		if not is_instance_valid(enemy):
@@ -44,7 +49,8 @@ func _trigger_death_aoe(origin: Vector2) -> void:
 
 
 func cleanup() -> void:
-	if stats:
+	if stats and _applied:
 		stats.projectile_count = maxi(1, stats.projectile_count - 1)
+	_applied = false
 	if EventBus and EventBus.minion_died.is_connected(_on_minion_died):
 		EventBus.minion_died.disconnect(_on_minion_died)

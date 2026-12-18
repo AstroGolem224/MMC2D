@@ -27,7 +27,7 @@ func _on_player_took_damage(_amount: float, source: Node) -> void:
 	if EventBus and not EventBus.is_event_for_player(controller):
 		return
 
-	if is_instance_valid(source) and source.has_method("apply_status"):
+	if (not CoopManager or CoopManager.should_simulate()) and is_instance_valid(source) and source.has_method("apply_status"):
 		var slowed := _SLOWED_DATA.duplicate() as StatusEffectData
 		slowed.duration = SLOW_DURATION
 		var silenced := _SILENCED_DATA.duplicate() as StatusEffectData
@@ -51,7 +51,7 @@ func _set_drift_bonus(bonus: float) -> void:
 
 
 func _apply_drift_boost() -> void:
-	if not stats:
+	if not stats or not is_instance_valid(controller):
 		return
 	if _drift_tween and _drift_tween.is_valid():
 		_drift_tween.kill()

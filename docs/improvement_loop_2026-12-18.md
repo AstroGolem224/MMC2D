@@ -850,6 +850,30 @@
   - `test_imp_regressions --verbose`: **505 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 leaks**
   - All 5 UI suites: `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `test_result_screens` (**85/0**), `test_shop_char_biome_and_fixes` (**34/0**), `test_puss_shop` (**160/0**)
   - Full Python `pytest` (all 10 `.py` files): **100 passed, 0 failed** (0.80s)
+- **Commit:** `eecf518`
+
+### Loop 32 — `IMP-032` 13-Character Passives, Upgrade/Unique Effects Co-op Authority & Idempotency, ADR-4 HP Sync & `PlayerQueryCache` Freed-Instance Fix (`2026-12-18 19:23 CET`)
+- **Category:** Gameplay / Characters & Passives / Upgrades / Co-op Authority / Engine Stability / ADR-4 (High)
+- **Discovery:**
+  1. **Critical engine-level same-frame freed-instance return in `PlayerQueryCache.get_player()` (`player_query_cache.gd:27,45`, surfaced by `--verbose` via `status_effect_component.gd:123`):**
+     - When a player node was freed mid-physics-frame (scene unload, Co-op peer leave, test teardown), `PlayerQueryCache._refresh()` returned early on `frame == _last_frame` without validating `_cache_player`, causing `get_player()` to return a previously freed `Node2D` and trigger Godot 4 `SCRIPT ERROR: Trying to return a previously freed instance`! Also lacked `_exit_tree()` `EventBus` signal disconnects and null-tree guards in `NodeGroupCache._refresh()`.
+  2. **Co-op Client simulation authority gaps & wall-clipping traps across Passives & Upgrade/Unique Effects:**
+     - `PassiveGebaeudemanagement` (Jürgen) lacked `CoopManager.should_simulate()`, spawning live damaging traps locally on Co-op Clients alongside Host visual replicas, and did not validate `trap_pos` against `WrapMapData.active_map_data.is_point_walkable()` (allowing traps inside solid walls/void chasms). `JurgenTrap` used a 30s dangling `get_tree().create_timer()` instead of a trap-owned child `Timer` and lacked `CoopManager.should_simulate()` on `_on_area_entered()`.
+     - `PassiveBlutrotesBuerokratie` (Albune), `PassiveUnterlassungserklaerung` (Maxim), `YoloProtocolEffect`, `StackOverflowEffect`, and `UniqueSystemMalfunction` lacked `CoopManager.should_simulate()` guards on combat damage/status paths; `StackOverflowEffect` also lacked `player_node.is_inside_tree()` and `SettingsManager.vfx_disabled()` guards.
+  3. **ADR-4 HP sync, Co-op `stats_recalculated` scoping & double-`cleanup()` safety:**
+     - `UpgradeManager` (`upgrade_manager.gd:387`) and `PassivePraktikantenGlueck` (`passive_praktikanten_glueck.gd:54`) emitted `EventBus.stats_recalculated` without scoping `EventBus.active_event_player`, and `CharacterController._on_stats_recalculated()` lacked `EventBus.is_event_for_player(self)` and `stats.current_hp = health_component.current_hp` mirror sync.
+     - `GlassCannonChipEffect.cleanup()` restored `owner_stats.max_hp` without syncing `HealthComponent.set_max_hp()` (ADR-4 violation).
+     - `PassiveBlutrotesBuerokratie`, `UniquePrecisionEngineering`, and `YoloProtocolEffect` lacked `_applied` guards for idempotent `cleanup()`; `YoloProtocolEffect` hard-assigned `healing_multiplier = 1.0` instead of multiplicative `*= HEAL_FACTOR` / `/= HEAL_FACTOR`.
+     - `ScreenShakeSystem` (`screen_shake.gd`) never disconnected its 4 `EventBus` signals in `_exit_tree()` (STAB-101).
+- **Implementation:**
+  - `meat-machine-cycle/scripts/core/{player_query_cache,node_group_cache}.gd` & `scripts/components/status_effect_component.gd`: Re-validated `_cache_player` when mid-frame freed/queued, guarded `get_tree()` against null, added `PlayerQueryCache._exit_tree()` signal disconnects, and validated Variant return in `_resolve_player_from_source()`.
+  - `meat-machine-cycle/scripts/passives/{passive_gebaeudemanagement,jurgen_trap,passive_blutrote_buerokratie,passive_unterlassungserklaerung,passive_praktikanten_glueck}.gd`: Added `CoopManager.should_simulate()` gates, walkable `WrapMapData` trap placement, child lifetime `Timer` on `JurgenTrap`, idempotent `_applied` cleanup on Albune, `is_instance_valid(controller)` guard on Maxim, and `active_event_player` scoping on Klaus.
+  - `meat-machine-cycle/scripts/upgrades/effects/{glass_cannon_chip_effect,yolo_protocol_effect,stack_overflow_effect,unique_system_malfunction,unique_precision_engineering}.gd`: Added ADR-4 `HealthComponent.set_max_hp()` cleanup sync, Co-op authority & `vfx_disabled()`/`is_inside_tree()` guards, multiplicative `healing_multiplier`, and idempotent `_applied` guards.
+  - `meat-machine-cycle/scripts/upgrades/upgrade_manager.gd`, `scripts/characters/character_controller.gd`, `scripts/systems/screen_shake.gd`: Scoped `EventBus.stats_recalculated` in Co-op with `stats.current_hp` ADR-4 mirror sync, and disconnected all 4 `EventBus` signals in `ScreenShakeSystem._exit_tree()`.
+  - Added 18 behavioral assertions (including a live 13-character passive setup/tick/double-cleanup soak and same-frame freed `PlayerQueryCache` regression) in `_test_imp032_passives_upgrades_coop_scoping_and_13chars()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **523 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 leaks**
+  - `tests/passives/run_tests.tscn` (**10/0**), `tests/upgrades/run_tests.tscn` (**4/0**), `tests/coop/run_tests.tscn` (**50/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), `tests/design_review/run_tests.gd` (**1035/0**), `pytest` (**100/0**, 0.79s)
 - **Commit:** *(pending commit)*
 
 

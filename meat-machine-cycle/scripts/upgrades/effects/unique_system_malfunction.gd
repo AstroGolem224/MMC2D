@@ -19,6 +19,8 @@ func _on_stack_added() -> void:
 
 
 func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	if not is_instance_valid(enemy):
 		return
 	if not (enemy.is_in_group("enemy_overclocked") or enemy.is_in_group("enemy_shocked") or enemy.is_in_group("enemy_corrupted")):

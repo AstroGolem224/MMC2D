@@ -120,8 +120,12 @@ func _resolve_player_from_source(source: Node) -> Node:
 	if _enemy != null and is_instance_valid(_enemy) and is_inside_tree():
 		var pqc := get_node_or_null("/root/PlayerQueryCache")
 		if pqc != null and pqc.has_method("get_player"):
-			return pqc.get_player()
-		return get_tree().get_first_node_in_group("player")
+			var raw_p: Variant = pqc.get_player()
+			if raw_p is Node and is_instance_valid(raw_p):
+				return raw_p as Node
+			return null
+		var fallback_p := get_tree().get_first_node_in_group("player")
+		return fallback_p if is_instance_valid(fallback_p) else null
 	return null
 
 

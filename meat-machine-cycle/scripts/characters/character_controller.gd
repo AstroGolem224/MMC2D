@@ -916,12 +916,15 @@ func _show_heal_vfx() -> void:
 ## der Sync auf `stats_recalculated`, das upgrade_manager am Ende seines kompletten
 ## Apply emittiert (inkl. effect_script-Modifikationen wie Glass Cannon Chip).
 func _on_stats_recalculated() -> void:
+	if EventBus and not EventBus.is_event_for_player(self):
+		return
 	if health_component and stats:
 		if health_component.max_hp != stats.max_hp:
 			var hp_diff := stats.max_hp - health_component.max_hp
 			health_component.set_max_hp(stats.max_hp, false)
 			if hp_diff > 0.0:
 				health_component.heal(hp_diff)
+			stats.current_hp = health_component.current_hp
 		if EventBus:
 			_emit_player_stats()
 

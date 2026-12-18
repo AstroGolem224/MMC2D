@@ -23,11 +23,18 @@ func _ready() -> void:
 	else:
 		monitoring = true
 		area_entered.connect(_on_area_entered)
-	# Falle nach 30s automatisch entfernen (gilt auch fürs Client-Replikat → kein Leak).
-	get_tree().create_timer(30.0).timeout.connect(queue_free)
+	# Falle nach 30s automatisch entfernen (child Timer wird bei fruehem Trigger/Free mit aufgeraeumt).
+	var lifetime := Timer.new()
+	lifetime.one_shot = true
+	lifetime.wait_time = 30.0
+	lifetime.timeout.connect(queue_free)
+	add_child(lifetime)
+	lifetime.start()
 
 
 func _on_area_entered(area: Area2D) -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	if area is Hurtbox and not (area as Hurtbox).is_player:
 		_trigger(area.get_parent(), area as Hurtbox)
 

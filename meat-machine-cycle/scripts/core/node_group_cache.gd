@@ -19,7 +19,8 @@ func _refresh() -> void:
 	if frame == _last_frame:
 		return
 	_last_frame = frame
-	_cached_nodes = get_tree().get_nodes_in_group(_group_name())
+	var tree := get_tree()
+	_cached_nodes = tree.get_nodes_in_group(_group_name()) if tree else []
 
 
 ## Cache explizit invalidieren (z.B. nach Raum-Wechsel oder Objekt-Zerstörung).
