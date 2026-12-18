@@ -30,6 +30,8 @@ func _ready() -> void:
 		_base_move_speed = enemy_data.move_speed
 	sprite = get_node_or_null("Sprite2D")
 	await get_tree().process_frame
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	var hc := get_node_or_null("HealthComponent")
 	if hc:
 		EventBus.boss_spawned.emit(self, hc.max_hp, "SUPPENTOPF-UNGETÜM")

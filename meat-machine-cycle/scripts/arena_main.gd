@@ -883,6 +883,8 @@ func _on_player_died() -> void:
 			RunManager.xp_level = _xp_manager.current_level
 		RunManager.end_run()
 	await get_tree().create_timer(1.5, true, false, true).timeout
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	get_tree().paused = false
 	_coop_or_local_change_scene("res://scenes/ui/death_screen.tscn")
 
@@ -942,6 +944,8 @@ func _on_victory() -> void:
 			MetaProgression.max_unlocked_biome = next_biome
 			MetaProgression.save_progression()
 	await get_tree().create_timer(2.0, true, false, true).timeout
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	get_tree().paused = false
 	_coop_or_local_change_scene("res://scenes/ui/victory_screen.tscn")
 

@@ -987,6 +987,8 @@ func _on_wave_complete() -> void:
 			RunManager.is_victory = false
 			RunManager.complete_arena()
 	await get_tree().create_timer(2.0).timeout
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	get_tree().paused = false
 	_coop_or_local_change_scene("res://scenes/ui/victory_screen.tscn")
 
@@ -1011,6 +1013,8 @@ func _on_player_died() -> void:
 			RunManager.xp_current = _xp_manager.current_xp
 		RunManager.end_run()
 	await get_tree().create_timer(1.5, true, false, true).timeout
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	get_tree().paused = false
 	_coop_or_local_change_scene("res://scenes/ui/death_screen.tscn")
 
@@ -1292,8 +1296,7 @@ func _instantiate_quest_elite(scene_path: String, pos: Vector2, seq: int) -> Nod
 		EnemyQueryCache.invalidate()
 	# Apply to initialized per-instance values; shared EnemyData remains untouched.
 	if enemy.health_component:
-		enemy.health_component.max_hp = EliteScaling.scaled_max_hp(enemy.health_component.max_hp)
-		enemy.health_component.current_hp = enemy.health_component.max_hp
+		enemy.health_component.set_max_hp(EliteScaling.scaled_max_hp(enemy.health_component.max_hp), true)
 	enemy.outgoing_damage_multiplier *= EliteScaling.DMG_MULT
 	var hitbox := enemy.get_node_or_null("Hitbox")
 	if hitbox and "damage" in hitbox:

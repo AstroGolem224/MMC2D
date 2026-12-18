@@ -17,6 +17,7 @@ const BOSS_HINT_KEYS: Array[String] = [
 ]
 
 var _dialog_panel: PanelContainer = null
+var _buy_btn: Button = null
 var _hint_used: bool = false
 
 
@@ -83,11 +84,13 @@ func _show_dialog() -> void:
 	btn_row.add_theme_constant_override("separation", 8)
 	vbox.add_child(btn_row)
 
+	_buy_btn = null
 	if not _hint_used:
 		var btn_buy := _build_button(Loc.t("NPC_PAPIER_BUY"), NPC_COLOR)
 		btn_buy.disabled = scrap < SCRAP_COST
 		btn_buy.pressed.connect(func() -> void: _on_buy_pressed(msg, hint))
 		btn_row.add_child(btn_buy)
+		_buy_btn = btn_buy
 
 	var btn_close := _build_button(Loc.t("NPC_CLOSE"), Color(0.5, 0.5, 0.5))
 	btn_close.pressed.connect(_close_dialog)
@@ -98,16 +101,29 @@ func _show_dialog() -> void:
 
 
 func _on_buy_pressed(msg: Label, hint: String) -> void:
+	if _hint_used:
+		return
 	if not RunManager or RunManager.scrap < SCRAP_COST:
 		return
 	EventBus.scrap_gained.emit(-SCRAP_COST)
 	_hint_used = true
-	msg.text = Loc.t("NPC_PAPIER_HINT_PREFIX") + hint
-	msg.add_theme_color_override("font_color", NPC_COLOR)
+	if _buy_btn and is_instance_valid(_buy_btn):
+		_buy_btn.disabled = true
+	if msg and is_instance_valid(msg):
+		msg.text = Loc.t("NPC_PAPIER_HINT_PREFIX") + hint
+		msg.add_theme_color_override("font_color", NPC_COLOR)
+
+
+func _exit_tree() -> void:
+	if _dialog_panel and is_instance_valid(_dialog_panel):
+		_close_dialog()
 
 
 func _close_dialog() -> void:
-	get_tree().paused = false
+	var tree := get_tree()
+	if tree:
+		tree.paused = false
+	_buy_btn = null
 	if _dialog_panel and is_instance_valid(_dialog_panel):
 		_dialog_panel.queue_free()
 		_dialog_panel = null

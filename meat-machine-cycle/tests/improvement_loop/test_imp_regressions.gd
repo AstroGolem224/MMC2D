@@ -59,6 +59,7 @@ func _ready() -> void:
 	await _test_imp018_non_boss_enemies_hazards_and_cleanup()
 	await _test_imp019_focus_loc_and_dashboard_data()
 	await _test_imp021_tribunal_event_room_and_kiosk()
+	await _test_imp022_await_guards_revive_signal_and_npcs()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -2526,6 +2527,139 @@ func _test_imp021_tribunal_event_room_and_kiosk() -> void:
 		and kiosk_src.contains("cc.stats.move_speed /= 1.5")
 		and kiosk_src.contains("start_invincibility"),
 		"IMP-021: KioskNpc uses .duplicate() AoE snapshot, multiplicative caffeine buff, and start_invincibility()")
+	await get_tree().process_frame
+
+
+func _test_imp022_await_guards_revive_signal_and_npcs() -> void:
+	# 1. CharacterController._try_revive_on_lethal() emits HealthComponent.health_changed (ADR-4)
+	var cc := CharacterController.new()
+	var hc := HealthComponent.new()
+	hc.name = "HealthComponent"
+	hc.max_hp = 100.0
+	cc.add_child(hc)
+	cc.health_component = hc
+	cc.stats = CharacterStats.new()
+	cc.stats.max_hp = 100.0
+	cc.stats.revive_on_lethal = true
+	add_child(cc)
+	hc.current_hp = 10.0
+	cc.stats.current_hp = 10.0
+	var revived_sig := [false, 0.0, 0.0]
+	hc.health_changed.connect(func(o: float, n: float, _m: float) -> void:
+		revived_sig[0] = true
+		revived_sig[1] = o
+		revived_sig[2] = n
+	)
+	var did_revive := cc._try_revive_on_lethal(25.0, 0.0, Vector2.ZERO)
+	_assert(did_revive and revived_sig[0] and is_equal_approx(revived_sig[1], 10.0) and is_equal_approx(revived_sig[2], 50.0),
+		"IMP-022: CharacterController._try_revive_on_lethal() emits health_changed(10->50) per ADR-4 (revived=%s, sig=%s)" % [did_revive, str(revived_sig)])
+	cc.queue_free()
+	await get_tree().process_frame
+
+	# 2. PapierloserNpc: prevents double-charging 15 Scrap & unpauses tree on _exit_tree()
+	var prev_scrap := RunManager.scrap
+	RunManager.scrap = 50
+	var pap := PapierloserNpc.new()
+	add_child(pap)
+	await get_tree().process_frame
+	pap._show_dialog()
+	_assert(get_tree().paused, "IMP-022: PapierloserNpc pauses tree while dialog is open")
+	var buy_btn: Button = pap._buy_btn
+	_assert(buy_btn != null and not buy_btn.disabled, "IMP-022: PapierloserNpc enables buy button when player has >= 15 Scrap")
+	var dummy_msg := Label.new()
+	add_child(dummy_msg)
+	pap._on_buy_pressed(dummy_msg, "Boss hint")
+	pap._on_buy_pressed(dummy_msg, "Boss hint")
+	_assert(RunManager.scrap == 35 and pap._hint_used and (buy_btn != null and buy_btn.disabled),
+		"IMP-022: PapierloserNpc charges 15 Scrap only once and disables buy button (scrap=%d, used=%s)" % [RunManager.scrap, pap._hint_used])
+	dummy_msg.queue_free()
+	remove_child(pap)
+	pap.free()
+	_assert(not get_tree().paused, "IMP-022: PapierloserNpc._exit_tree() clears get_tree().paused when freed with open dialog")
+	RunManager.scrap = prev_scrap
+
+	# 3. HannaNpc: unpauses tree on _exit_tree() if freed with open dialog
+	var hanna := HannaNpc.new()
+	add_child(hanna)
+	await get_tree().process_frame
+	hanna._show_dialog()
+	_assert(get_tree().paused, "IMP-022: HannaNpc pauses tree while dialog is open")
+	remove_child(hanna)
+	hanna.free()
+	_assert(not get_tree().paused, "IMP-022: HannaNpc._exit_tree() clears get_tree().paused when freed with open dialog")
+
+	# 4. All 9 arena scripts guard post-await scene transitions & subclass arenas set RunManager.is_victory
+	var arena_paths: Array[String] = [
+		"res://scripts/arena_main.gd",
+		"res://scripts/rooms/wave_arena_main.gd",
+		"res://scripts/rooms/ceo_arena_main.gd",
+		"res://scripts/rooms/cloud_arena_main.gd",
+		"res://scripts/rooms/fleshtek_arena_main.gd",
+		"res://scripts/rooms/fleshtek_outpost_arena_main.gd",
+		"res://scripts/rooms/gym_arena_main.gd",
+		"res://scripts/rooms/recycling_arena_main.gd",
+		"res://scripts/rooms/server_room_main.gd",
+	]
+	var unguarded_arenas: Array[String] = []
+	for ap: String in arena_paths:
+		var src := FileAccess.get_file_as_string(ap)
+		if not src.contains("is_inside_tree()"):
+			unguarded_arenas.append(ap)
+	_assert(unguarded_arenas.is_empty(),
+		"IMP-022: All 9 arena scripts guard post-await scene transitions with is_inside_tree() (missing: %s)" % ", ".join(unguarded_arenas))
+
+	var victory_flag_arenas: Array[String] = [
+		"res://scripts/rooms/ceo_arena_main.gd",
+		"res://scripts/rooms/fleshtek_arena_main.gd",
+		"res://scripts/rooms/fleshtek_outpost_arena_main.gd",
+		"res://scripts/rooms/gym_arena_main.gd",
+		"res://scripts/rooms/recycling_arena_main.gd",
+		"res://scripts/rooms/server_room_main.gd",
+	]
+	var missing_vflag: Array[String] = []
+	for vp: String in victory_flag_arenas:
+		var src := FileAccess.get_file_as_string(vp)
+		if not (src.contains("RunManager.is_victory = true") and src.contains("RunManager.is_victory = false")):
+			missing_vflag.append(vp)
+	_assert(missing_vflag.is_empty(),
+		"IMP-022: All 6 subclass arenas explicitly set RunManager.is_victory true/false (missing: %s)" % ", ".join(missing_vflag))
+
+	var disconnect_arenas: Array[String] = [
+		"res://scripts/rooms/fleshtek_arena_main.gd",
+		"res://scripts/rooms/fleshtek_outpost_arena_main.gd",
+		"res://scripts/rooms/gym_arena_main.gd",
+		"res://scripts/rooms/kantine_arena_main.gd",
+	]
+	var missing_disc: Array[String] = []
+	for dp: String in disconnect_arenas:
+		var src := FileAccess.get_file_as_string(dp)
+		if not (src.contains("func _exit_tree()") and src.contains("EventBus.boss_died.disconnect")):
+			missing_disc.append(dp)
+	_assert(missing_disc.is_empty(),
+		"IMP-022: Fleshtek/Outpost/Gym/Kantine arenas disconnect EventBus.boss_died in _exit_tree() (missing: %s)" % ", ".join(missing_disc))
+
+	# 5. WaveArenaMain ADR-4 Elite HP scaling & UniqueViralCode null-safe tree await
+	var wave_src := FileAccess.get_file_as_string("res://scripts/rooms/wave_arena_main.gd")
+	_assert(wave_src.contains("enemy.health_component.set_max_hp(EliteScaling.scaled_max_hp("),
+		"IMP-022: WaveArenaMain applies Elite HP scaling via HealthComponent.set_max_hp() (ADR-4)")
+	var vc_src := FileAccess.get_file_as_string("res://scripts/upgrades/effects/unique_viral_code.gd")
+	_assert(vc_src.contains("var tree := player_node.get_tree()") and vc_src.contains("if tree:"),
+		"IMP-022: UniqueViralCode null-checks player_node.get_tree() before awaiting process_frame")
+
+	# 6. All 4 boss _ready() process_frame awaits guard against detached/freed nodes
+	var boss_paths: Array[String] = [
+		"res://scripts/enemies/ceo_mech.gd",
+		"res://scripts/enemies/kantine_suppentopf_boss.gd",
+		"res://scripts/enemies/server_cloud_boss_p1.gd",
+		"res://scripts/enemies/server_cloud_boss_p3.gd",
+	]
+	var unguarded_bosses: Array[String] = []
+	for bp: String in boss_paths:
+		var src := FileAccess.get_file_as_string(bp)
+		if not src.contains("if not is_instance_valid(self) or not is_inside_tree():"):
+			unguarded_bosses.append(bp)
+	_assert(unguarded_bosses.is_empty(),
+		"IMP-022: All 4 boss scripts guard post-await _ready()/coroutines with is_inside_tree() (missing: %s)" % ", ".join(unguarded_bosses))
 	await get_tree().process_frame
 
 

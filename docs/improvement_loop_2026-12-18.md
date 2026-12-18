@@ -574,7 +574,37 @@
   - **25/25 live soak matrix PASS (0 `SCRIPT ERROR`s, 0 `ERROR`s):** all 24 boss encounters across all 9 biome arenas + `main.tscn`, exercising all 13 playable characters (`klaus`, `roxy`, `unit_404`, `dr_fleisch`, `ingrid`, `kosta`, `sabine`, `carmen`, `jurgen`, `albune`, `maxim`, `robert`, `null`) + live Phase-2/Phase-3 HP transitions + mid-fight wrap seam shifts.
   - `test_imp_regressions`: **355 passed, 0 failed**
   - Full Python `pytest`: **100 passed, 0 failed**; `boss_spec_fixes`: **53 passed, 0 failed**
+- **Commit:** `601ff32`
+
+### Loop 22 — `IMP-022` Post-`await` Teardown Guards (9 Arenas & 4 Bosses), ADR-4 Revive & Elite HP Sync, Explicit `is_victory` Flags & NPC Dialog/Billing Hardening (`2026-12-18 17:49 CET`)
+- **Category:** Stability / Gameplay / ADR-4 / Lifecycle / NPCs (High)
+- **Discovery:**
+  1. **Unguarded post-`await` scene transitions & boss coroutines across 14 scripts:**
+     - `arena_main.gd`, `wave_arena_main.gd`, `ceo_arena_main.gd`, `cloud_arena_main.gd`, `fleshtek_arena_main.gd`, `fleshtek_outpost_arena_main.gd`, `gym_arena_main.gd`, `recycling_arena_main.gd`, and `server_room_main.gd` executed `get_tree().paused = false` and scene-change calls immediately after 1.5s–2.0s timer `await`s without checking `is_instance_valid(self) and is_inside_tree()` — risking null-`get_tree()` crashes or double scene swaps if the arena was exited mid-countdown.
+     - `ceo_mech.gd`, `kantine_suppentopf_boss.gd`, `server_cloud_boss_p1.gd`, and `server_cloud_boss_p3.gd` emitted `EventBus.boss_spawned` or continued projectile/laser loops after `await get_tree().process_frame` without verifying `is_inside_tree()`.
+     - `unique_viral_code.gd` awaited `player_node.get_tree().process_frame` without null-checking `get_tree()`.
+  2. **Stale `RunManager.is_victory` flags & EventBus listener leaks across subclass arenas:**
+     - `ceo_arena_main.gd`, `fleshtek_arena_main.gd`, `fleshtek_outpost_arena_main.gd`, `gym_arena_main.gd`, `recycling_arena_main.gd`, and `server_room_main.gd` did not explicitly set `RunManager.is_victory = true` (final arena) / `false` (intermediate arena) before `end_run()` / `complete_arena()`.
+     - `fleshtek_arena_main.gd`, `fleshtek_outpost_arena_main.gd`, `gym_arena_main.gd`, and `kantine_arena_main.gd` did not disconnect `EventBus.boss_died` in `_exit_tree()`.
+  3. **ADR-4 HealthComponent signal omissions:**
+     - `character_controller.gd` (`_try_revive_on_lethal()`) directly assigned `health_component.current_hp = max_hp * 0.5` without emitting `health_component.health_changed`.
+     - `wave_arena_main.gd` scaled Elite enemy HP by writing `max_hp`/`current_hp` directly instead of calling `enemy.health_component.set_max_hp(EliteScaling.scaled_max_hp(...), true)`.
+  4. **Safe-Zone NPC bugs (`papierlose_npc.gd`, `hanna_npc.gd`):**
+     - `PapierloserNpc._on_buy_pressed()` neither checked `_hint_used` nor disabled the Buy button after purchasing a boss hint — allowing players to be charged 15 Scrap repeatedly for the exact same hint.
+     - Neither `PapierloserNpc` nor `HannaNpc` had `_exit_tree()` dialog cleanup, leaving `get_tree().paused = true` permanently if freed while their dialog was open.
+- **Implementation:**
+  - Added `if not is_instance_valid(self) or not is_inside_tree(): return` post-`await` guards to all 9 arena scripts and all 4 boss scripts (`ceo_mech.gd`, `kantine_suppentopf_boss.gd`, `server_cloud_boss_p1.gd`, `server_cloud_boss_p3.gd`), plus null-checked `player_node.get_tree()` in `unique_viral_code.gd`.
+  - Set `RunManager.is_victory = true / false` explicitly in all 6 subclass arenas (`ceo`, `fleshtek`, `fleshtek_outpost`, `gym`, `recycling`, `server_room`) and added `_exit_tree()` `EventBus.boss_died` disconnects in `fleshtek`, `fleshtek_outpost`, `gym`, and `kantine`.
+  - Fixed ADR-4 health signaling in `character_controller.gd` (`_try_revive_on_lethal()`) and `wave_arena_main.gd` (`set_max_hp(..., true)` for Elite enemies).
+  - Fixed `papierlose_npc.gd` double-charge bug (`_hint_used` guard + `_buy_btn.disabled = true`) and added `_exit_tree()` null-safe unpause cleanup to both `papierlose_npc.gd` and `hanna_npc.gd`.
+  - Added 13 behavioral & contract assertions in `_test_imp022_await_guards_revive_signal_and_npcs()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **368 passed, 0 failed**, 0 `SCRIPT ERROR`s, 0 real Node/Timer/RefCounted leaks
+  - Full Python `pytest` (all 10 `.py` files): **100 passed, 0 failed** (0.78s)
+  - `boss_spec_fixes` (**53/0**), `cloud_bosses` (**45/0**), `server_boss` (**30/0**), `ceo_boss` (**19/0**), `design_review` (**1035/0**)
+  - `soak_biome`: `arena_main`, `main_ceo_arena`, `main_gym`, `main_cloud` (**4/4 PASS, 8/8 checks each**)
 - **Commit:** *(pending commit)*
+
 
 
 

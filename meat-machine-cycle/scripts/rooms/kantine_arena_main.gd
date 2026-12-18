@@ -182,6 +182,12 @@ func _on_arena_ready() -> void:
 	_register_table_exclusions()
 
 
+func _exit_tree() -> void:
+	if EventBus and EventBus.boss_died.is_connected(_on_boss_died):
+		EventBus.boss_died.disconnect(_on_boss_died)
+	super._exit_tree()
+
+
 func _register_table_exclusions() -> void:
 	if not _kantine_floor:
 		return

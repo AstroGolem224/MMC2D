@@ -350,10 +350,14 @@ func _trigger_victory() -> void:
 	if RunManager:
 		RunManager.biomes_completed += 1
 		if RunManager.is_final_arena():
+			RunManager.is_victory = true
 			RunManager.end_run()
 		else:
+			RunManager.is_victory = false
 			RunManager.complete_arena()
 	await get_tree().create_timer(5.0, true, false, true).timeout  # 5s nach letztem Reorg-Klon
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	get_tree().paused = false
 	# Phase 2: im Koop synchron via Host broadcasten (sonst haengen Clients in der Arena).
 	_coop_or_local_change_scene("res://scenes/ui/victory_screen.tscn")

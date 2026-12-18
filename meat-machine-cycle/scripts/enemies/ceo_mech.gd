@@ -157,6 +157,8 @@ func _ready() -> void:
 		explosion_vfx.visible = false
 	sprite = _walk_sprite
 	await get_tree().process_frame
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	var hc := get_node_or_null("HealthComponent")
 	if hc and EventBus:
 		EventBus.boss_spawned.emit(self, hc.max_hp, "CEO-MECH")

@@ -46,6 +46,8 @@ func _ready() -> void:
 	pulse.tween_property(self, "modulate", Color(1.0, 1.2, 1.4), 1.0).set_ease(Tween.EASE_IN_OUT)
 
 	await get_tree().process_frame
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 
 	var hc := get_node_or_null("HealthComponent") as HealthComponent
 	if hc and EventBus:
@@ -104,7 +106,7 @@ func _do_spawn_stream_batched() -> void:
 	if not root:
 		return
 	for i in COUNT:
-		if not is_instance_valid(self) or not is_instance_valid(root):
+		if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(root):
 			return
 		var t := float(i) / float(COUNT - 1)
 		var angle := base_angle - spread * 0.5 + spread * t
@@ -118,6 +120,8 @@ func _do_spawn_stream_batched() -> void:
 		proj.launch(dir, 12.0, 220.0)
 		if (i + 1) % BATCH == 0 and i < COUNT - 1:
 			await get_tree().process_frame
+			if not is_instance_valid(self) or not is_inside_tree():
+				return
 
 
 func _trigger_firewall() -> void:
@@ -156,7 +160,7 @@ func _do_firewall_coroutine() -> void:
 			start_angles[i] + deg_to_rad(180.0), TELEGRAPH_TIME)
 
 	await tw.finished
-	if not is_instance_valid(self):
+	if not is_instance_valid(self) or not is_inside_tree():
 		return
 
 	for beam in telegraphs:
@@ -191,6 +195,8 @@ func _do_firewall_coroutine() -> void:
 		var dmg_timer := 0.0
 		var dmg_cooldown := 0.0
 		while dmg_timer < ACTIVE_TIME:
+			if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(target):
+				break
 			var dt := get_process_delta_time()
 			dmg_timer += dt
 			dmg_cooldown -= dt
@@ -206,9 +212,11 @@ func _do_firewall_coroutine() -> void:
 					if dot > 0.97 and dist < LASER_LENGTH:
 						_damage_player(22.0 * outgoing_damage_multiplier)
 			await get_tree().process_frame
+			if not is_instance_valid(self) or not is_inside_tree():
+				return
 
 	await tw2.finished
-	if not is_instance_valid(self):
+	if not is_instance_valid(self) or not is_inside_tree():
 		return
 
 	for beam in active_beams_local:

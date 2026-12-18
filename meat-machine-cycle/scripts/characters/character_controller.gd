@@ -812,8 +812,10 @@ func _try_revive_on_lethal(final_damage: float, knockback_force: float, directio
 		return false
 		
 	stats.revive_on_lethal = false
+	var old_hp := health_component.current_hp
 	health_component.current_hp = health_component.max_hp * 0.5
 	stats.current_hp = health_component.current_hp
+	health_component.health_changed.emit(old_hp, health_component.current_hp, health_component.max_hp)
 	apply_knockback(knockback_force, direction)
 	start_invincibility(2.0)
 	if EventBus:

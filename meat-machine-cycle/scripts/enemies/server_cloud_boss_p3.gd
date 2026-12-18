@@ -57,6 +57,8 @@ func _ready() -> void:
 	_start_pulse_tween(Color(0.8, 0.05, 0.2, 1.0), Color(0.2, 0.0, 0.05, 1.0))
 
 	await get_tree().process_frame
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 
 	var hc := get_node_or_null("HealthComponent") as HealthComponent
 	if hc and EventBus:

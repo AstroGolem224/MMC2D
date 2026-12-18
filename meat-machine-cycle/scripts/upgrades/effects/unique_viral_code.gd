@@ -77,7 +77,9 @@ func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
 
 	# Guard nach 1 Frame clearen
 	if player_node and is_instance_valid(player_node) and player_node.is_inside_tree():
-		await player_node.get_tree().process_frame
+		var tree := player_node.get_tree()
+		if tree:
+			await tree.process_frame
 	_already_jumped.erase(closest_id)
 
 

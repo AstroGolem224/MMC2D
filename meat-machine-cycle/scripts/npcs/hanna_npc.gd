@@ -96,8 +96,15 @@ func _on_reroll_pressed() -> void:
 		EventBus.npc_reroll_requested.emit()
 
 
+func _exit_tree() -> void:
+	if _dialog_panel and is_instance_valid(_dialog_panel):
+		_close_dialog()
+
+
 func _close_dialog() -> void:
-	get_tree().paused = false
+	var tree := get_tree()
+	if tree:
+		tree.paused = false
 	if _dialog_panel and is_instance_valid(_dialog_panel):
 		_dialog_panel.queue_free()
 		_dialog_panel = null
