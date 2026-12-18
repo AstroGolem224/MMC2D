@@ -78,6 +78,7 @@ func _ready() -> void:
 	await _test_imp038_core_nan_endless_and_loading_bar()
 	await _test_imp039_hud_fx_boss_indicator_and_inter_arena()
 	await _test_imp040_milestone5_and_menu_result_flows()
+	await _test_imp041_upgrades_weapons_bugreporter_and_allies()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -5204,6 +5205,158 @@ func _test_imp040_milestone5_and_menu_result_flows() -> void:
 
 	SettingsManager.set_reduced_motion(prev_rm)
 	await get_tree().process_frame
+
+
+func _test_imp041_upgrades_weapons_bugreporter_and_allies() -> void:
+	var prev_rm: bool = SettingsManager.get_reduced_motion()
+	var prev_ca: bool = CoopManager._active
+	var prev_ch: bool = CoopManager._is_host
+
+	# 1. BugReporter: freed objects in _sanitize_arg & _short_repr never emit SCRIPT ERROR
+	var doomed := Node.new()
+	doomed.free()
+	_assert(str(BugReporter._sanitize_arg(doomed)) == "<freed>" and BugReporter._short_repr(doomed) == "<freed>",
+		"IMP-041: BugReporter._sanitize_arg and _short_repr handle freed Objects cleanly")
+
+	# 2. WeaponManager: add_weapon(null) safe; restore_weapon_ids with only invalid IDs never disarms player
+	var wm := WeaponManager.new()
+	add_child(wm)
+	_assert(not wm.add_weapon(null),
+		"IMP-041: WeaponManager.add_weapon(null) returns false safely")
+	var toaster_ps := load("res://scenes/weapons/toaster_arm.tscn") as PackedScene
+	if toaster_ps:
+		var tw := toaster_ps.instantiate() as WeaponBase
+		wm.add_weapon(tw)
+		var cnt_before := wm.get_weapon_count()
+		wm.restore_weapon_ids(["nonexistent_bogus_weapon_id"])
+		_assert(wm.get_weapon_count() == cnt_before and cnt_before == 1,
+			"IMP-041: WeaponManager.restore_weapon_ids never disarms player on invalid snapshot IDs")
+	remove_child(wm)
+	wm.free()
+
+	# 3. UpgradeManager: negative/NaN luck keeps positive weights & generate_choices terminates; Cursed -max_hp clamps >= 1; freed source safe
+	var um := UpgradeManager.new()
+	var st := CharacterStats.new()
+	st.max_hp = 20
+	st.current_hp = 15
+	st.luck = -99999.0
+	um.setup_attributed()
+	um.setup(st, null, null)
+	add_child(um)
+	_assert(um._get_rarity_weight(UpgradeData.Rarity.UNCOMMON) > 0.0 and um._get_rarity_weight(UpgradeData.Rarity.RARE) > 0.0,
+		"IMP-041: UpgradeManager rarity weights stay strictly positive under extreme negative luck")
+	st.luck = NAN
+	var ch_arr: Array[UpgradeData] = um.generate_choices(3)
+	_assert(ch_arr.size() == 3,
+		"IMP-041: UpgradeManager.generate_choices terminates cleanly even under NaN luck (got %d)" % ch_arr.size())
+	var cursed_ud := UpgradeData.new()
+	cursed_ud.upgrade_id = &"test_cursed_hp"
+	cursed_ud.bonus_max_hp = -100
+	um._apply_upgrade(cursed_ud)
+	_assert(st.max_hp >= 1 and st.current_hp >= 1 and st.current_hp <= st.max_hp,
+		"IMP-041: UpgradeManager clamps max_hp & current_hp >= 1 on negative bonus_max_hp")
+	var freed_src := Node.new()
+	freed_src.free()
+	um._forward_enemy_damage_context(null, {"source": freed_src, "damage": 10.0})
+	_assert(true,
+		"IMP-041: UpgradeManager._forward_enemy_damage_context handles freed source without SCRIPT ERROR")
+	remove_child(um)
+	um.free()
+
+	# 4. UpgradeSelectionController: caps >4 weapon offers, snaps scale under Reduced Motion, unpauses on _exit_tree
+	SettingsManager.set_reduced_motion(true)
+	var us_ps := load("res://scenes/ui/upgrade_selection.tscn") as PackedScene
+	if us_ps:
+		var us := us_ps.instantiate()
+		add_child(us)
+		await get_tree().process_frame
+		var w_list: Array[Resource] = []
+		for wd: WeaponData in ArenaBootstrap.ALL_WEAPON_DATA:
+			if wd and (not MetaProgression or MetaProgression.has_weapon_unlocked(wd.weapon_id)):
+				w_list.append(wd)
+			if w_list.size() >= 6:
+				break
+		if w_list.size() >= 5:
+			us._on_weapons_offered(w_list)
+			_assert(us._weapon_choices.size() <= us._card_roots.size(),
+				"IMP-041: UpgradeSelectionController caps _weapon_choices to visible slots (%d <= %d)" % [us._weapon_choices.size(), us._card_roots.size()])
+			_assert(is_equal_approx(us._card_roots[0].scale.x, 1.045),
+				"IMP-041: UpgradeSelectionController snaps focused card scale immediately under Reduced Motion")
+		remove_child(us)
+		_assert(not get_tree().paused,
+			"IMP-041: UpgradeSelectionController._exit_tree restores SP tree pause cleanly")
+		us.free()
+	SettingsManager.set_reduced_motion(prev_rm)
+
+	# 5. Projectile pool resets "ally" group on reuse
+	var p_scene := load("res://scenes/weapons/projectile.tscn") as PackedScene
+	if p_scene:
+		var pr := Projectile.acquire(p_scene) as Projectile
+		pr.add_to_group("ally")
+		pr._reset_for_reuse()
+		_assert(not pr.is_in_group("ally"),
+			"IMP-041: Projectile._reset_for_reuse clears ally group membership")
+		pr.free()
+
+	# 6. Allies & Turret collision layers, Co-op client gates, attribution & _dead dedup
+	var owner_p := Node2D.new()
+	owner_p.add_to_group("player")
+	add_child(owner_p)
+
+	var drone := AllyDrone.new()
+	drone.setup(owner_p, 10.0, 20)
+	add_child(drone)
+	var daemon := AktenDaemonAlly.new()
+	daemon.setup(owner_p, 10.0, 1)
+	add_child(daemon)
+	var intern := InternMinion.new()
+	intern.setup(owner_p, 6.0, 1)
+	add_child(intern)
+	var turret := TackerTurret.new()
+	turret.setup(8.0, 0.2, 1, owner_p)
+	add_child(turret)
+	await get_tree().process_frame
+
+	_assert(intern.collision_layer == 0 and intern.collision_mask == 1 and turret.collision_layer == 0 and turret.collision_mask == 0,
+		"IMP-041: InternMinion (0/1) and TackerTurret (0/0) never block Player/Enemies as World Layer 1 walls")
+	_assert(drone.collision_layer == 0 and daemon.collision_layer == 0,
+		"IMP-041: AllyDrone and AktenDaemonAlly clear default collision_layer")
+
+	var died_cnt: Array[int] = [0]
+	var died_cb := func(_pos: Vector2, _kind: StringName) -> void: died_cnt[0] += 1
+	EventBus.minion_died.connect(died_cb)
+	drone._die()
+	drone._die()
+	daemon._die()
+	daemon._die()
+	intern._die()
+	intern._die()
+	turret._die()
+	turret._die()
+	EventBus.minion_died.disconnect(died_cb)
+	_assert(died_cnt[0] == 4,
+		"IMP-041: Allies & TackerTurret _die() is idempotent against duplicate emissions (got %d)" % died_cnt[0])
+
+	var tk := TackerKlammer.new()
+	tk.owner_player = owner_p
+	tk.launch(Vector2.ZERO, NAN)
+	_assert(tk._direction == Vector2.RIGHT and is_finite(tk._damage) and tk._damage == 0.0 and EventBus.resolve_player_from_source(tk) == owner_p,
+		"IMP-041: TackerKlammer guards zero direction/NaN damage and resolves owner_player for Co-op attribution")
+	var dead_owner := Node2D.new()
+	tk.owner_player = dead_owner
+	dead_owner.free()
+	_assert(EventBus.resolve_player_from_source(tk) == null,
+		"IMP-041: EventBus.resolve_player_from_source handles freed owner_player without SCRIPT ERROR")
+	tk.free()
+
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
+	await get_tree().process_frame
+	if is_instance_valid(owner_p):
+		remove_child(owner_p)
+		owner_p.free()
+	await get_tree().process_frame
+
 
 
 

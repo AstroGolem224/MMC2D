@@ -164,17 +164,17 @@ func is_event_for_player(player: Node) -> bool:
 
 
 static func resolve_player_from_source(source: Node) -> Node:
-	if source == null or not is_instance_valid(source):
+	if not is_instance_valid(source):
 		return null
 	if source.is_in_group("player"):
 		return source
 	for prop: StringName in [&"_owner_body", &"_owner_player", &"owner_player", &"shooter", &"source_player"]:
 		var candidate = source.get(prop)
-		if candidate is Node and is_instance_valid(candidate):
+		if is_instance_valid(candidate) and candidate is Node:
 			if (candidate as Node).is_in_group("player"):
 				return candidate as Node
 	var p := source.get_parent()
-	while p != null:
+	while is_instance_valid(p):
 		if p.is_in_group("player"):
 			return p
 		p = p.get_parent()

@@ -185,7 +185,8 @@ func _queue_unique_by_id(upgrade_id: StringName) -> void:
 
 
 func _get_rarity_weight(rarity: UpgradeData.Rarity) -> float:
-	var luck: float = _owner_stats.luck if _owner_stats else 0.0
+	var raw_luck: float = _owner_stats.luck if _owner_stats else 0.0
+	var luck: float = raw_luck if is_finite(raw_luck) else 0.0
 	# Pity-Multiplikatoren: nach 3+ COMMON-Drops in Folge sinkt COMMON-Gewicht,
 	# RARE+-Gewicht steigt. Macht lästige Common-Strähnen seltener.
 	var pity_common_mult: float = 1.0
@@ -213,8 +214,8 @@ func _get_rarity_weight(rarity: UpgradeData.Rarity) -> float:
 	var depth_rare: float = 1.0 + depth * DEPTH_RARE_GAIN
 	match rarity:
 		UpgradeData.Rarity.COMMON:    return maxf(0.1, (base_w - luck * 0.05) * pity_common_mult * depth_common)
-		UpgradeData.Rarity.UNCOMMON:  return base_w + luck * 0.007
-		UpgradeData.Rarity.RARE:      return (base_w + luck * 0.021) * pity_rare_mult * depth_rare
+		UpgradeData.Rarity.UNCOMMON:  return maxf(0.05, base_w + luck * 0.007)
+		UpgradeData.Rarity.RARE:      return maxf(0.05, (base_w + luck * 0.021) * pity_rare_mult * depth_rare)
 		UpgradeData.Rarity.EPIC:      return maxf(base_w, base_w + luck * 0.021) * depth_rare
 		UpgradeData.Rarity.LEGENDARY: return maxf(base_w, base_w + luck * 0.028) * depth_rare
 		UpgradeData.Rarity.CURSED:    return base_w
@@ -266,15 +267,20 @@ func generate_choices(count: int = 3) -> Array[UpgradeData]:
 	while result.size() < count and available.size() > 0:
 		var total_weight: float = 0.0
 		for ud in available:
-			total_weight += _get_rarity_weight(ud.rarity)
-		var roll := randf() * total_weight
-		var cumulative: float = 0.0
-		for ud in available:
-			cumulative += _get_rarity_weight(ud.rarity)
-			if roll < cumulative:
-				result.append(ud)
-				available.erase(ud)
-				break
+			total_weight += maxf(0.0, _get_rarity_weight(ud.rarity))
+		var picked := false
+		if total_weight > 0.0:
+			var roll := randf() * total_weight
+			var cumulative: float = 0.0
+			for ud in available:
+				cumulative += maxf(0.0, _get_rarity_weight(ud.rarity))
+				if roll < cumulative:
+					result.append(ud)
+					available.erase(ud)
+					picked = true
+					break
+		if not picked:
+			result.append(available.pop_back())
 
 	# Phase 2: Pool war zu klein fuer "3 verschiedene" (Unique + Spaetspiel / viele max. Stacks).
 	# Gewichtete Ziehung MIT Zuruecklegen solange noch irgendein Upgrade stackbar ist.
@@ -397,8 +403,8 @@ func _apply_upgrade(ud: UpgradeData) -> void:
 	
 	# Apply stat bonuses (existing system)
 	if ud.bonus_max_hp != 0:
-		_owner_stats.max_hp += ud.bonus_max_hp
-		_owner_stats.current_hp += ud.bonus_max_hp
+		_owner_stats.max_hp = maxi(1, _owner_stats.max_hp + ud.bonus_max_hp)
+		_owner_stats.current_hp = clampi(_owner_stats.current_hp + ud.bonus_max_hp, 1, _owner_stats.max_hp)
 	if ud.bonus_speed_percent != 0.0:
 		_owner_stats.move_speed *= 1.0 + ud.bonus_speed_percent * 0.01
 	# 50% Konversion Armor% → flat Armor (GDD-Balance)
@@ -439,7 +445,7 @@ func _apply_upgrade(ud: UpgradeData) -> void:
 ## Repliziert exakt was MagnetArea._on_magnet_radius_changed tut:
 ##   magnet_radius = _base_radius * multiplier; _shape.radius = magnet_radius
 func _apply_magnet_to_own_player() -> void:
-	if not _player_node:
+	if not is_instance_valid(_player_node):
 		return
 	for child in _player_node.get_children():
 		if child is MagnetArea:
@@ -526,7 +532,7 @@ func _apply_special_effects(ud: UpgradeData) -> void:
 	
 	# Check if we already have an instance of this effect (for stacking)
 	var effect_key := ud.upgrade_id
-	if effect_key in _effect_instances:
+	if effect_key in _effect_instances and is_instance_valid(_effect_instances[effect_key]):
 		# Stack existing effect
 		var existing_effect: UpgradeEffectBase = _effect_instances[effect_key]
 		existing_effect.add_stack()
@@ -581,7 +587,8 @@ func _forward_player_hit_event(damage: float, position: Vector2, _is_crit: bool)
 
 func _forward_enemy_damage_context(_enemy: Node, context: Dictionary) -> void:
 	if _attributed:
-		var src_node := context.get("source") as Node
+		var raw_src: Variant = context.get("source")
+		var src_node: Node = raw_src as Node if is_instance_valid(raw_src) and raw_src is Node else null
 		var src_player := EventBus.resolve_player_from_source(src_node) if EventBus else null
 		if src_player != null and src_player != _player_node:
 			return

@@ -29,6 +29,7 @@ var _pending_offers: Array[Dictionary] = []
 var _recycle_btn: Button = null
 var _focused_index: int = -1
 var _input_enabled: bool = false
+var _offer_epoch: int = 0
 var _hint_label: Label = null
 
 ## M4-D.4: Koop-Verdrahtung — lokaler Spieler dieses Peers.
@@ -72,7 +73,19 @@ func _ready() -> void:
 
 ## STAB-101: Autoload- und Viewport-Connections beim Szenenwechsel sauber trennen.
 func _exit_tree() -> void:
+	_offer_epoch += 1
+	_input_enabled = false
 	_pending_offers.clear()
+	for i in range(_card_tweens.size()):
+		if _card_tweens[i] and is_instance_valid(_card_tweens[i]):
+			(_card_tweens[i] as Tween).kill()
+		_card_tweens[i] = null
+	if visible:
+		visible = false
+		_set_crt_haze(true)
+		var tree := get_tree()
+		if tree and not CoopManager.is_coop() and not (OptionsMenu and OptionsMenu.visible):
+			tree.paused = false
 	var vp := get_viewport()
 	if vp and vp.size_changed.is_connected(_fit_cards_to_viewport):
 		vp.size_changed.disconnect(_fit_cards_to_viewport)
@@ -103,7 +116,12 @@ func _on_language_changed(_lang: String) -> void:
 ## der Arena (inkl. Player-Spawn). Sucht den lokalen Spieler dieses Peers + verbindet
 ## sein coop_upgrade_offered-Signal.
 func _coop_connect_local_player() -> void:
-	for p in get_tree().get_nodes_in_group("player"):
+	if not is_inside_tree():
+		return
+	var tree := get_tree()
+	if not tree:
+		return
+	for p in tree.get_nodes_in_group("player"):
 		if p.has_method("_is_my_coop_player") and p._is_my_coop_player():
 			_coop_local_player = p
 			break
@@ -165,7 +183,7 @@ func _coop_lookup_upgrade(id: String) -> UpgradeData:
 ## M4-B: Koop pausiert NICHT global (sonst frieren alle Spieler ein, wenn einer levelt).
 ## Im SP exakt wie bisher (get_tree().paused). Das Overlay hat ohnehin PROCESS_MODE_ALWAYS.
 func _set_tree_paused(p: bool) -> void:
-	if not CoopManager.is_coop():
+	if not CoopManager.is_coop() and is_inside_tree():
 		get_tree().paused = p
 
 
@@ -183,7 +201,10 @@ func _set_crt_haze(enabled: bool) -> void:
 func _fit_cards_to_viewport() -> void:
 	if not _cards_hbox:
 		return
-	var vp_w := float(get_viewport().get_visible_rect().size.x)
+	var vp := get_viewport()
+	if not vp:
+		return
+	var vp_w := float(vp.get_visible_rect().size.x)
 	const REQUIRED := 1656.0
 	const HORIZONTAL_MARGIN := 64.0   # Puffer für Rand + Center-Container
 	var available := vp_w - HORIZONTAL_MARGIN
@@ -374,12 +395,14 @@ func _animate_entry() -> void:
 func _entrance_done() -> void:
 	if not is_inside_tree():
 		return
+	_offer_epoch += 1
+	var my_epoch: int = _offer_epoch
 	await get_tree().create_timer(0.15, true).timeout
-	while is_instance_valid(self) and is_inside_tree() and visible and (
+	while is_instance_valid(self) and is_inside_tree() and visible and _offer_epoch == my_epoch and (
 		Input.is_physical_key_pressed(KEY_SPACE) or Input.is_action_pressed(&"ui_accept")
 	):
 		await get_tree().process_frame
-	if not is_instance_valid(self) or not is_inside_tree() or not visible:
+	if not is_instance_valid(self) or not is_inside_tree() or not visible or _offer_epoch != my_epoch:
 		return
 	_input_enabled = true
 
@@ -397,37 +420,42 @@ func _on_choice_clicked(index: int) -> void:
 	if _mode == "weapon":
 		if index < 0 or index >= _weapon_choices.size():
 			return
+		_input_enabled = false
+		_offer_epoch += 1
 		var chosen_w := _weapon_choices[index] as WeaponData
+		visible = false
+		_set_tree_paused(false)
+		_set_crt_haze(true)
 		if CoopManager.is_coop() and is_instance_valid(_coop_local_player) and _coop_local_player.has_method("coop_pick_weapon") and chosen_w != null:
 			_coop_local_player.coop_pick_weapon(String(chosen_w.weapon_id))
 		elif EventBus:
 			EventBus.weapon_chosen.emit(_weapon_choices[index])
-		visible = false
-		_set_tree_paused(false)
-		_set_crt_haze(true)
 		if not CoopManager.is_coop():
 			_advance_room()
 		_process_next_offer()
 		return
 	if index < 0 or index >= _choices.size():
 		return
+	_input_enabled = false
+	_offer_epoch += 1
 	var chosen := _choices[index]
+	visible = false
+	_set_tree_paused(false)
+	_set_crt_haze(true)
 	## M4-D.4: Im Koop Wahl an den lokalen Spieler schicken (→ Host via RPC → apply_chosen).
 	## SP-Pfad (is_coop false) unveraendert.
 	if CoopManager.is_coop() and is_instance_valid(_coop_local_player) and _coop_local_player.has_method("coop_pick_upgrade"):
 		_coop_local_player.coop_pick_upgrade(String(chosen.upgrade_id))
 		## M5-Politur: gewähltes Mod sofort ins lokale HUD-Powerup-Panel (im Koop feuert kein
 		## globales upgrade_collected — die Wahl liegt hier vor, also optimistisch direkt anzeigen).
-		var hud := get_tree().get_first_node_in_group("mmc_hud")
+		var tree := get_tree()
+		var hud := tree.get_first_node_in_group("mmc_hud") if tree else null
 		if hud and hud.has_method("notify_coop_upgrade"):
 			hud.notify_coop_upgrade(chosen)
 	else:
 		upgrade_chosen.emit(chosen)
 		if EventBus:
 			EventBus.upgrade_collected.emit(chosen)
-	visible = false
-	_set_tree_paused(false)
-	_set_crt_haze(true)
 	## M4-D.4: Im Koop kein _advance_room() — das ist SP-Room-Clear-Logik.
 	if not CoopManager.is_coop():
 		_advance_room()
@@ -474,9 +502,9 @@ func _get_player_weapon_ids() -> Array[StringName]:
 	var player: Node = null
 	if CoopManager.is_coop() and is_instance_valid(_coop_local_player):
 		player = _coop_local_player
-	else:
+	elif is_inside_tree():
 		player = get_tree().get_first_node_in_group("player")
-	if not player:
+	if not is_instance_valid(player):
 		return []
 	var wm := player.get_node_or_null("WeaponManager") as WeaponManager
 	if not wm:
@@ -509,6 +537,10 @@ func _on_weapons_offered(weapons: Array[Resource]) -> void:
 		elif EventBus:
 			EventBus.weapon_choice_recycled.emit()
 		return
+
+	var max_slots := _card_roots.size()
+	if _weapon_choices.size() > max_slots:
+		_weapon_choices.resize(max_slots)
 
 	for i in range(_card_roots.size()):
 		if i < _weapon_choices.size() and _weapon_choices[i] is WeaponData:
@@ -557,6 +589,8 @@ func _populate_weapon_card(index: int, wd: WeaponData) -> void:
 func _on_recycle_pressed() -> void:
 	if not _input_enabled:
 		return
+	_input_enabled = false
+	_offer_epoch += 1
 	visible = false
 	_set_tree_paused(false)
 	_set_crt_haze(true)
@@ -588,7 +622,7 @@ func _process_next_offer() -> void:
 
 ## Tastatur- (A/D + Space, Pfeile + Enter) & Gamepad-Navigation
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
+	if not visible or (OptionsMenu and OptionsMenu.visible):
 		return
 	var count := _choices.size() if _mode == "upgrade" else _weapon_choices.size()
 	if count == 0:
@@ -644,18 +678,23 @@ func _set_focus(index: int) -> void:
 		_focused_index = -1
 		return
 	_focused_index = clampi(index, 0, count - 1)
+	var reduced := SettingsManager != null and SettingsManager.has_method("get_reduced_motion") and SettingsManager.get_reduced_motion()
 	for i in range(mini(count, _card_roots.size())):
 		var card := _card_roots[i]
 		card.pivot_offset = card.custom_minimum_size / 2.0
 		if i < _card_tweens.size() and _card_tweens[i] and is_instance_valid(_card_tweens[i]):
 			(_card_tweens[i] as Tween).kill()
+			_card_tweens[i] = null
 		var is_focused := (i == _focused_index)
 		var scale_tgt := Vector2(1.045, 1.045) if is_focused else Vector2.ONE
 		var border := _ensure_focus_border(card)
 		border.visible = is_focused
-		var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		_card_tweens[i] = tw
-		tw.tween_property(card, "scale", scale_tgt, 0.12)
+		if reduced or not is_inside_tree():
+			card.scale = scale_tgt
+		else:
+			var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			_card_tweens[i] = tw
+			tw.tween_property(card, "scale", scale_tgt, 0.12)
 
 
 func _reset_card_transform(card: Control) -> void:

@@ -1107,7 +1107,39 @@
   - All standalone Godot test suites: **41/41 PASS** (`0` failures, `0` `SCRIPT ERROR`s), including `test_result_screens` (**85/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `test_shop_char_biome_and_fixes` (**34/0**), `test_puss_shop` (**160/0**)
   - All **9/9 true biome arena soaks** via `MMC_SOAK_SCENE` (`arena_main`, `main_server_room`, `main_ceo_arena`, `main_kantine`, `main_recycling`, `main_fleshtek`, `main_fleshtek_outpost`, `main_gym`, `main_cloud`): **9/9 PASS (72/72 checks, 0 `SCRIPT ERROR`s)**
   - Full-repo `pytest` (10 game regression suites + `tools/tests/`): **141 passed, 0 failed** (0.84s)
+- **Commit:** `c59c0a4`
+
+### Loop 41 — `IMP-041` Upgrades, Weapons, BugReporter, EventBus & Allies/Turrets Deep Hardening (`2026-12-18 20:40 CET`)
+- **Category:** Combat & Allies / Collision Layers / Co-op Attribution / Upgrade Selection / Telemetry & BugReporter (High)
+- **Discovery:**
+  1. **Allies & Turrets Solid World-Wall Bug + Missing Ally/Co-op Attribution (`ally_drone.gd`, `akten_daemon_ally.gd`, `intern_minion.gd`, `tacker_turret.gd`, `tacker_klammer.gd`, `projectile.gd`):**
+     - `InternMinion` and `TackerTurret` inherited Godot's default `collision_layer = 1` (**World** layer!), turning spawned interns and turrets into solid pillars that body-blocked Players, Enemies, and World LOS raycasts!
+     - `AllyDrone` (Ingrid Level 20 ranged mode!) and `InternMinion` (`CoffeeProjectile`) never added `"ally"` group or `_owner_player` to their projectiles — so **zero** InternMinion kills and **zero** ranged AllyDrone kills ever credited `ally_kills_lifetime`, `passive_delegation`, Ingrid unlock progress, `Delegationsmeister`, or Co-op attribution!
+     - `TackerKlammer` lacked `owner_player` propagation (both primary and split staples), `enemy is Node2D` check, and finite/zero-dir guards.
+     - `AllyDrone`, `AktenDaemonAlly`, and `InternMinion` lacked Co-op `CoopManager.should_simulate()` combat gates and `_dead` re-entrancy guards in `_die()` (risking double `minion_died` / double heal); `AktenDaemonAlly` didn't pass `self` as status source or scope `active_event_player` in `_die()`.
+  2. **`UpgradeManager` Infinite-Loop Risk, Cursed HP Suicide & Freed Source (`scripts/upgrades/upgrade_manager.gd`):**
+     - `generate_choices()` Phase 1 had no fallback when `total_weight <= 0.0` (e.g., extreme negative `luck` making `UNCOMMON`/`RARE` weights negative or `NaN`), risking an infinite `while` loop hang!
+     - `_apply_upgrade()` did not clamp `max_hp >= 1` / `current_hp >= 1` for negative `bonus_max_hp` (Cursed upgrades).
+     - `_forward_enemy_damage_context()` cast `context.get("source") as Node` without `is_instance_valid()`; `_apply_magnet_to_own_player()` & `_apply_special_effects()` lacked `is_instance_valid()`.
+  3. **`UpgradeSelectionController` Coroutine Race, Re-Entrancy, Slot Cap & Teardown (`scripts/ui/upgrade_selection_controller.gd`):**
+     - `_entrance_done()` lacked an offer epoch guard (stale `0.15s` timer from offer #1 could unlock input early on offer #2).
+     - `_on_choice_clicked()` and `_on_recycle_pressed()` emitted signals before disabling `_input_enabled`, allowing re-entrant double-picks.
+     - `_on_weapons_offered()` did not cap `_weapon_choices` to visible `_card_roots.size()` (`4`), `_unhandled_input()` lacked `OptionsMenu.visible` guard, `_set_focus()` tweened under Reduced Motion, and `_exit_tree()` didn't kill `_card_tweens` or restore CRT haze / SP tree pause if freed while visible.
+  4. **`WeaponManager` Co-op Input Bleed & Snapshot Safety (`scripts/weapons/weapon_manager.gd`):**
+     - `_input()` fired `primary_fire` even on remote Co-op players or when `locked`; `add_weapon(null)` crashed; `clear_weapons()` didn't synchronously `remove_child(w)`; `restore_weapon_ids()` disarmed the player completely if a non-empty snapshot contained only invalid IDs.
+  5. **`BugReporter` & `EventBus` Godot 4.8 Freed-Instance Handling (`scripts/core/bug_reporter.gd`, `scripts/core/event_bus.gd`):**
+     - `BugReporter._sanitize_arg()` and `_short_repr()` checked `if v == null:` (which is `true` for freed Objects in GDScript!) and `v is Object` before `is_instance_valid(v)` (causing `SCRIPT ERROR` and returning `null` instead of `"<freed>"`); `submit_report()` lacked headless `get_texture()` null guard.
+     - `EventBus.resolve_player_from_source()` checked `candidate is Node` before `is_instance_valid(candidate)` (Godot 4.8 freed-instance `SCRIPT ERROR`).
+- **Implementation:**
+  - `meat-machine-cycle/scripts/enemies/{ally_drone,akten_daemon_ally}.gd` & `scripts/weapons/{intern_minion,tacker_turret,tacker_klammer,projectile}.gd`: Fixed collision layers (`InternMinion` `0/1`, `TackerTurret`/`AllyDrone`/`AktenDaemonAlly` `0/0`), added `"ally"` + `_owner_player`/`owner_player` attribution & pool reset (`Projectile._reset_for_reuse()` + split propagation), added `CoopManager.should_simulate()` gates, `_dead` dedup, `active_event_player` scoping, Reduced Motion guards, and `distance_squared_to` packed targeting.
+  - `meat-machine-cycle/scripts/upgrades/upgrade_manager.gd` & `scripts/ui/upgrade_selection_controller.gd`: Fixed positive rarity weights + `pop_back()` loop guarantee, Cursed HP clamp, `_offer_epoch`, immediate `_input_enabled = false`, 4-slot weapon cap, `OptionsMenu.visible` guard, Reduced Motion focus snap, and `_exit_tree()` teardown.
+  - `meat-machine-cycle/scripts/weapons/weapon_manager.gd`, `scripts/core/bug_reporter.gd`, `scripts/core/event_bus.gd`: Hardened Co-op `_input`, null/freed checks (`typeof(v) == TYPE_NIL` -> `TYPE_OBJECT` -> `is_instance_valid(v)`), headless texture guard, and malformed snapshot disarm protection.
+  - Added 14 behavioral assertions in `_test_imp041_upgrades_weapons_bugreporter_and_allies()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **666 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `tests/upgrades/run_tests.tscn` (**4/0**), `tests/upgrades/test_selection_unlocks_and_merge.tscn` (**79/0**), `tests/passives/run_tests.tscn` (**10/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/coop/run_tests.tscn` (**50/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), `tests/design_review/run_tests.gd` (**1038/0**), `tests/projectile_vfx/run_tests.gd` (**73/0**), `tests/weapons_softcap/run_tests.gd` (**6/0**), full-repo `pytest` (**141/0**, 0.82s)
 - **Commit:** *(pending commit)*
+
 
 
 

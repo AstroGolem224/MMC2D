@@ -235,6 +235,8 @@ func _reset_for_reuse() -> void:
 	_hit = false
 	_traveled = 0.0
 	_owner_player = null
+	if is_in_group("ally"):
+		remove_from_group("ally")
 	_hit_rids.clear()
 	_wobble_time = 0.0
 	pierce_remaining = 0
@@ -820,6 +822,8 @@ func _do_spawn_split(scene: Node, sp: Node2D, spawn_pos: Vector2, dir: Vector2, 
 		(sp as Projectile)._owner_player = _owner_player
 	elif "_owner_player" in sp:
 		sp.set("_owner_player", _owner_player)
+	if is_in_group("ally") and not sp.is_in_group("ally"):
+		sp.add_to_group("ally")
 	if sp.has_method("launch"):
 		sp.launch(dir, eff_dmg, eff_spd, 0, 0, null, is_c)
 

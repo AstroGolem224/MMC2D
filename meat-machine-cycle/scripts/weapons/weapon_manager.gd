@@ -45,6 +45,8 @@ func _get_aim_callable() -> Callable:
 
 # add_weapon() mit neuem aim_callable – wichtig falls character erst später gesetzt
 func add_weapon(weapon: WeaponBase, ignore_limit: bool = false) -> bool:
+	if weapon == null or not is_instance_valid(weapon):
+		return false
 	if locked:
 		weapon.queue_free()
 		return false
@@ -55,7 +57,7 @@ func add_weapon(weapon: WeaponBase, ignore_limit: bool = false) -> bool:
 	weapon.setup(character, _get_aim_callable())
 	_hide_weapon_sprites(weapon)
 	_weapons.append(weapon)
-	if not _primary_weapon:
+	if not is_instance_valid(_primary_weapon):
 		_primary_weapon = weapon
 	if EventBus and weapon.weapon_data:
 		EventBus.weapon_acquired.emit(weapon.weapon_data)
@@ -71,14 +73,22 @@ func clear_weapons() -> void:
 	if locked:
 		return
 	for w: WeaponBase in _weapons:
-		w.queue_free()
+		if is_instance_valid(w):
+			if w.get_parent() == self:
+				remove_child(w)
+			w.queue_free()
 	_weapons.clear()
 	_primary_weapon = null
 
 
 func _input(event: InputEvent) -> void:
+	if locked:
+		return
+	if CoopManager and CoopManager.is_coop() and is_instance_valid(character):
+		if character.has_method("_is_my_coop_player") and not character._is_my_coop_player():
+			return
 	# Manuelles Feuern bleibt als Fallback (z.B. für nicht-auto Waffen)
-	if event.is_action_pressed(&"primary_fire") and _primary_weapon:
+	if event.is_action_pressed(&"primary_fire") and is_instance_valid(_primary_weapon):
 		if not _primary_weapon.auto_fire:
 			_primary_weapon.try_fire()
 
@@ -86,21 +96,23 @@ func _input(event: InputEvent) -> void:
 ## Alle Waffen auf Auto-Fire setzen (VS-Modus)
 func set_all_auto_fire(enabled: bool) -> void:
 	for w in _weapons:
-		w.auto_fire = enabled
+		if is_instance_valid(w):
+			w.auto_fire = enabled
 
 
 ## Alle Waffen auf Auto-Aim setzen
 func set_all_auto_aim(enabled: bool) -> void:
 	for w in _weapons:
-		w.auto_aim = enabled
+		if is_instance_valid(w):
+			w.auto_aim = enabled
 
 
 func get_primary_weapon() -> WeaponBase:
-	return _primary_weapon
+	return _primary_weapon if is_instance_valid(_primary_weapon) else null
 
 
 func fire_primary() -> void:
-	if _primary_weapon:
+	if is_instance_valid(_primary_weapon):
 		_primary_weapon.try_fire()
 
 
@@ -111,7 +123,7 @@ func fire_primary() -> void:
 func get_weapon_ids() -> Array[StringName]:
 	var ids: Array[StringName] = []
 	for w in _weapons:
-		if w == null:
+		if not is_instance_valid(w):
 			continue
 		if w.weapon_data:
 			ids.append(w.weapon_data.weapon_id)
@@ -130,8 +142,10 @@ func remove_weapon(index: int) -> void:
 	_weapons.remove_at(index)
 	if weapon == _primary_weapon:
 		_primary_weapon = _weapons[0] if not _weapons.is_empty() else null
-	remove_child(weapon)
-	weapon.queue_free()
+	if is_instance_valid(weapon):
+		if weapon.get_parent() == self:
+			remove_child(weapon)
+		weapon.queue_free()
 
 
 ## Carry-over and authoritative snapshots replace scene starters atomically.
@@ -161,6 +175,9 @@ func restore_weapon_ids(ids: Array) -> void:
 			instance.free()
 			continue
 		replacements.append(instance as WeaponBase)
+	# Never disarm the player if a non-empty snapshot contained only unknown/invalid IDs.
+	if not requested.is_empty() and replacements.is_empty():
+		return
 	while not _weapons.is_empty():
 		remove_weapon(_weapons.size() - 1)
 	for weapon in replacements:

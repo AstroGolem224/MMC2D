@@ -12,6 +12,7 @@ var _damage: float = 6.0
 var _lifetime: float = MAX_LIFETIME
 var _hit: bool = false
 var is_player_projectile: bool = true
+var owner_player: Node = null
 var armor_pierce: float = 0.0
 var split_count: int = 0
 var _split_scene: PackedScene = null
@@ -27,8 +28,8 @@ var _split_candidates: Array[Node2D] = []
 
 
 func launch(direction: Vector2, damage: float) -> void:
-	_direction = direction.normalized()
-	_damage = damage
+	_direction = direction.normalized() if direction.is_finite() and not direction.is_zero_approx() else Vector2.RIGHT
+	_damage = maxf(0.0, damage) if is_finite(damage) else 0.0
 	rotation = _direction.angle()
 
 
@@ -58,18 +59,19 @@ func _on_area_entered(area: Area2D) -> void:
 	if not area.has_method("receive_hit"):
 		return
 	var enemy := area.get_parent()
-	if not is_instance_valid(enemy):
+	if not is_instance_valid(enemy) or not (enemy is Node2D):
 		return
 	_hit = true
 	area.receive_hit(_damage, 0.0, _direction, self, false)
-	staple_hit.emit(enemy)
+	staple_hit.emit(enemy as Node2D)
 	if split_count > 0 and randf() < SPLIT_TRIGGER_CHANCE and _split_scene:
-		_spawn_splits(enemy)
+		_spawn_splits(enemy as Node2D)
 	queue_free()
 
 
 func _spawn_splits(excluded_enemy: Node2D) -> void:
-	var scene_root := get_tree().current_scene
+	var tree := get_tree()
+	var scene_root := tree.current_scene if tree else null
 	if not scene_root:
 		return
 
@@ -108,6 +110,7 @@ func _spawn_splits(excluded_enemy: Node2D) -> void:
 		var sp := _split_scene.instantiate() as TackerKlammer
 		sp.armor_pierce = armor_pierce
 		sp.split_count = 0  # kein Chain-Split
+		sp.owner_player = owner_player if is_instance_valid(owner_player) else null
 		sp.launch(global_position.direction_to(candidates[i].global_position), _damage)
 		scene_root.call_deferred("add_child", sp)
 		sp.set_deferred("global_position", global_position)

@@ -31,6 +31,7 @@ var _target: Node2D
 var _hitbox: Area2D
 var _sprite: Sprite2D
 var _retarget_timer: float = 0.0
+var _dead: bool = false
 const RETARGET_INTERVAL: float = 0.3
 ## Leash: Drohne entfernt sich nie weiter als LEASH_RADIUS vom Summoner
 const LEASH_RADIUS: float = 700.0
@@ -38,13 +39,16 @@ const LEASH_RADIUS: float = 700.0
 
 func setup(player: Node2D, dmg: float, level: int = 1) -> void:
 	_owner_player = player
-	_level = level
-	damage = dmg * (1.0 + level * DAMAGE_MULT_PER_LEVEL)
-	_move_speed = MOVE_SPEED_BASE + level * MOVE_SPEED_PER_LEVEL
-	_ranged_mode = level >= RANGED_LEVEL
+	_level = maxi(1, level)
+	var safe_dmg: float = maxf(0.0, dmg) if is_finite(dmg) else 9.0
+	damage = safe_dmg * (1.0 + _level * DAMAGE_MULT_PER_LEVEL)
+	_move_speed = MOVE_SPEED_BASE + _level * MOVE_SPEED_PER_LEVEL
+	_ranged_mode = _level >= RANGED_LEVEL
 
 
 func _ready() -> void:
+	collision_layer = 0
+	collision_mask = 0
 	add_to_group("ally")
 	add_to_group("ally_drone")
 	_build_visuals()
@@ -83,6 +87,8 @@ func _build_hitbox() -> void:
 
 
 func _process(delta: float) -> void:
+	if _dead:
+		return
 	_lifetime -= delta
 	if _lifetime <= 0.0:
 		_die()
@@ -100,6 +106,8 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	if _dead:
+		return
 	if _target and is_instance_valid(_target):
 		var dist := global_position.distance_to(_target.global_position)
 		if _ranged_mode and dist < RANGED_KEEP_DIST:
@@ -131,25 +139,30 @@ func _clamp_to_leash() -> void:
 
 
 func _update_target() -> void:
-	var enemies := EnemyQueryCache.get_enemies()
+	var enemies := EnemyQueryCache.get_enemy_nodes_2d()
+	var positions := EnemyQueryCache.get_enemy_positions()
 	var closest: Node2D = null
-	var closest_dist := INF
-	for e: Node in enemies:
-		if not is_instance_valid(e) or not e is Node2D:
+	var closest_dist_sq := INF
+	var my_pos := global_position
+	for i in range(mini(enemies.size(), positions.size())):
+		var e: Node2D = enemies[i]
+		if not is_instance_valid(e):
 			continue
-		var d := global_position.distance_to((e as Node2D).global_position)
-		if d < closest_dist:
-			closest_dist = d
-			closest = e as Node2D
+		var d_sq := my_pos.distance_squared_to(positions[i])
+		if d_sq < closest_dist_sq:
+			closest_dist_sq = d_sq
+			closest = e
 	_target = closest
 
 
 func _check_contact() -> void:
+	if not CoopManager.should_simulate() or not is_instance_valid(_hitbox):
+		return
 	for area in _hitbox.get_overlapping_areas():
 		if not (area is Hurtbox):
 			continue
 		var enemy := area.get_parent()
-		if not is_instance_valid(enemy):
+		if not is_instance_valid(enemy) or not (enemy is Node2D):
 			continue
 		var dir := ((enemy as Node2D).global_position - global_position).normalized()
 		(area as Hurtbox).receive_hit(damage, 80.0, dir, self)
@@ -158,16 +171,21 @@ func _check_contact() -> void:
 
 
 func _try_shoot() -> void:
+	if not CoopManager.should_simulate():
+		return
 	if not _target or not is_instance_valid(_target):
 		return
-	if global_position.distance_to(_target.global_position) > SHOOT_RANGE:
+	if global_position.distance_squared_to(_target.global_position) > SHOOT_RANGE * SHOOT_RANGE:
 		return
-	var scene_root := get_tree().current_scene
-	if not scene_root:
+	var tree := get_tree()
+	if not tree or not tree.current_scene:
 		return
 	var proj: Node2D = Projectile.acquire(_PROJ_SCENE)
-	scene_root.add_child(proj)
+	tree.current_scene.add_child(proj)
 	proj.global_position = global_position
+	if proj is Projectile:
+		(proj as Projectile)._owner_player = _owner_player if is_instance_valid(_owner_player) else null
+	proj.add_to_group("ally")
 	var dir := global_position.direction_to(_target.global_position)
 	if proj.has_method("launch"):
 		proj.launch(dir, damage * 0.8, SHOOT_SPEED)
@@ -178,14 +196,17 @@ func _try_shoot() -> void:
 
 
 func _die() -> void:
-	if _owner_player and is_instance_valid(_owner_player):
+	if _dead:
+		return
+	_dead = true
+	if CoopManager.should_simulate() and _owner_player and is_instance_valid(_owner_player):
 		if _owner_player.has_method("heal"):
 			_owner_player.heal(1.0)
 		else:
 			var hc := _owner_player.get_node_or_null("HealthComponent") as HealthComponent
 			if hc:
 				hc.heal(1.0)
-	if EventBus:
+	if EventBus and CoopManager.should_simulate():
 		var prev_ep := EventBus.active_event_player
 		EventBus.active_event_player = _owner_player if is_instance_valid(_owner_player) else null
 		EventBus.minion_died.emit(global_position, &"ally_drone")

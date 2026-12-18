@@ -34,6 +34,7 @@ const BASE_SCALE: float = 0.546
 ## Leash: Daemon entfernt sich nie weiter als LEASH_RADIUS vom Summoner
 const LEASH_RADIUS: float = 700.0
 var _frame_timer: float = 0.0
+var _dead: bool = false
 ## MEM-03: Eine einmal vorkonfigurierte Slow-Instanz (duration = SLOW_DURATION) statt
 ## pro Gegner/Tick zu duplizieren. StatusEffectComponent haelt die Resource read-only
 ## (kein Write auf data.*, per-Gegner-State liegt im Wrapper-Dict) → Sharing ist sicher.
@@ -42,11 +43,14 @@ var _slowed_template: StatusEffectData
 
 func setup(player: Node2D, dmg: float, level: int = 1) -> void:
 	_owner_player = player
-	_level = level
-	damage = dmg * (1.0 + level * DAMAGE_MULT_PER_LEVEL)
+	_level = maxi(1, level)
+	var safe_dmg: float = maxf(0.0, dmg) if is_finite(dmg) else 10.0
+	damage = safe_dmg * (1.0 + _level * DAMAGE_MULT_PER_LEVEL)
 
 
 func _ready() -> void:
+	collision_layer = 0
+	collision_mask = 0
 	add_to_group("ally")
 	add_to_group("akten_daemon")
 	_slowed_template = _SLOWED_DATA.duplicate() as StatusEffectData
@@ -118,6 +122,8 @@ func _get_tick_interval() -> float:
 
 
 func _process(delta: float) -> void:
+	if _dead:
+		return
 	_lifetime -= delta
 	if _lifetime <= 0.0:
 		_die()
@@ -143,6 +149,8 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	if _dead:
+		return
 	if _target and is_instance_valid(_target):
 		velocity = global_position.direction_to(_target.global_position) * MOVE_SPEED
 	else:
@@ -172,6 +180,9 @@ func _clamp_to_leash() -> void:
 ## - kein Boss   → jeder Daemon picked möglichst einen anderen Gegner (Diversifikation)
 ## Roamer-Wahl: Daemon mit kleinster instance_id im "akten_daemon"-Group (stabil pro Frame)
 func _update_target() -> void:
+	var tree := get_tree()
+	if not tree:
+		return
 	var enemies := EnemyQueryCache.get_enemies()
 	if enemies.is_empty():
 		_target = null
@@ -186,7 +197,7 @@ func _update_target() -> void:
 
 	# Gruppe EINMAL holen und sowohl an _is_designated_roamer() als auch fuer den
 	# Taken-Walk wiederverwenden (CPU-05/MEM-06: vorher 2x get_nodes_in_group pro Retarget).
-	var daemons := get_tree().get_nodes_in_group("akten_daemon")
+	var daemons := tree.get_nodes_in_group("akten_daemon")
 	var i_am_roamer := _is_designated_roamer(daemons)
 
 	if not bosses.is_empty() and not i_am_roamer:
@@ -211,7 +222,7 @@ func _update_target() -> void:
 		if not is_instance_valid(e) or not (e is Node2D):
 			continue
 		var n2d := e as Node2D
-		var dist := global_position.distance_to(n2d.global_position)
+		var dist := global_position.distance_squared_to(n2d.global_position)
 		if dist < best_any_dist:
 			best_any_dist = dist
 			best_any = n2d
@@ -241,7 +252,7 @@ func _closest_of(nodes: Array[Node2D]) -> Node2D:
 	for n in nodes:
 		if not is_instance_valid(n):
 			continue
-		var d := global_position.distance_to(n.global_position)
+		var d := global_position.distance_squared_to(n.global_position)
 		if d < best_d:
 			best_d = d
 			best = n
@@ -250,7 +261,7 @@ func _closest_of(nodes: Array[Node2D]) -> Node2D:
 
 ## Schaden an ALLEN Gegnern in der Aura (kein break — Flächenschaden).
 func _aura_damage_tick() -> void:
-	if not is_instance_valid(_aura_area):
+	if not CoopManager.should_simulate() or not is_instance_valid(_aura_area):
 		return
 	var dmg := _get_effective_damage()
 	for area in _aura_area.get_overlapping_areas():
@@ -261,10 +272,16 @@ func _aura_damage_tick() -> void:
 			continue
 		(area as Hurtbox).receive_hit(dmg, 0.0, Vector2.ZERO, self)
 		if enemy.has_method("apply_status"):
-			enemy.apply_status(_slowed_template)
+			enemy.apply_status(_slowed_template, self)
 
 
 func _die() -> void:
-	if EventBus:
+	if _dead:
+		return
+	_dead = true
+	if EventBus and CoopManager.should_simulate():
+		var prev_ep := EventBus.active_event_player
+		EventBus.active_event_player = _owner_player if is_instance_valid(_owner_player) else null
 		EventBus.minion_died.emit(global_position, &"akten_daemon")
+		EventBus.active_event_player = prev_ep
 	queue_free()

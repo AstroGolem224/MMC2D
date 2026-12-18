@@ -32,13 +32,14 @@ var _landed: bool = false
 var _target: Node2D
 var _pivot: Node2D
 var _retarget_timer: float = 0.0
+var _dead: bool = false
 const RETARGET_INTERVAL: float = 0.35
 
 
 func setup(damage: float, armor_pierce: float = 0.0, split_count: int = 0, p_owner: Node2D = null) -> void:
-	_damage = damage
-	_armor_pierce = armor_pierce
-	_split_count = split_count
+	_damage = maxf(0.0, damage) if is_finite(damage) else 6.0
+	_armor_pierce = clampf(armor_pierce, 0.0, 1.0) if is_finite(armor_pierce) else 0.0
+	_split_count = maxi(0, split_count)
 	owner_player = p_owner
 
 
@@ -59,6 +60,9 @@ func _build_visuals() -> void:
 
 
 func _build_collision() -> void:
+	# Layer/Mask 0 so stationary turret never blocks Player/Enemies/LOS as a solid World pillar.
+	collision_layer = 0
+	collision_mask = 0
 	var col := CollisionShape2D.new()
 	var shape := CircleShape2D.new()
 	shape.radius = 18.0
@@ -74,13 +78,15 @@ func _start_drop() -> void:
 
 
 func _on_landed() -> void:
+	if _dead or not is_inside_tree():
+		return
 	_landed = true
 	_deal_aoe(LAND_RADIUS, LAND_DAMAGE)
 	SFX.play_varied("shoot_heftklammer", -1.0, 0.04)
 
 
 func _process(delta: float) -> void:
-	if not _landed:
+	if _dead or not _landed:
 		return
 	_lifetime -= delta
 	if _lifetime <= 0.0:
@@ -117,10 +123,14 @@ func _clamp_to_leash() -> void:
 func _update_target() -> void:
 	var closest: Node2D = null
 	var closest_dist_sq := RANGE * RANGE
-	for e: Node2D in EnemyQueryCache.get_enemy_nodes_2d():
+	var enemies := EnemyQueryCache.get_enemy_nodes_2d()
+	var positions := EnemyQueryCache.get_enemy_positions()
+	var my_pos := global_position
+	for i in range(mini(enemies.size(), positions.size())):
+		var e: Node2D = enemies[i]
 		if not is_instance_valid(e):
 			continue
-		var d_sq := global_position.distance_squared_to(e.global_position)
+		var d_sq := my_pos.distance_squared_to(positions[i])
 		if d_sq < closest_dist_sq:
 			closest_dist_sq = d_sq
 			closest = e
@@ -132,23 +142,25 @@ func _fire() -> void:
 		return
 	if not _target or not is_instance_valid(_target):
 		return
-	var scene_root := get_tree().current_scene
-	if not scene_root:
+	var tree := get_tree()
+	if not tree or not tree.current_scene:
 		return
 	var dir := global_position.direction_to(_target.global_position)
 
 	var proj := _KLAMMER_SCENE.instantiate() as TackerKlammer
-	scene_root.add_child(proj)
+	tree.current_scene.add_child(proj)
 	proj.global_position = global_position
 	proj.armor_pierce = _armor_pierce
 	proj.split_count = _split_count
 	proj._split_scene = _KLAMMER_SCENE
+	proj.owner_player = owner_player if is_instance_valid(owner_player) else null
 	proj.launch(dir, _damage)
 	proj.staple_hit.connect(_on_staple_hit, CONNECT_ONE_SHOT)
 
-	var tw := create_tween()
-	tw.tween_property(_pivot, "scale", Vector2(0.8, 1.3), 0.05)
-	tw.tween_property(_pivot, "scale", Vector2(1.0, 1.0), 0.07).set_trans(Tween.TRANS_ELASTIC)
+	if is_instance_valid(_pivot) and not (SettingsManager and SettingsManager.get_reduced_motion()):
+		var tw := create_tween()
+		tw.tween_property(_pivot, "scale", Vector2(0.8, 1.3), 0.05)
+		tw.tween_property(_pivot, "scale", Vector2(1.0, 1.0), 0.07).set_trans(Tween.TRANS_ELASTIC)
 
 	SFX.play_varied("shoot_heftklammer", -4.0, 0.15)
 
@@ -166,25 +178,27 @@ func _trigger_stapled(enemy: Node2D) -> void:
 		enemy.stun(0.5)
 	if enemy.has_method("apply_status"):
 		enemy.apply_status(_BLEED_DATA, self)
-	DamageNumber.spawn_custom(
-		get_tree().current_scene,
-		enemy.global_position,
-		"STAPLED!",
-		Color.YELLOW,
-		1.5,
-		false
-	)
+	var tree := get_tree()
+	if tree and tree.current_scene:
+		DamageNumber.spawn_custom(
+			tree.current_scene,
+			enemy.global_position,
+			"STAPLED!",
+			Color.YELLOW,
+			1.5,
+			false
+		)
 	if ScreenShakeSystem:
 		ScreenShakeSystem.hit_freeze(50)
 
 
 func _deal_aoe(radius: float, damage: float) -> void:
-	if not CoopManager.should_simulate():
+	if not CoopManager.should_simulate() or not is_finite(damage) or damage <= 0.0:
 		return
 	for enemy: Node2D in EnemyQueryCache.get_enemy_nodes_2d().duplicate():
 		if not is_instance_valid(enemy):
 			continue
-		if global_position.distance_to(enemy.global_position) > radius:
+		if global_position.distance_squared_to(enemy.global_position) > radius * radius:
 			continue
 		var hurtbox: Node = enemy.get_node_or_null("Hurtbox")
 		if hurtbox and hurtbox.has_method("receive_hit"):
@@ -193,10 +207,16 @@ func _deal_aoe(radius: float, damage: float) -> void:
 
 
 func _die() -> void:
+	if _dead:
+		return
+	_dead = true
 	_deal_aoe(DEATH_RADIUS, DEATH_DAMAGE)
 	_spawn_death_particles()
 	if EventBus and CoopManager.should_simulate():
+		var prev_ep := EventBus.active_event_player
+		EventBus.active_event_player = owner_player if is_instance_valid(owner_player) else null
 		EventBus.minion_died.emit(global_position, &"tacker_turret")
+		EventBus.active_event_player = prev_ep
 	queue_free()
 
 

@@ -40,12 +40,13 @@ var _walk_timer: float = 0.0
 var _wander_target: Vector2 = Vector2.ZERO
 var _wander_has_target: bool = false
 var _wander_timer: float = 0.0
+var _dead: bool = false
 
 
 func setup(player: Node2D, dmg: float, level: int = 1) -> void:
 	_owner_player = player
-	_level = level
-	damage = dmg
+	_level = maxi(1, level)
+	damage = maxf(0.0, dmg) if is_finite(dmg) else 6.0
 
 
 func _ready() -> void:
@@ -72,6 +73,10 @@ func _build_visuals() -> void:
 
 
 func _build_collision() -> void:
+	# Layer 0 so InternMinion never acts as a solid World wall blocking Player/Enemies/LOS;
+	# Mask 1 so move_and_slide still respects World walls.
+	collision_layer = 0
+	collision_mask = 1
 	var col := CollisionShape2D.new()
 	var shape := CircleShape2D.new()
 	shape.radius = 12.0
@@ -80,6 +85,8 @@ func _build_collision() -> void:
 
 
 func _process(delta: float) -> void:
+	if _dead:
+		return
 	_lifetime -= delta
 	if _lifetime <= 0.0:
 		_die()
@@ -95,6 +102,8 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _dead:
+		return
 	if _target and is_instance_valid(_target):
 		var dist := global_position.distance_to(_target.global_position)
 		if dist < KEEP_DIST:
@@ -183,38 +192,52 @@ func _get_shoot_interval() -> float:
 
 func _update_target() -> void:
 	var closest: Node2D = null
-	var closest_dist := INF
-	for e: Node2D in EnemyQueryCache.get_enemy_nodes_2d():
+	var closest_dist_sq := SHOOT_RANGE * SHOOT_RANGE
+	var enemies := EnemyQueryCache.get_enemy_nodes_2d()
+	var positions := EnemyQueryCache.get_enemy_positions()
+	var my_pos := global_position
+	for i in range(mini(enemies.size(), positions.size())):
+		var e: Node2D = enemies[i]
 		if not is_instance_valid(e):
 			continue
-		var d := global_position.distance_to(e.global_position)
-		if d < SHOOT_RANGE and d < closest_dist:
-			closest_dist = d
+		var d_sq := my_pos.distance_squared_to(positions[i])
+		if d_sq < closest_dist_sq:
+			closest_dist_sq = d_sq
 			closest = e
 	_target = closest
 
 
 func _try_throw_coffee() -> void:
+	if not CoopManager.should_simulate():
+		return
 	if not _target or not is_instance_valid(_target):
 		return
-	if global_position.distance_to(_target.global_position) > SHOOT_RANGE:
+	if global_position.distance_squared_to(_target.global_position) > SHOOT_RANGE * SHOOT_RANGE:
 		return
-	var scene_root := get_tree().current_scene
-	if not scene_root:
+	var tree := get_tree()
+	if not tree or not tree.current_scene:
 		return
 	var proj := _COFFEE_PROJ.instantiate() as CoffeeProjectile
-	scene_root.add_child(proj)
+	tree.current_scene.add_child(proj)
 	proj.global_position = global_position
+	proj._owner_player = _owner_player if is_instance_valid(_owner_player) else null
+	proj.add_to_group("ally")
 	proj.launch(global_position.direction_to(_target.global_position), damage, 320.0)
-	if _sprite:
+	if is_instance_valid(_sprite) and not (SettingsManager and SettingsManager.get_reduced_motion()):
 		_sprite.scale = Vector2(BASE_SCALE * 0.8, BASE_SCALE * 1.2)
 		var tw := _sprite.create_tween()
 		tw.tween_property(_sprite, "scale", Vector2(BASE_SCALE, BASE_SCALE), 0.2).set_trans(Tween.TRANS_ELASTIC)
 
 
 func _die() -> void:
+	if _dead:
+		return
+	_dead = true
 	if ScreenShakeSystem:
 		ScreenShakeSystem.shake(0.08)
-	if EventBus:
+	if EventBus and CoopManager.should_simulate():
+		var prev_ep := EventBus.active_event_player
+		EventBus.active_event_player = _owner_player if is_instance_valid(_owner_player) else null
 		EventBus.minion_died.emit(global_position, &"intern_minion")
+		EventBus.active_event_player = prev_ep
 	queue_free()

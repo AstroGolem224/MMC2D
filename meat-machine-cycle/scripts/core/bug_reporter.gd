@@ -116,9 +116,9 @@ func _rec_n(sig_id: int) -> void:
 ## Konvertiert flüchtige Node-Referenzen direkt beim Aufzeichnen in leichtgewichtige
 ## Namen — verhindert "<Freed Object>" im Trace und vermeidet gehaltene Node-Referenzen.
 func _sanitize_arg(v: Variant) -> Variant:
-	if v == null:
+	if typeof(v) == TYPE_NIL:
 		return null
-	if v is Object:
+	if typeof(v) == TYPE_OBJECT:
 		if not is_instance_valid(v):
 			return "<freed>"
 		if v is Node:
@@ -260,7 +260,7 @@ func _collect_snapshot() -> Dictionary:
 	snap["death_source"] = dsrc
 
 	var p: Node2D = PlayerQueryCache.get_player()
-	if p:
+	if is_instance_valid(p):
 		var hc = p.get_node_or_null("HealthComponent")
 		if hc and "current_hp" in hc and "max_hp" in hc:
 			snap["hp"] = "%.0f/%.0f" % [hc.current_hp, hc.max_hp]
@@ -301,7 +301,7 @@ func _collect_weapons(player: Node) -> Array[String]:
 	if wm == null or not "_weapons" in wm:
 		return out
 	for w in wm._weapons:
-		if w == null:
+		if not is_instance_valid(w):
 			continue
 		var id: String = ""
 		if "weapon_id" in w:
@@ -315,7 +315,7 @@ func _collect_weapons(player: Node) -> Array[String]:
 
 func _collect_passives(player: Node) -> Array[String]:
 	var out: Array[String] = []
-	if not "_passive" in player or player._passive == null:
+	if not "_passive" in player or not is_instance_valid(player._passive):
 		return out
 	var pas = player._passive
 	if "passive_id" in pas:
@@ -366,15 +366,16 @@ func _fmt_args(args: Variant) -> String:
 
 
 func _short_repr(v: Variant) -> String:
-	if v == null:
+	if typeof(v) == TYPE_NIL:
 		return "null"
-	if v is Object and not is_instance_valid(v):
-		return "<freed>"
-	if v is Node:
-		return (v as Node).name
-	if v is Resource:
-		var r := v as Resource
-		return r.resource_path.get_file() if r.resource_path != "" else "Resource"
+	if typeof(v) == TYPE_OBJECT:
+		if not is_instance_valid(v):
+			return "<freed>"
+		if v is Node:
+			return (v as Node).name
+		if v is Resource:
+			var r := v as Resource
+			return r.resource_path.get_file() if r.resource_path != "" else "Resource"
 	if v is Vector2:
 		var vec := v as Vector2
 		return "(%.0f,%.0f)" % [vec.x, vec.y]
@@ -410,7 +411,9 @@ func submit_report(description: String, severity: String, attach_screenshot: boo
 		else:
 			screenshot_filename = _take_screenshot_now(bug_id)
 			if screenshot_filename != "":
-				var img := get_viewport().get_texture().get_image()
+				var vp := get_viewport()
+				var tex := vp.get_texture() if vp != null else null
+				var img := tex.get_image() if tex != null else null
 				if img != null:
 					screenshot_bytes = img.save_png_to_buffer()
 
