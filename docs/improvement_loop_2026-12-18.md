@@ -151,6 +151,30 @@
   - `tests/wrap_map/test_wrap_maps.tscn`: **184 passed, 0 failed**
   - `tests/vfx/test_entity_proportions.tscn`: **89 passed, 0 failed**
   - `tests/server_boss` (**30/0**), `cloud_bosses` (**45/0**), `boss_spec_fixes` (**53/0**)
+- **Commit:** `d9e8091`
+
+### Loop 6 — `IMP-006` Critical Combat & Upgrade Fixes: `YoloProtocolEffect`, `UniqueViralCode`, Stealth/Silence AI, Melee Single-Mult, Cloud P1 Laser & Mirror-Clone / Schrottgolem (`2026-12-18 14:22 CET`)
+- **Category:** Gameplay / Combat / Balance / Visuals / Stability (Critical)
+- **Discovery:**
+  1. **`YoloProtocolEffect` (`yolo_protocol_effect.gd:29`):** Called `enemy.take_damage(...)` which does not exist on `EnemyBase` — the +200% (3× total) first-hit bonus NEVER activated while the 1/3 healing penalty remained active!
+  2. **`UniqueViralCode` (`unique_viral_code.gd:59`):** Only copied group tags via `closest.add_to_group(group)` without calling `apply_status()` — spread zero actual DoT, slow, freeze, damage amp, or visual tint.
+  3. **Stealth & Silence ignored by standard `StateMachine` AI (`enemy_idle.gd`, `enemy_chase.gd`, `enemy_attack_melee.gd`, `enemy_attack_ranged.gd`):** Standard enemies never checked `target.stats.is_stealthed` (breaking Carmen's `PassiveClassifiedIntel` and Kosta's `PassivePraktikantenGlueck`) or `_enemy.can_attack` (breaking `SILENCED` from `RedactedFileWeapon` & Maxim's passive).
+  4. **Double `outgoing_damage_multiplier` in `EnemyAttackMelee._pulse_hitbox()` (`enemy_attack_melee.gd:53`):** Multiplied `_hitbox.damage` (which already contains `outgoing_damage_multiplier` from `_sync_contact_hitbox()`) by `outgoing_damage_multiplier` a second time, squaring difficulty & biome scaling!
+  5. **`ServerCloudBossP1` firewall laser typo (`server_cloud_boss_p1.gd:204`):** Scaled laser damage with `incoming_damage_multiplier` instead of `outgoing_damage_multiplier` — debuffing the boss with `MARKED`/`WEAKENED` increased its damage against the player.
+  6. **`GyMirrorClone` HP reset (`gy_mirror_clone.gd:43-50`):** Set clone `max_hp = 50.0` before `add_child()`, which `EnemyBase._ready()` immediately overwrote back to full `enemy_data.max_health * hp_mult`; also skipped `super._physics_process` / knockback and spawned clones without wrap-map walkability checks.
+  7. **`PlSchrottgolem` invisible slam & token bugs (`pl_schrottgolem_boss.gd:155,314-320`):** `_spawn_slam_vfx()` created an empty `Node2D.new()` drawing nothing; `_ScrapToken` only checked Host P1 (`PlayerQueryCache.get_player()`), queried `get_first_node_in_group("boss")` instead of a direct golem ref, redrew at 60+ Hz, spawned tokens without walkability checks, and leaked tokens/signal connections on early exit.
+- **Implementation:**
+  - `yolo_protocol_effect.gd`: Routed +200% bonus first-hit damage through `enemy.hurtbox.receive_hit()` with `_applying_bonus` re-entrancy guard.
+  - `unique_viral_code.gd`: Extracted real active `StatusEffectData` resources from dying enemy's `_status_component._active` and applied them via `closest.apply_status()`.
+  - `enemy_base.gd`, `enemy_idle.gd`, `enemy_chase.gd`, `enemy_attack_melee.gd`, `enemy_attack_ranged.gd`: Added `EnemyBase.is_target_stealthed()`, enforced stealth & `can_attack` across all 4 states, and fixed `EnemyAttackMelee._pulse_hitbox()` to scale from base `enemy_data.damage_on_contact * outgoing_damage_multiplier` (no squaring).
+  - `server_cloud_boss_p1.gd`: Changed laser damage to `22.0 * outgoing_damage_multiplier`.
+  - `gy_mirror_clone.gd`: Applied clone `50.0 * hp_mult` HP after `super._ready()`, added `super._physics_process(delta)` + knockback + stealth check + `find_safe_near_position()` clone spawns.
+  - `pl_schrottgolem_boss.gd`: Added visible expanding `_SlamRingVFX`, direct golem ref + all-player Co-op check + 20 Hz redraw + walkable wrap spawns on `_ScrapToken`, and clean `_exit_tree()`.
+  - Added 9 behavioral assertions to `tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `tests/improvement_loop/test_imp_regressions.tscn`: **78 passed, 0 failed** (0 SCRIPT ERRORs)
+  - `tests/upgrades/run_tests.tscn` (**4/0**), `tests/passives/run_tests.tscn` (**10/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/cloud_bosses` (**45/0**), `tests/wayfinding` (**87/0**)
+
 
 
 

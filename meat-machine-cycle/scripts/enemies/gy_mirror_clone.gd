@@ -13,19 +13,28 @@ static var _clone_scene: PackedScene
 var _is_clone: bool = false
 
 func _ready() -> void:
+	if has_meta("is_clone"):
+		_is_clone = bool(get_meta("is_clone"))
 	super._ready()
+	if _is_clone and health_component:
+		var hp_mult: float = CoopManager.run_state_value("enemy_hp_multiplier", 1.0) if CoopManager.is_coop() \
+				else (RunManager.enemy_hp_multiplier if RunManager else 1.0)
+		health_component.set_max_hp(50.0 * hp_mult, true)
 	if sprite:
 		sprite.modulate = Color(0.7, 0.85, 1.0, 1.0)
-	if has_meta("is_clone"):
-		_is_clone = get_meta("is_clone")
 	if has_meta("spawn_pos"):
 		global_position = get_meta("spawn_pos")
 
-func _physics_process(_delta: float) -> void:
-	var player := _get_target()
-	if not player:
+func _physics_process(delta: float) -> void:
+	super._physics_process(delta)
+	if CoopManager.is_coop() and not is_multiplayer_authority():
 		return
-	velocity = get_navigation_direction_to_player() * (enemy_data.move_speed if enemy_data else 94.5) * move_speed_multiplier
+	var player := _get_target()
+	if not player or is_target_stealthed():
+		velocity = knockback_velocity
+		move_and_slide()
+		return
+	velocity = get_navigation_direction_to_player() * (enemy_data.move_speed if enemy_data else 94.5) * move_speed_multiplier + knockback_velocity
 	move_and_slide()
 
 func _on_died() -> void:
@@ -39,13 +48,14 @@ func _on_died() -> void:
 			for i in range(2):
 				var c: Node = _clone_scene.instantiate()
 				c.set_meta("is_clone", true)
-				c.set_meta("spawn_pos", global_position + Vector2(randf_range(-60.0, 60.0), randf_range(-60.0, 60.0)))
-				var hc := c.get_node_or_null("HealthComponent") as HealthComponent
-				if hc:
-					hc.max_hp = 50.0
-					hc.current_hp = 50.0
+				var cpos: Vector2
+				if WrapMapData.active_map_data != null:
+					cpos = WrapMapData.active_map_data.find_safe_near_position(global_position, 28.0, 72.0, 22.0)
+				else:
+					cpos = global_position + Vector2(randf_range(-60.0, 60.0), randf_range(-60.0, 60.0))
+				c.set_meta("spawn_pos", cpos)
 				# _on_died() läuft im Physics-Flush (Treffer-Query) → add_child würde
 				# "Can't change state while flushing queries" werfen. Deferred einhängen,
-				# Position setzt der Klon selbst in _ready aus dem spawn_pos-Meta.
+				# Position + 50-HP-Override setzt der Klon selbst in _ready() nach super._ready().
 				parent.call_deferred("add_child", c)
 	super._on_died()

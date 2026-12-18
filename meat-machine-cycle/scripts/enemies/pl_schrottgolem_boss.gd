@@ -151,15 +151,27 @@ func _ground_slam() -> void:
 	_spawn_slam_vfx()
 
 
+func _exit_tree() -> void:
+	for token in _active_tokens:
+		if is_instance_valid(token):
+			token.queue_free()
+	_active_tokens.clear()
+	if health_component and health_component.health_changed.is_connected(_on_health_changed_phase):
+		health_component.health_changed.disconnect(_on_health_changed_phase)
+	super._exit_tree()
+
+
 func _spawn_slam_vfx() -> void:
-	var ring := Node2D.new()
+	var ring := _SlamRingVFX.new(SLAM_RADIUS)
 	if not EnemyBase.spawn_into_scene(get_tree(), ring):
 		return
 	ring.global_position = global_position
-	ring.queue_redraw()
+	ring.scale = Vector2(0.25, 0.25)
 	var tw := ring.create_tween()
-	tw.tween_property(ring, "modulate:a", 0.0, 0.6)
-	tw.tween_callback(ring.queue_free)
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector2.ONE, 0.25).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(ring, "modulate:a", 0.0, 0.55)
+	tw.chain().tween_callback(ring.queue_free)
 
 
 ## ─── Scrap-Magnet Mechanic ───
@@ -178,25 +190,27 @@ func _activate_scrap_magnet() -> void:
 	## Spawn tokens around the boss — player must step on them
 	for i in MAGNET_TOKEN_COUNT:
 		var angle := (float(i) / float(MAGNET_TOKEN_COUNT)) * TAU
-		var token := _ScrapToken.new()
+		var tpos := global_position + Vector2(cos(angle), sin(angle)) * MAGNET_TOKEN_RADIUS
+		if WrapMapData.active_map_data != null and not WrapMapData.active_map_data.is_point_walkable(tpos, 24.0):
+			tpos = WrapMapData.active_map_data.find_safe_near_position(global_position, MAGNET_TOKEN_RADIUS * 0.6, MAGNET_TOKEN_RADIUS * 1.3, 24.0)
+		var token := _ScrapToken.new(self)
 		if not EnemyBase.spawn_into_scene(get_tree(), token):
 			return
-		token.global_position = global_position + Vector2(cos(angle), sin(angle)) * MAGNET_TOKEN_RADIUS
+		token.global_position = tpos
 		_active_tokens.append(token)
 
 
 func _deactivate_scrap_magnet() -> void:
-	if not is_inside_tree():
-		return
-	_magnet_active = false
-	special_damage_multiplier = 1.0
-	## Count remaining tokens — each missed token heals the boss
 	var missed := 0
 	for token in _active_tokens:
 		if is_instance_valid(token):
 			token.queue_free()
 			missed += 1
 	_active_tokens.clear()
+	if not is_inside_tree():
+		return
+	_magnet_active = false
+	special_damage_multiplier = 1.0
 	if missed > 0 and health_component:
 		health_component.heal(health_component.max_hp * MAGNET_HEAL_PER_MISSED * float(missed))
 
@@ -300,29 +314,53 @@ func _flip_sprite(dir: Vector2) -> void:
 
 ## ─── Inline Nodes ───
 
-## Collectible scrap token — glows gold, disappears when player steps on it.
+## Collectible scrap token — glows gold, disappears when any player steps on it.
 class _ScrapToken extends Node2D:
 	const COLLECT_RADIUS: float = 28.0
+	const COLLECT_RADIUS_SQ: float = COLLECT_RADIUS * COLLECT_RADIUS
+	var _golem: PlSchrottgolem = null
 	var _pulse: float = 0.0
+	var _redraw_accum: float = 0.0
+
+	func _init(owner_golem: PlSchrottgolem = null) -> void:
+		_golem = owner_golem
 
 	func _ready() -> void:
 		set_process(true)
 
 	func _process(delta: float) -> void:
 		_pulse += delta * 3.0
-		queue_redraw()
-		var p := PlayerQueryCache.get_player()
-		if p and global_position.distance_to(p.global_position) <= COLLECT_RADIUS:
-			## Find the golem and notify collection
-			var golem := get_tree().get_first_node_in_group("boss") as PlSchrottgolem
-			if golem and is_instance_valid(golem):
-				golem._on_token_collected(self)
-			queue_free()
+		_redraw_accum += delta
+		if _redraw_accum >= 0.05:
+			_redraw_accum = 0.0
+			queue_redraw()
+		var players := get_tree().get_nodes_in_group("player")
+		for p in players:
+			if is_instance_valid(p) and p is Node2D and global_position.distance_squared_to((p as Node2D).global_position) <= COLLECT_RADIUS_SQ:
+				var golem := _golem
+				if not is_instance_valid(golem):
+					golem = get_tree().get_first_node_in_group("boss") as PlSchrottgolem
+				if golem and is_instance_valid(golem):
+					golem._on_token_collected(self)
+				queue_free()
+				return
 
 	func _draw() -> void:
 		var alpha := 0.6 + sin(_pulse) * 0.3
 		draw_circle(Vector2.ZERO, COLLECT_RADIUS * 0.6, Color(1.0, 0.85, 0.1, alpha))
 		draw_arc(Vector2.ZERO, COLLECT_RADIUS, 0.0, TAU, 16, Color(1.0, 0.7, 0.0, 0.9), 2.5)
+
+
+## Expanding shockwave ring for PlSchrottgolem ground slam.
+class _SlamRingVFX extends Node2D:
+	var _radius: float
+	func _init(r: float) -> void:
+		_radius = r
+		z_as_relative = false
+		z_index = -4092
+	func _draw() -> void:
+		draw_circle(Vector2.ZERO, _radius, Color(1.0, 0.35, 0.12, 0.25))
+		draw_arc(Vector2.ZERO, _radius, 0.0, TAU, 40, Color(1.0, 0.55, 0.15, 0.92), 4.0)
 
 
 ## Debris shard — dark metal visual with orange glow.

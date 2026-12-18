@@ -11,6 +11,7 @@ const DETECT_RADIUS: float = 72.0    # px, zum Zuordnen welcher Gegner getroffen
 const HEAL_FACTOR: float = 1.0 / 3.0 # Heilung wird gedrittelt
 
 var _first_hit_done: Dictionary = {}  # instance_id -> true
+var _applying_bonus: bool = false
 
 
 func _on_effect_applied() -> void:
@@ -19,6 +20,8 @@ func _on_effect_applied() -> void:
 
 
 func on_player_hit(damage: float, hit_position: Vector2) -> void:
+	if _applying_bonus or damage <= 0.0:
+		return
 	var enemy := _find_nearest_unhit_enemy(hit_position)
 	if not enemy:
 		return
@@ -26,8 +29,26 @@ func on_player_hit(damage: float, hit_position: Vector2) -> void:
 	if _first_hit_done.has(eid):
 		return
 	_first_hit_done[eid] = true
+	var bonus_dmg := damage * BONUS_MULTIPLIER * float(maxi(1, stack_count))
+	_applying_bonus = true
 	if enemy.has_method("take_damage"):
-		enemy.take_damage(damage * BONUS_MULTIPLIER * stack_count, player_node)
+		enemy.take_damage(bonus_dmg, player_node)
+	else:
+		var hb = enemy.get("hurtbox")
+		if hb == null:
+			hb = enemy.get_node_or_null("Hurtbox")
+		if hb != null and is_instance_valid(hb) and hb.has_method("receive_hit"):
+			var hit_dir := Vector2.RIGHT
+			if is_instance_valid(player_node) and player_node is Node2D and enemy is Node2D:
+				hit_dir = (player_node as Node2D).global_position.direction_to((enemy as Node2D).global_position)
+			hb.receive_hit(bonus_dmg, 0.0, hit_dir, player_node, false)
+		else:
+			var hc = enemy.get("health_component")
+			if hc == null:
+				hc = enemy.get_node_or_null("HealthComponent")
+			if hc != null and is_instance_valid(hc) and hc.has_method("take_damage"):
+				hc.take_damage(bonus_dmg, player_node)
+	_applying_bonus = false
 
 
 func on_room_entered() -> void:
@@ -38,6 +59,7 @@ func cleanup() -> void:
 	if owner_stats:
 		owner_stats.healing_multiplier = 1.0
 	_first_hit_done.clear()
+	_applying_bonus = false
 
 
 func _find_nearest_unhit_enemy(pos: Vector2) -> Node:

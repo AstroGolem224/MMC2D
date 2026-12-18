@@ -25,19 +25,31 @@ func _on_stack_added() -> void:
 func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
 	if not is_instance_valid(enemy) or not enemy is Node2D:
 		return
-	# Status-Gruppen des sterbenden Gegners sammeln
+	# Collect real active StatusEffectData from dying enemy's StatusEffectComponent
+	var active_effects: Array[StatusEffectData] = []
+	var sc = enemy.get("_status_component")
+	if sc == null:
+		sc = enemy.get_node_or_null("StatusEffectComponent")
+	if sc != null and is_instance_valid(sc) and "_active" in sc and sc._active is Dictionary:
+		for entry in sc._active.values():
+			if entry is Dictionary:
+				var sd = entry.get("data")
+				if sd is StatusEffectData:
+					active_effects.append(sd)
+
+	# Also check legacy status groups as fallback (e.g. scripted/test enemies)
 	var status_groups: Array[StringName] = []
 	for group in [&"enemy_burning", &"enemy_slowed", &"enemy_frozen", &"enemy_poisoned", &"enemy_marked"]:
 		if enemy.is_in_group(group):
 			status_groups.append(group)
-	if status_groups.is_empty():
+	if active_effects.is_empty() and status_groups.is_empty():
 		return
 	if randf() > JUMP_CHANCE:
 		return
 
 	var source_pos: Vector2 = (enemy as Node2D).global_position
 	var closest: Node = null
-	var closest_dist: float = JUMP_RADIUS + 1.0
+	var closest_dist_sq: float = JUMP_RADIUS * JUMP_RADIUS
 
 	for other in EnemyQueryCache.get_enemies():
 		if not is_instance_valid(other) or other == enemy:
@@ -46,9 +58,9 @@ func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
 			continue
 		if not other is Node2D:
 			continue
-		var d: float = (other as Node2D).global_position.distance_to(source_pos)
-		if d < closest_dist:
-			closest_dist = d
+		var dsq: float = (other as Node2D).global_position.distance_squared_to(source_pos)
+		if dsq < closest_dist_sq:
+			closest_dist_sq = dsq
 			closest = other
 
 	if not closest:
@@ -56,11 +68,15 @@ func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
 
 	var closest_id := closest.get_instance_id()
 	_already_jumped[closest_id] = true
-	for group in status_groups:
-		closest.add_to_group(group)
+	if not active_effects.is_empty() and closest.has_method("apply_status"):
+		for sd: StatusEffectData in active_effects:
+			closest.apply_status(sd, player_node)
+	else:
+		for group in status_groups:
+			closest.add_to_group(group)
 
 	# Guard nach 1 Frame clearen
-	if player_node and is_instance_valid(player_node):
+	if player_node and is_instance_valid(player_node) and player_node.is_inside_tree():
 		await player_node.get_tree().process_frame
 	_already_jumped.erase(closest_id)
 

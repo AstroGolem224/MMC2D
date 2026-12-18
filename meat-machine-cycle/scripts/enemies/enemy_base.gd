@@ -559,6 +559,17 @@ func _find_player() -> void:
 		target = player
 
 
+## Returns true when the current player target has active stealth (Carmen/Kosta passives).
+func is_target_stealthed() -> bool:
+	var t := _get_target()
+	if not is_instance_valid(t):
+		return false
+	var st = t.get("stats")
+	if st != null and "is_stealthed" in st:
+		return bool(st.is_stealthed)
+	return false
+
+
 # ── Boss ↔ Decoration: Pass-through + 50% Slow ─────────────────────────────────
 ## Featureupdate 2026-06-14: Bosse sollen nicht mehr von Decorations geblockt werden
 ## (Spieler konnten sie sonst zwischen Objekten einklemmen), sondern hindurchlaufen —

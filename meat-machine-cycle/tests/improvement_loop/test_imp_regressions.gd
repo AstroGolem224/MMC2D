@@ -33,6 +33,7 @@ func _ready() -> void:
 	await _test_imp003_death_attribution_and_bug_reporter()
 	await _test_imp004_wrap_shift_overlays_slip_and_void_chasm()
 	await _test_imp005_safe_boss_spawns_and_teleports()
+	await _test_imp006_combat_upgrades_stealth_silence_and_bosses()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -305,6 +306,100 @@ func _test_imp005_safe_boss_spawns_and_teleports() -> void:
 	]:
 		var src := FileAccess.get_file_as_string(arena_path)
 		_assert(src.contains("_get_boss_spawn_position("), "IMP-005: %s uses _get_boss_spawn_position()" % arena_path.get_file())
+
+
+func _test_imp006_combat_upgrades_stealth_silence_and_bosses() -> void:
+	# 1. YoloProtocolEffect deals +200% bonus first-hit damage through EnemyBase.hurtbox (and only once!)
+	var drone_scene := load("res://scenes/enemies/01_office/office_drone.tscn") as PackedScene
+	var p := _DummyPlayer.new()
+	p.add_to_group("player")
+	add_child(p)
+	var drone := drone_scene.instantiate() as EnemyBase
+	drone.global_position = Vector2(300.0, 300.0)
+	add_child(drone)
+	await get_tree().process_frame
+	drone.health_component.set_max_hp(1000.0, true)
+	EnemyQueryCache.invalidate()
+	var yolo := YoloProtocolEffect.new()
+	yolo.owner_stats = p.stats
+	yolo.player_node = p
+	yolo.stack_count = 1
+	yolo._on_effect_applied()
+	var hp_before := drone.health_component.current_hp
+	yolo.on_player_hit(20.0, drone.global_position)
+	var hp_after_first := drone.health_component.current_hp
+	yolo.on_player_hit(20.0, drone.global_position)
+	var hp_after_second := drone.health_component.current_hp
+	_assert(hp_before - hp_after_first >= 35.0,
+		"IMP-006: YoloProtocolEffect applies +200%% first-hit damage to EnemyBase (lost=%.1f)" % (hp_before - hp_after_first))
+	_assert(is_equal_approx(hp_after_first, hp_after_second),
+		"IMP-006: YoloProtocolEffect does not trigger twice on same enemy")
+	yolo.cleanup()
+
+	# 2. UniqueViralCode spreads real StatusEffectData via apply_status()
+	var d_src := drone_scene.instantiate() as EnemyBase
+	var d_dst := drone_scene.instantiate() as EnemyBase
+	d_src.global_position = Vector2(600.0, 300.0)
+	d_dst.global_position = Vector2(640.0, 300.0)
+	add_child(d_src)
+	add_child(d_dst)
+	await get_tree().process_frame
+	EnemyQueryCache.invalidate()
+	var burn := StatusEffectData.new()
+	burn.status_type = StatusEffectData.StatusType.BURNING
+	burn.duration = 4.0
+	burn.dps = 10.0
+	burn.tick_rate = 0.5
+	d_src.apply_status(burn, p)
+	var vc := UniqueViralCode.new()
+	vc.player_node = p
+	# Retry up to 40 times to deterministically hit the 30% roll
+	var spread_real := false
+	for _try in 40:
+		vc._already_jumped.clear()
+		vc.on_enemy_killed(d_src, d_src.global_position)
+		if d_dst._status_component != null and d_dst._status_component._active.has(StatusEffectData.StatusType.BURNING):
+			spread_real = true
+			break
+	_assert(spread_real, "IMP-006: UniqueViralCode spreads real BURNING StatusEffectComponent to nearby enemy")
+	vc.cleanup()
+
+	# 3. Stealth detection on EnemyBase + silence/stealth checks in AI states
+	drone.target = p
+	p.stats.is_stealthed = true
+	_assert(drone.is_target_stealthed() == true, "IMP-006: EnemyBase.is_target_stealthed() detects stealthed player")
+	p.stats.is_stealthed = false
+	_assert(drone.is_target_stealthed() == false, "IMP-006: EnemyBase.is_target_stealthed() clears when stealth breaks")
+
+	# 4. EnemyAttackMelee does not double-multiply outgoing_damage_multiplier
+	var melee_src := FileAccess.get_file_as_string("res://scripts/enemies/states/enemy_attack_melee.gd")
+	_assert(not melee_src.contains("_hitbox.damage * _enemy.outgoing_damage_multiplier"),
+		"IMP-006: EnemyAttackMelee does not square outgoing_damage_multiplier")
+	_assert(melee_src.contains("not _enemy.can_attack"), "IMP-006: EnemyAttackMelee respects SILENCED can_attack")
+
+	# 5. ServerCloudBossP1 laser uses outgoing_damage_multiplier
+	var p1_src := FileAccess.get_file_as_string("res://scripts/enemies/server_cloud_boss_p1.gd")
+	_assert(p1_src.contains("_damage_player(22.0 * outgoing_damage_multiplier)"),
+		"IMP-006: ServerCloudBossP1 firewall laser scales with outgoing_damage_multiplier")
+
+	# 6. GyMirrorClone clone actually gets 50 * hp_mult HP after _ready()
+	var mc_scene := load("res://scenes/enemies/08_gym/gy_mirror_clone.tscn") as PackedScene
+	if mc_scene:
+		var clone := mc_scene.instantiate() as EnemyBase
+		clone.set_meta("is_clone", true)
+		add_child(clone)
+		await get_tree().process_frame
+		var expected_hp: float = 50.0 * (RunManager.enemy_hp_multiplier if RunManager else 1.0)
+		_assert(is_equal_approx(clone.health_component.max_hp, expected_hp),
+			"IMP-006: GyMirrorClone clone preserves 50*hp_mult HP after _ready (got %.1f, exp %.1f)" % [clone.health_component.max_hp, expected_hp])
+		clone.queue_free()
+
+	drone.queue_free()
+	d_src.queue_free()
+	d_dst.queue_free()
+	p.queue_free()
+	await get_tree().process_frame
+
 
 
 

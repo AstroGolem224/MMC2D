@@ -201,7 +201,7 @@ func _do_firewall_coroutine() -> void:
 					var dot := beam_dir.dot(to_player.normalized())
 					var dist := to_player.length()
 					if dot > 0.97 and dist < LASER_LENGTH:
-						_damage_player(22.0 * incoming_damage_multiplier)
+						_damage_player(22.0 * outgoing_damage_multiplier)
 			await get_tree().process_frame
 
 	await tw2.finished

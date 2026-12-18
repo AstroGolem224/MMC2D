@@ -36,6 +36,10 @@ func enter(_previous_state_path: String, _data := {}) -> void:
 func physics_update(delta: float) -> void:
 	if not _enemy:
 		return
+	if _enemy.is_target_stealthed():
+		_burst_count = 0
+		finished.emit("Idle", {})
+		return
 	var dist_sq := _enemy.get_distance_squared_to_player()
 	var attack_range: float = _enemy.enemy_data.attack_range if _enemy.enemy_data else 200.0
 
@@ -50,6 +54,10 @@ func physics_update(delta: float) -> void:
 	else:
 		_enemy.velocity = _enemy.knockback_velocity
 	_enemy.move_and_slide()
+
+	if not _enemy.can_attack:
+		_burst_count = 0
+		return
 
 	# Burst-Mechanik
 	if _burst_count > 0:
@@ -70,7 +78,7 @@ func physics_update(delta: float) -> void:
 
 # Projektile als Kind von current_scene – nicht vom Gegner – damit sie nach Tod des Gegners weiterfliegen
 func _fire_projectile() -> void:
-	if not _enemy or not _enemy.target:
+	if not _enemy or not _enemy.target or not _enemy.can_attack or _enemy.is_target_stealthed():
 		return
 	var proj_scene: PackedScene
 	if _enemy.enemy_data and _enemy.enemy_data.projectile_scene:

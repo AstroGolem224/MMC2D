@@ -16,11 +16,14 @@ func enter(_previous_state_path: String, _data := {}) -> void:
 func physics_update(_delta: float) -> void:
 	if not _enemy:
 		return
+	if _enemy.is_target_stealthed():
+		finished.emit("Idle", {})
+		return
 	var dist_sq := _enemy.get_distance_squared_to_player()
 	if dist_sq > _lose_range * _lose_range:
 		finished.emit("Idle", {})
 		return
-	if dist_sq <= _attack_range * _attack_range and _enemy.has_line_of_sight_to_player():
+	if _enemy.can_attack and dist_sq <= _attack_range * _attack_range and _enemy.has_line_of_sight_to_player():
 		var sm := get_parent()
 		if sm and sm.has_node("Attack"):
 			finished.emit("Attack", {})
