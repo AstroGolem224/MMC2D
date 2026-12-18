@@ -21,7 +21,11 @@ func _on_passive_setup() -> void:
 		EventBus.enemy_damaged.connect(_on_enemy_damaged)
 
 
-func _on_weapon_fired(_weapon: Node, _direction: Vector2) -> void:
+func _on_weapon_fired(weapon: Node, _direction: Vector2) -> void:
+	if weapon != null and EventBus:
+		var owner_p := EventBus.resolve_player_from_source(weapon)
+		if owner_p != null and owner_p != controller:
+			return
 	if _burst_flag:
 		# Burst-Schuss hat gerade gefeuert — Mult zuruecksetzen.
 		# Bei synchronem Nahkampf-/Kegel-Treffer wurde der Stun bereits in
@@ -46,6 +50,8 @@ func _on_weapon_fired(_weapon: Node, _direction: Vector2) -> void:
 
 
 func _on_enemy_damaged(enemy: Node, _damage: float) -> void:
+	if EventBus and not EventBus.is_event_for_player(controller):
+		return
 	if _burst_flag and not _burst_stun_consumed and WeaponBase.is_currently_firing():
 		_burst_stun_consumed = true
 		if is_instance_valid(enemy) and enemy.has_method("stun"):

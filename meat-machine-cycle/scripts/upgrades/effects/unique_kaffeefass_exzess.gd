@@ -30,8 +30,10 @@ func _on_condition_met(upgrade_id: StringName) -> void:
 		return
 	if not player_node or not is_instance_valid(player_node):
 		return
+	if EventBus and not EventBus.is_event_for_player(player_node):
+		return
 	var source_pos: Vector2 = (player_node as Node2D).global_position
-	for enemy in EnemyQueryCache.get_enemies():
+	for enemy in EnemyQueryCache.get_enemies().duplicate():
 		if not is_instance_valid(enemy) or not enemy is Node2D:
 			continue
 		if (enemy as Node2D).global_position.distance_to(source_pos) > AOE_RADIUS:

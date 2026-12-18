@@ -43,14 +43,21 @@ func process(delta: float) -> void:
 
 
 func _on_enemy_killed(_enemy: Node, _position: Vector2) -> void:
+	if EventBus and not EventBus.is_event_for_player(controller):
+		return
 	if controller and is_instance_valid(controller):
 		controller.heal(stats.max_hp * KILL_HEAL_PERCENT)
 
 
 func _on_damaged(_amount: float, _source: Node) -> void:
+	if EventBus and not EventBus.is_event_for_player(controller):
+		return
 	if _stack_times.size() < MAX_STACKS:
 		_stack_times.append(_elapsed)
 		_sync_mult_bonus()
+	else:
+		_stack_times.pop_front()
+		_stack_times.append(_elapsed)
 
 
 ## Setzt damage_multiplier auf Basis der aktuellen Stack-Anzahl.

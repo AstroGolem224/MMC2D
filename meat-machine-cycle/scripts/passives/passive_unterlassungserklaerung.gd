@@ -24,6 +24,8 @@ func _on_passive_setup() -> void:
 func _on_player_took_damage(_amount: float, source: Node) -> void:
 	if not is_instance_valid(controller):
 		return
+	if EventBus and not EventBus.is_event_for_player(controller):
+		return
 
 	if is_instance_valid(source) and source.has_method("apply_status"):
 		var slowed := _SLOWED_DATA.duplicate() as StatusEffectData

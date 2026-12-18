@@ -179,9 +179,15 @@ func _try_shoot() -> void:
 
 func _die() -> void:
 	if _owner_player and is_instance_valid(_owner_player):
-		var hc := _owner_player.get_node_or_null("HealthComponent") as HealthComponent
-		if hc:
-			hc.heal(1.0)
+		if _owner_player.has_method("heal"):
+			_owner_player.heal(1.0)
+		else:
+			var hc := _owner_player.get_node_or_null("HealthComponent") as HealthComponent
+			if hc:
+				hc.heal(1.0)
 	if EventBus:
+		var prev_ep := EventBus.active_event_player
+		EventBus.active_event_player = _owner_player if is_instance_valid(_owner_player) else null
 		EventBus.minion_died.emit(global_position, &"ally_drone")
+		EventBus.active_event_player = prev_ep
 	queue_free()

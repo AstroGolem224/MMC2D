@@ -740,10 +740,13 @@ func _on_hit_received(damage: float, knockback_force: float, direction: Vector2,
 		if not suppress_default_damage_number:
 			DamageNumber.spawn(get_tree().current_scene, global_position, effective_dmg, last_hit_was_crit)
 	if EventBus:
+		var prev_event_player := EventBus.active_event_player
+		EventBus.active_event_player = EventBus.resolve_player_from_source(_source)
 		if effective_dmg > 0.0:
 			EventBus.enemy_damaged.emit(self, effective_dmg)
 		if effective_dmg > 0.0 and _is_player_damage_source(_source):
 			EventBus.damage_dealt.emit(effective_dmg, global_position, last_hit_was_crit)
+		EventBus.active_event_player = prev_event_player
 
 
 func _is_player_damage_source(source: Node) -> bool:
@@ -865,9 +868,12 @@ func _on_died() -> void:
 	if CoopManager.is_coop() and CoopManager.is_host():
 		rpc("_rpc_die")
 	if EventBus:
+		var prev_event_player := EventBus.active_event_player
+		EventBus.active_event_player = EventBus.resolve_player_from_source(_last_hit_source)
 		EventBus.enemy_killed.emit(self, global_position)
 		if is_instance_valid(_last_hit_source) and _last_hit_source.is_in_group("ally"):
 			EventBus.ally_enemy_killed.emit()
+		EventBus.active_event_player = prev_event_player
 	# Loot nur einmal vom Host (kein Doppel-Loot im Koop). VFX/Sound bleiben lokal (MP-5).
 	if not CoopManager.is_coop() or CoopManager.is_host():
 		_drop_scrap()

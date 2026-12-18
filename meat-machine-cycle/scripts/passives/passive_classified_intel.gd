@@ -19,14 +19,18 @@ func process(delta: float) -> void:
 	var moving := controller.get_movement_input().length() > 0.1
 	if moving:
 		_still_timer = 0.0
-		_break_stealth()
-	else:
+	elif not _stealthed:
 		_still_timer += delta
-		if _still_timer >= STILL_THRESHOLD and not _stealthed:
+		if _still_timer >= STILL_THRESHOLD:
 			_apply_stealth()
 
 
-func _on_weapon_fired(_weapon: Node, _dir: Vector2) -> void:
+func _on_weapon_fired(weapon: Node, _dir: Vector2) -> void:
+	if weapon != null and EventBus:
+		var owner_p := EventBus.resolve_player_from_source(weapon)
+		if owner_p != null and owner_p != controller:
+			return
+	_still_timer = 0.0
 	_break_stealth()
 
 

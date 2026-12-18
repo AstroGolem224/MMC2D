@@ -27,11 +27,13 @@ func _on_condition_met(upgrade_id: StringName) -> void:
 		return
 	if not player_node or not is_instance_valid(player_node) or not owner_stats:
 		return
+	if EventBus and not EventBus.is_event_for_player(player_node):
+		return
 	var damage: float = owner_stats.move_speed
 	var source_pos: Vector2 = (player_node as Node2D).global_position
 	var targets_hit: int = 0
 
-	for enemy in EnemyQueryCache.get_enemies():
+	for enemy in EnemyQueryCache.get_enemies().duplicate():
 		if targets_hit >= MAX_CHAIN_TARGETS:
 			break
 		if not is_instance_valid(enemy) or not enemy is Node2D:

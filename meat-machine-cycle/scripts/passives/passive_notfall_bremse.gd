@@ -25,6 +25,8 @@ func _on_room_entered(_room_index: int, _room_type: String) -> void:
 
 
 func _on_player_damaged(_amount: float, _source: Node) -> void:
+	if EventBus and not EventBus.is_event_for_player(controller):
+		return
 	if _triggered:
 		return
 	if not stats or stats.get_hp_percent() >= HP_THRESHOLD:
@@ -40,7 +42,7 @@ func _trigger_aoe() -> void:
 	var slowed := _SLOWED_DATA.duplicate() as StatusEffectData
 	slowed.duration = SLOW_DURATION
 
-	for enemy: Node2D in EnemyQueryCache.get_enemy_nodes_2d():
+	for enemy: Node2D in EnemyQueryCache.get_enemy_nodes_2d().duplicate():
 		if not is_instance_valid(enemy):
 			continue
 		if origin.distance_to(enemy.global_position) > AOE_RADIUS:

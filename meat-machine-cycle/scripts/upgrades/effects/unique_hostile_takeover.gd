@@ -27,7 +27,9 @@ func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
 		return
 	if not enemy.is_in_group("boss"):
 		return
-	if RunManager:
+	if EventBus:
+		EventBus.scrap_gained.emit(EXTRA_SCRAP)
+	elif RunManager:
 		RunManager.scrap += EXTRA_SCRAP
 	if upgrade_manager:
 		upgrade_manager.legendary_inject_pending = true

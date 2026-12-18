@@ -98,7 +98,7 @@ func _apply_death_aoe(tree: SceneTree, center: Vector2) -> void:
 				p.take_damage(DEATH_AOE_DAMAGE_PLAYER, get_parent())
 	# 2) Andere Enemies (nicht der sterbende selbst)
 	var self_parent := get_parent()
-	var enemies: Array = EnemyQueryCache.get_enemy_nodes_2d() if EnemyQueryCache else tree.get_nodes_in_group("enemy")
+	var enemies: Array = EnemyQueryCache.get_enemy_nodes_2d().duplicate() if EnemyQueryCache else tree.get_nodes_in_group("enemy")
 	for enemy in enemies:
 		if enemy == self_parent or not is_instance_valid(enemy) or not (enemy is Node2D):
 			continue

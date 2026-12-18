@@ -28,6 +28,8 @@ func on_player_hit(damage: float, hit_position: Vector2) -> void:
 	var eid := enemy.get_instance_id()
 	if _first_hit_done.has(eid):
 		return
+	if _first_hit_done.size() >= 128:
+		_prune_freed_ids()
 	_first_hit_done[eid] = true
 	var bonus_dmg := damage * BONUS_MULTIPLIER * float(maxi(1, stack_count))
 	_applying_bonus = true
@@ -75,3 +77,12 @@ func _find_nearest_unhit_enemy(pos: Vector2) -> Node:
 			best_dist = d
 			best = enemy
 	return best
+
+
+func _prune_freed_ids() -> void:
+	var stale: Array = []
+	for eid in _first_hit_done.keys():
+		if not is_instance_valid(instance_from_id(int(eid))):
+			stale.append(eid)
+	for eid in stale:
+		_first_hit_done.erase(eid)

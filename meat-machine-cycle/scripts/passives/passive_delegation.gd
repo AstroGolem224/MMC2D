@@ -31,9 +31,14 @@ func process(delta: float) -> void:
 
 
 func _on_ally_kill() -> void:
+	if EventBus and not EventBus.is_event_for_player(controller):
+		return
 	if _stack_times.size() < MAX_STACKS:
 		_stack_times.append(_elapsed)
 		_sync_bonus()
+	else:
+		_stack_times.pop_front()
+		_stack_times.append(_elapsed)
 	if _stack_times.size() >= HEAL_THRESHOLD and controller and is_instance_valid(controller):
 		controller.heal(HEAL_AMOUNT)
 

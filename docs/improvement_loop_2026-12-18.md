@@ -431,5 +431,40 @@
   - `test_imp_regressions`: **277 passed, 0 failed** (415/415 scripts compile cleanly, 0 `SCRIPT ERROR`s, 0 leaks)
   - `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `test_shop_char_biome_and_fixes` (**34/0**), `test_selection_unlocks_and_merge` (**79/0**), `test_pixel_shadows` (**133/0**), `perf_stability_r5` (**179/0**), `design_review` (**1035/0**)
   - `soak_biome`: `arena_main.tscn` (**8/8 PASS**), `main_cloud.tscn` (**8/8 PASS**)
+- **Commit:** `b7c487a`
+
+### Loop 17 — `IMP-017` Co-op Attributed Upgrade/Passive Event Isolation, Broken Passives & Upgrade Scaling, ADR-4 HP Sync & Safe Cache Iteration (`2026-12-18 16:02 CET`)
+- **Category:** Gameplay / Co-op / Passives / Upgrades / Memory Safety / ADR-4 (Critical)
+- **Discovery:**
+  1. **Co-op `_coop_upgrades` combat blackout, missing `CharacterData`, and Biome 2+ `max_hp` desync (`upgrade_manager.gd`, `character_controller.gd`, `character_stats.gd`, `arena_bootstrap.gd`, `projectile.gd`, `weapon_base.gd`, `enemy_base.gd`):**
+     - When `UpgradeManager._attributed == true` (every Co-op player on the Host), `setup()` skipped ALL EventBus combat signal connections (`enemy_killed`, `player_damaged`, `damage_dealt`, `player_enemy_damage_context`, `room_cleared`, `room_entered`, `run_ended`), disabling every event-driven upgrade & synergy (`StackOverflow`, `RageCompiler`, `Glitch404`, `YoloProtocol`, `HostileTakeover`, `DiscountPanzerung`, `FLESH` kill-heal) in Co-op!
+     - `CharacterController._ensure_coop_upgrades()` passed `char_data = null`, stripping Co-op peers of `preferred_tags` and character-exclusive Uniques (`Rootkit`, `Kaffeefass-Exzess`, `Schwarzmarkt-Garantie`, `Akte X-7`, `Unpaid Overtime`).
+     - `CharacterController.coop_carry_restore()` and `ArenaBootstrap.restore_player_state()` restored `hp_fraction` without syncing `HealthComponent.set_max_hp(stats.max_hp, false)` after `restore_upgrades()`, violating ADR-4 whenever Bio-Expansion / Glass Cannon changed `max_hp`.
+     - Host-side passives and global-EventBus Uniques (`UniqueKaffeefassExzess`, `UniqueNeuralInterface`, `UniqueRootkit`) had no per-player attribution filter, causing P1 damage/kills/dashes/shots to cross-trigger P2's passives & Uniques on the Host; `Projectile` did not tag its firing `_owner_player`.
+  2. **Broken character passives (`scripts/passives/`):**
+     - **Carmen (`passive_classified_intel.gd`):** Moving immediately called `_break_stealth()`, making the `+20% Move Speed` stealth bonus unusable while moving (spec & loc: `"Breaks on Attack"`), and `_on_weapon_fired()` never reset `_still_timer = 0.0`, re-applying stealth 1 frame later.
+     - **Kosta (`passive_praktikanten_glueck.gd`):** `LuckyBonus.HP` mutated `stats.max_hp += HP_GAIN` without `health_component.set_max_hp()` or `EventBus.stats_recalculated.emit()` (ADR-4), and never triggered on Co-op per-player level-ups.
+     - **Klaus (`passive_beamten_mentalitaet.gd`):** Applied `* 1.2 / 1.2` on `stats.armor` and `* 1.1 / 1.1` on `damage_multiplier`, causing permanent stat drift whenever external modifiers changed while stationary.
+     - **Roxy (`passive_diy_implantate.gd`):** Did not evaluate `_update_bonus()` on setup (missed low-HP Biome carry-over) and skipped bonus removal in `cleanup()` when `no_implant_malus == true`.
+     - **Ingrid (`passive_delegation.gd`) & Dr. Fleisch (`passive_organisch.gd`):** Dropped new kills/hits at `MAX_STACKS` instead of refreshing the oldest timestamp.
+  3. **Broken upgrade effects & dodge cap (`scripts/upgrades/effects/`, `character_stats.gd`, `character_controller.gd`, `ally_drone.gd`):**
+     - `StackOverflowEffect` multiplied `TRIGGER_COUNT * stack_count` (requiring 20/30 kills at stacks 2/3 for 0 DPS gain) and checked `if not player_node:` instead of `is_instance_valid(player_node)` in its deferred callback.
+     - `Glitch404Effect` ignored `stack_count` on stacks 2–3.
+     - `RageCompilerEffect` lacked `cleanup()` (leaked damage bonus on manager teardown) and `_on_stack_added()` (mid-room stack pickup didn't boost existing kills).
+     - `YoloProtocolEffect._first_hit_done` grew unbounded across wave arenas (never pruned freed IDs).
+     - `UniqueHostileTakeover` mutated `RunManager.scrap +=` directly without emitting `EventBus.scrap_gained` (HUD desync); `UpgradeManager` `legendary_inject_pending` ignored `once_offer_ids` and could duplicate an existing offered card.
+     - `CharacterController._try_dodge()` used uncapped `stats.dodge_chance` (allowing 100% permanent invulnerability with stacked Spam-Filter).
+     - `AllyDrone._die()` called `hc.heal(1.0)` directly, bypassing `CharacterController.heal()` (`healing_multiplier` / YOLO / HUD sync).
+  4. **Live `EnemyQueryCache` mutation during lethal AoE iteration:** Missing `.duplicate()` in `unique_kaffeefass_exzess.gd`, `unique_neural_interface.gd`, `unique_rootkit.gd`, `passive_blutrote_buerokratie.gd`, `passive_notfall_bremse.gd`, `gym_protein_shaker.gd`, and `patch_tuesday_sprite.gd`.
+- **Implementation:**
+  - `event_bus.gd`, `projectile.gd`, `weapon_base.gd`, `enemy_base.gd`, `character_controller.gd`, `upgrade_manager.gd`: Added scoped `EventBus.active_event_player` + `is_event_for_player()` + `resolve_player_from_source()`; tagged projectiles (and split children) with `_owner_player`; enabled attributed `UpgradeManager` combat forwarding with per-player filtering; passed `stats.source_character_data` to `_coop_upgrades.setup()`; synced `HealthComponent.set_max_hp()` in `coop_carry_restore()` and `ArenaBootstrap.restore_player_state()`; forwarded Co-op level-ups to Kosta's passive.
+  - `character_stats.gd` & `character_controller.gd`: Stored `source_character_data` in `init_from_character_data()` and added `MAX_DODGE_CHANCE = 0.60` (`get_effective_dodge_chance()`).
+  - `passive_classified_intel.gd`, `passive_praktikanten_glueck.gd`, `passive_beamten_mentalitaet.gd`, `passive_diy_implantate.gd`, `passive_delegation.gd`, `passive_organisch.gd`, `passive_404_error.gd`, `passive_regulatorisch.gd`, `passive_unterlassungserklaerung.gd`, `passive_blutrote_buerokratie.gd`, `passive_notfall_bremse.gd`: Fixed all passive bugs above and added Co-op ownership isolation + `.duplicate()` AoE cache snapshots.
+  - `stack_overflow_effect.gd`, `glitch_404_effect.gd`, `rage_compiler_effect.gd`, `yolo_protocol_effect.gd`, `unique_hostile_takeover.gd`, `unique_kaffeefass_exzess.gd`, `unique_neural_interface.gd`, `unique_rootkit.gd`, `upgrade_manager.gd`, `ally_drone.gd`, `gym_protein_shaker.gd`, `patch_tuesday_sprite.gd`: Fixed upgrade stacking/cleanup/pruning/scrap-sync/legendary-inject, routed `AllyDrone._die()` through `_owner_player.heal()`, and added `.duplicate()` snapshots.
+  - Added 24 behavioral assertions in `tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions`: **301 passed, 0 failed** (415/415 scripts compile cleanly, 0 `SCRIPT ERROR`s, 0 leaks)
+  - `coop/run_tests` (**50/0**), `passives/run_tests` (**10/0**), `upgrades/run_tests` (**4/0**), `test_selection_unlocks_and_merge` (**79/0**), `perf_stability_r5` (**179/0**), `design_review` (**1035/0**)
 - **Commit:** *(pending commit)*
+
 

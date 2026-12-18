@@ -26,6 +26,8 @@ func _on_stack_added() -> void:
 func _on_enemy_damaged(enemy: Node, damage: float) -> void:
 	if _splashing or not is_instance_valid(enemy):
 		return
+	if player_node and EventBus and not EventBus.is_event_for_player(player_node):
+		return
 	# Nur fuer MARKED-Gegner
 	if not (enemy is Node2D) or not enemy.is_in_group("enemy_marked"):
 		return
@@ -35,7 +37,7 @@ func _on_enemy_damaged(enemy: Node, damage: float) -> void:
 	var src: Node = player_node if is_instance_valid(player_node) else null
 
 	_splashing = true
-	for other in EnemyQueryCache.get_enemies():
+	for other in EnemyQueryCache.get_enemies().duplicate():
 		if not is_instance_valid(other) or other == enemy:
 			continue
 		if not other is Node2D:

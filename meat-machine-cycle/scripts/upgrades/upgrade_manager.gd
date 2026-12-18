@@ -79,8 +79,8 @@ func setup(owner_stats: CharacterStats, player_node: Node2D = null, char_data: C
 		_character_id = StringName(char_data.character_id)
 	_load_upgrade_pool()
 	_load_unique_pool()
-	if not _attributed and EventBus:
-		if not EventBus.upgrade_collected.is_connected(_on_upgrade_collected):
+	if EventBus:
+		if not _attributed and not EventBus.upgrade_collected.is_connected(_on_upgrade_collected):
 			EventBus.upgrade_collected.connect(_on_upgrade_collected)
 		if not EventBus.enemy_killed.is_connected(_forward_enemy_killed_event):
 			EventBus.enemy_killed.connect(_forward_enemy_killed_event)
@@ -294,23 +294,33 @@ func generate_choices(count: int = 3) -> Array[UpgradeData]:
 	# Hostile Takeover: garantiert eine EPIC+ Karte in der naechsten Auswahl
 	if legendary_inject_pending:
 		legendary_inject_pending = false
-		var epics: Array[UpgradeData] = []
-		for ud in _upgrade_pool:
+		var already_has_epic := false
+		for ud in result:
 			if ud.rarity == UpgradeData.Rarity.LEGENDARY or ud.rarity == UpgradeData.Rarity.EPIC:
-				if _stack_counts.get(ud.upgrade_id, 0) < _effective_max_stacks(ud):
-					epics.append(ud)
-		if not epics.is_empty():
-			var inject: UpgradeData = epics.pick_random()
-			# Ersetze den letzten normalen Slot, sofern kein Unique dort sitzt
-			var replace_idx: int = -1
-			for i in range(result.size() - 1, -1, -1):
-				if result[i].rarity != UpgradeData.Rarity.UNIQUE:
-					replace_idx = i
-					break
-			if replace_idx >= 0:
-				result[replace_idx] = inject
-			else:
-				result.append(inject)
+				already_has_epic = true
+				break
+		if not already_has_epic:
+			var epics: Array[UpgradeData] = []
+			for ud in _upgrade_pool:
+				if ud.rarity == UpgradeData.Rarity.LEGENDARY or ud.rarity == UpgradeData.Rarity.EPIC:
+					if _stack_counts.get(ud.upgrade_id, 0) < _effective_max_stacks(ud):
+						if ud.upgrade_id in once_offer_ids and _unique_offered.has(ud.upgrade_id):
+							continue
+						if ud in result:
+							continue
+						epics.append(ud)
+			if not epics.is_empty():
+				var inject: UpgradeData = epics.pick_random()
+				# Ersetze den letzten normalen Slot, sofern kein Unique dort sitzt
+				var replace_idx: int = -1
+				for i in range(result.size() - 1, -1, -1):
+					if result[i].rarity != UpgradeData.Rarity.UNIQUE:
+						replace_idx = i
+						break
+				if replace_idx >= 0:
+					result[replace_idx] = inject
+				else:
+					result.append(inject)
 
 	# Once-offer-Upgrades markieren sobald sie in einer Auswahl erscheinen
 	for ud in result:
@@ -533,6 +543,8 @@ func _apply_special_effects(ud: UpgradeData) -> void:
 
 ## Event Forwarding to Active Effects
 func _forward_enemy_killed_event(enemy: Node, enemy_position: Vector2) -> void:
+	if _attributed and EventBus and not EventBus.is_event_for_player(_player_node):
+		return
 	if _owner_stats and _owner_stats.flesh_synergy_heal_per_kill > 0.0 \
 			and _player_node and is_instance_valid(_player_node) and _player_node.has_method("heal"):
 		_player_node.heal(_owner_stats.flesh_synergy_heal_per_kill)
@@ -542,6 +554,8 @@ func _forward_enemy_killed_event(enemy: Node, enemy_position: Vector2) -> void:
 
 
 func _forward_player_damaged_event(damage: float, source: Node) -> void:
+	if _attributed and EventBus and not EventBus.is_event_for_player(_player_node):
+		return
 	for effect in _active_effects:
 		if effect and is_instance_valid(effect):
 			effect.on_player_damaged(damage, source)
@@ -554,12 +568,19 @@ func _forward_room_cleared_event() -> void:
 
 
 func _forward_player_hit_event(damage: float, position: Vector2, _is_crit: bool) -> void:
+	if _attributed and EventBus and not EventBus.is_event_for_player(_player_node):
+		return
 	for effect in _active_effects:
 		if effect and is_instance_valid(effect):
 			effect.on_player_hit(damage, position)
 
 
 func _forward_enemy_damage_context(_enemy: Node, context: Dictionary) -> void:
+	if _attributed:
+		var src_node := context.get("source") as Node
+		var src_player := EventBus.resolve_player_from_source(src_node) if EventBus else null
+		if src_player != null and src_player != _player_node:
+			return
 	for effect in _active_effects:
 		if effect and is_instance_valid(effect):
 			effect.modify_enemy_damage(context)

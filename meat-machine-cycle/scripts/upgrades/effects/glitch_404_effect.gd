@@ -34,6 +34,8 @@ func modify_enemy_damage(context: Dictionary) -> void:
 		_play_miss_feedback(hit_position)
 	else:
 		context["damage"] = original_damage * JACKPOT_DAMAGE_MULTIPLIER
+		if stack_count > 1:
+			context["damage"] = float(context["damage"]) * (1.0 + 0.25 * float(stack_count - 1))
 		_play_jackpot_feedback(hit_position, float(context["damage"]))
 
 

@@ -99,6 +99,7 @@ var _aoe_size_scale: float = 1.0
 var _wobble_time: float = 0.0
 var armor_pierce: float = 0.0
 var _is_crit: bool = false
+var _owner_player: Node = null
 ## STAB-101: vfx_alpha_changed nur EINMAL pro Node-Lifetime verbinden (PERF-204-Pooling-ready).
 ## SettingsManager (Autoload) ueberlebt das Projektil — ohne Guard wuerde bei Pool-Reuse
 ## mehrfach verbunden und beim Free nie getrennt → Connection-Leak + Stale-Instance-Call.
@@ -233,6 +234,7 @@ func _reset_for_reuse() -> void:
 		hit_enemy.disconnect(conn["callable"])
 	_hit = false
 	_traveled = 0.0
+	_owner_player = null
 	_hit_rids.clear()
 	_wobble_time = 0.0
 	pierce_remaining = 0
@@ -814,6 +816,10 @@ func _do_spawn_split(scene: Node, sp: Node2D, spawn_pos: Vector2, dir: Vector2, 
 		return
 	scene.add_child(sp)
 	sp.global_position = spawn_pos
+	if sp is Projectile:
+		(sp as Projectile)._owner_player = _owner_player
+	elif "_owner_player" in sp:
+		sp.set("_owner_player", _owner_player)
 	if sp.has_method("launch"):
 		sp.launch(dir, eff_dmg, eff_spd, 0, 0, null, is_c)
 

@@ -227,7 +227,7 @@ func _ensure_coop_upgrades() -> void:
 	# die Rarity-Verteilung von Biom 1.
 	_coop_upgrades.set_biome_depth(ArenaBootstrap.current_biome_depth())
 	add_child(_coop_upgrades)
-	_coop_upgrades.setup(stats, self, null)
+	_coop_upgrades.setup(stats, self, stats.source_character_data)
 
 func get_coop_upgrade_manager() -> UpgradeManager:
 	return _coop_upgrades
@@ -270,8 +270,11 @@ func coop_carry_restore(data: Dictionary) -> void:
 				uids.append(StringName(s))
 			_coop_upgrades.restore_upgrades(uids)
 	var hc := get_node_or_null("HealthComponent") as HealthComponent
-	if hc and data.has("hp_fraction"):
-		hc.set_hp_from_fraction(float(data["hp_fraction"]))
+	if hc:
+		if stats and hc.max_hp != stats.max_hp:
+			hc.set_max_hp(stats.max_hp, false)
+		if data.has("hp_fraction"):
+			hc.set_hp_from_fraction(float(data["hp_fraction"]))
 	var wm := get_node_or_null("WeaponManager") as WeaponManager
 	if wm and data.has("weapon_ids"):
 		for s: String in data["weapon_ids"]:
@@ -303,6 +306,13 @@ var _coop_offer_active: bool = false
 ## Fix 1: _ensure_coop_upgrades() lazy aufrufen → _coop_upgrades garantiert existiert.
 ## Fix 4: Angebote sequenziell per Queue — nie zwei gleichzeitig offen.
 func _on_coop_leveled_up(new_level: int) -> void:
+	if _passive != null and _passive.has_method("_on_level_up"):
+		var prev_ep := EventBus.active_event_player if EventBus else null
+		if EventBus:
+			EventBus.active_event_player = self
+		_passive._on_level_up(new_level)
+		if EventBus:
+			EventBus.active_event_player = prev_ep
 	_ensure_coop_upgrades()  ## Fix 1: lazy/idempotent
 	if not _coop_upgrades:
 		return
@@ -599,7 +609,10 @@ func start_dash() -> void:
 	if GamepadManager:
 		GamepadManager.rumble(0.15, 0.0, 0.1)
 	if EventBus:
+		var prev_ep := EventBus.active_event_player
+		EventBus.active_event_player = self
 		EventBus.condition_met_for_unique.emit(&"dash_performed")
+		EventBus.active_event_player = prev_ep
 
 
 func end_dash() -> void:
@@ -738,12 +751,16 @@ func _on_hit_received(damage: float, knockback_force: float, direction: Vector2,
 	if GamepadManager:
 		GamepadManager.rumble(0.5, 0.2, 0.2)
 	if EventBus:
+		var prev_ep := EventBus.active_event_player
+		EventBus.active_event_player = self
 		EventBus.player_damaged.emit(final_damage, source)
+		EventBus.active_event_player = prev_ep
 		_emit_player_stats()
 
 
 func _try_dodge() -> bool:
-	if randf() < stats.dodge_chance:
+	var chance: float = stats.get_effective_dodge_chance() if stats else 0.0
+	if randf() < chance:
 		_spawn_dodge_text()
 		return true
 	return false
@@ -800,7 +817,10 @@ func _try_revive_on_lethal(final_damage: float, knockback_force: float, directio
 	apply_knockback(knockback_force, direction)
 	start_invincibility(2.0)
 	if EventBus:
+		var prev_ep := EventBus.active_event_player
+		EventBus.active_event_player = self
 		EventBus.condition_met_for_unique.emit(&"kaffeefass_exzess_revived")
+		EventBus.active_event_player = prev_ep
 		_emit_player_stats()
 	return true
 
@@ -842,7 +862,10 @@ func heal(amount: float) -> void:
 	if stats:
 		stats.heal(effective)
 	if EventBus:
+		var prev_ep := EventBus.active_event_player
+		EventBus.active_event_player = self
 		EventBus.player_healed.emit(effective)
+		EventBus.active_event_player = prev_ep
 		_emit_player_stats()
 	_show_heal_vfx()
 
@@ -918,7 +941,10 @@ func take_damage(amount: float, source: Node = null, is_dot: bool = false) -> vo
 		if _state_machine:
 			_state_machine.transition_to("Hurt", {})
 	if EventBus:
+		var prev_ep := EventBus.active_event_player
+		EventBus.active_event_player = self
 		EventBus.player_damaged.emit(final_damage, source)
+		EventBus.active_event_player = prev_ep
 		_emit_player_stats()
 
 

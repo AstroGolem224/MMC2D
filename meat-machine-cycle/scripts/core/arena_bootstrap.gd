@@ -141,11 +141,15 @@ static func apply_character_data(room: Node2D, player: CharacterBody2D, char_dat
 static func restore_player_state(player: CharacterBody2D, upgrade_manager: UpgradeManager, xp_manager: XPManager) -> void:
 	if not RunManager or not RunManager.is_arena_transition:
 		return
-	var hc := player.get_node_or_null("HealthComponent") as HealthComponent
-	if hc:
-		hc.set_hp_from_fraction(RunManager.hp_fraction_on_exit)
 	if upgrade_manager and RunManager.applied_upgrade_ids.size() > 0:
 		upgrade_manager.restore_upgrades(RunManager.applied_upgrade_ids)
+	var hc := player.get_node_or_null("HealthComponent") as HealthComponent
+	if hc:
+		if player is CharacterController and (player as CharacterController).stats:
+			var st: CharacterStats = (player as CharacterController).stats
+			if hc.max_hp != st.max_hp:
+				hc.set_max_hp(st.max_hp, false)
+		hc.set_hp_from_fraction(RunManager.hp_fraction_on_exit)
 	if RunManager.saved_weapon_ids.size() > 0:
 		var wm := player.get_node_or_null("WeaponManager") as WeaponManager
 		if wm:

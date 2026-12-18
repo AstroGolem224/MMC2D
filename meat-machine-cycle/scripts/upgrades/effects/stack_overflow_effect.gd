@@ -21,7 +21,7 @@ func on_enemy_killed(_enemy: Node, _enemy_position: Vector2) -> void:
 	if _last_trigger_time >= 0.0 and (now - _last_trigger_time) < COOLDOWN:
 		return  # Cooldown aktiv → Kill ignorieren, Counter pausiert
 	_kills += 1
-	if _kills >= TRIGGER_COUNT * stack_count:
+	if _kills >= TRIGGER_COUNT:
 		_kills = 0
 		_last_trigger_time = now
 		# Deferred: die laufende enemy_killed-Kette (inkl. _drop_xp_gems des Originalkills)
@@ -31,7 +31,7 @@ func on_enemy_killed(_enemy: Node, _enemy_position: Vector2) -> void:
 
 
 func _trigger_overflow() -> void:
-	if not player_node:
+	if not is_instance_valid(player_node):
 		return
 	# Snapshot: AoE-Tode entfernen Eintraege live aus dem Cache — Iteration auf Kopie.
 	var enemies := EnemyQueryCache.get_enemies().duplicate()

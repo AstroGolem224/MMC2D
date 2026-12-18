@@ -148,6 +148,38 @@ signal quest_poi_completed(poi: Node, type: int)
 signal map_quest_progressed(kind: StringName)
 @warning_ignore("unused_signal")
 signal weapon_swap_offered(weapon: WeaponData)
+
+## Per-player event attribution context for Co-op (host simulates all players on one EventBus).
+## Single-player and unit tests that emit signals without setting this see active_event_player == null,
+## so is_event_for_player() returns true and preserves 100% backwards compatibility.
+var active_event_player: Node = null
+
+
+func is_event_for_player(player: Node) -> bool:
+	if player == null or not is_instance_valid(player):
+		return false
+	if active_event_player == null or not is_instance_valid(active_event_player):
+		return true
+	return active_event_player == player
+
+
+static func resolve_player_from_source(source: Node) -> Node:
+	if source == null or not is_instance_valid(source):
+		return null
+	if source.is_in_group("player"):
+		return source
+	for prop: StringName in [&"_owner_body", &"_owner_player", &"owner_player", &"shooter", &"source_player"]:
+		var candidate = source.get(prop)
+		if candidate is Node and is_instance_valid(candidate):
+			if (candidate as Node).is_in_group("player"):
+				return candidate as Node
+	var p := source.get_parent()
+	while p != null:
+		if p.is_in_group("player"):
+			return p
+		p = p.get_parent()
+	return null
+
 @warning_ignore("unused_signal")
 signal weapon_swap_chosen(index: int)
 

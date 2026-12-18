@@ -62,7 +62,7 @@ func _apply_explosion_damage(radius: float) -> void:
 			## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
 			player.take_damage(capped, self)
 	## Damage other enemies
-	for enemy in EnemyQueryCache.get_enemies():
+	for enemy in EnemyQueryCache.get_enemies().duplicate():
 		if enemy == self or not is_instance_valid(enemy):
 			continue
 		if global_position.distance_to(enemy.global_position) <= radius:

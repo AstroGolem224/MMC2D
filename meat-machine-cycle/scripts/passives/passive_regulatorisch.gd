@@ -35,6 +35,8 @@ func process(delta: float) -> void:
 
 
 func _on_enemy_damaged(enemy: Node, _damage: float) -> void:
+	if EventBus and not EventBus.is_event_for_player(controller):
+		return
 	_hit_count += 1
 	if _hit_count < VIOLATION_CYCLE:
 		return

@@ -29,6 +29,8 @@ func _on_passive_setup() -> void:
 
 
 func _on_level_up(_new_level: int) -> void:
+	if EventBus and not EventBus.is_event_for_player(controller):
+		return
 	var bonus := LuckyBonus.values().pick_random() as LuckyBonus
 	_level_bonuses.append(bonus)
 	var bonus_text: String = ""
@@ -45,7 +47,11 @@ func _on_level_up(_new_level: int) -> void:
 		LuckyBonus.HP:
 			stats.max_hp += HP_GAIN
 			if controller and is_instance_valid(controller):
+				if controller.health_component:
+					controller.health_component.set_max_hp(stats.max_hp, false)
 				controller.heal(HP_GAIN)
+			if EventBus:
+				EventBus.stats_recalculated.emit()
 			bonus_text = "+%.0f MAX HP" % HP_GAIN
 	if EventBus and not bonus_text.is_empty():
 		EventBus.passive_bonus_gained.emit(bonus_text)
@@ -79,6 +85,7 @@ func _on_boss_hp_changed(current: float, max_hp: float) -> void:
 func cleanup() -> void:
 	stats.is_stealthed = false
 	_stealth_timer = 0.0
+	var hp_changed := false
 	for bonus in _level_bonuses:
 		match bonus:
 			LuckyBonus.CRIT:
@@ -89,7 +96,10 @@ func cleanup() -> void:
 				stats.damage_multiplier -= DAMAGE_GAIN
 			LuckyBonus.HP:
 				stats.max_hp -= HP_GAIN
+				hp_changed = true
 	_level_bonuses.clear()
+	if hp_changed and controller and is_instance_valid(controller) and controller.health_component:
+		controller.health_component.set_max_hp(stats.max_hp, false)
 	if EventBus and EventBus.player_leveled_up.is_connected(_on_level_up):
 		EventBus.player_leveled_up.disconnect(_on_level_up)
 	if EventBus and EventBus.boss_hp_changed.is_connected(_on_boss_hp_changed):

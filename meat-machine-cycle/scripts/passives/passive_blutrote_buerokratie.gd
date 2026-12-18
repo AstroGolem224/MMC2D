@@ -19,12 +19,14 @@ func _on_passive_setup() -> void:
 
 
 func _on_minion_died(position: Vector2, _minion_id: StringName) -> void:
+	if EventBus and not EventBus.is_event_for_player(controller):
+		return
 	_trigger_death_aoe(position)
 
 
 func _trigger_death_aoe(origin: Vector2) -> void:
 	var corrupted := _CORRUPTED_DATA.duplicate() as StatusEffectData
-	for enemy: Node2D in EnemyQueryCache.get_enemy_nodes_2d():
+	for enemy: Node2D in EnemyQueryCache.get_enemy_nodes_2d().duplicate():
 		if not is_instance_valid(enemy):
 			continue
 		if origin.distance_to(enemy.global_position) > AOE_RADIUS:

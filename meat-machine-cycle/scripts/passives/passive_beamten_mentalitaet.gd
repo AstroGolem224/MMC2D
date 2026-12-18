@@ -12,6 +12,8 @@ const DASH_DISTANCE_MULT: float = 0.5
 
 var _still_timer: float = 0.0
 var _bonus_active: bool = false
+var _added_armor: float = 0.0
+var _added_dmg: float = 0.0
 
 
 func _on_passive_setup() -> void:
@@ -32,16 +34,18 @@ func process(delta: float) -> void:
 
 
 func _on_damaged(_amount: float, _source: Node) -> void:
+	if EventBus and not EventBus.is_event_for_player(controller):
+		return
 	_still_timer = 0.0
 	_remove_bonus()
 
 
 func _apply_bonus() -> void:
 	_bonus_active = true
-	# Multiplikativ an-/abmelden: kommutiert mit allen anderen Stat-Writern,
-	# additive Beträge wuerden bei Überlappung die Werte dauerhaft verfälschen.
-	stats.armor *= 1.0 + ARMOR_BONUS_FRAC
-	stats.damage_multiplier *= 1.0 + DMG_BONUS_FRAC
+	_added_armor = stats.armor * ARMOR_BONUS_FRAC
+	_added_dmg = stats.damage_multiplier * DMG_BONUS_FRAC
+	stats.armor += _added_armor
+	stats.damage_multiplier += _added_dmg
 	if EventBus:
 		EventBus.passive_bonus_gained.emit("BEAMTEN_MENTALITAET")
 
@@ -49,8 +53,10 @@ func _remove_bonus() -> void:
 	if not _bonus_active:
 		return
 	_bonus_active = false
-	stats.armor /= 1.0 + ARMOR_BONUS_FRAC
-	stats.damage_multiplier /= 1.0 + DMG_BONUS_FRAC
+	stats.armor -= _added_armor
+	stats.damage_multiplier -= _added_dmg
+	_added_armor = 0.0
+	_added_dmg = 0.0
 	if EventBus:
 		EventBus.passive_bonus_lost.emit("BEAMTEN_MENTALITAET")
 

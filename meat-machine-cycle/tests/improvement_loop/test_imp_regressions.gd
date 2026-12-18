@@ -55,6 +55,7 @@ func _ready() -> void:
 	await _test_imp014_gym_layers_vfx_crashes_music_and_audio()
 	await _test_imp015_victory_save_safety_upgrade_leaks_and_achievements()
 	await _test_imp016_hud_reduced_motion_modals_and_shaders()
+	await _test_imp017_coop_upgrades_passives_and_effects()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -1781,6 +1782,229 @@ func _test_imp016_hud_reduced_motion_modals_and_shaders() -> void:
 	_assert(si_code.contains("repeat_disable") and not si_code.contains("filter_linear_mipmap"),
 		"IMP-016: screen_invert.gdshader uses filter_linear + repeat_disable")
 	await get_tree().process_frame
+
+
+func _test_imp017_coop_upgrades_passives_and_effects() -> void:
+	# 1. CharacterStats stores source_character_data & caps dodge at 0.60
+	var cd := CharacterData.new()
+	cd.character_id = "null"
+	cd.preferred_tags = [UpgradeData.Tag.GLITCH]
+	cd.dodge_chance = 0.25
+	var st_cap := CharacterStats.new()
+	st_cap.init_from_character_data(cd)
+	_assert(st_cap.source_character_data == cd, "IMP-017: CharacterStats.init_from_character_data preserves source_character_data")
+	st_cap.dodge_chance = 1.25
+	_assert(is_equal_approx(st_cap.get_effective_dodge_chance(), 0.60),
+		"IMP-017: CharacterStats.get_effective_dodge_chance() caps at 0.60 (got %.2f)" % st_cap.get_effective_dodge_chance())
+
+	# 2. Attributed Co-op UpgradeManagers receive combat events strictly scoped to their owning player
+	var p1 := _DummyPlayer.new()
+	p1.add_to_group("player")
+	var p2 := _DummyPlayer.new()
+	p2.add_to_group("player")
+	add_child(p1)
+	add_child(p2)
+	var um1 := UpgradeManager.new()
+	um1.setup_attributed()
+	add_child(um1)
+	um1.setup(p1.stats, p1, cd)
+	var um2 := UpgradeManager.new()
+	um2.setup_attributed()
+	add_child(um2)
+	um2.setup(p2.stats, p2, null)
+	_assert(um1._character_id == &"null", "IMP-017: Attributed Co-op UpgradeManager receives real character_id")
+
+	var rc_ud := um1.find_upgrade_by_id(&"rage_compiler")
+	var g404_ud := um1.find_upgrade_by_id(&"404_not_found")
+	um1.apply_chosen(rc_ud)
+	um2.apply_chosen(rc_ud)
+	um1.apply_chosen(g404_ud)
+	um2.apply_chosen(g404_ud)
+
+	var p1_dmg_before := p1.stats.damage_multiplier
+	var p2_dmg_before := p2.stats.damage_multiplier
+	var prev_ep := EventBus.active_event_player
+	EventBus.active_event_player = p1
+	EventBus.enemy_killed.emit(null, Vector2.ZERO)
+	EventBus.active_event_player = prev_ep
+	_assert(p1.stats.damage_multiplier > p1_dmg_before and is_equal_approx(p2.stats.damage_multiplier, p2_dmg_before),
+		"IMP-017: Attributed Co-op RageCompiler triggers ONLY for killing player (p1=%.3f, p2=%.3f)" % [p1.stats.damage_multiplier, p2.stats.damage_multiplier])
+
+	var dummy_e := Node2D.new()
+	add_child(dummy_e)
+	var ctx := {"enemy": dummy_e, "damage": 20.0, "position": Vector2.ZERO, "source": p1, "suppress_default_damage_number": false}
+	EventBus.player_enemy_damage_context.emit(dummy_e, ctx)
+	var g1: Glitch404Effect = um1._effect_instances.get(&"404_not_found") as Glitch404Effect
+	var g2: Glitch404Effect = um2._effect_instances.get(&"404_not_found") as Glitch404Effect
+	_assert(g1 != null and g1._hit_counter == 1 and g2 != null and g2._hit_counter == 0,
+		"IMP-017: Attributed Co-op Glitch404 counts hit ONLY for source player (p1=%d, p2=%d)" % [g1._hit_counter if g1 else -1, g2._hit_counter if g2 else -1])
+
+	# 3. RageCompiler _on_stack_added retroactive boost & cleanup() restoration
+	um1.apply_chosen(rc_ud)
+	_assert(is_equal_approx(p1.stats.damage_multiplier, p1_dmg_before + 0.06),
+		"IMP-017: RageCompiler _on_stack_added retroactively boosts existing room kills (got %.3f)" % p1.stats.damage_multiplier)
+	um1.cleanup_effects()
+	_assert(is_equal_approx(p1.stats.damage_multiplier, p1_dmg_before),
+		"IMP-017: RageCompiler cleanup() restores exact base damage_multiplier (got %.3f)" % p1.stats.damage_multiplier)
+
+	# 4. StackOverflow triggers at constant TRIGGER_COUNT (10) even at stack 2
+	var so := StackOverflowEffect.new()
+	so.setup(null, p1.stats, um1, p1)
+	so.add_stack()  # stack_count = 2
+	for _k in range(9):
+		so.on_enemy_killed(null, Vector2.ZERO)
+	_assert(so._kills == 9, "IMP-017: StackOverflow at stack 2 counts 9 kills before threshold")
+	so.on_enemy_killed(null, Vector2.ZERO)
+	_assert(so._kills == 0 and so._last_trigger_time >= 0.0,
+		"IMP-017: StackOverflow at stack 2 triggers at 10 kills (not 20)")
+
+	# 5. Glitch404 scales jackpot damage at stack 2 (5x instead of flat 4x)
+	var g_scale := Glitch404Effect.new()
+	g_scale.setup(null, p1.stats, um1, p1)
+	g_scale.add_stack()  # stack_count = 2 -> 4.0 * 1.25 = 5.0
+	var saw_5x := false
+	for _trial in range(40):
+		g_scale._hit_counter = 3
+		var c2 := {"enemy": dummy_e, "damage": 10.0, "position": Vector2.ZERO, "suppress_default_damage_number": false}
+		g_scale.modify_enemy_damage(c2)
+		if is_equal_approx(float(c2["damage"]), 50.0):
+			saw_5x = true
+			break
+	_assert(saw_5x, "IMP-017: Glitch404 stack 2 scales jackpot to 5.0x (50 from 10)")
+
+	# 6. YoloProtocol _prune_freed_ids cleans freed instance IDs
+	var yolo := YoloProtocolEffect.new()
+	yolo.setup(null, p1.stats, um1, p1)
+	var temp_n := Node.new()
+	var tid := temp_n.get_instance_id()
+	yolo._first_hit_done[tid] = true
+	temp_n.free()
+	yolo._prune_freed_ids()
+	_assert(not yolo._first_hit_done.has(tid), "IMP-017: YoloProtocol._prune_freed_ids() removes freed enemy IDs")
+	yolo.cleanup()
+
+	# 7. UniqueHostileTakeover emits EventBus.scrap_gained & legendary_inject avoids duplicates/once_offer_ids
+	var scrap_events := [0]
+	var scrap_cb := func(amt: int) -> void: scrap_events[0] += amt
+	EventBus.scrap_gained.connect(scrap_cb)
+	var ht := UniqueHostileTakeover.new()
+	ht.setup(null, p1.stats, um1, p1)
+	var dummy_boss := Node2D.new()
+	dummy_boss.add_to_group("boss")
+	add_child(dummy_boss)
+	ht.on_enemy_killed(dummy_boss, Vector2.ZERO)
+	_assert(scrap_events[0] == UniqueHostileTakeover.EXTRA_SCRAP and um1.legendary_inject_pending,
+		"IMP-017: UniqueHostileTakeover emits EventBus.scrap_gained (+2) and flags legendary_inject_pending")
+	EventBus.scrap_gained.disconnect(scrap_cb)
+	um1._unique_offered[&"bio_extraktor"] = true
+	um1._unique_offered[&"biohazard_spitter"] = true
+	var choices := um1.generate_choices(3)
+	var seen_ids := {}
+	var has_dup := false
+	var has_once_viol := false
+	for u in choices:
+		if seen_ids.has(u.upgrade_id):
+			has_dup = true
+		seen_ids[u.upgrade_id] = true
+		if u.upgrade_id in [&"bio_extraktor", &"biohazard_spitter"]:
+			has_once_viol = true
+	_assert(not has_dup and not has_once_viol,
+		"IMP-017: legendary_inject_pending produces unique cards and respects once_offer_ids")
+	ht.cleanup()
+	dummy_boss.queue_free()
+
+	# 8. Carmen PassiveClassifiedIntel keeps stealth while moving & resets timer on weapon fire
+	var carmen := CharacterController.new()
+	carmen.stats = CharacterStats.new()
+	carmen.stats.move_speed = 200.0
+	add_child(carmen)
+	var ci := PassiveClassifiedIntel.new()
+	ci.setup_passive(carmen)
+	ci.process(2.1)
+	_assert(ci._stealthed and carmen.stats.is_stealthed and is_equal_approx(carmen.stats.move_speed, 240.0),
+		"IMP-017: Carmen enters stealth (+20%% speed) after 2s standing still")
+	# Simulate moving input via _net_input on non-local or just check _still_timer behavior directly:
+	ci._still_timer = 2.5
+	ci._on_weapon_fired(null, Vector2.RIGHT)
+	_assert(not ci._stealthed and is_equal_approx(ci._still_timer, 0.0) and is_equal_approx(carmen.stats.move_speed, 200.0),
+		"IMP-017: Carmen weapon fire breaks stealth AND resets _still_timer to 0")
+	ci.process(0.05)
+	_assert(not ci._stealthed, "IMP-017: Carmen does NOT immediately re-stealth 1 frame after firing")
+	ci.cleanup()
+
+	# 9. PassiveBeamten additive delta has zero drift & ignores other player's damage in Co-op
+	var klaus := CharacterController.new()
+	klaus.stats = CharacterStats.new()
+	klaus.stats.armor = 10.0
+	klaus.stats.damage_multiplier = 1.0
+	add_child(klaus)
+	var bm := PassiveBeamten.new()
+	bm.setup_passive(klaus)
+	bm.process(5.1)
+	_assert(bm._bonus_active and is_equal_approx(klaus.stats.armor, 12.0), "IMP-017: PassiveBeamten applies +20%% armor")
+	klaus.stats.armor += 10.0  # external armor upgrade gained while stationary
+	EventBus.active_event_player = p2
+	EventBus.player_damaged.emit(5.0, null)
+	EventBus.active_event_player = prev_ep
+	_assert(bm._bonus_active, "IMP-017: PassiveBeamten ignores another player's player_damaged event in Co-op")
+	bm._remove_bonus()
+	_assert(is_equal_approx(klaus.stats.armor, 20.0),
+		"IMP-017: PassiveBeamten additive delta restores exact base+external armor (got %.3f)" % klaus.stats.armor)
+	bm.cleanup()
+
+	# 10. PassiveDIYImplantate triggers immediately on low-HP setup & cleans up even with no_implant_malus
+	var roxy := CharacterController.new()
+	roxy.stats = CharacterStats.new()
+	roxy.stats.max_hp = 100.0
+	roxy.stats.current_hp = 25.0
+	roxy.stats.move_speed = 200.0
+	roxy.stats.no_implant_malus = true
+	add_child(roxy)
+	var diy := PassiveDIYImplantate.new()
+	diy.setup_passive(roxy)
+	_assert(diy._bonus_active and is_equal_approx(roxy.stats.move_speed, 260.0),
+		"IMP-017: PassiveDIYImplantate applies immediately on low-HP Biome carry-over setup")
+	diy.cleanup()
+	_assert(not diy._bonus_active and is_equal_approx(roxy.stats.move_speed, 200.0),
+		"IMP-017: PassiveDIYImplantate.cleanup() removes bonus even when no_implant_malus is true")
+
+	# 11. PassiveDelegation & PassiveOrganisch refresh oldest stack at MAX_STACKS
+	var del := PassiveDelegation.new()
+	del.setup_passive(carmen)
+	for i in range(PassiveDelegation.MAX_STACKS):
+		del._elapsed = float(i) * 0.5
+		del._on_ally_kill()
+	del._elapsed = 4.5
+	del._on_ally_kill()
+	_assert(del._stack_times.size() == PassiveDelegation.MAX_STACKS and is_equal_approx(del._stack_times[0], 0.5) and is_equal_approx(del._stack_times[-1], 4.5),
+		"IMP-017: PassiveDelegation refreshes oldest timestamp at MAX_STACKS")
+	del.cleanup()
+
+	var org := PassiveOrganisch.new()
+	org.setup_passive(carmen)
+	for i in range(PassiveOrganisch.MAX_STACKS):
+		org._elapsed = float(i) * 0.5
+		org._on_damaged(1.0, null)
+	org._elapsed = 4.5
+	org._on_damaged(1.0, null)
+	_assert(org._stack_times.size() == PassiveOrganisch.MAX_STACKS and is_equal_approx(org._stack_times[0], 0.5) and is_equal_approx(org._stack_times[-1], 4.5),
+		"IMP-017: PassiveOrganisch refreshes oldest timestamp at MAX_STACKS")
+	org.cleanup()
+
+	# 12. AllyDrone._die() calls _owner_player.heal(1.0) (obeying ADR-4 / YOLO healing_multiplier)
+	var drone := AllyDrone.new()
+	drone._owner_player = p1
+	add_child(drone)
+	var healed_before := p1.healed_total
+	drone._die()
+	_assert(is_equal_approx(p1.healed_total, healed_before + 1.0),
+		"IMP-017: AllyDrone._die() heals via _owner_player.heal() (got delta %.1f)" % (p1.healed_total - healed_before))
+
+	for n in [um1, um2, p1, p2, dummy_e, carmen, klaus, roxy]:
+		if is_instance_valid(n):
+			n.queue_free()
+	await get_tree().process_frame
+
 
 
 

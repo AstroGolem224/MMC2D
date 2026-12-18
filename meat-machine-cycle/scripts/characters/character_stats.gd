@@ -58,9 +58,13 @@ const ATTACK_SPEED_SOFT_CAP: float = 0.80
 const MOVE_SPEED_SOFT_CAP: float = 0.60
 const DAMAGE_PERCENT_SOFT_CAP: float = 1.50
 const ARMOR_SOFT_CAP: float = 40.0
+const MAX_DODGE_CHANCE: float = 0.60
+
+var source_character_data: CharacterData = null
 
 
 func init_from_character_data(data: CharacterData) -> void:
+	source_character_data = data
 	max_hp = float(data.max_health)
 	current_hp = max_hp
 	move_speed = float(data.movement_speed)
@@ -96,6 +100,10 @@ func heal(amount: float) -> float:
 
 func get_effective_crit_chance() -> float:
 	return DamageCalculator.apply_soft_cap(crit_chance, CRIT_CHANCE_SOFT_CAP, 0.5)
+
+
+func get_effective_dodge_chance() -> float:
+	return clampf(dodge_chance, 0.0, MAX_DODGE_CHANCE)
 
 
 func get_effective_move_speed() -> float:

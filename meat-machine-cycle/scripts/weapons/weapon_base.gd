@@ -252,6 +252,7 @@ func _fire_impl(direction: Vector2) -> void:
 		proj.global_position = spawn_pos
 		var p := proj as Projectile
 		if p != null:
+			p._owner_player = _owner_body
 			p.launch(dir, effective_dmg, proj_speed, pierce_count, split_c, p_scene, _is_crit)
 			if st:
 				p.apply_size_scale(size_sc)
@@ -261,6 +262,8 @@ func _fire_impl(direction: Vector2) -> void:
 			if armor_p > 0.0:
 				p.armor_pierce = armor_p
 		else:
+			if "_owner_player" in proj:
+				proj.set("_owner_player", _owner_body)
 			if proj.has_method("launch"):
 				proj.launch(dir, effective_dmg, proj_speed, pierce_count, split_c, p_scene, _is_crit)
 			if st and proj.has_method("apply_size_scale"):
