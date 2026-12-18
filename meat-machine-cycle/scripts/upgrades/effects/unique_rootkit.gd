@@ -48,6 +48,11 @@ func _on_enemy_damaged(enemy: Node, damage: float) -> void:
 			continue
 		if not other is Node2D:
 			continue
+		var hc: Variant = other.get("health_component")
+		if not is_instance_valid(hc):
+			hc = other.get_node_or_null("HealthComponent")
+		if is_instance_valid(hc) and bool(hc.get("is_dead")):
+			continue
 		if (other as Node2D).global_position.distance_to(source_pos) > SPLASH_RADIUS:
 			continue
 		# Schaden ueber gecachte Hurtbox-Referenz senden (kein Child-Scan noetig)

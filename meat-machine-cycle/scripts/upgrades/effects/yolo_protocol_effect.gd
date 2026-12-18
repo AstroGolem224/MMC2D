@@ -42,18 +42,18 @@ func on_player_hit(damage: float, hit_position: Vector2) -> void:
 		enemy.take_damage(bonus_dmg, src)
 	else:
 		var hb = enemy.get("hurtbox")
-		if hb == null:
+		if not is_instance_valid(hb):
 			hb = enemy.get_node_or_null("Hurtbox")
-		if hb != null and is_instance_valid(hb) and hb.has_method("receive_hit"):
+		if is_instance_valid(hb) and hb.has_method("receive_hit"):
 			var hit_dir := Vector2.RIGHT
 			if src is Node2D and enemy is Node2D:
 				hit_dir = (src as Node2D).global_position.direction_to((enemy as Node2D).global_position)
 			hb.receive_hit(bonus_dmg, 0.0, hit_dir, src, false)
 		else:
 			var hc = enemy.get("health_component")
-			if hc == null:
+			if not is_instance_valid(hc):
 				hc = enemy.get_node_or_null("HealthComponent")
-			if hc != null and is_instance_valid(hc) and hc.has_method("take_damage"):
+			if is_instance_valid(hc) and hc.has_method("take_damage"):
 				hc.take_damage(bonus_dmg, src)
 	_applying_bonus = false
 
@@ -75,6 +75,11 @@ func _find_nearest_unhit_enemy(pos: Vector2) -> Node:
 	var best_dist := DETECT_RADIUS
 	for enemy in EnemyQueryCache.get_enemies():
 		if not is_instance_valid(enemy) or not (enemy is Node2D):
+			continue
+		var hc = enemy.get("health_component")
+		if not is_instance_valid(hc):
+			hc = enemy.get_node_or_null("HealthComponent")
+		if is_instance_valid(hc) and bool(hc.get("is_dead")):
 			continue
 		if _first_hit_done.has(enemy.get_instance_id()):
 			continue

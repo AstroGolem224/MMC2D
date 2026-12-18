@@ -68,4 +68,15 @@ func _spawn_feedback_text(text: String, hit_position: Vector2, color: Color,
 
 
 func _start_impact_freeze() -> void:
-	ScreenShakeSystem.freeze_frame(int(IMPACT_FREEZE_DURATION * 1000))
+	if CoopManager and CoopManager.is_coop():
+		if not is_instance_valid(player_node):
+			return
+		if player_node.has_method("_is_my_coop_player"):
+			if not bool(player_node.call("_is_my_coop_player")):
+				return
+		elif PlayerQueryCache:
+			var lp := PlayerQueryCache.get_local_player()
+			if is_instance_valid(lp) and player_node != lp:
+				return
+	if ScreenShakeSystem:
+		ScreenShakeSystem.freeze_frame(int(IMPACT_FREEZE_DURATION * 1000))

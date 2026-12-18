@@ -22,10 +22,18 @@ func on_enemy_killed(_enemy: Node, enemy_position: Vector2) -> void:
 	var puddle := _PUDDLE_SCENE.instantiate() as Node2D
 	if not puddle:
 		return
-	puddle.global_position = enemy_position
-	scene_root.call_deferred("add_child", puddle)
-	if puddle.has_method("setup"):
-		puddle.setup(30.0)
+	var spawn_pos := enemy_position
+	var attach := func() -> void:
+		if not is_instance_valid(puddle):
+			return
+		if is_instance_valid(scene_root) and scene_root.is_inside_tree():
+			scene_root.add_child(puddle)
+			puddle.global_position = spawn_pos
+			if puddle.has_method("setup"):
+				puddle.setup(30.0)
+		else:
+			puddle.queue_free()
+	attach.call_deferred()
 
 func _get_scene_root() -> Node:
 	if is_instance_valid(player_node) and player_node.is_inside_tree():

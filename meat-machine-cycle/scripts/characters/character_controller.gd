@@ -706,6 +706,9 @@ func start_dash() -> void:
 	can_dash = false
 	_dash_cooldown_timer = DASH_COOLDOWN
 	start_invincibility(DASH_IFRAMES)
+	if _heal_vfx_tween and _heal_vfx_tween.is_valid():
+		_heal_vfx_tween.kill()
+		_heal_vfx_tween = null
 	if sprite:
 		sprite.modulate.a = 0.5
 	if _pixel_shadow:
@@ -742,8 +745,10 @@ func _update_dash_cooldown(delta: float) -> void:
 
 ## I-Frames
 func start_invincibility(duration: float) -> void:
+	if not is_finite(duration) or duration <= 0.0:
+		return
 	invincible = true
-	_invincibility_timer = duration
+	_invincibility_timer = maxf(_invincibility_timer, duration)
 	_flash_count = 0
 	_flash_timer = 0.0
 	if health_component:
@@ -978,6 +983,8 @@ func _on_died() -> void:
 
 
 func heal(amount: float) -> void:
+	if CoopManager and CoopManager.is_coop() and not CoopManager.is_host():
+		return
 	if not is_finite(amount) or amount <= 0.0:
 		return
 	if health_component and health_component.is_dead:
@@ -1029,8 +1036,10 @@ func _show_heal_vfx() -> void:
 	if is_instance_valid(sprite) and sprite is CanvasItem:
 		if _heal_vfx_tween and _heal_vfx_tween.is_valid():
 			_heal_vfx_tween.kill()
+		var vfx_a: float = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+		var flash_col := Color.WHITE.lerp(Color(0.3, 2.0, 0.5, 0.65), vfx_a)
 		_heal_vfx_tween = create_tween()
-		_heal_vfx_tween.tween_property(sprite, "modulate", Color(0.3, 2.0, 0.5, 0.65), 0.05)
+		_heal_vfx_tween.tween_property(sprite, "modulate", flash_col, 0.05)
 		_heal_vfx_tween.tween_property(sprite, "modulate", Color.WHITE, 0.40)
 
 
@@ -1048,6 +1057,11 @@ func _on_stats_recalculated() -> void:
 			if hp_diff > 0.0:
 				health_component.heal(hp_diff)
 			stats.current_hp = health_component.current_hp
+			# set_max_hp(false) emittiert kein health_changed → bei max_hp-Reduktion (z.B. GlassCannonChip)
+			# oder totem Spieler explizit an Co-op Clients syncen, sonst haengt deren HP-Bar auf altem Wert.
+			if (hp_diff <= 0.0 or health_component.is_dead) and CoopManager and CoopManager.is_coop() and CoopManager.is_host():
+				if multiplayer != null and multiplayer.has_multiplayer_peer() and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+					rpc("_rpc_sync_player_hp", health_component.current_hp, health_component.max_hp)
 		if EventBus:
 			_emit_player_stats()
 

@@ -11,6 +11,8 @@ var _player: CharacterController
 
 func enter(_previous_state_path: String, _data := {}) -> void:
 	_player = character as CharacterController
+	if not _player:
+		return
 	var weapon_manager := _player.get_node_or_null("WeaponManager") as WeaponManager
 	if weapon_manager:
 		weapon_manager.fire_primary()

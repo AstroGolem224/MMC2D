@@ -1510,6 +1510,30 @@
   - `test_imp_regressions --verbose`: **935 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `upgrades` (**4/0**), `upgrades_sel_merge` (**79/0**), `weapon_data` (**4/0**), `meta_unlocks` (**67/0**), `test_result_screens` (**85/0**), `test_shop_char_biome_and_fixes` (**34/0**), `design_review` (**1038/0**), `features` (**101/0**), `coop` (**50/0**), `pytest` (**147/0**, 0.95s)
   - 19-screen × 4-aspect UI clipping audit (`audit_ui_resolutions.gd`): **0 clipping, 0 tiny, 0 overlaps** across all 18 non-scrolling screens (including localized German Death/Victory/CharacterSelect screens)
+- **Commit:** `0c9dfa7`
+
+### Loop 55 (`IMP-055`) — Upgrade Effects, CharacterController Co-op HP/I-Frames & Player States
+- **Scope:** Bounded chain-explosion recursion & skipped same-frame corpse hits across 5 upgrade effects (`UniqueSystemMalfunction`, `YoloProtocolEffect`, `UniqueNeuralInterface`, `UniqueKaffeefassExzess`, `UniqueRootkit`), isolated `Glitch404Effect` Co-op freeze-frames to the local player, eliminated deferred orphan leaks in `BiohazardSpitterEffect` & `UniqueAkteX7`, closed Co-op HP-drop desync / missing `heal()` Host gate / I-frame truncation / `_heal_vfx_tween` modulate races in `CharacterController` & `Dead`/`Attack` states, and added ADR-3 Reduced Motion support to `PatchTuesdayExplosion`.
+- **Discovery:**
+  1. **P1 — Recursion, Corpse Hits, Co-op HP/Heal Desyncs & I-Frame Truncation:**
+     - `UniqueSystemMalfunction.on_enemy_killed()` ran synchronously with no recursion-depth cap or `_exploding_ids` guard and struck already-dead enemies (`is_dead == true`) still in `EnemyQueryCache`.
+     - `YoloProtocolEffect._find_nearest_unhit_enemy()` did not skip dead enemies (firing 2× bonus damage onto one-shot corpses), and lines 45/54 used `== null` instead of `not is_instance_valid(...)` on cached `hurtbox`/`health_component`.
+     - `CharacterController._on_stats_recalculated()` called `health_component.set_max_hp(stats.max_hp, false)` (which does not emit `health_changed`), leaving Co-op Clients' HP bars stale whenever `max_hp` decreased (e.g., `GlassCannonChip`).
+     - `CharacterController.heal()` lacked the Co-op Host-authority gate (`if CoopManager.is_coop() and not CoopManager.is_host(): return`).
+     - `Glitch404Effect._start_impact_freeze()` invoked `ScreenShakeSystem.freeze_frame(50)` on the Host even when triggered by a remote Co-op teammate (P2 freezing P1's `Engine.time_scale`).
+     - `CharacterController.start_invincibility(duration)` overwrote `_invincibility_timer` without `maxf()` or `is_finite()`/positive guards, allowing a `0.3s` dash to cut `Kaffeefass-Exzess`'s `2.0s` revive invincibility short.
+  2. **P2 — Deferred Orphans, Corpse Slots, State Guards & ADR-3 VFX:**
+     - `BiohazardSpitterEffect` and `UniqueAkteX7` used bare `call_deferred("add_child", ...)` without freeing the instantiated node if `scene_root` left the tree before execution.
+     - `UniqueNeuralInterface` (wasting `MAX_CHAIN_TARGETS` slots on dead corpses), `UniqueKaffeefassExzess`, and `UniqueRootkit` iterated `EnemyQueryCache` without skipping `is_dead == true` enemies.
+     - `states/dead.gd` and `states/attack.gd` lacked `if not _player: return` null guards; `states/dead.gd` and `CharacterController.start_dash()` did not kill active `_heal_vfx_tween` (allowing a recent heal to overwrite dead/dash modulate back to `Color.WHITE`), and `_show_heal_vfx()` did not scale flash intensity by `SettingsManager.get_vfx_alpha()`.
+     - `PatchTuesdayExplosion` played its 18-FPS flash sheet unattenuated under Reduced Motion.
+- **Implementation:**
+  - Updated 12 scripts: `unique_system_malfunction.gd`, `yolo_protocol_effect.gd`, `glitch_404_effect.gd`, `biohazard_spitter_effect.gd`, `unique_akte_x7.gd`, `unique_neural_interface.gd`, `unique_kaffeefass_exzess.gd`, `unique_rootkit.gd`, `patch_tuesday_explosion.gd`, `character_controller.gd`, `states/dead.gd`, and `states/attack.gd`.
+  - Added 13 regression assertions in `_test_imp055_upgrade_effects_and_character_safety()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **948 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `upgrades` (**4/0**), `upgrades_sel_merge` (**79/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `pytest` (**147/0**, 0.95s)
+  - **1/1 ENet 2-process Co-op smoke PASS:** `run_player_hp_smoke.sh`
 - **Commit:** *(pending commit)*
 
 

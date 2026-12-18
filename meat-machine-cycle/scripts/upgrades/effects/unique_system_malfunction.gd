@@ -8,6 +8,10 @@ extends UpgradeEffectBase
 ## Kettenreaktionen sind INTENTIONAL — kein Loop-Guard.
 
 const EXPLOSION_RADIUS: float = 100.0
+const MAX_CHAIN_DEPTH: int = 8
+
+var _chain_depth: int = 0
+var _exploding_ids: Dictionary = {}
 
 
 func _on_effect_applied() -> void:
@@ -16,6 +20,13 @@ func _on_effect_applied() -> void:
 
 func _on_stack_added() -> void:
 	pass
+
+
+static func _is_enemy_dead(node: Node) -> bool:
+	var hc: Variant = node.get("health_component")
+	if not is_instance_valid(hc):
+		hc = node.get_node_or_null("HealthComponent")
+	return is_instance_valid(hc) and bool(hc.get("is_dead"))
 
 
 func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
@@ -27,18 +38,29 @@ func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
 		return
 	if not enemy is Node2D:
 		return
+	if _chain_depth >= MAX_CHAIN_DEPTH:
+		return
+	var eid := enemy.get_instance_id()
+	if _exploding_ids.has(eid):
+		return
+	if _exploding_ids.size() >= 128:
+		_exploding_ids.clear()
+	_exploding_ids[eid] = true
 
 	var source_pos: Vector2 = (enemy as Node2D).global_position
 	# Schaden = 50% der maximalen HP des explodierten Gegners
 	var explosion_damage: float = 50.0  # Fallback
 	var hc := enemy.get_node_or_null("HealthComponent") as HealthComponent
-	if hc:
+	if hc and is_finite(hc.max_hp) and hc.max_hp > 0.0:
 		explosion_damage = hc.max_hp * 0.5
 
+	_chain_depth += 1
 	for other in EnemyQueryCache.get_enemies().duplicate():
 		if not is_instance_valid(other) or other == enemy:
 			continue
 		if not other is Node2D:
+			continue
+		if _is_enemy_dead(other):
 			continue
 		if (other as Node2D).global_position.distance_to(source_pos) > EXPLOSION_RADIUS:
 			continue
@@ -48,7 +70,11 @@ func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
 				var src: Node = player_node if is_instance_valid(player_node) else null
 				(child as Hurtbox).receive_hit(explosion_damage, 0.0, dir, src)
 				break
+	_chain_depth = maxi(0, _chain_depth - 1)
+	if _chain_depth == 0:
+		_exploding_ids.clear()
 
 
 func cleanup() -> void:
-	pass
+	_chain_depth = 0
+	_exploding_ids.clear()

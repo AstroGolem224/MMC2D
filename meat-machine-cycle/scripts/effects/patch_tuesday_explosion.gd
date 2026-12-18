@@ -22,6 +22,13 @@ func _ready() -> void:
 	frame = 0
 	z_as_relative = false
 	z_index = 1000
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		set_process(false)
+		frame = 5
+		modulate.a *= 0.45
+		var tw := create_tween()
+		tw.tween_property(self, "modulate:a", 0.0, 0.35)
+		tw.tween_callback(queue_free)
 
 
 func _process(delta: float) -> void:

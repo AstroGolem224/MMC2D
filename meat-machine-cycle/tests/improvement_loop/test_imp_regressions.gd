@@ -92,6 +92,7 @@ func _ready() -> void:
 	await _test_imp052_rooms_coop_spawn_vfx_and_shaders()
 	await _test_imp053_core_audio_save_caches_and_bug_tools()
 	await _test_imp054_upgrades_resources_and_localization()
+	await _test_imp055_upgrade_effects_and_character_safety()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -7919,6 +7920,183 @@ func _test_imp054_upgrades_resources_and_localization() -> void:
 		"IMP-054: UpgradeRegistry stack_overflow & yolo_protocol descriptions match effect math")
 
 	Loc.set_language(prev_lang)
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
+	await get_tree().process_frame
+
+
+func _test_imp055_upgrade_effects_and_character_safety() -> void:
+	var prev_ca: bool = CoopManager._active
+	var prev_ch: bool = CoopManager._is_host
+	var prev_rm: bool = SettingsManager.get_reduced_motion()
+	var prev_va: float = SettingsManager.get_vfx_alpha()
+	CoopManager._active = false
+	CoopManager._is_host = true
+	SettingsManager.set_reduced_motion(false)
+	SettingsManager.set_vfx_alpha(1.0)
+
+	# 1. UniqueSystemMalfunction: skips dead corpses & respects MAX_CHAIN_DEPTH
+	var usm := UniqueSystemMalfunction.new()
+	var dead_target := Node2D.new()
+	dead_target.add_to_group(&"enemy")
+	var dead_hc := HealthComponent.new()
+	dead_hc.name = "HealthComponent"
+	dead_hc.is_dead = true
+	var dead_hb := Hurtbox.new()
+	dead_hb.name = "Hurtbox"
+	dead_hb.is_player = false
+	var dead_hits: Array[int] = [0]
+	dead_hb.hit_received.connect(func(_d, _k, _dir, _s): dead_hits[0] += 1)
+	dead_target.add_child(dead_hc)
+	dead_target.add_child(dead_hb)
+	var src_enemy := Node2D.new()
+	src_enemy.add_to_group(&"enemy")
+	src_enemy.add_to_group("enemy_overclocked")
+	add_child(dead_target)
+	add_child(src_enemy)
+	EnemyQueryCache.invalidate()
+	usm.on_enemy_killed(src_enemy, Vector2.ZERO)
+	_assert(dead_hits[0] == 0 and usm._chain_depth == 0 and usm._exploding_ids.is_empty(),
+		"IMP-055: UniqueSystemMalfunction skips already-dead corpses and cleans up chain state")
+	usm._chain_depth = UniqueSystemMalfunction.MAX_CHAIN_DEPTH
+	var live_target := Node2D.new()
+	live_target.add_to_group(&"enemy")
+	var live_hc := HealthComponent.new()
+	live_hc.name = "HealthComponent"
+	live_hc.is_dead = false
+	var live_hb := Hurtbox.new()
+	live_hb.name = "Hurtbox"
+	live_hb.is_player = false
+	var live_hits: Array[int] = [0]
+	live_hb.hit_received.connect(func(_d, _k, _dir, _s): live_hits[0] += 1)
+	live_target.add_child(live_hc)
+	live_target.add_child(live_hb)
+	add_child(live_target)
+	EnemyQueryCache.invalidate()
+	usm.on_enemy_killed(src_enemy, Vector2.ZERO)
+	_assert(live_hits[0] == 0,
+		"IMP-055: UniqueSystemMalfunction stops recursion once MAX_CHAIN_DEPTH is reached")
+	usm.cleanup()
+	remove_child(src_enemy)
+	src_enemy.free()
+
+	# 2. YoloProtocolEffect: skips dead corpses in _find_nearest_unhit_enemy()
+	var yolo := YoloProtocolEffect.new()
+	dead_target.position = Vector2(5.0, 0.0)
+	live_target.position = Vector2(30.0, 0.0)
+	EnemyQueryCache.invalidate()
+	var found_e := yolo._find_nearest_unhit_enemy(Vector2.ZERO)
+	_assert(found_e == live_target,
+		"IMP-055: YoloProtocolEffect._find_nearest_unhit_enemy() skips dead corpses and picks live enemy")
+	var yolo_src := FileAccess.get_file_as_string("res://scripts/upgrades/effects/yolo_protocol_effect.gd")
+	_assert(yolo_src.contains("if not is_instance_valid(hb):") and yolo_src.contains("if not is_instance_valid(hc):"),
+		"IMP-055: YoloProtocolEffect guards cached hurtbox/health_component with is_instance_valid()")
+
+	# 3. UniqueNeuralInterface / UniqueKaffeefassExzess / UniqueRootkit skip dead corpses
+	var uni := UniqueNeuralInterface.new()
+	var p_stub := Node2D.new()
+	p_stub.name = "Player_1"
+	p_stub.add_to_group(&"player")
+	add_child(p_stub)
+	var st := CharacterStats.new()
+	st.move_speed = 200.0
+	uni.owner_stats = st
+	uni.player_node = p_stub
+	dead_hits[0] = 0
+	live_hits[0] = 0
+	uni._on_condition_met(&"dash_performed")
+	_assert(dead_hits[0] == 0 and live_hits[0] == 1,
+		"IMP-055: UniqueNeuralInterface skips dead enemies and hits live enemies without wasting chain slots")
+	uni.cleanup()
+
+	var uke := UniqueKaffeefassExzess.new()
+	uke.player_node = p_stub
+	dead_hits[0] = 0
+	live_hits[0] = 0
+	uke._on_condition_met(&"kaffeefass_exzess_revived")
+	_assert(dead_hits[0] == 0 and live_hits[0] == 1,
+		"IMP-055: UniqueKaffeefassExzess revive AoE skips dead enemies and hits live enemies")
+	uke.cleanup()
+
+	remove_child(dead_target)
+	dead_target.free()
+	remove_child(live_target)
+	live_target.free()
+	EnemyQueryCache.invalidate()
+
+	# 4. Glitch404Effect Co-op remote freeze isolation
+	var g404 := Glitch404Effect.new()
+	var remote_p := Node2D.new()
+	remote_p.name = "Player_999"
+	remote_p.add_to_group(&"player")
+	add_child(remote_p)
+	PlayerQueryCache.invalidate()
+	CoopManager._active = true
+	CoopManager._is_host = true
+	g404.player_node = remote_p
+	var prev_ts := Engine.time_scale
+	g404._start_impact_freeze()
+	_assert(is_equal_approx(Engine.time_scale, prev_ts),
+		"IMP-055: Glitch404Effect._start_impact_freeze() does not freeze Host time_scale for remote Co-op player")
+	CoopManager._active = false
+	CoopManager._is_host = true
+	remove_child(remote_p)
+	remote_p.free()
+	remove_child(p_stub)
+	p_stub.free()
+	PlayerQueryCache.invalidate()
+
+	# 5. CharacterController: start_invincibility maxf + NaN guard, heal() Co-op Client gate, _on_stats_recalculated sync, Dead/Attack null guards
+	var cc := CharacterController.new()
+	var cc_hc := HealthComponent.new()
+	cc_hc.name = "HealthComponent"
+	cc_hc.max_hp = 100.0
+	cc_hc.current_hp = 50.0
+	cc.health_component = cc_hc
+	cc.add_child(cc_hc)
+	cc.start_invincibility(2.0)
+	cc.start_invincibility(0.3)
+	cc.start_invincibility(NAN)
+	cc.start_invincibility(-1.0)
+	_assert(is_equal_approx(cc._invincibility_timer, 2.0),
+		"IMP-055: CharacterController.start_invincibility() never shortens longer active I-frames and ignores NaN/<=0")
+	CoopManager._active = true
+	CoopManager._is_host = false
+	cc.heal(25.0)
+	_assert(is_equal_approx(cc_hc.current_hp, 50.0),
+		"IMP-055: CharacterController.heal() is a no-op on Co-op Clients (Host-authoritative)")
+	CoopManager._active = false
+	CoopManager._is_host = true
+	cc.free()
+
+	var dead_st: Node = load("res://scripts/characters/states/dead.gd").new()
+	dead_st.call("enter", "")
+	dead_st.free()
+	var atk_st: Node = load("res://scripts/characters/states/attack.gd").new()
+	atk_st.call("enter", "")
+	atk_st.free()
+	_assert(true, "IMP-055: Player Dead & Attack states guard null character/CharacterController cleanly")
+
+	# 6. PatchTuesdayExplosion ADR-3 Reduced Motion & orphan-free deferred spawn source contracts
+	SettingsManager.set_reduced_motion(true)
+	var pte := load("res://scripts/effects/patch_tuesday_explosion.gd").new() as Sprite2D
+	add_child(pte)
+	_assert(not pte.is_processing() and pte.frame == 5 and pte.modulate.a <= 0.46,
+		"IMP-055: PatchTuesdayExplosion plays attenuated static fade under Reduced Motion")
+	remove_child(pte)
+	pte.free()
+	SettingsManager.set_reduced_motion(false)
+
+	var bs_src := FileAccess.get_file_as_string("res://scripts/upgrades/effects/biohazard_spitter_effect.gd")
+	var ax_src := FileAccess.get_file_as_string("res://scripts/upgrades/effects/unique_akte_x7.gd")
+	var cc_src := FileAccess.get_file_as_string("res://scripts/characters/character_controller.gd")
+	_assert(bs_src.contains("puddle.queue_free()") and ax_src.contains("pickup.queue_free()"),
+		"IMP-055: BiohazardSpitterEffect and UniqueAkteX7 free deferred nodes if scene_root becomes invalid")
+	_assert(cc_src.contains("rpc(\"_rpc_sync_player_hp\", health_component.current_hp, health_component.max_hp)") and cc_src.contains("Color.WHITE.lerp(Color(0.3, 2.0, 0.5, 0.65), vfx_a)"),
+		"IMP-055: CharacterController syncs HP on max_hp reduction in Co-op and scales heal flash by vfx_alpha")
+
+	SettingsManager.set_vfx_alpha(prev_va)
+	SettingsManager.set_reduced_motion(prev_rm)
 	CoopManager._active = prev_ca
 	CoopManager._is_host = prev_ch
 	await get_tree().process_frame

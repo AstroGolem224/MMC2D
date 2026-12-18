@@ -42,6 +42,11 @@ func _on_condition_met(upgrade_id: StringName) -> void:
 			break
 		if not is_instance_valid(enemy) or not enemy is Node2D:
 			continue
+		var hc: Variant = enemy.get("health_component")
+		if not is_instance_valid(hc):
+			hc = enemy.get_node_or_null("HealthComponent")
+		if is_instance_valid(hc) and bool(hc.get("is_dead")):
+			continue
 		if (enemy as Node2D).global_position.distance_to(source_pos) > LIGHTNING_RADIUS:
 			continue
 		for child in enemy.get_children():

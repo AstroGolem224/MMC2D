@@ -38,8 +38,18 @@ func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
 	var pickup := pickup_scene.instantiate()
 	if not pickup:
 		return
-	pickup.global_position = (enemy as Node2D).global_position
-	tree.current_scene.call_deferred("add_child", pickup)
+	var target_scene := tree.current_scene
+	var spawn_pos := (enemy as Node2D).global_position
+	var attach := func() -> void:
+		if not is_instance_valid(pickup):
+			return
+		if is_instance_valid(target_scene) and target_scene.is_inside_tree():
+			target_scene.add_child(pickup)
+			if pickup is Node2D:
+				(pickup as Node2D).global_position = spawn_pos
+		else:
+			pickup.queue_free()
+	attach.call_deferred()
 
 
 func cleanup() -> void:

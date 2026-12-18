@@ -9,9 +9,14 @@ var _player: CharacterController
 
 func enter(_previous_state_path: String, _data := {}) -> void:
 	_player = character as CharacterController
+	if not _player:
+		return
 	_player.velocity = Vector2.ZERO
 	# State Machine läuft weiter (Process), aber Character reagiert nicht mehr
 	_player.set_physics_process(false)
+	if _player._heal_vfx_tween and _player._heal_vfx_tween.is_valid():
+		_player._heal_vfx_tween.kill()
+		_player._heal_vfx_tween = null
 	if _player.sprite:
 		_player.sprite.modulate = Color(0.3, 0.3, 0.3, 0.7)
 	# SWARM-BUG-56: Im 1.5s-Fenster bis zum Death-Screen weder weiterfeuern
