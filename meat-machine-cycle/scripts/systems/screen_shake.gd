@@ -155,8 +155,19 @@ func _on_player_damaged(amount: float, _source: Node) -> void:
 		hit_freeze(clampi(int(amount * 2.0), 40, 110))
 
 
+const KILL_SHAKE_COOLDOWN_MS: int = 45
+const KILL_SHAKE_TRAUMA_CAP: float = 0.28
+var _last_kill_shake_ms: int = -1000
+
+
 func _on_enemy_killed(_enemy: Node, _pos: Vector2) -> void:
-	shake(0.07)
+	var now := Time.get_ticks_msec()
+	if now - _last_kill_shake_ms < KILL_SHAKE_COOLDOWN_MS:
+		return
+	if _trauma >= KILL_SHAKE_TRAUMA_CAP:
+		return
+	_last_kill_shake_ms = now
+	shake(minf(0.07, KILL_SHAKE_TRAUMA_CAP - _trauma))
 
 
 func _on_boss_died() -> void:

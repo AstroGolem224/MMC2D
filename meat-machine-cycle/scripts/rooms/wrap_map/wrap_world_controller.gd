@@ -20,6 +20,7 @@ var renderer: WrapMapRenderer = null
 
 var _destructibles: Array[Node2D] = []
 var _wrap_tick: int = 0
+var _wrapped_parents: Dictionary = {}
 
 
 func setup(p_room: Node2D, p_player: CharacterBody2D, p_data: WrapMapData, p_renderer: WrapMapRenderer) -> void:
@@ -158,7 +159,9 @@ func _physics_process(_delta: float) -> void:
 
 	if shifted or (tick & 1) == 0:
 		var wrapped_any_enemy := false
-		var wrapped_parents: Dictionary = {}
+		var has_boss := tree.get_node_count_in_group(&"boss") > 0
+		if has_boss:
+			_wrapped_parents.clear()
 		var enemies: Array = EnemyQueryCache.get_enemy_nodes_2d() if EnemyQueryCache else tree.get_nodes_in_group(&"enemy")
 		for e in enemies:
 			if not is_instance_valid(e):
@@ -169,13 +172,14 @@ func _physics_process(_delta: float) -> void:
 			# Composite bosses (DieAgoBoss, DerFitnessinstruktorBoss) must wrap atomically
 			# as a parent coordinator rather than splitting child limbs across the seam.
 			var target_node: Node2D = en
-			var parent := en.get_parent()
-			if parent is Node2D and parent.is_in_group(&"boss") and not parent.is_in_group(&"wrap_map_container"):
-				var pid := parent.get_instance_id()
-				if wrapped_parents.has(pid):
-					continue
-				wrapped_parents[pid] = true
-				target_node = parent as Node2D
+			if has_boss:
+				var parent := en.get_parent()
+				if parent is Node2D and parent.is_in_group(&"boss") and not parent.is_in_group(&"wrap_map_container"):
+					var pid := parent.get_instance_id()
+					if _wrapped_parents.has(pid):
+						continue
+					_wrapped_parents[pid] = true
+					target_node = parent as Node2D
 			var ep := target_node.global_position
 			var ex := ep.x
 			var ey := ep.y

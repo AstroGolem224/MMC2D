@@ -266,4 +266,45 @@
   - `tests/improvement_loop/test_imp_regressions.tscn`: **163 passed, 0 failed** (0 SCRIPT ERRORs, 0 leaks, all 415 scripts compiled cleanly)
   - `tests/vfx/test_entity_proportions.tscn`: **89 passed, 0 failed** (0 SCRIPT ERRORs)
   - **Full 40-suite Godot sweep:** **40/40 automated suites GREEN** (`coop 50/0`, `features 101/0`, `map_quest 163/0`, `minimap_route 153/0`, `passives 10/0`, `pickups 39/0`, `puss_shop 160/0`, `save_management 19/0 + E2E 6/0`, `ui` suites `58/0 + 66/0 + 85/0 + 34/0`, `upgrades 4/0 + 79/0`, `vfx` `654/0 + 89/0 + 133/0`, `wayfinding 87/0`, `wrap_map 184/0`, `biome_dashboard 38/0`, `boss_spec_fixes`, `ceo_boss`, `cloud_bosses`, `design_review 1035/0`, `meta_unlocks 67/0`, `perf_stability_r3 14/0`, `perf_stability_r5 179/0`, `projectile_vfx 73/0`, `server_boss`, `spreadsheet_weapon 20/0`, `time_scaling`, `weapon_data 4/0`, `weapons_softcap 6/0`, etc.)
+- **Commit:** `c804bf9`
+
+### Loop 11 — `IMP-011` Enemy/Sprite/Physics Hot-Path Optimizations, XPGem Pool Cleanup, Multi-Kill Shake Cap & `PatrolChase`/`RangedAttack` Stealth Crash Fix (`2026-12-18 15:07 CET`)
+- **Category:** Performance / Stability / Game Feel / Bugfix (High)
+- **Discovery:**
+  1. **Hot-path physics overhead across 90–480 enemies (measured via `diag_480.gd`, `bench_entity_density.gd`, `bench_gameplay.tscn`):**
+     - `EnemyBase.is_target_stealthed()` called dynamic `t.get("stats")` + `"is_stealthed" in st` on every enemy every physics tick (up to 28,800 dynamic lookups/s at 480 mobs).
+     - `EnemyBase` enabled `set_notify_transform(true)` on every trash enemy, dispatching 480–960 `_notification(NOTIFICATION_TRANSFORM_CHANGED)` GDScript callbacks per physics tick just to update `z_index`, even though direct `EnemyBase` trash always runs `_physics_process()`.
+     - `StateMachine._physics_process()` and `EnemyBase._physics_process()` invoked `_is_remote_coop()` / `CoopManager.is_coop()` method calls on every enemy every tick even in single-player.
+     - `EnemyBase._apply_separation_steering()` always scanned indices `0..23` of `EnemyQueryCache.get_enemy_nodes_2d()`, starving separation for enemies at indices `>= 24`.
+     - `EnemyIdle` stepped `move_and_slide()` at full 60 Hz offscreen (unlike `EnemyChase`'s staggered 30 Hz LOD), and `EnemyChase` recomputed squared ranges / `has_node("Attack")` / `is_in_group(&"boss")` every tick.
+     - `OfficeDroneSprite`, `WalkLoopSprite`, and `HoverLoopSprite` ran `_physics_process()` at 60 Hz for 8–12 FPS walk/hover loops.
+     - `WrapWorldController` allocated a fresh `wrapped_parents: Dictionary` and checked `en.get_parent().is_in_group(&"boss")` on all 240+ enemies 30×/sec even when no boss was alive.
+  2. **Crashing 2-arg `Object.get("is_stealthed", false)` in `patrol_chase.gd:32` and `ranged_attack.gd:34`:** `CharacterStats` is a `RefCounted` `Object`, not a `Dictionary` — calling `.get()` with 2 arguments throws a runtime error.
+  3. **Pooled `XPGem` destruction in `arena_main.gd:738`:** `_cleanup_gems()` called `queue_free()` instead of `release_to_pool()`, defeating the static `XPGem` pool during high-kill waves.
+  4. **Uncapped multi-kill camera trauma (`screen_shake.gd:158`):** Every kill added `+0.07` trauma unconditionally, pinning `_trauma` at `1.0` continuously during AoE wipes.
+  5. **Per-frame `"boss"` group scans (`boss_indicator.gd:81`):** `BossIndicator._process()` called `get_nodes_in_group("boss")` every render frame (145+ Hz).
+- **Implementation:**
+  - `enemy_base.gd`: Enabled inline `z_index` updates + `set_notify_transform(false)` for direct `EnemyBase` trash (`scr.get_base_script() == null`, preserving `NOTIFICATION_TRANSFORM_CHANGED` on all boss/enemy subclasses); switched to `CoopManager._active` direct boolean guard; skipped `_apply_knockback()` when `knockback_velocity == Vector2.ZERO`; added rotating start index in `_apply_separation_steering()` (bounded `O(_SEPARATION_MAX_SCAN)` across the entire swarm); added typed `CharacterController` fast-path + cached target probe in `is_target_stealthed()`.
+  - `state_machine.gd`: Inlined `CoopManager._active` check across `_physics_process`/`_process`/`_unhandled_input`.
+  - `enemy_chase.gd` & `enemy_idle.gd`: Cached squared ranges, base speed, boss flag, and Attack-state presence in `enter()`; added staggered 30 Hz offscreen `move_and_slide()` LOD to `EnemyIdle`.
+  - `office_drone_sprite.gd`, `walk_loop_sprite.gd`, `hover_loop_sprite.gd`: Staggered animation/flip ticks to 30 Hz (2× `delta`) when attached to `EnemyBase`.
+  - `wrap_world_controller.gd`: Guarded composite-boss parent wrapping behind `tree.get_node_count_in_group(&"boss") > 0` and reused member `_wrapped_parents` Dictionary.
+  - `patrol_chase.gd` & `ranged_attack.gd`: Replaced crashing 2-arg `t_stats.get("is_stealthed", false)` with `EnemyBase.is_target_stealthed()` / typed `CharacterStats` read.
+  - `arena_main.gd`: `_cleanup_gems()` now calls `release_to_pool()` when available.
+  - `screen_shake.gd`: Added `KILL_SHAKE_COOLDOWN_MS = 45` and `KILL_SHAKE_TRAUMA_CAP = 0.28` in `_on_enemy_killed()`.
+  - `boss_indicator.gd`: Event-driven boss tracking (`boss_spawned` / `boss_died`) with a 4 Hz (`0.25s`) fallback group sync only when `get_node_count_in_group(&"boss") > 0`.
+  - Added 11 behavioral assertions in `tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification & Benchmarks (Pre-IMP-011 vs Post-IMP-011):**
+  - `test_imp_regressions`: **174 passed, 0 failed** (all 415 scripts compile cleanly, 0 SCRIPT ERRORs, 0 leaks)
+  - `perf_stability_r5` (**179/0**), `perf_stability_r3` (**14/0**), `wrap_maps` (**184/0**), `wayfinding` (**87/0**), `minimap_and_routes` (**153/0**), `coop` (**50/0**)
+  - **`bench_entity_density.gd --fixed-fps 60` (wall ms/frame avg / max):**
+    - `n=60`: `0.268 / 0.588 ms` → **`0.217 / 0.321 ms` (-19.0% avg / -45.4% max)**
+    - `n=120`: `0.569 / 1.072 ms` → **`0.465 / 0.648 ms` (-18.3% avg / -39.6% max)**
+    - `n=240`: `1.227 / 1.916 ms` → **`1.029 / 1.459 ms` (-16.1% avg / -23.9% max)**
+    - `n=480`: `2.848 / 3.839 ms` → **`2.372 / 3.407 ms` (-16.7% avg / -11.3% max)**
+    - `n=120 p=200`: `0.670 / 0.820 ms` → **`0.570 / 0.748 ms` (-14.9% avg / -8.8% max)**
+  - **`bench_gameplay.tscn` (`arena_main.tscn`, Q-Route ON, headless):**
+    - **90 enemies:** `phys` `2.44ms (max 2.84)` → **`1.99ms (max 2.43)` (-18.4%)**; `1%low` `103.7 FPS` → **`117.3 FPS` (+13.1%)**; `min` `92.0` → **`110.6 FPS` (+20.2%)**; `p99/max` `9.64/10.87ms` → **`8.52/9.04ms`**
+    - **240 enemies:** `phys` `4.26ms (max 4.60)` → **`3.59ms (max 3.73)` (-15.7% / -18.9% max)**; `proc` `1.33ms` → **`1.10ms` (-17.3%)**; `1%low` `90.5 FPS` → **`96.3 FPS` (+6.4%)**; `min` `85.1` → **`95.7 FPS` (+12.5%)**; `p99/max` `11.05/11.75ms` → **`10.38/10.45ms`**
 - **Commit:** *(pending commit)*
+

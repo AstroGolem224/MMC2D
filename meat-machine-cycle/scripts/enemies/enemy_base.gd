@@ -123,6 +123,7 @@ func _ready() -> void:
 	if is_finite(global_position.x) and is_finite(global_position.y):
 		_last_valid_pos = global_position
 		_last_finite_position = global_position
+		z_index = clampi(int(global_position.y * 0.25), -4095, 4096)
 	add_to_group("enemy")
 	z_as_relative = false
 	set_notify_transform(true)
@@ -191,10 +192,14 @@ func _sync_perf_flags() -> void:
 	_wants_sep_cached = _wants_separation_steering()
 	_auto_flip_sprite = sprite != null and ("flip_h" in sprite) and not ("default_flip_h" in sprite)
 	_perf_flags_synced = true
-	# Only disable _process on direct EnemyBase instances (no GDScript subclass that could override _process).
+	# Only disable _process and transform notifications on direct EnemyBase instances
+	# (subclasses/bosses may override _physics_process without super() and rely on NOTIFICATION_TRANSFORM_CHANGED).
 	var scr: Script = get_script()
-	if scr != null and scr.get_base_script() == null and not _deco_passthrough_cached:
-		set_process(false)
+	if scr != null and scr.get_base_script() == null:
+		if not _deco_passthrough_cached:
+			set_process(false)
+		_inline_z_sort = true
+		set_notify_transform(false)
 
 
 ## Kontakt-Hitbox-Schaden zentral aus enemy_data (= CSV) speisen, statt ihn pro
@@ -332,6 +337,9 @@ var _wants_sep_cached: bool = true
 var _auto_flip_sprite: bool = false
 var _deco_passthrough_cached: bool = false
 var _perf_flags_synced: bool = false
+var _inline_z_sort: bool = false
+var _stealth_probe_target_id: int = 0
+var _stealth_probe_stats: CharacterStats = null
 var _hit_flash_end_ms: int = 0
 var _hit_flash_color: Color = Color(3.0, 3.0, 3.0, 1.0)
 const _HIT_FLASH_MS: int = 120
@@ -359,21 +367,27 @@ func _tick_hit_flash() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not is_finite(global_position.x) or not is_finite(global_position.y):
+	var gpos := global_position
+	if not is_finite(gpos.x) or not is_finite(gpos.y):
 		push_warning("EnemyBase: NaN position detected on %s, restoring to %s" % [name, _last_finite_position])
 		global_position = _last_finite_position
 		velocity = Vector2.ZERO
 		knockback_velocity = Vector2.ZERO
 	else:
-		_last_finite_position = global_position
+		_last_finite_position = gpos
+		if _inline_z_sort:
+			var new_z := clampi(int(gpos.y * 0.25), -4095, 4096)
+			if new_z != z_index:
+				z_index = new_z
 	if _hit_flash_end_ms > 0:
 		_tick_hit_flash()
 	# Koop-Remote: keine lokale Simulation (Knockback/Bewegung). Position/velocity kommen
 	# vom Synchronizer (host→client). Auf dem Host (is_multiplayer_authority==true) läuft alles.
 	# Der NaN-Guard oben läuft immer (harmlos). Im SP greift dieser Guard nie.
-	if CoopManager.is_coop() and not is_multiplayer_authority():
+	if CoopManager._active and not is_multiplayer_authority():
 		return
-	_apply_knockback(delta)
+	if knockback_velocity != Vector2.ZERO:
+		_apply_knockback(delta)
 	# R5-PHYS-01 bump von set_physics_process_priority(1) laesst dieses _physics_process
 	# jetzt NACH Sprite-Kindern mit eigenem default_flip_h-Flip laufen (hover_loop_sprite.gd
 	# etc.) statt davor — ohne "default_flip_h" in sprite wuerde dieser pauschale Fallback
@@ -408,7 +422,7 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if _hit_flash_end_ms > 0:
 		_tick_hit_flash()
-	if CoopManager.is_coop() and not is_multiplayer_authority():
+	if CoopManager._active and not is_multiplayer_authority():
 		return
 	_update_boss_decoration_interaction(delta)
 
@@ -511,20 +525,29 @@ func _apply_separation_steering(_delta: float) -> void:
 		return
 	# Round-Robin-Stagger: jeder Gegner rechnet nur an "seinem" Tick — verteilt die
 	# O(N)-Scankosten ueber _SEPARATION_STAGGER_TICKS Physics-Frames statt alle auf einmal.
-	if (int(Engine.get_physics_frames()) & (_SEPARATION_STAGGER_TICKS - 1)) != _sep_phase:
+	var cur_frame := int(Engine.get_physics_frames())
+	if (cur_frame & (_SEPARATION_STAGGER_TICKS - 1)) != _sep_phase:
 		return
 	if not is_on_screen_cached():
 		return
 	if not EnemyQueryCache:
 		return
+	var enemies := EnemyQueryCache.get_enemy_nodes_2d()
+	var total := enemies.size()
+	if total <= 1:
+		return
 	var my_pos := global_position
 	var push := Vector2.ZERO
 	var neighbors_used := 0
-	var scanned := 0
-	for other in EnemyQueryCache.get_enemy_nodes_2d():
-		if scanned >= _SEPARATION_MAX_SCAN or neighbors_used >= _SEPARATION_MAX_NEIGHBORS:
-			break
-		scanned += 1
+	var limit := mini(total, _SEPARATION_MAX_SCAN)
+	# Rotierender Start-Offset: stellt sicher, dass alle Gegner (nicht nur Indices 0..23)
+	# Nachbarn aus dem gesamten Schwarm finden — bei identisch O(_SEPARATION_MAX_SCAN).
+	var idx := (get_instance_id() + cur_frame) % total
+	for _s in limit:
+		var other: Node2D = enemies[idx]
+		idx += 1
+		if idx >= total:
+			idx = 0
 		if other == self or not is_instance_valid(other):
 			continue
 		var to_me := my_pos - other.global_position
@@ -540,6 +563,8 @@ func _apply_separation_steering(_delta: float) -> void:
 		var dist := sqrt(dsq)
 		var overlap := 1.0 - (dist / _SEPARATION_RADIUS)  # 0..1, staerker bei mehr Ueberlappung
 		push += (to_me / dist) * overlap
+		if neighbors_used >= _SEPARATION_MAX_NEIGHBORS:
+			break
 	if neighbors_used == 0:
 		return
 	# _delta ist der Tick-delta, aber dieser Tick vertritt _SEPARATION_STAGGER_TICKS
@@ -560,14 +585,20 @@ func _find_player() -> void:
 
 
 ## Returns true when the current player target has active stealth (Carmen/Kosta passives).
+## Typed CharacterController fast-path + cached target probe avoids Object.get("stats") per tick.
 func is_target_stealthed() -> bool:
 	var t := _get_target()
-	if not is_instance_valid(t):
+	if t == null:
 		return false
-	var st = t.get("stats")
-	if st != null and "is_stealthed" in st:
-		return bool(st.is_stealthed)
-	return false
+	if t is CharacterController:
+		var st := (t as CharacterController).stats
+		return st != null and st.is_stealthed
+	var tid := t.get_instance_id()
+	if tid != _stealth_probe_target_id:
+		_stealth_probe_target_id = tid
+		var raw_st = t.get("stats")
+		_stealth_probe_stats = raw_st as CharacterStats if raw_st is CharacterStats else null
+	return _stealth_probe_stats != null and _stealth_probe_stats.is_stealthed
 
 
 # ── Boss ↔ Decoration: Pass-through + 50% Slow ─────────────────────────────────

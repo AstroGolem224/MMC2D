@@ -28,8 +28,13 @@ func _physics_process(delta: float) -> void:
 		return
 	var to_target: Vector2 = target.global_position - enemy.global_position
 	var spd_mult: float = (enemy as EnemyBase).move_speed_multiplier * (enemy as EnemyBase).phase_speed_multiplier if enemy is EnemyBase else 1.0
-	var t_stats = target.get("stats")
-	var stealthed: bool = t_stats != null and t_stats.get("is_stealthed", false)
+	var stealthed: bool = false
+	if enemy is EnemyBase:
+		stealthed = (enemy as EnemyBase).is_target_stealthed()
+	else:
+		var t_stats = target.get("stats")
+		if t_stats is CharacterStats:
+			stealthed = (t_stats as CharacterStats).is_stealthed
 	if to_target.length() <= detection_radius and not stealthed:
 		var nav_dir: Vector2 = (enemy as EnemyBase).get_navigation_direction_to_player() if enemy is EnemyBase else to_target.normalized()
 		enemy.velocity = nav_dir * chase_speed * spd_mult

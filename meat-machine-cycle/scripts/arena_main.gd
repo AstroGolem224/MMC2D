@@ -734,8 +734,12 @@ func _cleanup_gems() -> void:
 		return
 	var to_remove: int = gems.size() - gem_cap
 	for i in range(to_remove):
-		if is_instance_valid(gems[i]):
-			gems[i].queue_free()
+		var g: Node = gems[i]
+		if is_instance_valid(g):
+			if g.has_method("release_to_pool"):
+				g.call("release_to_pool")
+			else:
+				g.queue_free()
 
 
 func _get_spawn_position() -> Vector2:

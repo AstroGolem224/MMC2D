@@ -35,8 +35,13 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _enemy_parent != null and not _enemy_parent.is_on_screen_cached():
-		return
+	var step_dt := delta
+	if _enemy_parent != null:
+		if (int(Engine.get_physics_frames()) & 1) != (_enemy_parent._sep_phase & 1):
+			return
+		if not _enemy_parent.is_on_screen_cached():
+			return
+		step_dt = delta * 2.0
 	var vel := _parent_body.velocity
 	if vel.length_squared() > _MOVE_THRESHOLD_SQ:
 		var next_flip := default_flip_h != (vel.x < -MOVE_THRESHOLD)
@@ -47,7 +52,7 @@ func _physics_process(delta: float) -> void:
 				_shadow_checked = true
 			if _shadow != null:
 				_shadow.sync_flip(next_flip)
-		_frame_timer += delta
+		_frame_timer += step_dt
 		if _frame_timer >= _frame_dur:
 			_frame_timer -= _frame_dur
 			frame = (frame + 1) % TOTAL_FRAMES

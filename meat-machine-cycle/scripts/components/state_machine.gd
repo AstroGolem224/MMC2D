@@ -39,21 +39,21 @@ func _initialize_state() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _is_remote_coop():
+	if CoopManager._active and owner != null and not owner.is_multiplayer_authority():
 		return
 	if state and _initialized:
 		state.handle_input(event)
 
 
 func _process(delta: float) -> void:
-	if _is_remote_coop():
+	if CoopManager._active and owner != null and not owner.is_multiplayer_authority():
 		return
 	if state and _initialized:
 		state.update(delta)
 
 
 func _physics_process(delta: float) -> void:
-	if _is_remote_coop():
+	if CoopManager._active and owner != null and not owner.is_multiplayer_authority():
 		return
 	if state and _initialized:
 		state.physics_update(delta)
@@ -62,7 +62,7 @@ func _physics_process(delta: float) -> void:
 ## True, wenn dieser Spieler im Koop einem anderen Peer gehört → keine lokale
 ## State-Simulation. Im SP immer false (owner ist der Player-CharacterBody2D).
 func _is_remote_coop() -> bool:
-	return CoopManager.is_coop() and owner != null and not owner.is_multiplayer_authority()
+	return CoopManager._active and owner != null and not owner.is_multiplayer_authority()
 
 
 func transition_to(target_state_path: String, data: Dictionary = {}) -> void:

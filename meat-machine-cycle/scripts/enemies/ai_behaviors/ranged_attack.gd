@@ -30,8 +30,13 @@ func _process(delta: float) -> void:
 	if target and is_instance_valid(target):
 		var dist := enemy.global_position.distance_to(target.global_position)
 		var can_atk: bool = (enemy as EnemyBase).can_attack if enemy is EnemyBase else true
-		var t_stats = target.get("stats")
-		var stealthed: bool = t_stats != null and t_stats.get("is_stealthed", false)
+		var stealthed: bool = false
+		if enemy is EnemyBase:
+			stealthed = (enemy as EnemyBase).is_target_stealthed()
+		else:
+			var t_stats = target.get("stats")
+			if t_stats is CharacterStats:
+				stealthed = (t_stats as CharacterStats).is_stealthed
 		if dist <= attack_range and not stealthed:
 			if can_atk:
 				_try_fire()

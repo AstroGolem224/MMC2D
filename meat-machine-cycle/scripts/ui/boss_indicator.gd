@@ -12,9 +12,12 @@ const PIXEL_FONT := preload("res://assets/fonts/iceland_regular.ttf")
 
 const REDRAW_INTERVAL: float = 1.0 / 30.0
 
+const GROUP_SYNC_INTERVAL: float = 0.25
+
 var _bosses: Array[Node2D] = []
 var _pulse_t: float = 0.0
 var _redraw_accum: float = 0.0
+var _group_sync_accum: float = 0.0
 var _router: WrapMapRouter = null
 var _minimap: WrapMinimap = null
 var _tri_pts: PackedVector2Array = PackedVector2Array()
@@ -43,9 +46,7 @@ func _ready() -> void:
 	if EventBus:
 		EventBus.boss_spawned.connect(_on_boss_spawned)
 		EventBus.boss_died.connect(_on_boss_died)
-	for b in get_tree().get_nodes_in_group("boss"):
-		if b is Node2D:
-			_bosses.append(b as Node2D)
+	_sync_boss_group()
 
 
 ## STAB-101: EventBus (Autoload) ueberlebt dieses szenengebundene HUD-Element — Connections
@@ -58,15 +59,25 @@ func _exit_tree() -> void:
 			EventBus.boss_died.disconnect(_on_boss_died)
 
 
+func _sync_boss_group() -> void:
+	var tree := get_tree()
+	if tree == null or tree.get_node_count_in_group(&"boss") == 0:
+		return
+	for b in tree.get_nodes_in_group(&"boss"):
+		if b is Node2D and is_instance_valid(b) and not _bosses.has(b):
+			_bosses.append(b as Node2D)
+
+
 func _on_boss_spawned(boss: Node, _max_hp: float, _boss_name: String) -> void:
 	if boss is Node2D and not _bosses.has(boss):
 		_bosses.append(boss as Node2D)
 		_redraw_accum = REDRAW_INTERVAL
 
 
-## boss_died trägt keine Boss-Referenz — der Per-Frame is_instance_valid Sweep
-## entfernt den toten Boss, alle übrigen behalten ihren Pfeil.
+## boss_died trägt keine Boss-Referenz — der is_instance_valid Sweep entfernt den toten Boss,
+## alle übrigen behalten ihren Pfeil; _sync_boss_group fängt ggf. nachrückende Fragmente auf.
 func _on_boss_died() -> void:
+	_sync_boss_group()
 	queue_redraw()
 
 
@@ -77,10 +88,11 @@ func _process(delta: float) -> void:
 	for i: int in range(_bosses.size() - 1, -1, -1):
 		if not is_instance_valid(_bosses[i]):
 			_bosses.remove_at(i)
-	if get_tree().get_node_count_in_group("boss") > 0:
-		for b in get_tree().get_nodes_in_group("boss"):
-			if b is Node2D and not _bosses.has(b):
-				_bosses.append(b as Node2D)
+	_group_sync_accum += delta
+	if _group_sync_accum >= GROUP_SYNC_INTERVAL:
+		_group_sync_accum = 0.0
+		if get_tree().get_node_count_in_group(&"boss") > 0:
+			_sync_boss_group()
 	if _bosses.is_empty():
 		if had_bosses:
 			queue_redraw()  ## letzten Pfeil einmalig löschen

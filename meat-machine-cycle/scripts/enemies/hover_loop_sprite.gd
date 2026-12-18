@@ -43,8 +43,13 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _enemy_parent != null and not _enemy_parent.is_on_screen_cached():
-		return
+	var step_dt := delta
+	if _enemy_parent != null:
+		if (int(Engine.get_physics_frames()) & 1) != (_enemy_parent._sep_phase & 1):
+			return
+		if not _enemy_parent.is_on_screen_cached():
+			return
+		step_dt = delta * 2.0
 	if _parent_body != null:
 		var vel: Vector2 = _parent_body.velocity
 		if absf(vel.x) > _FLIP_THRESHOLD:
@@ -59,7 +64,7 @@ func _physics_process(delta: float) -> void:
 		if pause_when_idle and vel.length_squared() <= _FLIP_THRESHOLD_SQ:
 			_frame_timer = 0.0
 			return
-	_frame_timer += delta
+	_frame_timer += step_dt
 	if _frame_timer < _frame_dur:
 		return
 	_frame_timer -= _frame_dur

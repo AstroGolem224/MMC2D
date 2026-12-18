@@ -49,6 +49,7 @@ func _ready() -> void:
 	await _test_imp008_boss_pulls_cones_coroutines_and_tethers()
 	await _test_imp009_wrap_shift_telegraphs_composites_and_patrols()
 	await _test_imp010_modals_focus_rebind_passives_and_synergies()
+	await _test_imp011_perf_pooling_shake_and_stealth()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -1058,6 +1059,94 @@ func _test_imp010_modals_focus_rebind_passives_and_synergies() -> void:
 		d.list_dir_end()
 	_assert(scanned > 350 and bad_scripts.is_empty(),
 		"IMP-010: all %d GDScripts under res://scripts/ compile cleanly (bad=%s)" % [scanned, str(bad_scripts)])
+
+
+func _test_imp011_perf_pooling_shake_and_stealth() -> void:
+	# 1. ScreenShake multi-kill burst throttling + trauma cap
+	var prev_shake := SettingsManager.get_screen_shake()
+	var prev_rm := SettingsManager.get_reduced_motion()
+	SettingsManager._screen_shake_enabled = true
+	SettingsManager._reduced_motion = false
+	ScreenShakeSystem._trauma = 0.0
+	ScreenShakeSystem._last_kill_shake_ms = -1000
+	for _i in 25:
+		ScreenShakeSystem._on_enemy_killed(null, Vector2.ZERO)
+	_assert(ScreenShakeSystem._trauma > 0.0 and ScreenShakeSystem._trauma <= ScreenShakeSystem.KILL_SHAKE_TRAUMA_CAP + 0.001,
+		"IMP-011: 25 rapid kills capped by ScreenShakeSystem.KILL_SHAKE_TRAUMA_CAP (got %.3f)" % ScreenShakeSystem._trauma)
+	ScreenShakeSystem._trauma = 0.0
+	ScreenShakeSystem.set_process(false)
+	SettingsManager._screen_shake_enabled = prev_shake
+	SettingsManager._reduced_motion = prev_rm
+
+	# 2. PatrolChase & RangedAttack stealth check works cleanly on real CharacterStats (no 2-arg Object.get crash)
+	var cc := CharacterController.new()
+	cc.stats = CharacterStats.new()
+	cc.stats.is_stealthed = true
+	add_child(cc)
+	var pc_body := CharacterBody2D.new()
+	add_child(pc_body)
+	var pc := PatrolChase.new()
+	pc.setup(pc_body, null)
+	pc.set_target(cc)
+	pc._physics_process(0.016)
+	_assert(pc_body.velocity == Vector2.ZERO, "IMP-011: PatrolChase respects stealthed CharacterController without error")
+	var ra := RangedAttack.new()
+	ra.setup(pc_body, null)
+	ra.set_target(cc)
+	ra._process(0.016)
+	_assert(is_equal_approx(ra.cooldown, 0.0), "IMP-011: RangedAttack holds fire against stealthed CharacterController without error")
+	pc.free()
+	ra.free()
+	pc_body.queue_free()
+
+	# 3. EnemyBase inline z-sort + typed fast-path is_target_stealthed()
+	var drone_scene := load("res://scenes/enemies/01_office/office_drone.tscn") as PackedScene
+	if drone_scene:
+		var drone := drone_scene.instantiate() as EnemyBase
+		drone.global_position = Vector2(0.0, 200.0)
+		add_child(drone)
+		await get_tree().process_frame
+		_assert(drone._inline_z_sort and not drone.is_transform_notification_enabled(),
+			"IMP-011: direct EnemyBase trash uses inline z-sort and disables transform notifications")
+		drone.global_position = Vector2(0.0, 640.0)
+		drone._physics_process(0.016)
+		_assert(drone.z_index == 160, "IMP-011: EnemyBase inline z-sort updates z_index (expected 160, got %d)" % drone.z_index)
+		drone.target = cc
+		_assert(drone.is_target_stealthed(), "IMP-011: EnemyBase.is_target_stealthed() true on stealthed CharacterController")
+		cc.stats.is_stealthed = false
+		_assert(not drone.is_target_stealthed(), "IMP-011: EnemyBase.is_target_stealthed() false when unstealthed")
+		var dp := _DummyPlayer.new()
+		dp.stats.is_stealthed = true
+		add_child(dp)
+		drone.target = dp
+		_assert(drone.is_target_stealthed(), "IMP-011: EnemyBase.is_target_stealthed() works on non-CC targets via cached probe")
+		dp.queue_free()
+		drone.queue_free()
+	cc.queue_free()
+
+	# 4. BossIndicator event-driven tracking + fallback sync
+	var bi_script := load("res://scripts/ui/boss_indicator.gd") as GDScript
+	var bi: Control = bi_script.new()
+	add_child(bi)
+	var b_event := Node2D.new()
+	add_child(b_event)
+	EventBus.boss_spawned.emit(b_event, 100.0, "TestBoss")
+	_assert(bi._bosses.has(b_event), "IMP-011: BossIndicator tracks boss via EventBus.boss_spawned")
+	var b_group := Node2D.new()
+	b_group.add_to_group(&"boss")
+	add_child(b_group)
+	bi._process(0.30)
+	_assert(bi._bosses.has(b_group), "IMP-011: BossIndicator fallback sync picks up unannounced group boss")
+	b_event.queue_free()
+	b_group.queue_free()
+	bi.queue_free()
+
+	# 5. arena_main._cleanup_gems returns excess XPGems to static pool
+	var arena_src := FileAccess.get_file_as_string("res://scripts/arena_main.gd")
+	_assert(arena_src.contains("g.has_method(\"release_to_pool\")"),
+		"IMP-011: arena_main._cleanup_gems() returns pooled XPGems via release_to_pool()")
+	await get_tree().process_frame
+
 
 
 

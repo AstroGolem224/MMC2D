@@ -8,12 +8,21 @@ extends State
 const IDLE_SPEED_FACTOR: float = 0.5
 
 var _enemy: EnemyBase
+var _detect_range_sq: float = 40000.0
+var _idle_speed: float = 40.0
+var _is_boss: bool = false
 
 
 func enter(_previous_state_path: String, _data := {}) -> void:
 	_enemy = character as EnemyBase
-	if _enemy and _enemy.enemy_data:
-		detection_range = maxf(_enemy.enemy_data.attack_range * 1.5, 150.0)
+	if _enemy:
+		_is_boss = _enemy.is_in_group(&"boss")
+		if _enemy.enemy_data:
+			detection_range = maxf(_enemy.enemy_data.attack_range * 1.5, 150.0)
+			_idle_speed = _enemy.enemy_data.move_speed * IDLE_SPEED_FACTOR
+		else:
+			_idle_speed = 80.0 * IDLE_SPEED_FACTOR
+	_detect_range_sq = detection_range * detection_range
 
 
 func physics_update(_delta: float) -> void:
@@ -23,9 +32,20 @@ func physics_update(_delta: float) -> void:
 		_enemy.velocity = _enemy.knockback_velocity
 		_enemy.move_and_slide()
 		return
-	var dir := _enemy.get_navigation_direction_to_player()
-	var speed: float = (_enemy.enemy_data.move_speed if _enemy.enemy_data else 80.0) * IDLE_SPEED_FACTOR * _enemy.move_speed_multiplier * _enemy.phase_speed_multiplier
-	_enemy.velocity = dir * speed + _enemy.knockback_velocity
-	_enemy.move_and_slide()
-	if _enemy.get_distance_squared_to_player() < detection_range * detection_range:
+	if _enemy.get_distance_squared_to_player() < _detect_range_sq:
 		finished.emit("Chase", {})
+		return
+	var kb := _enemy.knockback_velocity
+	var offscreen_lod := (not _is_boss) and (not _enemy.is_on_screen_cached()) and kb == Vector2.ZERO
+	if offscreen_lod and (int(Engine.get_physics_frames()) & 1) != (_enemy._sep_phase & 1):
+		return
+	var dir := _enemy.get_navigation_direction_to_player()
+	var speed: float = _idle_speed * _enemy.move_speed_multiplier * _enemy.phase_speed_multiplier
+	var base_vel := dir * speed + kb
+	if offscreen_lod:
+		_enemy.velocity = base_vel * 2.0
+		_enemy.move_and_slide()
+		_enemy.velocity = base_vel
+	else:
+		_enemy.velocity = base_vel
+		_enemy.move_and_slide()
