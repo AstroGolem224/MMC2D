@@ -92,6 +92,37 @@ func setup(enemy: EnemyBase) -> void:
 	_enemy = enemy
 
 
+func _resolve_status_duration_mult(source: Node) -> float:
+	var player_node := _resolve_player_from_source(source)
+	if player_node == null:
+		return 1.0
+	var st = player_node.get("stats")
+	if st != null and "status_duration_multiplier" in st:
+		return maxf(0.1, float(st.status_duration_multiplier))
+	return 1.0
+
+
+func _resolve_player_from_source(source: Node) -> Node:
+	if source != null and is_instance_valid(source):
+		if source.is_in_group("player"):
+			return source
+		var owner_body = source.get("_owner_body")
+		if owner_body is Node and is_instance_valid(owner_body) and (owner_body as Node).is_in_group("player"):
+			return owner_body as Node
+		var owner_player = source.get("_owner_player")
+		if owner_player is Node and is_instance_valid(owner_player) and (owner_player as Node).is_in_group("player"):
+			return owner_player as Node
+		if source.is_in_group("enemy") or source.is_in_group("boss"):
+			return null
+	# Fallback fuer spielerseitige Effekte ohne direkten Spieler-Verweis (z.B. Projectile mit source=null)
+	if _enemy != null and is_instance_valid(_enemy) and is_inside_tree():
+		var pqc := get_node_or_null("/root/PlayerQueryCache")
+		if pqc != null and pqc.has_method("get_player"):
+			return pqc.get_player()
+		return get_tree().get_first_node_in_group("player")
+	return null
+
+
 func apply_effect(data: StatusEffectData, source: Node = null) -> void:
 	# Bosse sind 100% confuse-immun: CONFUSED wuerde sie auf andere Gegner umlenken
 	# (und via absorbiertem/gekilltem Ziel einfrieren) -> Boss-Arena stallt.
@@ -100,11 +131,13 @@ func apply_effect(data: StatusEffectData, source: Node = null) -> void:
 		return
 	if source != null:
 		_dot_source = source
+	var eff_duration: float = data.duration * _resolve_status_duration_mult(source)
 	var stype: int = data.status_type
 	if stype in _active:
 		var state: Dictionary = _active[stype]
 		# Dauer refresh, Stack hinzufuegen wenn moeglich
 		state["timer"] = 0.0
+		state["duration"] = maxf(float(state.get("duration", data.duration)), eff_duration)
 		var old_stacks: int = state["stacks"]
 		state["stacks"] = mini(old_stacks + 1, data.max_stacks)
 		# Differenz-Bonus anwenden wenn neuer Stack (OVERCLOCKED ausgenommen, s.u.)
@@ -116,6 +149,7 @@ func apply_effect(data: StatusEffectData, source: Node = null) -> void:
 	else:
 		_active[stype] = {
 			"data": data,
+			"duration": eff_duration,
 			"timer": 0.0,
 			"tick_timer": 0.0,
 			"stacks": 1,
@@ -188,7 +222,8 @@ func _process(delta: float) -> void:
 				_apply_dot(data, state["stacks"])
 
 		# Ablauf pruefen
-		if state["timer"] >= data.duration:
+		var eff_dur: float = float(state.get("duration", data.duration))
+		if state["timer"] >= eff_dur:
 			to_remove.append(stype)
 			if _enemy and is_instance_valid(_enemy):
 				# OVERCLOCKED ausgenommen: Bonus wurde nie auf incoming angewandt (siehe apply_effect)

@@ -162,18 +162,19 @@ func _on_groundwave_triggered() -> void:
 		if single:
 			players = [single]
 	for player in players:
-		if not is_instance_valid(player):
+		if not is_instance_valid(player) or not (player is Node2D):
 			continue
-		var dist := _instruktor.global_position.distance_to(player.global_position)
+		var p2d := player as Node2D
+		var dist: float = _instruktor.global_position.distance_to(p2d.global_position)
 		if dist <= GROUNDWAVE_RADIUS:
 			## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
-			if player.has_method("take_damage"):
-				player.take_damage(GROUNDWAVE_DAMAGE * _instruktor.outgoing_damage_multiplier, _instruktor)
-			var dir := (player.global_position - _instruktor.global_position).normalized()
-			if player.has_method("apply_knockback"):
-				player.apply_knockback(GROUNDWAVE_KNOCKBACK, dir)
-			elif player.get("velocity") != null:
-				player.velocity += dir * GROUNDWAVE_KNOCKBACK
+			if p2d.has_method("take_damage"):
+				p2d.take_damage(GROUNDWAVE_DAMAGE * _instruktor.outgoing_damage_multiplier, _instruktor)
+			var dir: Vector2 = (p2d.global_position - _instruktor.global_position).normalized()
+			if p2d.has_method("apply_knockback"):
+				p2d.apply_knockback(GROUNDWAVE_KNOCKBACK, dir)
+			elif p2d.get("velocity") != null:
+				p2d.velocity += dir * GROUNDWAVE_KNOCKBACK
 
 
 func _on_health_changed(_old: float, current: float, max_hp: float) -> void:

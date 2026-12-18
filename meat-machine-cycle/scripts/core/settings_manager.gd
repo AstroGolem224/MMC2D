@@ -6,6 +6,7 @@ extends Node
 
 signal vfx_alpha_changed(value: float)
 signal global_music_changed(enabled: bool, track_index: int)
+signal show_asset_names_on_hover_changed(enabled: bool)
 
 const SAVE_PATH: String = "user://settings.cfg"
 const BACKUP_PATH: String = "user://settings.cfg.bak"
@@ -294,6 +295,7 @@ func set_show_damage_numbers(val: bool) -> void:
 
 func set_show_asset_names_on_hover(val: bool) -> void:
 	_show_asset_names_on_hover = val
+	show_asset_names_on_hover_changed.emit(_show_asset_names_on_hover)
 	save_settings()
 
 
@@ -772,7 +774,7 @@ func get_action_keycode(action: StringName) -> int:
 	return -1
 
 
-func _apply_key_binding(action: StringName, keycode: int) -> void:
+func _replace_action_key_event(action: StringName, keycode: int) -> void:
 	if not InputMap.has_action(action):
 		return
 	for event in InputMap.action_get_events(action).duplicate():
@@ -781,3 +783,9 @@ func _apply_key_binding(action: StringName, keycode: int) -> void:
 	var ev := InputEventKey.new()
 	ev.physical_keycode = keycode as Key
 	InputMap.action_add_event(action, ev)
+
+
+func _apply_key_binding(action: StringName, keycode: int) -> void:
+	_replace_action_key_event(action, keycode)
+	if action == &"secondary_fire" and InputMap.has_action(&"weapon_special"):
+		_replace_action_key_event(&"weapon_special", keycode)

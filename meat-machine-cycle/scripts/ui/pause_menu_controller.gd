@@ -327,6 +327,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _show_pause() -> void:
+	if GameManager and GameManager.has_blocking_modal():
+		return
 	visible = true
 	if GameManager:
 		GameManager.pause_game()

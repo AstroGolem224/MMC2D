@@ -18,13 +18,24 @@ class _DummyPlayer extends Node2D:
 	var stats: CharacterStats = CharacterStats.new()
 	var dash_disabled: bool = false
 	var hits: Array = []
+	var healed_total: float = 0.0
 
 	func take_damage(amount: float, source: Node = null, is_dot: bool = false) -> void:
 		hits.append({"amount": amount, "source": source, "is_dot": is_dot})
 
+	func heal(amount: float) -> void:
+		healed_total += amount
+		stats.heal(amount)
+
 
 class _DummyEnemy extends Node2D:
 	var move_speed_multiplier: float = 1.0
+	var stun_count: int = 0
+	var last_stun_duration: float = 0.0
+
+	func stun(duration: float) -> void:
+		stun_count += 1
+		last_stun_duration = duration
 
 
 func _ready() -> void:
@@ -37,6 +48,7 @@ func _ready() -> void:
 	await _test_imp007_weapons_attribution_crit_pierce_and_rootkit()
 	await _test_imp008_boss_pulls_cones_coroutines_and_tethers()
 	await _test_imp009_wrap_shift_telegraphs_composites_and_patrols()
+	await _test_imp010_modals_focus_rebind_passives_and_synergies()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -823,6 +835,229 @@ func _test_imp009_wrap_shift_telegraphs_composites_and_patrols() -> void:
 	var tt_src := FileAccess.get_file_as_string("res://scripts/weapons/tacker_turret.gd")
 	_assert(tt_src.contains("DROP_HEIGHT, DROP_DURATION).as_relative()"), "IMP-009: TackerTurret drop uses relative tween")
 	await get_tree().process_frame
+
+
+func _test_imp010_modals_focus_rebind_passives_and_synergies() -> void:
+	# 1. GameManager blocking modal guard + SP focus-loss auto-pause
+	var prev_state := GameManager.current_state
+	var prev_paused := GameManager.is_paused
+	var prev_tree_paused := get_tree().paused
+
+	GameManager.current_state = GameManager.GameState.RUN_ACTIVE
+	GameManager.is_paused = false
+	get_tree().paused = false
+	_assert(not GameManager.has_blocking_modal(), "IMP-010: no blocking modal during normal RUN_ACTIVE")
+
+	var fake_modal := Control.new()
+	fake_modal.name = "UpgradeSelection"
+	fake_modal.visible = true
+	add_child(fake_modal)
+	_assert(GameManager.has_blocking_modal(), "IMP-010: visible UpgradeSelection detected as blocking modal")
+	GameManager.pause_game()
+	_assert(not GameManager.is_paused, "IMP-010: pause_game() blocked while UpgradeSelection is visible")
+
+	fake_modal.visible = false
+	_assert(not GameManager.has_blocking_modal(), "IMP-010: hidden UpgradeSelection is not blocking")
+
+	var fake_swap := Control.new()
+	fake_swap.name = "WeaponSwapPanel"
+	fake_swap.visible = true
+	add_child(fake_swap)
+	_assert(GameManager.has_blocking_modal(), "IMP-010: visible WeaponSwapPanel detected as blocking modal")
+	GameManager.pause_game()
+	_assert(not GameManager.is_paused, "IMP-010: pause_game() blocked while WeaponSwapPanel is visible")
+	fake_swap.visible = false
+
+	# Focus-loss SP auto-pause
+	var focus_player := _DummyPlayer.new()
+	focus_player.add_to_group("player")
+	add_child(focus_player)
+	GameManager._handle_focus_lost(true)
+	_assert(GameManager.is_paused and get_tree().paused,
+		"IMP-010: SP focus loss auto-pauses during RUN_ACTIVE with player present")
+	GameManager.resume_game()
+
+	# Focus loss does NOT pause in MAIN_MENU or when blocking modal is visible
+	GameManager.current_state = GameManager.GameState.MAIN_MENU
+	GameManager._handle_focus_lost(true)
+	_assert(not GameManager.is_paused, "IMP-010: focus loss does not pause in MAIN_MENU")
+	GameManager.current_state = GameManager.GameState.RUN_ACTIVE
+	fake_swap.visible = true
+	GameManager._handle_focus_lost(true)
+	_assert(not GameManager.is_paused, "IMP-010: focus loss does not open PauseMenu over WeaponSwapPanel")
+
+	# 2. HoverNameProbe idle _process toggle + modal/external-pause guard
+	var prev_hover := SettingsManager.get_show_asset_names_on_hover()
+	SettingsManager._show_asset_names_on_hover = false
+	var probe_script := load("res://scripts/systems/hover_name_probe.gd") as GDScript
+	var probe: Node2D = probe_script.new()
+	add_child(probe)
+	_assert(not probe.is_processing(), "IMP-010: HoverNameProbe disables _process when hover OFF and inspect inactive")
+	# Blocked when modal visible or tree paused externally
+	probe.toggle_inspect()
+	_assert(not probe.is_inspect_active(), "IMP-010: HoverNameProbe blocks toggle_inspect over WeaponSwapPanel")
+	fake_swap.visible = false
+	get_tree().paused = true
+	probe.toggle_inspect()
+	_assert(not probe.is_inspect_active(), "IMP-010: HoverNameProbe blocks toggle_inspect when tree already paused")
+	get_tree().paused = false
+	probe.toggle_inspect()
+	_assert(probe.is_inspect_active() and probe.is_processing() and get_tree().paused,
+		"IMP-010: HoverNameProbe enters inspect cleanly and enables _process")
+	probe.exit_inspect()
+	_assert(not probe.is_inspect_active() and not probe.is_processing() and not get_tree().paused,
+		"IMP-010: HoverNameProbe exits inspect cleanly and disables _process")
+	SettingsManager._show_asset_names_on_hover = true
+	SettingsManager.show_asset_names_on_hover_changed.emit(true)
+	_assert(probe.is_processing(), "IMP-010: HoverNameProbe enables _process when hover names setting turns ON")
+	SettingsManager._show_asset_names_on_hover = prev_hover
+	SettingsManager.show_asset_names_on_hover_changed.emit(prev_hover)
+	probe.queue_free()
+	fake_modal.queue_free()
+	fake_swap.queue_free()
+	focus_player.queue_free()
+	GameManager.current_state = prev_state
+	GameManager.is_paused = prev_paused
+	get_tree().paused = prev_tree_paused
+
+	# 3. secondary_fire rebinding mirrors to weapon_special and preserves gamepad events
+	SettingsManager._apply_key_binding(&"secondary_fire", KEY_Q)
+	var key_q := InputEventKey.new()
+	key_q.physical_keycode = KEY_Q
+	key_q.pressed = true
+	_assert(WeaponBase.is_weapon_special_pressed(key_q),
+		"IMP-010: rebinding secondary_fire to Q triggers WeaponBase.is_weapon_special_pressed")
+	var has_joy := false
+	for ev in InputMap.action_get_events(&"weapon_special"):
+		if ev is InputEventJoypadButton:
+			has_joy = true
+			break
+	_assert(has_joy, "IMP-010: rebinding secondary_fire preserves gamepad button on weapon_special")
+	InputMap.load_from_project_settings()
+
+	# 4. Passive404Error synchronous melee Shot #4 stun vs DoT between Shot #3 & #4 vs projectile Shot #4
+	var p404_owner := CharacterController.new()
+	p404_owner.stats = CharacterStats.new()
+	add_child(p404_owner)
+	var p404 := Passive404Error.new()
+	p404.setup_passive(p404_owner)
+	var dummy_mob := _DummyEnemy.new()
+	add_child(dummy_mob)
+	var dummy_wpn := Node.new()
+	# Shots 1..3
+	for _i in 3:
+		EventBus.weapon_fired.emit(dummy_wpn, Vector2.RIGHT)
+	# Stray DoT hit between Shot #3 and #4 (outside _fire_impl) must NOT consume Shot #4 stun
+	EventBus.enemy_damaged.emit(dummy_mob, 5.0)
+	_assert(dummy_mob.stun_count == 0, "IMP-010: Passive404Error ignores stray DoT between Shot #3 and #4")
+	# Shot #4 synchronous melee hit (during _fire_impl → WeaponBase._firing_depth == 1)
+	WeaponBase._firing_depth += 1
+	EventBus.enemy_damaged.emit(dummy_mob, 30.0)
+	WeaponBase._firing_depth -= 1
+	_assert(dummy_mob.stun_count == 1, "IMP-010: Passive404Error stuns melee target synchronously on Shot #4")
+	EventBus.weapon_fired.emit(dummy_wpn, Vector2.RIGHT)
+	# Shot #5 normal hit must NOT get a stolen stun
+	EventBus.enemy_damaged.emit(dummy_mob, 10.0)
+	_assert(dummy_mob.stun_count == 1, "IMP-010: Passive404Error does not double-stun on Shot #5 after melee Shot #4")
+	# Projectile path: Shots 1..3, Shot #4 fires without sync hit, then projectile impacts later
+	for _i in 4:
+		EventBus.weapon_fired.emit(dummy_wpn, Vector2.RIGHT)
+	EventBus.enemy_damaged.emit(dummy_mob, 30.0)
+	_assert(dummy_mob.stun_count == 2, "IMP-010: Passive404Error still stuns on Shot #4 projectile impact")
+	p404.cleanup()
+	dummy_wpn.free()
+	dummy_mob.queue_free()
+	p404_owner.queue_free()
+
+	# 5. PassiveUnterlassungserklaerung additive drift preserves mid-drift speed upgrades & prevents double-stack
+	var maxim_owner := CharacterController.new()
+	maxim_owner.stats = CharacterStats.new()
+	maxim_owner.stats.move_speed = 150.0
+	add_child(maxim_owner)
+	var p_maxim := PassiveUnterlassungserklaerung.new()
+	p_maxim.setup_passive(maxim_owner)
+	p_maxim._apply_drift_boost()
+	_assert(is_equal_approx(maxim_owner.stats.move_speed, 150.0 + PassiveUnterlassungserklaerung.ROLL_AWAY_SPEED),
+		"IMP-010: Maxim drift adds ROLL_AWAY_SPEED")
+	# Re-trigger mid-drift must NOT double-add boost
+	p_maxim._apply_drift_boost()
+	_assert(is_equal_approx(maxim_owner.stats.move_speed, 150.0 + PassiveUnterlassungserklaerung.ROLL_AWAY_SPEED),
+		"IMP-010: Maxim re-triggered drift does not double-stack")
+	# Simulate mid-drift speed upgrade (+30)
+	maxim_owner.stats.move_speed += 30.0
+	p_maxim.cleanup()
+	_assert(is_equal_approx(maxim_owner.stats.move_speed, 180.0),
+		"IMP-010: Maxim drift cleanup preserves mid-drift speed upgrade (got %.1f)" % maxim_owner.stats.move_speed)
+	maxim_owner.queue_free()
+
+	# 6. FLESH & VOLT 3-piece synergies
+	var syn_player := _DummyPlayer.new()
+	syn_player.add_to_group("player")
+	syn_player.stats.max_hp = 100.0
+	syn_player.stats.current_hp = 50.0
+	add_child(syn_player)
+	var um := UpgradeManager.new()
+	add_child(um)
+	um.setup(syn_player.stats, syn_player, null)
+	um._tag_counts[UpgradeData.Tag.FLESH] = 6
+	um._tag_counts[UpgradeData.Tag.VOLT] = 3
+	um._check_synergies()
+	_assert(is_equal_approx(syn_player.stats.flesh_synergy_heal_per_kill, 4.0),
+		"IMP-010: 6x FLESH synergy grants +4 HP/kill (got %.1f)" % syn_player.stats.flesh_synergy_heal_per_kill)
+	_assert(is_equal_approx(syn_player.stats.status_duration_multiplier, 1.5),
+		"IMP-010: 3x VOLT synergy grants 1.5x status duration (got %.2f)" % syn_player.stats.status_duration_multiplier)
+	EventBus.enemy_killed.emit(null, Vector2.ZERO)
+	_assert(is_equal_approx(syn_player.stats.current_hp, 54.0),
+		"IMP-010: FLESH synergy heals player on enemy kill (got %.1f)" % syn_player.stats.current_hp)
+
+	# Verify StatusEffectComponent scales duration with VOLT synergy (2.0s * 1.5 = 3.0s)
+	var drone_scene := load("res://scenes/enemies/01_office/office_drone.tscn") as PackedScene
+	if drone_scene:
+		var mob := drone_scene.instantiate() as EnemyBase
+		add_child(mob)
+		var st_data := StatusEffectData.new()
+		st_data.status_type = StatusEffectData.StatusType.MARKED
+		st_data.duration = 2.0
+		mob.apply_status(st_data, syn_player)
+		var sec: StatusEffectComponent = mob._status_component
+		_assert(sec != null, "IMP-010: StatusEffectComponent attached to enemy")
+		if sec:
+			sec._process(2.2)  # past base 2.0s, still < 3.0s scaled!
+			_assert(StatusEffectData.StatusType.MARKED in sec._active,
+				"IMP-010: VOLT 3-piece synergy extends 2.0s status beyond 2.2s")
+			sec._process(0.9)  # 3.1s >= 3.0s → expires cleanly
+			_assert(not (StatusEffectData.StatusType.MARKED in sec._active),
+				"IMP-010: VOLT-extended status expires at 3.0s")
+		mob.queue_free()
+	um.queue_free()
+	syn_player.queue_free()
+	await get_tree().process_frame
+
+	# 7. Full-project GDScript compile check across all scripts under res://scripts/
+	var scanned := 0
+	var bad_scripts: Array[String] = []
+	var dir_queue: Array[String] = ["res://scripts"]
+	while not dir_queue.is_empty():
+		var dir_path: String = dir_queue.pop_back()
+		var d := DirAccess.open(dir_path)
+		if d == null:
+			continue
+		d.list_dir_begin()
+		var fname := d.get_next()
+		while fname != "":
+			if not fname.begins_with("."):
+				var full := dir_path + "/" + fname
+				if d.current_is_dir():
+					dir_queue.append(full)
+				elif fname.ends_with(".gd"):
+					scanned += 1
+					var scr := ResourceLoader.load(full) as GDScript
+					if scr == null or not scr.can_instantiate():
+						bad_scripts.append(full)
+			fname = d.get_next()
+		d.list_dir_end()
+	_assert(scanned > 350 and bad_scripts.is_empty(),
+		"IMP-010: all %d GDScripts under res://scripts/ compile cleanly (bad=%s)" % [scanned, str(bad_scripts)])
 
 
 

@@ -1147,7 +1147,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if GameManager:
 			if GameManager.is_paused:
 				GameManager.resume_game()
-			else:
+			elif not GameManager.has_blocking_modal():
 				GameManager.pause_game()
 
 

@@ -239,6 +239,31 @@
 - **Verification:**
   - `tests/improvement_loop/test_imp_regressions.tscn`: **132 passed, 0 failed**
   - `tests/wrap_map/test_wrap_maps.tscn` (**184/0**), `tests/wayfinding/test_enemy_wayfinding.tscn` (**87/0**), `tests/minimap_route/test_minimap_and_routes.tscn` (**153/0**), `tests/pickups/test_pickup_stability_and_magnet.tscn` (**39/0**), `tests/ceo_boss` (**19/0**), `tests/cloud_bosses` (**45/0**), `tests/boss_spec_fixes` (**53/0**), `tests/server_boss` (**30/0**), `tests/perf_stability_r5` (**179/0**)
+- **Commit:** `1ef3d0d`
+
+### Loop 10 — `IMP-010` Blocking-Modal Pause Guards, SP Focus-Loss Auto-Pause, `secondary_fire` Rebinding, Passive Fixes, `FLESH`/`VOLT` 3-Piece Synergies & Full-Project Compile Guard (`2026-12-18 14:57 CET`)
+- **Category:** Gameplay / UX / Stability / Input / Synergies (High)
+- **Discovery:**
+  1. **Modal/Pause desync (`game_manager.gd`, `hover_name_probe.gd`, `arena_main.gd`, `wave_arena_main.gd`, `main.gd`, `event_room_controller.gd`, `pause_menu_controller.gd`):** Pressing ESC during `UpgradeSelection` or `WeaponSwapPanel` opened `PauseMenu` directly over the blocking modal; pressing `P` (`inspect_freeze`) during a modal entered inspect mode and could unpause the tree behind the open modal.
+  2. **No SP auto-pause on window focus loss (`game_manager.gd`):** Alt-Tabbing out of an active single-player run left combat running unpaused in the background, causing unfair off-focus deaths.
+  3. **Idle per-frame `_process` cost in `HoverNameProbe` (`hover_name_probe.gd`, `settings_manager.gd`):** `HoverNameProbe._process()` ran every frame even when both hover asset names and inspect freeze were OFF.
+  4. **Broken `secondary_fire` key rebinding (`settings_manager.gd`, `weapon_base.gd`):** Options exposes `&"secondary_fire"` for remapping, while `WeaponBase.is_weapon_special_pressed()` only checked `&"weapon_special"`, so rebinding secondary fire in Options had zero effect on weapon specials (Aktenkoffer/Kettensaege/Schluesselband).
+  5. **`Passive404Error` melee Shot #4 stun off-by-one (`passive_404_error.gd`, `weapon_base.gd`):** Melee/cone weapons emit `enemy_damaged` synchronously inside `_fire_impl()` *before* `weapon_fired`; `_stun_next_hit` was only armed in `_on_weapon_fired()`, causing Shot #4 melee hits not to stun while Shot #5 stole the stun instead.
+  6. **`PassiveUnterlassungserklaerung` speed clobber (`passive_unterlassungserklaerung.gd`):** Storing absolute `_pre_drift_speed` and tweening `stats.move_speed` back to it overwrote slow zones and any speed upgrades gained mid-drift.
+  7. **No-op `Tag.FLESH` & `Tag.VOLT` 3-piece synergies (`upgrade_manager.gd`, `character_stats.gd`, `status_effect_component.gd`):** Both `FLESH` and `VOLT` branches in `UpgradeManager._apply_synergy_bonus()` were `pass` stubs.
+  8. **GDScript type-inference parse error caught by full 40-suite sweep (`der_fitnessinstruktor_boss.gd:172`):** Untyped `player` loop variable from `IMP-008` caused `Cannot infer the type of "dir"` when loading `der_fitnessinstruktor_boss.gd`.
+- **Implementation:**
+  - `game_manager.gd`: Added `has_blocking_modal()`, guarded `pause_game()`, and added `_notification()` + `_handle_focus_lost()` auto-pausing active SP runs on `NOTIFICATION_APPLICATION_FOCUS_OUT` / `NOTIFICATION_WM_WINDOW_FOCUS_OUT` (skipping Co-op, headless, menus, transitions, and blocking modals).
+  - `hover_name_probe.gd` & `settings_manager.gd`: Added `show_asset_names_on_hover_changed` signal; disabled `HoverNameProbe._process()` whenever idle; blocked `toggle_inspect()` / `inspect_freeze` when a modal or external pause owns `get_tree().paused`.
+  - `arena_main.gd`, `wave_arena_main.gd`, `main.gd`, `event_room_controller.gd`, `pause_menu_controller.gd`: Guarded pause entry with `not GameManager.has_blocking_modal()`.
+  - `settings_manager.gd` & `weapon_base.gd`: Mirrored `&"secondary_fire"` keyboard rebinding onto `&"weapon_special"` (preserving mouse/gamepad events) and checked both `&"weapon_special"` and `&"secondary_fire"` in `WeaponBase.is_weapon_special_pressed()`.
+  - `weapon_base.gd` & `passive_404_error.gd`: Added static `WeaponBase._firing_depth` / `is_currently_firing()` around `_fire_impl()`; stunned melee/cone targets synchronously on Shot #4 (`_burst_stun_consumed`) without letting stray DoT ticks between Shot #3/#4 steal the stun or double-stunning Shot #5.
+  - `passive_unterlassungserklaerung.gd`: Replaced absolute `_pre_drift_speed` tween with additive `_applied_drift_bonus` delta `tween_method` so slow zones and mid-drift speed upgrades stay intact.
+  - `character_stats.gd`, `upgrade_manager.gd`, `status_effect_component.gd`: Added `flesh_synergy_heal_per_kill` (`+2.0 HP/kill` per FLESH tier, healed in `_forward_enemy_killed_event()` including Ally kills) and `status_duration_multiplier` (`+0.5` per VOLT tier, scaling effective duration in `StatusEffectComponent.apply_effect()`).
+  - `der_fitnessinstruktor_boss.gd`: Explicitly typed `p2d: Node2D`, `dist: float`, `dir: Vector2` in `_do_groundwave()`.
+  - Added 31 new assertions to `tests/improvement_loop/test_imp_regressions.gd`, including a permanent **full-project compile scan** across all 415 GDScripts under `res://scripts/`.
+- **Verification:**
+  - `tests/improvement_loop/test_imp_regressions.tscn`: **163 passed, 0 failed** (0 SCRIPT ERRORs, 0 leaks, all 415 scripts compiled cleanly)
+  - `tests/vfx/test_entity_proportions.tscn`: **89 passed, 0 failed** (0 SCRIPT ERRORs)
+  - **Full 40-suite Godot sweep:** **40/40 automated suites GREEN** (`coop 50/0`, `features 101/0`, `map_quest 163/0`, `minimap_route 153/0`, `passives 10/0`, `pickups 39/0`, `puss_shop 160/0`, `save_management 19/0 + E2E 6/0`, `ui` suites `58/0 + 66/0 + 85/0 + 34/0`, `upgrades 4/0 + 79/0`, `vfx` `654/0 + 89/0 + 133/0`, `wayfinding 87/0`, `wrap_map 184/0`, `biome_dashboard 38/0`, `boss_spec_fixes`, `ceo_boss`, `cloud_bosses`, `design_review 1035/0`, `meta_unlocks 67/0`, `perf_stability_r3 14/0`, `perf_stability_r5 179/0`, `projectile_vfx 73/0`, `server_boss`, `spreadsheet_weapon 20/0`, `time_scaling`, `weapon_data 4/0`, `weapons_softcap 6/0`, etc.)
 - **Commit:** *(pending commit)*
-
-

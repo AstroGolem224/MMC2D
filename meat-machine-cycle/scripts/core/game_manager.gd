@@ -35,11 +35,47 @@ const _LOAD_TIMEOUT: float = 30.0          # Sicherheitsabbruch, nie ewig im Loa
 var _transition_active: bool = false       # Re-Entrancy-Guard
 var _loading_overlay: CanvasLayer = null   # lebt auf dem Autoload, überlebt Szenenwechsel
 
+const _BLOCKING_MODAL_NAMES: Array[String] = ["UpgradeSelection", "WeaponSwapPanel"]
+
 func _ready() -> void:
 	# Immer laufen lassen, damit Pause-Menü und Spielzustand auch bei get_tree().paused=true reagieren
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if EventBus:
 		EventBus.player_died.connect(_on_player_died)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_handle_focus_lost()
+
+func _handle_focus_lost(allow_headless: bool = false) -> void:
+	if not allow_headless and DisplayServer.get_name() == "headless":
+		return
+	if CoopManager and CoopManager.is_coop():
+		return
+	if current_state != GameState.RUN_ACTIVE:
+		return
+	if is_paused or _transition_active:
+		return
+	var tree := get_tree()
+	if tree == null or tree.paused:
+		return
+	if has_blocking_modal():
+		return
+	if tree.get_first_node_in_group("player") == null:
+		return
+	pause_game()
+
+func has_blocking_modal() -> bool:
+	if current_state in [GameState.UPGRADE_SELECTION, GameState.SHOP, GameState.DEAD, GameState.VICTORY]:
+		return true
+	var tree := get_tree()
+	var scene := tree.current_scene if tree else null
+	if scene != null and is_instance_valid(scene):
+		for modal_name: String in _BLOCKING_MODAL_NAMES:
+			var modal := scene.find_child(modal_name, true, false) as CanvasItem
+			if modal != null and modal.is_visible_in_tree():
+				return true
+	return false
 
 func _on_player_died() -> void:
 	current_state = GameState.DEAD
@@ -58,6 +94,8 @@ func set_state(new_state: GameState) -> void:
 			pass
 
 func pause_game() -> void:
+	if has_blocking_modal():
+		return
 	is_paused = true
 	get_tree().paused = true
 	if EventBus:

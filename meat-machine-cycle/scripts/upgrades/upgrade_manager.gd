@@ -468,11 +468,12 @@ func _check_dual_tag_synergies() -> void:
 		_queue_unique_by_id(&"system_malfunction")
 
 
-## Pro Tag unterschiedliche Boni; FLESH/VOLT/GLITCH ueber externe Listener (EventBus/Scripts)
+## Pro Tag unterschiedliche Boni (3er-Synergie pro Tier).
 func _apply_synergy_bonus(tag: UpgradeData.Tag, _count: int) -> void:
 	match tag:
 		UpgradeData.Tag.FLESH:
-			pass
+			if _owner_stats:
+				_owner_stats.flesh_synergy_heal_per_kill += 2.0
 		UpgradeData.Tag.CHROME:
 			if _owner_stats:
 				_owner_stats.armor += 10.0
@@ -480,7 +481,8 @@ func _apply_synergy_bonus(tag: UpgradeData.Tag, _count: int) -> void:
 			if _owner_stats:
 				_owner_stats.move_speed *= 1.15
 		UpgradeData.Tag.VOLT:
-			pass  # Status-Effekte dauern 50% laenger
+			if _owner_stats:
+				_owner_stats.status_duration_multiplier += 0.5  # Status-Effekte dauern +50% laenger
 		UpgradeData.Tag.GLITCH:
 			## Ehemals: +1 Upgrade-Auswahl automatisch bei 3+ GLITCH-Upgrades.
 			## Entfernt — der 4. Slot ist jetzt exklusiv an den UNIQUE "Random Access Memory"
@@ -531,6 +533,9 @@ func _apply_special_effects(ud: UpgradeData) -> void:
 
 ## Event Forwarding to Active Effects
 func _forward_enemy_killed_event(enemy: Node, enemy_position: Vector2) -> void:
+	if _owner_stats and _owner_stats.flesh_synergy_heal_per_kill > 0.0 \
+			and _player_node and is_instance_valid(_player_node) and _player_node.has_method("heal"):
+		_player_node.heal(_owner_stats.flesh_synergy_heal_per_kill)
 	for effect in _active_effects:
 		if effect and is_instance_valid(effect):
 			effect.on_enemy_killed(enemy, enemy_position)

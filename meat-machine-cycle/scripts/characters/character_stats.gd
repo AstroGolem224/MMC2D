@@ -49,6 +49,8 @@ var no_implant_malus: bool = false     ## Schwarzmarkt-Garantie: entfernt DIY-Ma
 var accuracy_malus_deg: float = 0.0   ## Koffein-Implantat: zufaelliger Streuwinkel in Grad pro Schuss
 var healing_multiplier: float = 1.0    ## YOLO Protocol: skaliert empfangene Heilung (z.B. 1/3)
 var incoming_damage_multiplier: float = 1.0  ## SWARM-BUG-10: Debuff-Slot (z.B. Aktionaers-Projektion +30%)
+var status_duration_multiplier: float = 1.0  ## VOLT 3er-Synergie: +50% Status-Effekt-Dauer pro Tier
+var flesh_synergy_heal_per_kill: float = 0.0 ## FLESH 3er-Synergie: +2 HP Heilung pro Gegner-Kill pro Tier
 
 ## Soft Caps (GDD Sektion 7)
 const CRIT_CHANCE_SOFT_CAP: float = 0.50

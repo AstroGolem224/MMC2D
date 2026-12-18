@@ -12,7 +12,7 @@ const ROLL_AWAY_DURATION := 1.5
 const _SLOWED_DATA := preload("res://resources/status_effects/slowed_status.tres")
 const _SILENCED_DATA := preload("res://resources/status_effects/silenced_status.tres")
 
-var _pre_drift_speed: float = 0.0
+var _applied_drift_bonus: float = 0.0
 var _drift_tween: Tween
 
 
@@ -40,24 +40,30 @@ func _on_player_took_damage(_amount: float, source: Node) -> void:
 	_apply_drift_boost()
 
 
+func _set_drift_bonus(bonus: float) -> void:
+	if not stats:
+		return
+	var clamped := maxf(0.0, bonus)
+	stats.move_speed += clamped - _applied_drift_bonus
+	_applied_drift_bonus = clamped
+
+
 func _apply_drift_boost() -> void:
 	if not stats:
 		return
-	# Tween laeuft noch: Basis-Speed merken, vorher gespeichert. Sonst aktuell.
-	if not (_drift_tween and _drift_tween.is_valid()):
-		_pre_drift_speed = stats.move_speed
-	else:
+	if _drift_tween and _drift_tween.is_valid():
 		_drift_tween.kill()
-	stats.move_speed = _pre_drift_speed + ROLL_AWAY_SPEED
+	# Additiver Delta-Boost statt absolutem move_speed-Snapshot: Slow-Zonen und
+	# waehrend des Drifts gesammelte Speed-Upgrades bleiben sauber erhalten.
+	_set_drift_bonus(ROLL_AWAY_SPEED)
 	_drift_tween = controller.create_tween()
-	_drift_tween.tween_property(stats, "move_speed", _pre_drift_speed, ROLL_AWAY_DURATION) \
+	_drift_tween.tween_method(_set_drift_bonus, ROLL_AWAY_SPEED, 0.0, ROLL_AWAY_DURATION) \
 		.set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 
 
 func cleanup() -> void:
 	if _drift_tween and _drift_tween.is_valid():
 		_drift_tween.kill()
-	if stats and _pre_drift_speed > 0.0:
-		stats.move_speed = _pre_drift_speed
+	_set_drift_bonus(0.0)
 	if EventBus and EventBus.player_damaged.is_connected(_on_player_took_damage):
 		EventBus.player_damaged.disconnect(_on_player_took_damage)

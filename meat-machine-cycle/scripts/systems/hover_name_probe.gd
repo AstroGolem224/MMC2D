@@ -31,6 +31,28 @@ func setup(hud: MMCHud) -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if SettingsManager and SettingsManager.has_signal("show_asset_names_on_hover_changed"):
+		if not SettingsManager.show_asset_names_on_hover_changed.is_connected(_on_hover_setting_changed):
+			SettingsManager.show_asset_names_on_hover_changed.connect(_on_hover_setting_changed)
+	_sync_process_state()
+
+
+func _exit_tree() -> void:
+	if SettingsManager and SettingsManager.has_signal("show_asset_names_on_hover_changed"):
+		if SettingsManager.show_asset_names_on_hover_changed.is_connected(_on_hover_setting_changed):
+			SettingsManager.show_asset_names_on_hover_changed.disconnect(_on_hover_setting_changed)
+
+
+func _on_hover_setting_changed(_enabled: bool) -> void:
+	_sync_process_state()
+
+
+func _sync_process_state() -> void:
+	var should_run := _inspect_active or (SettingsManager != null and SettingsManager.get_show_asset_names_on_hover())
+	set_process(should_run)
+	if not should_run:
+		_has_query_cache = false
+		_hide_hud_once()
 
 
 ## Inspect-Freeze MUSS hier (Probe, PROCESS_MODE_ALWAYS) gehandhabt werden, nicht in
@@ -39,9 +61,11 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	var menu_open: bool = GameManager and GameManager.is_paused
 	if event.is_action_pressed(&"inspect_freeze"):
-		# Bei offenem Menü besitzt das Menü den Pausen-Zustand → P ignorieren
-		# (sonst Desync: Inspect-Toggle würde get_tree() entpausen, Menü bliebe sichtbar).
+		# Bei offenem Menü oder fremdem Modal (UpgradeSelection/WeaponSwapPanel) besitzt
+		# das Modal den Pausen-Zustand → P ignorieren (kein Pause-Desync).
 		if menu_open:
+			return
+		if not _inspect_active and (get_tree().paused or (GameManager and GameManager.has_blocking_modal())):
 			return
 		toggle_inspect()
 		get_viewport().set_input_as_handled()
@@ -49,7 +73,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# ESC im Inspect: Pausenmenü ÖFFNEN (statt Freeze zu beenden). Das Bild bleibt
 		# eingefroren und der Hover-Name latcht (siehe _process) — so zeigt der
 		# Bugreport-Screenshot Objekt + Name. Resume entpaust → Self-Heal beendet Inspect.
-		if GameManager:
+		if GameManager and not GameManager.has_blocking_modal():
 			GameManager.pause_game()
 		get_viewport().set_input_as_handled()
 
@@ -66,6 +90,9 @@ func _process(_dt: float) -> void:
 		_inspect_active = false
 		if _hud:
 			_hud.set_inspect_active(false)
+		_sync_process_state()
+		if not is_processing():
+			return
 
 	# Menü über aktivem Inspect offen (ESC gedrückt): Hover-Name EINFRIEREN — nicht
 	# aktualisieren/ausblenden, auch wenn der Cursor zum Menü wandert. So zeigt der
@@ -157,10 +184,13 @@ func _nearest_decoration(world_pos: Vector2) -> Node:
 # ── Inspect-Freeze API (von arena_main aufgerufen) ─────────────────
 func toggle_inspect() -> void:
 	if not _inspect_active:
-		if GameManager and GameManager.is_paused:
-			return                      # nicht starten, wenn schon Menü-pausiert
+		if GameManager and (GameManager.is_paused or GameManager.has_blocking_modal()):
+			return                      # nicht starten, wenn Menü oder Modal aktiv ist
+		if get_tree().paused:
+			return                      # anderes System besitzt die Pause
 		_inspect_active = true
 		get_tree().paused = true
+		_sync_process_state()
 	else:
 		exit_inspect()
 		return
@@ -175,6 +205,7 @@ func exit_inspect() -> void:
 	get_tree().paused = false
 	if _hud:
 		_hud.set_inspect_active(false)
+	_sync_process_state()
 
 
 func is_inspect_active() -> bool:

@@ -41,15 +41,27 @@ static func get_effective_damage_multiplier(st: CharacterStats) -> float:
 
 
 ## SWARM-UX-12: Sekundärfähigkeiten (Aktenkoffer/Kettensäge/Schlüsselband) sollen
-## auch per Gamepad auslösbar sein. Sobald in project.godot eine Input-Action
-## "weapon_special" (RMB + z.B. JOY_BUTTON_RIGHT_SHOULDER) gemappt ist, greift sie;
-## bis dahin Fallback auf den bisherigen Rechtsklick.
+## auch per Gamepad und umgebundener secondary_fire-Taste auslösbar sein.
 static func is_weapon_special_pressed(event: InputEvent) -> bool:
-	if InputMap.has_action(&"weapon_special"):
-		return event.is_action_pressed(&"weapon_special")
-	return event is InputEventMouseButton \
-			and (event as InputEventMouseButton).pressed \
-			and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT
+	var has_special := InputMap.has_action(&"weapon_special")
+	var has_secondary := InputMap.has_action(&"secondary_fire")
+	if has_special and event.is_action_pressed(&"weapon_special"):
+		return true
+	if has_secondary and event.is_action_pressed(&"secondary_fire"):
+		return true
+	if not has_special and not has_secondary:
+		return event is InputEventMouseButton \
+				and (event as InputEventMouseButton).pressed \
+				and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT
+	return false
+
+
+## Re-entrancy-Tiefe aktiver _fire_impl()-Aufrufe (fuer synchrone Melee-Passives wie 404 Error).
+static var _firing_depth: int = 0
+
+
+static func is_currently_firing() -> bool:
+	return _firing_depth > 0
 
 
 func _process(delta: float) -> void:
@@ -90,7 +102,9 @@ func try_fire() -> void:
 	if _cooldown_left > 0.0:
 		return
 	var aim := _get_aim_direction()
+	_firing_depth += 1
 	_fire_impl(aim)
+	_firing_depth -= 1
 	var effective_fire_rate = weapon_data.fire_rate * _get_attack_speed()
 	_cooldown_left = 1.0 / maxf(0.01, effective_fire_rate)
 	if EventBus:
@@ -114,7 +128,9 @@ func _try_auto_fire() -> void:
 		aim = _owner_body.global_position.direction_to(nearest.global_position)
 	else:
 		aim = _get_aim_direction()
+	_firing_depth += 1
 	_fire_impl(aim)
+	_firing_depth -= 1
 	var effective_fire_rate = weapon_data.fire_rate * _get_attack_speed()
 	_cooldown_left = 1.0 / maxf(0.01, effective_fire_rate)
 	if EventBus:
