@@ -41,6 +41,13 @@ func _exit_tree() -> void:
 	if SettingsManager and SettingsManager.has_signal("show_asset_names_on_hover_changed"):
 		if SettingsManager.show_asset_names_on_hover_changed.is_connected(_on_hover_setting_changed):
 			SettingsManager.show_asset_names_on_hover_changed.disconnect(_on_hover_setting_changed)
+	if _inspect_active:
+		_inspect_active = false
+		var tree := get_tree()
+		if tree and not (GameManager and GameManager.is_paused):
+			tree.paused = false
+	_cached_target = null
+	_hud = null
 
 
 func _on_hover_setting_changed(_enabled: bool) -> void:
@@ -52,6 +59,7 @@ func _sync_process_state() -> void:
 	set_process(should_run)
 	if not should_run:
 		_has_query_cache = false
+		_cached_target = null
 		_hide_hud_once()
 
 
@@ -65,21 +73,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		# das Modal den Pausen-Zustand → P ignorieren (kein Pause-Desync).
 		if menu_open:
 			return
+		if not _inspect_active and CoopManager and CoopManager.is_coop():
+			return
 		if not _inspect_active and (get_tree().paused or (GameManager and GameManager.has_blocking_modal())):
 			return
 		toggle_inspect()
-		get_viewport().set_input_as_handled()
+		var vp := get_viewport()
+		if vp:
+			vp.set_input_as_handled()
 	elif _inspect_active and not menu_open and event.is_action_pressed(&"pause"):
 		# ESC im Inspect: Pausenmenü ÖFFNEN (statt Freeze zu beenden). Das Bild bleibt
 		# eingefroren und der Hover-Name latcht (siehe _process) — so zeigt der
 		# Bugreport-Screenshot Objekt + Name. Resume entpaust → Self-Heal beendet Inspect.
 		if GameManager and not GameManager.has_blocking_modal():
 			GameManager.pause_game()
-		get_viewport().set_input_as_handled()
+		var vp := get_viewport()
+		if vp:
+			vp.set_input_as_handled()
 
 
 func _hide_hud_once() -> void:
-	if _hud_showing and _hud:
+	if _hud_showing and is_instance_valid(_hud):
 		_hud.hide_hover_name()
 		_hud_showing = false
 
@@ -88,7 +102,7 @@ func _process(_dt: float) -> void:
 	# Self-Heal: wurde der Baum von außen (Menü/State-Wechsel) entpaust, Inspect beenden.
 	if _inspect_active and not get_tree().paused:
 		_inspect_active = false
-		if _hud:
+		if is_instance_valid(_hud):
 			_hud.set_inspect_active(false)
 		_sync_process_state()
 		if not is_processing():
@@ -104,14 +118,16 @@ func _process(_dt: float) -> void:
 	var enabled := _inspect_active or (not menu_paused and SettingsManager and SettingsManager.get_show_asset_names_on_hover())
 	if not enabled:
 		_has_query_cache = false
+		_cached_target = null
 		_hide_hud_once()
 		return
 
 	var world_pos := get_global_mouse_position()
 	# Drossel: nur bei Mausbewegung neu auflösen. Cache-Invalidierung auch, wenn das
 	# zuletzt aufgelöste Ziel inzwischen freigegeben wurde (Entity zerstört, Cursor still).
+	# Godot 4.8: freed_obj != null ist false, aber typeof == TYPE_OBJECT && !is_instance_valid!
 	var moved := not _has_query_cache or world_pos != _last_query_world_pos
-	var stale := _cached_target != null and not is_instance_valid(_cached_target)
+	var stale := typeof(_cached_target) == TYPE_OBJECT and not is_instance_valid(_cached_target)
 	if moved or stale:
 		var target := _entity_under_cursor(world_pos)
 		if target == null:
@@ -120,21 +136,28 @@ func _process(_dt: float) -> void:
 		_last_query_world_pos = world_pos
 		_has_query_cache = true
 
-	if _cached_target == null:
+	if not is_instance_valid(_cached_target):
+		_cached_target = null
 		_hide_hud_once()
 		return
 
 	var name_text := Resolver.resolve_display_name(_cached_target)
-	if name_text == "" or _hud == null:
+	if name_text == "" or not is_instance_valid(_hud):
 		_hide_hud_once()
 		return
-	_hud.show_hover_name(name_text, get_viewport().get_mouse_position())
+	var vp := get_viewport()
+	if not vp:
+		return
+	_hud.show_hover_name(name_text, vp.get_mouse_position())
 	_hud_showing = true
 
 
 ## Point Query an der Mausposition; liefert den höchstpriorisierten Entity-Root.
 func _entity_under_cursor(world_pos: Vector2) -> Node:
-	var space := get_world_2d().direct_space_state
+	var w2d := get_world_2d()
+	if w2d == null or w2d.direct_space_state == null:
+		return null
+	var space := w2d.direct_space_state
 	if _point_params == null:
 		_point_params = PhysicsPointQueryParameters2D.new()
 		_point_params.collide_with_areas = true
@@ -144,8 +167,8 @@ func _entity_under_cursor(world_pos: Vector2) -> Node:
 	var hits := space.intersect_point(_point_params, 32)
 	_query_entities.clear()
 	for h in hits:
-		var c: Object = h.get("collider")
-		if c is Node:
+		var c: Variant = h.get("collider")
+		if is_instance_valid(c) and c is Node:
 			_query_entities.append(_entity_root(c as Node))
 	return Resolver.pick_best(_query_entities)
 
@@ -184,6 +207,8 @@ func _nearest_decoration(world_pos: Vector2) -> Node:
 # ── Inspect-Freeze API (von arena_main aufgerufen) ─────────────────
 func toggle_inspect() -> void:
 	if not _inspect_active:
+		if CoopManager and CoopManager.is_coop():
+			return                      # kein lokaler Tree-Freeze im Koop (ENet-Desync)
 		if GameManager and (GameManager.is_paused or GameManager.has_blocking_modal()):
 			return                      # nicht starten, wenn Menü oder Modal aktiv ist
 		if get_tree().paused:
@@ -194,7 +219,7 @@ func toggle_inspect() -> void:
 	else:
 		exit_inspect()
 		return
-	if _hud:
+	if is_instance_valid(_hud):
 		_hud.set_inspect_active(true)
 
 
@@ -202,8 +227,10 @@ func exit_inspect() -> void:
 	if not _inspect_active:
 		return
 	_inspect_active = false
-	get_tree().paused = false
-	if _hud:
+	var tree := get_tree()
+	if tree:
+		tree.paused = false
+	if is_instance_valid(_hud):
 		_hud.set_inspect_active(false)
 	_sync_process_state()
 

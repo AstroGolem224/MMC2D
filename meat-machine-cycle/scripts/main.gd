@@ -99,6 +99,8 @@ func _load_event_pool() -> void:
 @onready var _hud: Node = get_node_or_null("UI/HUD")
 
 func _process(delta: float) -> void:
+	if _transitioning:
+		return
 	_run_time += delta
 	if _hud and _hud.has_method("set_timer"):
 		_hud.set_timer(_run_time)
@@ -137,7 +139,7 @@ func _ready() -> void:
 	ArenaBootstrap.setup_magnet(player)
 	# Meta-Boni auch bei Arena-Transition anwenden (frischer Player = Basis-Stats),
 	# und zwar VOR _restore_player_state(), damit die HP-Fraktion aufs erhöhte max_hp wirkt.
-	if player is CharacterController:
+	if player is CharacterController and MetaProgression:
 		MetaProgression.apply_meta_bonuses(player as CharacterController)
 	if is_arena_transition:
 		_restore_player_state()
@@ -159,7 +161,8 @@ func _ready() -> void:
 	elif has_start_upgrade:
 		get_tree().create_timer(0.8).timeout.connect(_offer_upgrade_choice, CONNECT_ONE_SHOT)
 	_biome_rooms = DungeonGenerator.generate_biome(_biome_index)
-	if RunManager and (RunManager.debug_weapon_slots.size() > 0 or RunManager.debug_powerups.size() > 0):
+	# SEC-03: debug overrides only in debug builds — prevents production cheats.
+	if OS.is_debug_build() and RunManager and (RunManager.debug_weapon_slots.size() > 0 or RunManager.debug_powerups.size() > 0):
 		RunManager.apply_debug_overrides(player, _upgrade_manager)
 	_start_room(_current_room_index)
 	_setup_decorator()
@@ -186,6 +189,8 @@ func _exit_tree() -> void:
 			EventBus.weapon_choice_recycled.disconnect(_offer_upgrade_choice)
 		if EventBus.npc_reroll_requested.is_connected(_offer_upgrade_choice):
 			EventBus.npc_reroll_requested.disconnect(_offer_upgrade_choice)
+		if EventBus.upgrade_collected.is_connected(_on_secret_room_upgrade_collected):
+			EventBus.upgrade_collected.disconnect(_on_secret_room_upgrade_collected)
 
 
 func _setup_music() -> void:
@@ -307,9 +312,10 @@ func _spawn_enemies_for_room(room_index: int) -> void:
 				spawn_positions.append((c as Marker2D).global_position)
 
 	# Fallback-Position wenn keine SpawnPoints — Debug: SpawnPoints hinzufügen für echte Räume
-	if types.is_empty():
-		push_warning("[main] Empty enemy type list for room in biome — skipping spawn")
-		room_manager.set_enemy_count(0)
+	if types.is_empty() or not is_instance_valid(room):
+		push_warning("[main] Empty enemy type list for room in biome — auto-completing room")
+		if is_instance_valid(room_manager):
+			room_manager.complete_room()
 		return
 
 	var spawned: int = 0
@@ -333,7 +339,11 @@ func _spawn_enemies_for_room(room_index: int) -> void:
 			enemy.global_position = Vector2(randf_range(100, 500), randf_range(100, 400))
 		spawned += 1
 
-	room_manager.set_enemy_count(spawned)
+	if is_instance_valid(room_manager):
+		if spawned == 0:
+			room_manager.complete_room()
+		else:
+			room_manager.set_enemy_count(spawned)
 
 
 func _spawn_boss() -> void:
@@ -343,8 +353,10 @@ func _spawn_boss() -> void:
 		6: boss_key = "der_server_boss"
 		_: boss_key = "hr_tribunal"
 	var boss_scene: PackedScene = ENEMY_SCENES.get(boss_key)
-	if not boss_scene:
+	if not boss_scene or not is_instance_valid(room):
 		printerr("Boss Scene nicht gefunden: ", boss_key)
+		if is_instance_valid(room_manager):
+			room_manager.complete_room()
 		return
 	var boss: Node = boss_scene.instantiate()
 	if boss is DerServerBoss:
@@ -358,16 +370,29 @@ func _spawn_boss() -> void:
 			boss.global_position = spawn_point.global_position
 	else:
 		boss.global_position = Vector2(320, 150)
-	room_manager.set_enemy_count(1)
+	if is_instance_valid(room_manager):
+		room_manager.set_enemy_count(1)
 
 
 func _clear_enemies() -> void:
 	for enemy: Node in EnemyQueryCache.get_enemies():
-		enemy.queue_free()
+		if is_instance_valid(enemy):
+			enemy.queue_free()
+	var tree := get_tree()
+	if tree:
+		for boss in tree.get_nodes_in_group("boss"):
+			if is_instance_valid(boss):
+				boss.queue_free()
+	if is_instance_valid(room):
+		for child in room.get_children():
+			if is_instance_valid(child) and child is NpcBase:
+				child.queue_free()
 	EnemyQueryCache.invalidate()
 
 
 func _on_room_cleared() -> void:
+	if _transitioning or not is_inside_tree():
+		return
 	# Lineare Biom-Progression: Raum-Typ aus den vorgenerierten Biom-Raeumen.
 	var room_type: DungeonGenerator.RoomType = _biome_rooms[_current_room_index] if _current_room_index < _biome_rooms.size() else DungeonGenerator.RoomType.COMBAT
 
@@ -395,8 +420,12 @@ func _on_room_cleared() -> void:
 
 
 func _offer_upgrade_choice() -> void:
+	if _transitioning or not is_inside_tree():
+		return
 	if EventBus:
 		var choices: Array[Resource] = _generate_upgrade_choices()
+		if choices.is_empty():
+			return
 		EventBus.upgrade_choice_offered.emit(choices)
 
 
@@ -411,6 +440,12 @@ func _generate_upgrade_choices() -> Array[Resource]:
 
 
 func _advance_to_next_room() -> void:
+	if _transitioning or not is_inside_tree():
+		return
+	# Mid-combat Level-Up / Start-Upgrade / NPC-Reroll emittieren ebenfalls advance_room_requested —
+	# nur weiterrücken, wenn der aktuelle Raum tatsächlich abgeschlossen ist.
+	if is_instance_valid(room_manager) and not room_manager.is_cleared():
+		return
 	_current_room_index += 1
 	if _current_room_index < _biome_rooms.size():
 		call_deferred("_start_room", _current_room_index)
@@ -423,10 +458,10 @@ func _on_biome_complete() -> void:
 		if RunManager:
 			RunManager.biomes_completed += 1
 		if GameManager and GameManager.game_mode == "endless":
-			# Endlosmodus: neue Welle, zurueck zu Biom 0, Schwierigkeit steigt durch RunManager-State
+			# Endlosmodus: neue Welle, zurueck zu Biom 0, Schwierigkeit steigt pro Zyklus
 			if RunManager:
 				RunManager.endless_waves_survived += 1
-				RunManager.biomes_completed = 0
+				RunManager.enemy_hp_multiplier *= 1.25
 			_biome_index = 0
 			_current_room_index = 0
 			_biome_rooms = DungeonGenerator.generate_biome(_biome_index)
@@ -453,14 +488,22 @@ func _on_arena_complete() -> void:
 		if _xp_manager:
 			RunManager.xp_level = _xp_manager.current_level
 			RunManager.xp_current = _xp_manager.current_xp
+	if MetaProgression and RunManager:
+		var next_biome := mini(RunManager.arena_index + 1, RunManager.FINAL_ARENA_INDEX)
+		if next_biome > MetaProgression.max_unlocked_biome:
+			MetaProgression.max_unlocked_biome = next_biome
+			MetaProgression.save_progression()
 	if GameManager:
 		GameManager.set_state(GameManager.GameState.BETWEEN_ARENAS)
 	if RunManager:
 		RunManager.complete_arena()
 	elif EventBus:
 		EventBus.arena_complete.emit(0)
-	await get_tree().create_timer(2.0, true, false, true).timeout
-	if not is_inside_tree():
+	var tree := get_tree()
+	if not tree:
+		return
+	await tree.create_timer(2.0, true, false, true).timeout
+	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/ui/victory_screen.tscn")
@@ -480,9 +523,9 @@ func _apply_random_start_weapon() -> void:
 
 
 func _heal_player_partial() -> void:
-	if player and player.has_method("heal"):
+	if is_instance_valid(player) and player.has_method("heal"):
 		var max_hp: float = 100.0
-		if player is CharacterController:
+		if player is CharacterController and (player as CharacterController).stats:
 			max_hp = (player as CharacterController).stats.max_hp
 		player.heal(max_hp * 0.25)
 
@@ -589,14 +632,16 @@ func _show_shop() -> void:
 	btn.pressed.connect(func() -> void:
 		if is_instance_valid(layer):
 			layer.queue_free()
-		room_manager.complete_room()
+		if is_instance_valid(room_manager):
+			room_manager.complete_room()
 	)
 
 
 func _show_event() -> void:
 	if _event_pool.is_empty():
 		push_warning("[main] _show_event: event pool is empty, auto-completing room")
-		room_manager.complete_room()
+		if is_instance_valid(room_manager):
+			room_manager.complete_room()
 		return
 	var event: Dictionary = _event_pool[randi() % _event_pool.size()]
 
@@ -604,11 +649,13 @@ func _show_event() -> void:
 	for key: String in required_keys:
 		if not event.has(key):
 			push_warning("[main] _show_event: event missing key '%s', skipping" % key)
-			room_manager.complete_room()
+			if is_instance_valid(room_manager):
+				room_manager.complete_room()
 			return
 	if not (event["choices"] is Array):
 		push_warning("[main] _show_event: event 'choices' is not an Array, skipping")
-		room_manager.complete_room()
+		if is_instance_valid(room_manager):
+			room_manager.complete_room()
 		return
 
 	var modal = _build_modal_layer()
@@ -661,13 +708,17 @@ func _show_event() -> void:
 
 
 func _on_event_choice(layer: CanvasLayer, btn_box: VBoxContainer, result_lbl: Label, choice: Dictionary) -> void:
+	if not is_instance_valid(btn_box) or not btn_box.visible:
+		return
 	btn_box.visible = false
 	_apply_event_effects(choice.get("effects", []))
-	result_lbl.text = choice.get("result", "// erledigt.")
-	result_lbl.visible = true
-	if not is_inside_tree():
+	if is_instance_valid(result_lbl):
+		result_lbl.text = str(choice.get("result", "// erledigt."))
+		result_lbl.visible = true
+	var tree := get_tree()
+	if not is_inside_tree() or not tree:
 		return
-	await get_tree().create_timer(1.8).timeout
+	await tree.create_timer(1.8).timeout
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	if is_instance_valid(layer):
@@ -677,17 +728,19 @@ func _on_event_choice(layer: CanvasLayer, btn_box: VBoxContainer, result_lbl: La
 
 
 func _apply_event_effects(effects: Array) -> void:
-	for fx: Dictionary in effects:
-		match fx["type"]:
+	for fx in effects:
+		if not (fx is Dictionary):
+			continue
+		match str(fx.get("type", "")):
 			"scrap":
 				if EventBus:
-					EventBus.scrap_gained.emit(int(fx["amount"]))
+					EventBus.scrap_gained.emit(int(fx.get("amount", 0)))
 			"hp_frac":
-				if not (player is CharacterController):
+				if not is_instance_valid(player) or not (player is CharacterController):
 					continue
 				var cc := player as CharacterController
 				var max_hp: float = cc.stats.max_hp if cc.stats else 100.0
-				var delta_hp: float = float(fx["amount"]) * max_hp
+				var delta_hp: float = float(fx.get("amount", 0.0)) * max_hp
 				if delta_hp >= 0.0:
 					cc.heal(delta_hp)
 				else:
@@ -719,7 +772,8 @@ func _show_rest_exit_button() -> void:
 	btn.pressed.connect(func() -> void:
 		if is_instance_valid(layer):
 			layer.queue_free()
-		room_manager.complete_room()
+		if is_instance_valid(room_manager):
+			room_manager.complete_room()
 	)
 
 
@@ -729,30 +783,30 @@ func _show_secret_room() -> void:
 	# Einmaliges Upgrade als Belohnung
 	var choices: Array[Resource] = _generate_upgrade_choices()
 	if EventBus and not choices.is_empty():
-		EventBus.upgrade_collected.connect(_on_secret_room_upgrade_collected, CONNECT_ONE_SHOT)
+		if not EventBus.upgrade_collected.is_connected(_on_secret_room_upgrade_collected):
+			EventBus.upgrade_collected.connect(_on_secret_room_upgrade_collected, CONNECT_ONE_SHOT)
 		EventBus.upgrade_choice_offered.emit(choices)
-	else:
+	elif is_instance_valid(room_manager):
 		room_manager.complete_room()
 
 
 func _on_secret_room_upgrade_collected(_data: Resource) -> void:
-	room_manager.complete_room()
+	if is_instance_valid(room_manager):
+		room_manager.complete_room()
 
 
 func _spawn_safe_zone_npcs() -> void:
-	# Waehle 1-2 zufaellige NPCs aus dem Pool
-	var npc_pool: Array[NpcBase] = [
-		HannaNpc.new(),
-		PapierloserNpc.new(),
-		KioskNpc.new(),
-	]
-	npc_pool.shuffle()
+	if not is_instance_valid(room):
+		return
+	# Waehle 1-2 zufaellige NPC-Typen VOR dem Instanziieren (sonst leaken ungenutzte NpcBase-Nodes!)
+	var npc_classes: Array = [HannaNpc, PapierloserNpc, KioskNpc]
+	npc_classes.shuffle()
 	var count: int = 1 + randi() % 2  # 1 oder 2 NPCs
-	var base_pos: Vector2 = player.global_position if player else Vector2(300, 200)
+	var base_pos: Vector2 = player.global_position if is_instance_valid(player) else Vector2(300, 200)
 	var offsets: Array[Vector2] = [Vector2(-120, 60), Vector2(120, 60)]
 
-	for i in range(mini(count, npc_pool.size())):
-		var npc: NpcBase = npc_pool[i]
+	for i in range(mini(count, npc_classes.size())):
+		var npc: NpcBase = npc_classes[i].new()
 		npc.global_position = base_pos + offsets[i]
 		room.add_child(npc)
 
@@ -771,8 +825,11 @@ func _on_player_died() -> void:
 		if _xp_manager:
 			RunManager.xp_level = _xp_manager.current_level
 		RunManager.end_run()
-	await get_tree().create_timer(1.5, true, false, true).timeout
-	if not is_inside_tree():
+	var tree := get_tree()
+	if not tree:
+		return
+	await tree.create_timer(1.5, true, false, true).timeout
+	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	_show_death_screen()
 
@@ -791,6 +848,9 @@ func _on_victory() -> void:
 	if RunManager and RunManager.is_final_arena() and _upgrade_manager:
 		_upgrade_manager.cleanup_effects()
 	if RunManager:
+		if _xp_manager:
+			RunManager.xp_level = _xp_manager.current_level
+			RunManager.xp_current = _xp_manager.current_xp
 		RunManager.save_player_state(player)
 		if RunManager.is_final_arena():
 			RunManager.is_victory = true
@@ -798,8 +858,16 @@ func _on_victory() -> void:
 		else:
 			RunManager.is_victory = false
 			RunManager.complete_arena()
-	await get_tree().create_timer(2.0, true, false, true).timeout
-	if not is_inside_tree():
+	if MetaProgression and RunManager:
+		var next_biome := mini(RunManager.arena_index + 1, RunManager.FINAL_ARENA_INDEX)
+		if next_biome > MetaProgression.max_unlocked_biome:
+			MetaProgression.max_unlocked_biome = next_biome
+			MetaProgression.save_progression()
+	var tree := get_tree()
+	if not tree:
+		return
+	await tree.create_timer(2.0, true, false, true).timeout
+	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	_show_victory_screen()
 
@@ -810,7 +878,9 @@ func _show_victory_screen() -> void:
 
 
 func _on_player_leveled_up(new_level: int) -> void:
-	var wm := player.get_node_or_null("WeaponManager") as WeaponManager if player else null
+	if _transitioning or not is_inside_tree():
+		return
+	var wm := player.get_node_or_null("WeaponManager") as WeaponManager if is_instance_valid(player) else null
 	var weapon_count := wm.get_weapon_count() if wm else 0
 	var want_weapon := RunManager.should_offer_weapon(new_level, weapon_count) if RunManager else (new_level % 5 == 0 and weapon_count < WeaponManager.MAX_WEAPONS)
 	if want_weapon:
@@ -823,7 +893,9 @@ func _on_player_leveled_up(new_level: int) -> void:
 
 
 func _offer_weapon_choice() -> void:
-	if not player or not _can_offer_weapon_choice():
+	if _transitioning or not is_inside_tree():
+		return
+	if not is_instance_valid(player) or not _can_offer_weapon_choice():
 		_offer_upgrade_choice()
 		return
 	var owned := _get_owned_weapon_ids()
@@ -853,6 +925,8 @@ func _can_offer_weapon_choice() -> bool:
 
 
 func _get_owned_weapon_ids() -> Array[StringName]:
+	if not is_instance_valid(player):
+		return []
 	var wm := player.get_node_or_null("WeaponManager") as WeaponManager
 	if not wm:
 		return []
@@ -860,11 +934,16 @@ func _get_owned_weapon_ids() -> Array[StringName]:
 
 
 func _on_weapon_chosen(weapon_data: Resource) -> void:
+	if not is_instance_valid(player):
+		return
 	var wm := player.get_node_or_null("WeaponManager") as WeaponManager
 	if not wm or not weapon_data is WeaponData:
 		return
 	var wd := weapon_data as WeaponData
 	var scene_path := "res://scenes/weapons/%s.tscn" % wd.weapon_id
+	if not ResourceLoader.exists(scene_path):
+		push_error("Weapon scene not found: " + scene_path)
+		return
 	var scene := load(scene_path) as PackedScene
 	if not scene:
 		push_error("Weapon scene not found: " + scene_path)

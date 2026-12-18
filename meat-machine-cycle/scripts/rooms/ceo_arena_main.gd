@@ -144,9 +144,18 @@ func _get_wrap_map_id() -> String:
 	return "03_ceo"
 
 
+func _exit_tree() -> void:
+	if is_instance_valid(_glow_tween):
+		_glow_tween.kill()
+		_glow_tween = null
+	super._exit_tree()
+
+
 func _get_spawn_position() -> Vector2:
 	if _wrap_map_data:
 		return _get_wrap_spawn_position()
+	if not is_instance_valid(player):
+		return Vector2.ZERO
 	var angle := randf() * TAU
 	var dist := randf_range(SPAWN_DISTANCE_MIN, SPAWN_DISTANCE_MAX)
 	return player.global_position + Vector2(cos(angle), sin(angle)) * dist
@@ -181,7 +190,7 @@ func _spawn_enemy(_progress: float) -> void:
 		_spawn_enemy_coop(type_name, _get_spawn_position(), _coop_enemy_seq)
 		return
 	var scene: PackedScene = ENEMY_SCENES.get(type_name)
-	if not scene:
+	if not scene or not is_instance_valid(room):
 		return
 	var enemy: Node = scene.instantiate()
 	room.add_child(enemy)  # EnemyBase._ready() applies enemy_hp_multiplier
@@ -235,8 +244,11 @@ func _watchdog_bosses_alive(delta: float) -> void:
 	if _boss_watchdog_accum < BOSS_WATCHDOG_INTERVAL:
 		return
 	_boss_watchdog_accum = 0.0
-	for node in get_tree().get_nodes_in_group("boss"):
-		if is_instance_valid(node) and node.is_inside_tree():
+	var tree := get_tree()
+	if not tree:
+		return
+	for node in tree.get_nodes_in_group("boss"):
+		if is_instance_valid(node) and node.is_inside_tree() and not node.is_queued_for_deletion():
 			return
 	push_warning("[CeoArena] Boss-Zaehler stand auf %d, aber kein Boss mehr im Baum — Victory erzwungen." % _bosses_alive)
 	_bosses_alive = 0
@@ -250,14 +262,20 @@ func _spawn_boss_wave(idx: int) -> bool:
 	if CoopManager.is_coop():
 		return _spawn_boss_wave_coop(idx)
 	var scene: PackedScene = ENEMY_SCENES.get(BOSS_WAVE_TYPES[idx])
-	if not scene:
+	if not scene or not is_instance_valid(room):
 		push_error("[CeoArena] Boss-Szene fehlt: %s" % BOSS_WAVE_TYPES[idx])
 		return false
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	var boss: Node = scene.instantiate()
+	if not boss:
+		return false
+	if boss is Node2D:
+		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
 	_bosses_alive += 1
 	MusicManager.play_boss()
-	boss.global_position = _get_spawn_position()
+	if is_instance_valid(boss) and boss is Node2D:
+		(boss as Node2D).global_position = spawn_pos
 	var scale_val: float = BOSS_WAVE_SCALE[idx]
 	if scale_val != 1.0:
 		boss.scale = Vector2(scale_val, scale_val)
@@ -280,7 +298,8 @@ func _spawn_boss_wave(idx: int) -> bool:
 ## Host spawnt + repliziert den Boss (Basis _coop_spawn_boss); Sieg-Connect/Glow nur host.
 ## Clients bauen den Boss via _rpc_spawn_boss (ohne died-Connect) → host-autoritative Victory.
 func _spawn_boss_wave_coop(idx: int) -> bool:
-	var boss := _coop_spawn_boss(BOSS_WAVE_TYPES[idx], _get_spawn_position(), BOSS_WAVE_SCALE[idx], BOSS_WAVE_HP_MULT[idx])
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
+	var boss := _coop_spawn_boss(BOSS_WAVE_TYPES[idx], spawn_pos, BOSS_WAVE_SCALE[idx], BOSS_WAVE_HP_MULT[idx])
 	if not boss:
 		return false
 	_bosses_alive += 1
@@ -297,8 +316,12 @@ func _apply_boss_glow(boss: Node) -> void:
 		spr = boss.get_node_or_null("Sprite2D") as Node2D
 	if not spr:
 		return
-	if _glow_tween:
+	if is_instance_valid(_glow_tween):
 		_glow_tween.kill()
+		_glow_tween = null
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		(spr as CanvasItem).modulate = Color(1.3, 0.75, 0.12, 1.0)
+		return
 	_glow_tween = (spr as CanvasItem).create_tween().set_loops()
 	_glow_tween.tween_property(spr, "modulate", Color(1.6, 0.9, 0.2, 1.0), 0.7).set_ease(Tween.EASE_IN_OUT)
 	_glow_tween.tween_property(spr, "modulate", Color(1.1, 0.6, 0.05, 1.0), 0.7).set_ease(Tween.EASE_IN_OUT)
@@ -318,19 +341,21 @@ func register_extra_boss(boss: Node) -> void:
 
 
 func _on_boss_died() -> void:
+	if _transitioning or not is_inside_tree():
+		return
 	_bosses_alive = maxi(_bosses_alive - 1, 0)
-	if _glow_tween:
-		_glow_tween.kill()
-		_glow_tween = null
 	if _bosses_alive > 0:
 		return
+	if is_instance_valid(_glow_tween):
+		_glow_tween.kill()
+		_glow_tween = null
 	if _boss_wave_index >= BOSS_WAVE_TIMES.size():
 		_wave_active = false
 		_trigger_victory()
 	else:
 		MusicManager.play_arena()
-		var next_min := int(BOSS_WAVE_TIMES[_boss_wave_index] / 60.0)
-		_show_boss_label("CHEF BESIEGT! NAECHSTE WELLE IN %d MIN" % next_min)
+		var rem_min := maxi(1, int(ceilf(maxf(0.0, BOSS_WAVE_TIMES[_boss_wave_index] - _wave_timer) / 60.0)))
+		_show_boss_label("CHEF BESIEGT! NAECHSTE WELLE IN %d MIN" % rem_min)
 
 
 func _trigger_victory() -> void:
@@ -344,6 +369,9 @@ func _trigger_victory() -> void:
 		MetaProgression.max_unlocked_biome = 3
 		MetaProgression.save_progression()
 	if RunManager:
+		if _xp_manager:
+			RunManager.xp_level = _xp_manager.current_level
+			RunManager.xp_current = _xp_manager.current_xp
 		RunManager.save_player_state(player)
 	if GameManager:
 		GameManager.set_state(GameManager.GameState.VICTORY)
@@ -355,7 +383,10 @@ func _trigger_victory() -> void:
 		else:
 			RunManager.is_victory = false
 			RunManager.complete_arena()
-	await get_tree().create_timer(5.0, true, false, true).timeout  # 5s nach letztem Reorg-Klon
+	var tree := get_tree()
+	if not tree:
+		return
+	await tree.create_timer(5.0, true, false, true).timeout  # 5s nach letztem Reorg-Klon
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	get_tree().paused = false
@@ -378,9 +409,11 @@ func _show_boss_label(text: String) -> void:
 		hud_layer.add_child(label)
 	else:
 		add_child(label)
-	label.scale = Vector2(0.5, 0.5)
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
+	label.scale = Vector2.ONE if reduced_motion else Vector2(0.5, 0.5)
 	var tween := label.create_tween()
-	tween.tween_property(label, "scale", Vector2.ONE, 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	if not reduced_motion:
+		tween.tween_property(label, "scale", Vector2.ONE, 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	tween.tween_interval(3.0)
 	tween.tween_property(label, "modulate:a", 0.0, 0.5)
 	tween.tween_callback(label.queue_free)

@@ -141,26 +141,27 @@ func _process(delta: float) -> void:
 		## Sequenziert: nächster Boss erst, wenn der vorige tot ist — sonst
 		## überlappen Fleischwolf-KI und Schrottgolem (und die HP-Leiste auch).
 		if _bosses_alive == 0 and _wave_timer >= BOSS_WAVE_TIMES[_boss_wave_index]:
-			_spawn_boss_wave(_boss_wave_index)
-			_boss_wave_index += 1
+			if _spawn_boss_wave(_boss_wave_index):
+				_boss_wave_index += 1
 
 
-func _spawn_boss_wave(idx: int) -> void:
+func _spawn_boss_wave(idx: int) -> bool:
 	# Phase 2: Koop — Host spawnt + repliziert Boss via Basis-Helfer; SP-Pfad unten unveraendert.
 	if CoopManager.is_coop():
-		_spawn_boss_wave_coop(idx)
-		return
-	_bosses_alive += 1
-	MusicManager.play_boss()
+		return _spawn_boss_wave_coop(idx)
 	var scene: PackedScene = ENEMY_SCENES.get(BOSS_WAVE_TYPES[idx])
-	if not scene:
-		return
+	if not scene or not is_instance_valid(room):
+		return false
 	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	var boss: Node = scene.instantiate()
+	if not boss:
+		return false
+	_bosses_alive += 1
+	MusicManager.play_boss()
 	if boss is Node2D:
 		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if boss is Node2D:
+	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
 	_boss_music_active = true
 	if boss.has_node("HealthComponent"):
@@ -171,17 +172,18 @@ func _spawn_boss_wave(idx: int) -> void:
 	## sauberen Tod (free/despawn) — sonst hängt das Biom auf ewig im Boss-Wait.
 	boss.tree_exiting.connect(_schedule_victory_check)
 	_show_boss_label(BOSS_ANNOUNCE_TEXTS[idx])
+	return true
 
 
 ## Phase 2: Koop-Variante von _spawn_boss_wave. Laeuft NUR host-seitig (Boss-Gate in _process).
 ## Host spawnt + repliziert den Boss (Basis _coop_spawn_boss); Sieg-Bookkeeping/Label nur host.
 ## Clients bauen den Boss via _rpc_spawn_boss (ohne died/tree_exiting-Connect) → host-autoritative
 ## Victory. Gleiche Boss-Position/Scale/HP-Mult wie SP (kein Scale/HP-Mult in diesem Biom → 1.0).
-func _spawn_boss_wave_coop(idx: int) -> void:
+func _spawn_boss_wave_coop(idx: int) -> bool:
 	var pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	var boss := _coop_spawn_boss(BOSS_WAVE_TYPES[idx], pos, 1.0, 1.0)
 	if not boss:
-		return
+		return false
 	_bosses_alive += 1
 	MusicManager.play_boss()
 	_boss_music_active = true
@@ -192,9 +194,12 @@ func _spawn_boss_wave_coop(idx: int) -> void:
 	## Sicherheitsnetz analog SP: fängt host-seitig jeden Abgang ohne sauberen Tod.
 	boss.tree_exiting.connect(_schedule_victory_check)
 	_show_boss_label(BOSS_ANNOUNCE_TEXTS[idx])
+	return true
 
 
 func _on_boss_died() -> void:
+	if _transitioning or not is_inside_tree():
+		return
 	_bosses_alive = maxi(_bosses_alive - 1, 0)
 	_schedule_victory_check()
 
@@ -203,18 +208,21 @@ func _schedule_victory_check() -> void:
 	## Deferred: beim died/tree_exiting-Signal steckt der sterbende Boss noch im
 	## Tree bzw. in der "boss"-Gruppe — sofortiges Zählen sähe ihn als lebendig.
 	## Guard verhindert Deferred-Calls während des Szenen-Teardowns (Victory/Tod).
-	if _victory_done or not is_inside_tree():
+	if _transitioning or _victory_done or not is_inside_tree():
 		return
 	call_deferred("_victory_check")
 
 
 func _victory_check() -> void:
-	if not is_inside_tree() or _victory_done:
+	if _transitioning or not is_inside_tree() or _victory_done:
+		return
+	var tree := get_tree()
+	if not tree:
 		return
 	## Wahrheit aus der "boss"-Gruppe statt fragiler Zähler-Buchhaltung —
 	## alle Biom-06-Bosse (inkl. Fleischwolf-KI) sind Mitglied.
 	var alive := 0
-	for b in get_tree().get_nodes_in_group("boss"):
+	for b in tree.get_nodes_in_group("boss"):
 		if is_instance_valid(b) and not b.is_queued_for_deletion():
 			alive += 1
 	_bosses_alive = alive
@@ -237,11 +245,14 @@ func _trigger_victory() -> void:
 		return
 	_transitioning = true
 	if MetaProgression and RunManager:
-		var next_biome := RunManager.arena_index + 1
+		var next_biome := mini(RunManager.arena_index + 1, RunManager.FINAL_ARENA_INDEX)
 		if next_biome > MetaProgression.max_unlocked_biome:
 			MetaProgression.max_unlocked_biome = next_biome
 			MetaProgression.save_progression()
 	if RunManager:
+		if _xp_manager:
+			RunManager.xp_level = _xp_manager.current_level
+			RunManager.xp_current = _xp_manager.current_xp
 		RunManager.save_player_state(player)
 	if GameManager:
 		GameManager.set_state(GameManager.GameState.VICTORY)
@@ -253,7 +264,10 @@ func _trigger_victory() -> void:
 		else:
 			RunManager.is_victory = false
 			RunManager.complete_arena()
-	await get_tree().create_timer(2.0).timeout
+	var tree := get_tree()
+	if not tree:
+		return
+	await tree.create_timer(2.0, true, false, true).timeout
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	get_tree().paused = false
@@ -276,9 +290,11 @@ func _show_boss_label(text: String) -> void:
 		hud_layer.add_child(label)
 	else:
 		add_child(label)
-	label.scale = Vector2(0.5, 0.5)
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
+	label.scale = Vector2.ONE if reduced_motion else Vector2(0.5, 0.5)
 	var tween := label.create_tween()
-	tween.tween_property(label, "scale", Vector2.ONE, 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	if not reduced_motion:
+		tween.tween_property(label, "scale", Vector2.ONE, 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	tween.tween_interval(3.0)
 	tween.tween_property(label, "modulate:a", 0.0, 0.5)
 	tween.tween_callback(label.queue_free)
@@ -319,7 +335,7 @@ func _spawn_enemy(_progress: float) -> void:
 		_spawn_enemy_coop(type_name, _get_spawn_position(), _coop_enemy_seq)
 		return
 	var scene: PackedScene = ENEMY_SCENES.get(type_name)
-	if not scene:
+	if not scene or not is_instance_valid(room):
 		return
 	var spawn_pos := _get_spawn_position()
 	var enemy: Node = scene.instantiate()
@@ -341,7 +357,7 @@ func _get_wrap_map_id() -> String:
 func _get_spawn_position() -> Vector2:
 	if _wrap_map_data:
 		return _get_wrap_spawn_position()
-	if not player:
+	if not is_instance_valid(player):
 		return Vector2.ZERO
 	var angle := randf() * TAU
 	var dist := randf_range(SPAWN_DISTANCE_MIN, SPAWN_DISTANCE_MAX)

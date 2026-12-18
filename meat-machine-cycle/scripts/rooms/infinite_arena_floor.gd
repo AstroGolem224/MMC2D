@@ -52,7 +52,9 @@ func _get_rare_threshold() -> int:
 func setup(floor_top_y: float, floor_bottom_y: float) -> void:
 	_floor_top = floor_top_y
 	var height := floor_bottom_y - floor_top_y
-	if height > 10000.0:
+	if not is_finite(height) or height <= 0.0:
+		_tile_size = 49.3
+	elif height > 10000.0:
 		_endless = true
 		## _tile_size bleibt bei Default (49.3)
 	else:
@@ -92,7 +94,12 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
-	var cam := get_viewport().get_camera_2d()
+	if _tile_size <= 0.0 or not is_finite(_tile_size):
+		return
+	var vp := get_viewport()
+	if not vp:
+		return
+	var cam := vp.get_camera_2d()
 	if not cam:
 		if not _camera_null_warned:
 			push_warning("[InfiniteArenaFloor] camera is null — world will be invisible until it returns")
@@ -102,7 +109,7 @@ func _draw() -> void:
 	_camera_null_warned = false
 	_needs_redraw = false
 	var vp_size := get_viewport_rect().size
-	var zoom := cam.zoom if cam.zoom.x > 0.0 else Vector2.ONE
+	var zoom := Vector2(maxf(0.01, cam.zoom.x), maxf(0.01, cam.zoom.y))
 	var view_half_w: float = (vp_size.x / zoom.x) * 0.5
 	var cam_x: float = cam.global_position.x
 	var margin := _tile_size * 2.0
@@ -196,13 +203,16 @@ func _pick_rare(col: int, row: int) -> Texture2D:
 
 
 func _no_same_rare_adjacent(col: int, row: int, rare_idx: int) -> bool:
+	if _rare_textures.is_empty():
+		return true
+	var threshold := _get_rare_threshold()
 	for delta: Vector2i in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
 		var nc: int = col + delta.x
 		var nr: int = row + delta.y
 		if nr <= 0 or nr >= ROW_COUNT - 1:
 			continue
 		var nb: int = _tile_bucket(nc, nr)
-		if nb == 9:
+		if nb >= threshold:
 			var ni: int = _tile_bucket(nc * 13 + 5, nr * 17 + 3) % _rare_textures.size()
 			if ni == rare_idx:
 				return false

@@ -132,7 +132,8 @@ func _ready() -> void:
 	# die Koop-Klon-Replikation (_coop_spawn_split_boss). Idempotent (CEO fügt sie auch in _on_arena_ready).
 	add_to_group("wave_arena")
 	if GameManager:
-		GameManager.game_mode = "campaign"
+		if GameManager.game_mode != "random" and GameManager.game_mode != "endless":
+			GameManager.game_mode = "campaign"
 		GameManager.set_state(GameManager.GameState.RUN_ACTIVE)
 	if RunManager and not RunManager._run_active:
 		## SWARM-ARCH-05: character_id von der Szenen-Ebene injizieren (bricht
@@ -172,21 +173,23 @@ func _ready() -> void:
 	else:
 		_apply_character_data()
 		_setup_upgrade_manager()
-		if RunManager and (RunManager.debug_weapon_slots.size() > 0 or RunManager.debug_powerups.size() > 0):
+		# SEC-03: debug overrides only in debug builds — prevents production cheats.
+		if OS.is_debug_build() and RunManager and (RunManager.debug_weapon_slots.size() > 0 or RunManager.debug_powerups.size() > 0):
 			RunManager.apply_debug_overrides(player, _upgrade_manager)
 		_setup_xp_manager()
 		_setup_magnet()
 		var is_arena_transition := RunManager != null and RunManager.is_arena_transition
 		if not is_arena_transition and player is CharacterController:
-			MetaProgression.apply_meta_bonuses(player as CharacterController)
-			if MetaProgression.has_start_upgrade():
-				get_tree().create_timer(0.8).timeout.connect(_offer_upgrade, CONNECT_ONE_SHOT)
+			if MetaProgression:
+				MetaProgression.apply_meta_bonuses(player as CharacterController)
+				if MetaProgression.has_start_upgrade():
+					get_tree().create_timer(0.8).timeout.connect(_offer_upgrade, CONNECT_ONE_SHOT)
 		else:
 			# Meta-Boni auch bei Arena-Transition anwenden: jede Arena instanziiert einen frischen
 			# Player mit Basis-Stats — sonst gehen alle Scrap-Shop-Käufe ab Biom 2 verloren.
 			# Reihenfolge wichtig: VOR _restore_player_state(), damit die HP-Fraktion auf das
 			# bereits erhöhte max_hp wirkt. Start-Upgrade-Angebot bleibt auf Run-Start begrenzt.
-			if player is CharacterController:
+			if player is CharacterController and MetaProgression:
 				MetaProgression.apply_meta_bonuses(player as CharacterController)
 			_restore_player_state()
 	_setup_camera()
@@ -253,6 +256,8 @@ func _on_coop_session_ended(_reason: String) -> void:
 	if not is_inside_tree():
 		return
 	get_tree().paused = false
+	_transitioning = true
+	_wave_active = false
 	if RunManager:
 		RunManager.force_reset_run()
 	if MusicManager:
@@ -523,7 +528,8 @@ func _process(delta: float) -> void:
 		elif _hud.has_method("hide_boss_countdown"):
 			_hud.hide_boss_countdown()
 
-	var progress := clampf(_wave_timer / _get_wave_duration(), 0.0, 1.0)
+	var wave_dur := maxf(1.0, _get_wave_duration())
+	var progress := clampf(_wave_timer / wave_dur, 0.0, 1.0)
 	var current_interval := lerpf(_get_spawn_interval_start(), _get_spawn_interval_min(), progress)
 
 	if _spawn_timer >= current_interval:
@@ -536,7 +542,7 @@ func _process(delta: float) -> void:
 		if not CoopManager.is_coop() or (CoopManager.is_host() and CoopManager.all_peers_arena_ready()):
 			_spawn_enemy(progress)
 
-	if _wave_timer >= _get_wave_duration():
+	if _wave_timer >= wave_dur:
 		_on_wave_complete()
 
 
@@ -903,10 +909,13 @@ func _rpc_sync_boss_countdown(next_boss_t: float) -> void:
 func _get_spawn_position() -> Vector2:
 	if _wrap_map_data:
 		return _get_wrap_spawn_position()
+	if not is_instance_valid(player):
+		return Vector2.ZERO
 	var cam := player.get_node_or_null("Camera2D") as Camera2D
 	var half_w := 500.0
-	if cam:
-		half_w = (get_viewport().get_visible_rect().size.x / cam.zoom.x) * 0.5 + 80.0
+	var vp := get_viewport()
+	if cam and vp:
+		half_w = (vp.get_visible_rect().size.x / maxf(0.1, cam.zoom.x)) * 0.5 + 80.0
 	var side := 1 if randi() % 2 == 0 else -1
 	var spawn_x := player.global_position.x + side * randf_range(half_w, half_w + 120.0)
 	var spawn_y := randf_range(_get_wall_top_y() + 20.0, _get_wall_bottom_y() - 20.0)
@@ -914,17 +923,23 @@ func _get_spawn_position() -> Vector2:
 
 
 func _offer_upgrade() -> void:
+	if _transitioning or not is_inside_tree():
+		return
 	if _upgrade_manager and EventBus:
 		var choices: Array[Resource] = []
 		for c in _upgrade_manager.generate_choices(3):
 			choices.append(c)
+		if choices.is_empty():
+			return
 		EventBus.upgrade_choice_offered.emit(choices)
 
 
 func _on_player_leveled_up(new_level: int) -> void:
+	if _transitioning or not is_inside_tree():
+		return
 	# BUG-33 (Doppelkarten-Reset) ist mit dem 30s-Auto-Upgrade-Timer entfallen —
 	# es gibt keine zweite Angebotsquelle mehr, die kollidieren könnte.
-	var wm := player.get_node_or_null("WeaponManager") as WeaponManager if player else null
+	var wm := player.get_node_or_null("WeaponManager") as WeaponManager if is_instance_valid(player) else null
 	var weapon_count := wm.get_weapon_count() if wm else 0
 	var want_weapon := RunManager.should_offer_weapon(new_level, weapon_count) if RunManager else (new_level % 5 == 0 and weapon_count < WeaponManager.MAX_WEAPONS)
 	if want_weapon:
@@ -937,7 +952,9 @@ func _on_player_leveled_up(new_level: int) -> void:
 
 
 func _offer_weapon_choice() -> void:
-	if not player or not _can_offer_weapon_choice():
+	if _transitioning or not is_inside_tree():
+		return
+	if not is_instance_valid(player) or not _can_offer_weapon_choice():
 		_offer_upgrade()
 		return
 	var wm := player.get_node_or_null("WeaponManager") as WeaponManager
@@ -968,11 +985,16 @@ func _can_offer_weapon_choice() -> bool:
 
 
 func _on_weapon_chosen(weapon_data: Resource) -> void:
+	if not is_instance_valid(player):
+		return
 	var wm := player.get_node_or_null("WeaponManager") as WeaponManager
 	if not wm or not weapon_data is WeaponData:
 		return
 	var wd := weapon_data as WeaponData
 	var scene_path := "res://scenes/weapons/%s.tscn" % wd.weapon_id
+	if not ResourceLoader.exists(scene_path):
+		push_error("Weapon scene not found: " + scene_path)
+		return
 	var scene := load(scene_path) as PackedScene
 	if not scene:
 		push_error("Weapon scene not found: " + scene_path)
@@ -998,7 +1020,7 @@ func _on_wave_complete() -> void:
 			RunManager.xp_current = _xp_manager.current_xp
 		RunManager.save_player_state(player)
 	if MetaProgression and RunManager:
-		var next_biome := RunManager.arena_index + 1
+		var next_biome := mini(RunManager.arena_index + 1, RunManager.FINAL_ARENA_INDEX)
 		if next_biome > MetaProgression.max_unlocked_biome:
 			MetaProgression.max_unlocked_biome = next_biome
 			MetaProgression.save_progression()
@@ -1014,7 +1036,10 @@ func _on_wave_complete() -> void:
 		else:
 			RunManager.is_victory = false
 			RunManager.complete_arena()
-	await get_tree().create_timer(2.0).timeout
+	var tree := get_tree()
+	if not tree:
+		return
+	await tree.create_timer(2.0, true, false, true).timeout
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	get_tree().paused = false
@@ -1040,7 +1065,10 @@ func _on_player_died() -> void:
 			RunManager.xp_level = _xp_manager.current_level
 			RunManager.xp_current = _xp_manager.current_xp
 		RunManager.end_run()
-	await get_tree().create_timer(1.5, true, false, true).timeout
+	var tree := get_tree()
+	if not tree:
+		return
+	await tree.create_timer(1.5, true, false, true).timeout
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	get_tree().paused = false
@@ -1078,7 +1106,7 @@ func _coop_advance_to_next_biome() -> void:
 ## Phase 3.1: Host liest den Carry-Over-State jedes Roster-Spielers (Player_<peer_id>) und legt
 ## ihn in CoopManager ab. Wird vom alten Biom VOR dem advance_arena aufgerufen.
 func _snapshot_coop_players() -> void:
-	if not CoopManager.is_host():
+	if not CoopManager.is_host() or not is_instance_valid(room):
 		return
 	CoopManager.clear_player_carry()
 	for peer_id: int in CoopManager.get_roster():
@@ -1090,7 +1118,7 @@ func _snapshot_coop_players() -> void:
 ## Phase 3.2: Spectator — ist der LOKALE Spieler down, folgt die aktive Kamera einem lebenden
 ## Teamkollegen. Im SP / solange der lokale Spieler lebt: No-op. get_camera_2d() = aktive Kamera.
 func _update_spectator_camera() -> void:
-	if not CoopManager.is_coop():
+	if not CoopManager.is_coop() or not is_instance_valid(room):
 		return
 	if not CoopManager.is_peer_down(CoopManager.local_peer_id()):
 		return
@@ -1165,13 +1193,15 @@ func _show_arena_intro(title: String, subtitle: String, accent: Color) -> void:
 	else:
 		add_child(overlay)
 
-	# Animate: fade in overlay bg, scale-in container, hold, fade out
+	# Animate: fade in overlay bg, scale-in container (disabled under Reduced Motion), hold, fade out
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
 	overlay.modulate.a = 0.0
-	container.scale = Vector2(0.85, 0.85)
+	container.scale = Vector2.ONE if reduced_motion else Vector2(0.85, 0.85)
 	var tw := overlay.create_tween()
 	tw.tween_property(overlay, "modulate:a", 1.0, 0.3).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(overlay, "color:a", 0.55, 0.3)
-	tw.parallel().tween_property(container, "scale", Vector2.ONE, 0.35).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	if not reduced_motion:
+		tw.parallel().tween_property(container, "scale", Vector2.ONE, 0.35).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	tw.tween_interval(2.0)
 	tw.tween_property(overlay, "modulate:a", 0.0, 0.5).set_ease(Tween.EASE_IN)
 	tw.tween_callback(overlay.queue_free)
@@ -1273,6 +1303,8 @@ func _coop_spawn_quest_poi(quest_type: int, pos: Vector2, seq: int, is_golden: b
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_spawn_quest_poi(quest_type: int, pos: Vector2, seq: int, is_golden: bool = false) -> void:
+	if not is_finite(pos.x) or not is_finite(pos.y):
+		return
 	if _quest_spawner:
 		_quest_spawner.receive_spawn(quest_type, pos, seq, is_golden)
 
@@ -1283,16 +1315,20 @@ func _coop_broadcast_quest_progress(seq: int, fraction: float) -> void:
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _rpc_quest_poi_progress(seq: int, fraction: float) -> void:
+	if not is_finite(fraction):
+		return
 	if _quest_spawner:
-		_quest_spawner.receive_progress(seq, fraction)
+		_quest_spawner.receive_progress(seq, clampf(fraction, 0.0, 1.0))
 
 
 func _spawn_quest_elite(scene_path: String, pos: Vector2) -> Node:
 	if CoopManager and not CoopManager.should_simulate():
 		return null
+	if not is_finite(pos.x) or not is_finite(pos.y):
+		return null
 	_coop_enemy_seq += 1
 	var enemy := _instantiate_quest_elite(scene_path, pos, _coop_enemy_seq)
-	if CoopManager and CoopManager.is_coop():
+	if CoopManager and CoopManager.is_coop() and enemy != null:
 		rpc("_rpc_spawn_quest_elite", scene_path, pos, _coop_enemy_seq)
 	return enemy
 
@@ -1303,6 +1339,8 @@ func _rpc_spawn_quest_elite(scene_path: String, pos: Vector2, seq: int) -> void:
 
 
 func _instantiate_quest_elite(scene_path: String, pos: Vector2, seq: int) -> Node:
+	if not is_finite(pos.x) or not is_finite(pos.y):
+		return null
 	var scene := _load_packed_scene(scene_path)
 	if scene == null:
 		return null

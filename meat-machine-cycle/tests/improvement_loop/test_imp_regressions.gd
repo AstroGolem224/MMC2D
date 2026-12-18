@@ -79,6 +79,7 @@ func _ready() -> void:
 	await _test_imp039_hud_fx_boss_indicator_and_inter_arena()
 	await _test_imp040_milestone5_and_menu_result_flows()
 	await _test_imp041_upgrades_weapons_bugreporter_and_allies()
+	await _test_imp042_arena_lifecycle_bootstrap_and_systems()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -5356,6 +5357,156 @@ func _test_imp041_upgrades_weapons_bugreporter_and_allies() -> void:
 		remove_child(owner_p)
 		owner_p.free()
 	await get_tree().process_frame
+
+
+func _test_imp042_arena_lifecycle_bootstrap_and_systems() -> void:
+	# 1. ArenaBootstrap: missing scene does NOT free existing Player; valid swap removes old synchronously
+	var test_room := Node2D.new()
+	add_child(test_room)
+	var orig_p := CharacterBody2D.new()
+	orig_p.name = "Player"
+	test_room.add_child(orig_p)
+	var bogus_cd := CharacterData.new()
+	bogus_cd.scene_path = "res://scenes/characters/does_not_exist_imp042.tscn"
+	var kept_p := ArenaBootstrap.apply_character_data(test_room, orig_p, bogus_cd)
+	_assert(kept_p == orig_p and is_instance_valid(orig_p) and not orig_p.is_queued_for_deletion(),
+		"IMP-042: ArenaBootstrap.apply_character_data keeps old Player alive when target scene is missing")
+
+	var roxy_cd := load("res://resources/characters/roxy_data.tres") as CharacterData
+	_assert(roxy_cd != null, "IMP-042: roxy_data.tres loads")
+	if roxy_cd:
+		var swapped_p := ArenaBootstrap.apply_character_data(test_room, orig_p, roxy_cd)
+		_assert(is_instance_valid(swapped_p) and swapped_p != orig_p and swapped_p.name == &"Player" and test_room.get_child_count() == 1,
+			"IMP-042: ArenaBootstrap removes old Player synchronously before add_child so new Player keeps exact name 'Player' without duplicate child")
+		# Test restore_player_state: invalid saved_weapon_ids must NOT disarm player; stats.current_hp stays synced (ADR-4)
+		var prev_trans := RunManager.is_arena_transition
+		var prev_wids: Array[String] = RunManager.saved_weapon_ids.duplicate()
+		var prev_hpf := RunManager.hp_fraction_on_exit
+		var prev_upg := RunManager.applied_upgrade_ids.duplicate()
+		var wm := swapped_p.get_node_or_null("WeaponManager") as WeaponManager
+		var hc := swapped_p.get_node_or_null("HealthComponent") as HealthComponent
+		var before_wcount := wm.get_weapon_count() if wm else 0
+		RunManager.is_arena_transition = true
+		RunManager.saved_weapon_ids = ["nonexistent_weapon_imp042"]
+		RunManager.hp_fraction_on_exit = 0.5
+		RunManager.applied_upgrade_ids.clear()
+		ArenaBootstrap.restore_player_state(swapped_p, null, null)
+		var after_wcount := wm.get_weapon_count() if wm else 0
+		_assert(after_wcount == before_wcount and after_wcount > 0,
+			"IMP-042: ArenaBootstrap.restore_player_state preserves existing weapons when saved_weapon_ids are invalid")
+		if hc and swapped_p is CharacterController and (swapped_p as CharacterController).stats:
+			_assert((swapped_p as CharacterController).stats.current_hp == int(hc.current_hp),
+				"IMP-042: ArenaBootstrap.restore_player_state syncs CharacterStats.current_hp with HealthComponent.current_hp")
+		RunManager.is_arena_transition = prev_trans
+		RunManager.saved_weapon_ids = prev_wids
+		RunManager.hp_fraction_on_exit = prev_hpf
+		RunManager.applied_upgrade_ids = prev_upg
+	test_room.queue_free()
+	await get_tree().process_frame
+
+	# 2. RoomManager: ignores enemy_killed in non-combat EVENT room & ignores extra kills once cleared
+	var rm := RoomManager.new()
+	add_child(rm)
+	var cleared_count := [0]
+	rm.room_cleared.connect(func() -> void: cleared_count[0] += 1)
+	rm.setup_room(DungeonGenerator.RoomType.EVENT)
+	EventBus.enemy_killed.emit(null, Vector2.ZERO)
+	_assert(not rm.is_cleared() and cleared_count[0] == 0,
+		"IMP-042: RoomManager ignores trailing enemy_killed in non-combat EVENT room")
+	rm.setup_room(DungeonGenerator.RoomType.COMBAT)
+	rm.set_enemy_count(1)
+	EventBus.enemy_killed.emit(null, Vector2.ZERO)
+	EventBus.enemy_killed.emit(null, Vector2.ZERO)
+	_assert(rm.is_cleared() and cleared_count[0] == 1,
+		"IMP-042: RoomManager emits room_cleared once on final combat kill and ignores subsequent kills")
+	rm.queue_free()
+	await get_tree().process_frame
+
+	# 3. InfiniteArenaFloor: invalid height / NaN keeps safe positive _tile_size & rare threshold respected
+	var fl := InfiniteArenaFloor.new()
+	fl.setup(100.0, 50.0)
+	_assert(is_finite(fl._tile_size) and fl._tile_size > 0.0,
+		"IMP-042: InfiniteArenaFloor.setup guards negative height against non-positive _tile_size")
+	fl.setup(0.0, NAN)
+	_assert(is_finite(fl._tile_size) and fl._tile_size > 0.0,
+		"IMP-042: InfiniteArenaFloor.setup guards NaN height against NaN _tile_size")
+	var fl_src := FileAccess.get_file_as_string("res://scripts/rooms/infinite_arena_floor.gd")
+	_assert(fl_src.contains("var threshold := _get_rare_threshold()") and fl_src.contains("if nb >= threshold:"),
+		"IMP-042: InfiniteArenaFloor._no_same_rare_adjacent uses _get_rare_threshold() instead of hardcoded 9")
+	fl.free()
+
+	# 4. ScreenFX: NaN/INF alpha and duration never stick overlay visible
+	_assert(ScreenFX.capped_alpha(NAN, false) == 0.0 and ScreenFX.capped_alpha(INF, true) == 0.0,
+		"IMP-042: ScreenFX.capped_alpha returns 0.0 for NaN/INF")
+	ScreenFX.flash(self, Color.WHITE, NAN)
+	_assert(not ScreenFX._flash_active,
+		"IMP-042: ScreenFX.flash rejects NaN duration instead of sticking overlay visible")
+	ScreenFX.invert_flash(self, NAN)
+	_assert(not ScreenFX._invert_active,
+		"IMP-042: ScreenFX.invert_flash rejects NaN duration instead of sticking overlay visible")
+
+	# 5. HoverNameProbe: Godot 4.8 freed stale target detection, Co-op inspect block, _exit_tree pause release
+	var probe_script := load("res://scripts/systems/hover_name_probe.gd") as GDScript
+	var probe := probe_script.new() as Node2D
+	add_child(probe)
+	var prev_ca := CoopManager._active
+	CoopManager._active = true
+	probe.toggle_inspect()
+	_assert(not probe.is_inspect_active() and not get_tree().paused,
+		"IMP-042: HoverNameProbe blocks inspect_freeze in Co-op so SceneTree cannot desync")
+	CoopManager._active = false
+	var doomed_target := Node2D.new()
+	probe._cached_target = doomed_target
+	doomed_target.free()
+	var stale_ok: bool = typeof(probe._cached_target) == TYPE_OBJECT and not is_instance_valid(probe._cached_target)
+	_assert(stale_ok,
+		"IMP-042: Godot 4.8 typeof(freed) == TYPE_OBJECT && !is_instance_valid detects freed HoverNameProbe target")
+	probe.toggle_inspect()
+	_assert(probe.is_inspect_active() and get_tree().paused,
+		"IMP-042: HoverNameProbe enters inspect cleanly in SP")
+	remove_child(probe)
+	_assert(not probe.is_inspect_active() and not get_tree().paused,
+		"IMP-042: HoverNameProbe._exit_tree releases SceneTree pause when removed while inspect_active")
+	probe.free()
+	CoopManager._active = prev_ca
+
+	# 6. Arena controllers & biome subclasses invariants (Reduced Motion, XP save, _transitioning, boss margin, main.gd room-skip/NPC leak)
+	var wam_src := FileAccess.get_file_as_string("res://scripts/rooms/wave_arena_main.gd")
+	_assert(wam_src.contains("GameManager.game_mode != \"random\"") and wam_src.contains("OS.is_debug_build()"),
+		"IMP-042: WaveArenaMain preserves random/endless game_mode and enforces SEC-03 debug override guard")
+	var am_src := FileAccess.get_file_as_string("res://scripts/arena_main.gd")
+	_assert(am_src.contains("super()") and am_src.contains("if _transitioning:\n\t\treturn") and am_src.contains("var spawned: int = 0"),
+		"IMP-042: ArenaMain calls super() in _exit_tree, halts _process during _transitioning, and counts actually spawned bosses")
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	_assert(main_src.contains("not room_manager.is_cleared()") and main_src.contains("var npc_classes: Array = [HannaNpc, PapierloserNpc, KioskNpc]"),
+		"IMP-042: main.gd prevents mid-combat upgrade room-skip and eliminates Rest-room orphan NPC leak")
+	for b_path in [
+		"res://scripts/rooms/server_room_main.gd",
+		"res://scripts/rooms/ceo_arena_main.gd",
+		"res://scripts/rooms/kantine_arena_main.gd",
+		"res://scripts/rooms/recycling_arena_main.gd",
+		"res://scripts/rooms/fleshtek_arena_main.gd",
+		"res://scripts/rooms/fleshtek_outpost_arena_main.gd",
+		"res://scripts/rooms/gym_arena_main.gd",
+		"res://scripts/rooms/cloud_arena_main.gd",
+	]:
+		var src := FileAccess.get_file_as_string(b_path)
+		_assert(src.contains("SettingsManager.get_reduced_motion()"),
+			"IMP-042: %s respects Reduced Motion in boss banners/VFX" % b_path.get_file())
+		if b_path != "res://scripts/rooms/kantine_arena_main.gd":
+			_assert(src.contains("RunManager.xp_level = _xp_manager.current_level"),
+				"IMP-042: %s saves xp_level on biome victory" % b_path.get_file())
+	var ceo_src := FileAccess.get_file_as_string("res://scripts/rooms/ceo_arena_main.gd")
+	var gym_src := FileAccess.get_file_as_string("res://scripts/rooms/gym_arena_main.gd")
+	var cld_src := FileAccess.get_file_as_string("res://scripts/rooms/cloud_arena_main.gd")
+	_assert(ceo_src.contains("func _exit_tree()") and ceo_src.contains("_get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)"),
+		"IMP-042: CeoArenaMain cleans up _glow_tween on _exit_tree and spawns bosses with 52px safe margin")
+	_assert(gym_src.contains("not is_instance_valid(self) or not is_inside_tree() or _transitioning or not _wave_active"),
+		"IMP-042: GymArenaMain guards post-await boss spawns against death/transition races")
+	_assert(cld_src.contains("_get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)") and cld_src.contains("func _finish_victory() -> void:\n\tif _transitioning:"),
+		"IMP-042: CloudArenaMain uses 52px boss spawn margin on void_chasm map and guards _finish_victory re-entrancy")
+	await get_tree().process_frame
+
 
 
 

@@ -178,22 +178,11 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	if EventBus:
-		if EventBus.player_died.is_connected(_on_player_died):
-			EventBus.player_died.disconnect(_on_player_died)
 		if EventBus.enemy_killed.is_connected(_on_enemy_killed):
 			EventBus.enemy_killed.disconnect(_on_enemy_killed)
 		if EventBus.advance_room_requested.is_connected(_on_upgrade_chosen):
 			EventBus.advance_room_requested.disconnect(_on_upgrade_chosen)
-		if EventBus.player_leveled_up.is_connected(_on_player_leveled_up):
-			EventBus.player_leveled_up.disconnect(_on_player_leveled_up)
-		if EventBus.weapon_chosen.is_connected(_on_weapon_chosen):
-			EventBus.weapon_chosen.disconnect(_on_weapon_chosen)
-		if EventBus.weapon_choice_recycled.is_connected(_offer_upgrade):
-			EventBus.weapon_choice_recycled.disconnect(_offer_upgrade)
-	if CoopManager.all_players_down.is_connected(_on_player_died):
-		CoopManager.all_players_down.disconnect(_on_player_died)
-	if CoopManager.session_ended.is_connected(_on_coop_session_ended):
-		CoopManager.session_ended.disconnect(_on_coop_session_ended)
+	super()
 
 
 func _show_arena_intro(title: String, subtitle: String, accent: Color) -> void:
@@ -253,12 +242,14 @@ func _show_arena_intro(title: String, subtitle: String, accent: Color) -> void:
 	else:
 		add_child(overlay)
 
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
 	overlay.modulate.a = 0.0
-	container.scale = Vector2(0.85, 0.85)
+	container.scale = Vector2.ONE if reduced_motion else Vector2(0.85, 0.85)
 	var tw := overlay.create_tween()
 	tw.tween_property(overlay, "modulate:a", 1.0, 0.3).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(overlay, "color:a", 0.55, 0.3)
-	tw.parallel().tween_property(container, "scale", Vector2.ONE, 0.35).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	if not reduced_motion:
+		tw.parallel().tween_property(container, "scale", Vector2.ONE, 0.35).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	tw.tween_interval(2.0)
 	tw.tween_property(overlay, "modulate:a", 0.0, 0.5).set_ease(Tween.EASE_IN)
 	tw.tween_callback(overlay.queue_free)
@@ -303,6 +294,7 @@ func _setup_floor() -> void:
 	var old_floor := room.get_node_or_null("Floor")
 	if old_floor:
 		old_floor.visible = false
+		room.remove_child(old_floor)
 		old_floor.queue_free()
 	var floor_node := OfficeBueroFloor.new()
 	floor_node.name = "BueroFloor"
@@ -373,7 +365,7 @@ func _setup_decorator() -> void:
 func _setup_player() -> void:
 	var char_data: CharacterData = GameManager.selected_character if GameManager and GameManager.selected_character else preload("res://resources/characters/klaus_data.tres")
 	player = ArenaBootstrap.apply_character_data(room, player, char_data)
-	if player is CharacterController:
+	if player is CharacterController and MetaProgression:
 		MetaProgression.apply_meta_bonuses(player as CharacterController)
 		if MetaProgression.has_start_upgrade():
 			get_tree().create_timer(0.8).timeout.connect(_offer_upgrade, CONNECT_ONE_SHOT)
@@ -384,6 +376,8 @@ func _setup_player() -> void:
 
 func _process(delta: float) -> void:
 	_update_spectator_camera()
+	if _transitioning:
+		return
 	_arena_timer += delta
 	# Phase 2 Koop: Simulation (Spawn/Boss/Endless/Watchdog) host-autoritativ + erst nach Ready-Gate.
 	# Clients erhalten Gegner/Bosse via RPC; HUD/Visuals laufen all-Peer. Im SP immer true.
@@ -620,16 +614,18 @@ func _spawn_boss_wave(wave_idx: int) -> void:
 		return
 	var count: int = BOSS_WAVE_COUNTS[wave_idx]
 	var hp_mult: float = BOSS_WAVE_HP_MULT[wave_idx]
-	_bosses_alive += count
-	MusicManager.play_boss()
 	var boss_type: String = BOSS_WAVE_TYPES[wave_idx]
 	var boss_scene: PackedScene = ENEMY_SCENES.get(boss_type)
-	if not boss_scene:
+	if not boss_scene or not is_instance_valid(room):
 		return
+	var spawned: int = 0
 	for i in range(count):
 		var boss: Node = boss_scene.instantiate()
+		if boss == null:
+			continue
 		room.add_child(boss)
 		boss.global_position = _get_spawn_position()
+		spawned += 1
 		if boss.has_node("HealthComponent"):
 			var hc: HealthComponent = boss.get_node("HealthComponent") as HealthComponent
 			if hc:
@@ -642,7 +638,10 @@ func _spawn_boss_wave(wave_idx: int) -> void:
 				boss.tree_exiting.connect(_on_boss_vanished.bind(boss, hc))
 		else:
 			boss.tree_exiting.connect(_on_boss_died)
-	_show_boss_announcement(wave_idx, count)
+	if spawned > 0:
+		_bosses_alive += spawned
+		MusicManager.play_boss()
+		_show_boss_announcement(wave_idx, spawned)
 
 
 ## Phase 2: Koop-Variante von _spawn_boss_wave. Laeuft NUR host-seitig (Boss-Gate in _process).
@@ -651,14 +650,14 @@ func _spawn_boss_wave(wave_idx: int) -> void:
 func _spawn_boss_wave_coop(wave_idx: int) -> void:
 	var count: int = BOSS_WAVE_COUNTS[wave_idx]
 	var hp_mult: float = BOSS_WAVE_HP_MULT[wave_idx]
-	_bosses_alive += count
-	MusicManager.play_boss()
 	var boss_type: String = BOSS_WAVE_TYPES[wave_idx]
+	var spawned: int = 0
 	for i in range(count):
 		# _coop_spawn_boss wendet hp_mult host-seitig an + repliziert; hier NICHT erneut anwenden.
 		var boss := _coop_spawn_boss(boss_type, _get_spawn_position(), 1.0, hp_mult)
 		if boss == null:
 			continue
+		spawned += 1
 		if boss.has_node("HealthComponent"):
 			var hc: HealthComponent = boss.get_node("HealthComponent") as HealthComponent
 			if hc:
@@ -666,12 +665,18 @@ func _spawn_boss_wave_coop(wave_idx: int) -> void:
 				boss.tree_exiting.connect(_on_boss_vanished.bind(boss, hc))
 		else:
 			boss.tree_exiting.connect(_on_boss_died)
-	_show_boss_announcement(wave_idx, count)
+	if spawned > 0:
+		_bosses_alive += spawned
+		MusicManager.play_boss()
+		_show_boss_announcement(wave_idx, spawned)
 
 
 func _count_living_bosses() -> int:
+	var tree := get_tree()
+	if not tree:
+		return 0
 	var n := 0
-	for b in get_tree().get_nodes_in_group("boss"):
+	for b in tree.get_nodes_in_group("boss"):
 		if is_instance_valid(b) and not b.is_queued_for_deletion():
 			n += 1
 	return n
@@ -682,8 +687,9 @@ func _on_boss_vanished(boss: Node, hc: HealthComponent) -> void:
 		return  # regulaerer Szenenwechsel/Teardown
 	if is_instance_valid(hc) and hc.is_dead:
 		return  # regulaerer Tod (via died gezaehlt)
+	var bname := String(boss.name) if is_instance_valid(boss) else "<freed>"
 	push_warning("ArenaMain: Boss '%s' verlaesst den Tree LEBEND (t=%.1f, alive=%d)" % [
-		boss.name, _arena_timer, _bosses_alive])
+		bname, _arena_timer, _bosses_alive])
 
 
 func _show_boss_announcement(wave_idx: int, _count: int) -> void:
@@ -718,16 +724,21 @@ func _show_label(text: String, font_size: int, color: Color, is_boss: bool) -> v
 		ui.add_child(label)
 	else:
 		add_child(label)
-	label.scale = Vector2(0.5, 0.5)
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
+	label.scale = Vector2.ONE if reduced_motion else Vector2(0.5, 0.5)
 	var tween := label.create_tween()
-	tween.tween_property(label, "scale", Vector2.ONE, 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	if not reduced_motion:
+		tween.tween_property(label, "scale", Vector2.ONE, 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	tween.tween_interval(2.5 if is_boss else 2.0)
 	tween.tween_property(label, "modulate:a", 0.0, 0.5)
 	tween.tween_callback(label.queue_free)
 
 
 func _cleanup_gems() -> void:
-	var gems := get_tree().get_nodes_in_group("xp_gem")
+	var tree := get_tree()
+	if not tree:
+		return
+	var gems := tree.get_nodes_in_group("xp_gem")
 	var gem_cap := maxi(1, int(round(MAX_XP_GEMS * _density_scale())))
 	if gems.size() <= gem_cap:
 		return
@@ -744,6 +755,8 @@ func _cleanup_gems() -> void:
 func _get_spawn_position() -> Vector2:
 	if _wrap_map_data:
 		return _get_wrap_spawn_position()
+	if not is_instance_valid(player):
+		return Vector2.ZERO
 	var angle := randf() * TAU
 	var dist := randf_range(SPAWN_DISTANCE_MIN, SPAWN_DISTANCE_MAX)
 	return player.global_position + Vector2(cos(angle), sin(angle)) * dist
@@ -754,7 +767,9 @@ func _on_enemy_killed(_enemy: Node, _pos: Vector2) -> void:
 
 
 func _on_player_leveled_up(new_level: int) -> void:
-	var wm := player.get_node_or_null("WeaponManager") as WeaponManager if player else null
+	if _transitioning or not is_inside_tree():
+		return
+	var wm := player.get_node_or_null("WeaponManager") as WeaponManager if is_instance_valid(player) else null
 	var weapon_count := wm.get_weapon_count() if wm else 0
 	var want_weapon := RunManager.should_offer_weapon(new_level, weapon_count) if RunManager else (new_level % 5 == 0 and weapon_count < WeaponManager.MAX_WEAPONS)
 	if want_weapon:
@@ -767,7 +782,7 @@ func _on_player_leveled_up(new_level: int) -> void:
 
 
 func _offer_upgrade() -> void:
-	if not _upgrade_manager:
+	if _transitioning or not is_inside_tree() or not _upgrade_manager:
 		return
 	var choices := _upgrade_manager.generate_choices(3)
 	if choices.is_empty():
@@ -780,7 +795,9 @@ func _offer_upgrade() -> void:
 
 
 func _offer_weapon_choice() -> void:
-	if not player or not _can_offer_weapon_choice():
+	if _transitioning or not is_inside_tree():
+		return
+	if not is_instance_valid(player) or not _can_offer_weapon_choice():
 		_offer_upgrade()
 		return
 	var owned := _get_owned_weapon_ids()
@@ -810,6 +827,8 @@ func _can_offer_weapon_choice() -> bool:
 
 
 func _get_owned_weapon_ids() -> Array[StringName]:
+	if not is_instance_valid(player):
+		return []
 	var wm := player.get_node_or_null("WeaponManager") as WeaponManager
 	if not wm:
 		return []
@@ -817,11 +836,16 @@ func _get_owned_weapon_ids() -> Array[StringName]:
 
 
 func _on_weapon_chosen(weapon_data: Resource) -> void:
+	if not is_instance_valid(player):
+		return
 	var wm := player.get_node_or_null("WeaponManager") as WeaponManager
 	if not wm or not weapon_data is WeaponData:
 		return
 	var wd := weapon_data as WeaponData
 	var scene_path := "res://scenes/weapons/%s.tscn" % wd.weapon_id
+	if not ResourceLoader.exists(scene_path):
+		push_error("Weapon scene not found: " + scene_path)
+		return
 	var scene := load(scene_path) as PackedScene
 	if not scene:
 		push_error("Weapon scene not found: " + scene_path)
@@ -848,6 +872,8 @@ func _on_boss_died() -> void:
 	# Alle Bosse dieser Welle besiegt
 	if _boss_wave_index >= BOSS_WAVE_TIMES.size():
 		for enemy: Node in EnemyQueryCache.get_enemies():
+			if not is_instance_valid(enemy):
+				continue
 			# Lebende Bosse nie wegsweepen — falls der Zaehler je zu frueh 0 erreicht,
 			# darf der Trash-Sweep keinen Boss despawnen (Playtest 2026-06-12).
 			if enemy.is_in_group("boss") and not enemy.is_queued_for_deletion():
@@ -882,7 +908,10 @@ func _on_player_died() -> void:
 		if _xp_manager:
 			RunManager.xp_level = _xp_manager.current_level
 		RunManager.end_run()
-	await get_tree().create_timer(1.5, true, false, true).timeout
+	var tree := get_tree()
+	if not tree:
+		return
+	await tree.create_timer(1.5, true, false, true).timeout
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	get_tree().paused = false
@@ -939,11 +968,14 @@ func _on_victory() -> void:
 			RunManager.complete_arena()
 	# Naechstes Biom freischalten
 	if MetaProgression and RunManager:
-		var next_biome := RunManager.arena_index + 1
+		var next_biome := mini(RunManager.arena_index + 1, RunManager.FINAL_ARENA_INDEX)
 		if next_biome > MetaProgression.max_unlocked_biome:
 			MetaProgression.max_unlocked_biome = next_biome
 			MetaProgression.save_progression()
-	await get_tree().create_timer(2.0, true, false, true).timeout
+	var tree := get_tree()
+	if not tree:
+		return
+	await tree.create_timer(2.0, true, false, true).timeout
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	get_tree().paused = false

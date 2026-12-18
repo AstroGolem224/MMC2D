@@ -47,7 +47,7 @@ func complete_room() -> void:
 
 
 func set_enemy_count(count: int) -> void:
-	_enemies_alive = count
+	_enemies_alive = maxi(0, count)
 	_room_cleared = false
 
 
@@ -55,9 +55,17 @@ func register_enemy() -> void:
 	_enemies_alive += 1
 
 
+func _is_combat_room() -> bool:
+	return _room_type == DungeonGenerator.RoomType.COMBAT \
+		or _room_type == DungeonGenerator.RoomType.BOSS \
+		or _room_type == DungeonGenerator.RoomType.ELITE
+
+
 func _on_enemy_killed(_enemy: Node, _pos: Vector2) -> void:
+	if _room_cleared or not _is_combat_room():
+		return
 	_enemies_alive -= 1
-	if _enemies_alive <= 0 and not _room_cleared:
+	if _enemies_alive <= 0:
 		_enemies_alive = 0
 		_room_cleared = true
 		all_enemies_defeated.emit()

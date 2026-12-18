@@ -134,6 +134,8 @@ func _get_next_boss_time() -> float:
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	if not _wave_active:
+		return
 	## OutpostFloor nutzt statisches Tier-Clustering, kein Corruption-Level mehr.
 	# Phase 2: Boss-Spawn host-gaten (analog server_room/CEO) — sonst spawnt JEDER Peer Bosse.
 	# Der gesamte Boss-Sequenz-State (_boss_wave, _next_boss_spawn_time) ist host-autoritativ;
@@ -145,15 +147,17 @@ func _process(delta: float) -> void:
 
 
 func _advance_boss_wave() -> void:
-	## Spawnt den nächsten Boss in der Sequenz; setzt _next_boss_spawn_time auf -1 (Boss aktiv).
-	_next_boss_spawn_time = -1.0
+	## Spawnt den nächsten Boss in der Sequenz; setzt _next_boss_spawn_time nur bei Erfolg auf -1.
+	var spawned := false
 	match _boss_wave:
 		0:
-			_spawn_rnd_prototyp()
+			spawned = _spawn_rnd_prototyp()
 		1:
-			_spawn_chef_biologin()
+			spawned = _spawn_chef_biologin()
 		2:
-			_spawn_inkubator()
+			spawned = _spawn_inkubator()
+	if spawned:
+		_next_boss_spawn_time = -1.0
 
 
 func _connect_boss_died() -> void:
@@ -164,37 +168,46 @@ func _connect_boss_died() -> void:
 	EventBus.boss_died.connect(_on_boss_died, CONNECT_ONE_SHOT)
 
 
-func _spawn_rnd_prototyp() -> void:
+func _spawn_rnd_prototyp() -> bool:
 	# Phase 2: Koop — Host spawnt + repliziert den Boss via Basis-Helfer; SP-Pfad unten unveraendert.
 	if CoopManager.is_coop():
-		_spawn_rnd_prototyp_coop()
-		return
+		return _spawn_rnd_prototyp_coop()
+	if not _RND_SCENE or not is_instance_valid(room):
+		return false
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
+	var boss: Node = _RND_SCENE.instantiate()
+	if not boss:
+		return false
 	_boss_wave = 1
 	MusicManager.play_boss()
 	_connect_boss_died()
-	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
-	var boss: Node = _RND_SCENE.instantiate()
 	if boss is Node2D:
 		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if boss is Node2D:
+	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
 	_show_boss_label("R&D-PROTOTYP — ÜBERTAKTUNG AKTIV")
+	return true
 
 
 ## Phase 2: Koop-Variante von _spawn_rnd_prototyp. Laeuft NUR host-seitig (Boss-Gate in _process).
 ## Host spawnt + repliziert den Boss (Basis _coop_spawn_boss); Tod-Connect/Musik/Label nur host.
 ## Clients bauen den Boss via _rpc_spawn_boss (ohne died-Connect) → host-autoritative Sequenz.
-func _spawn_rnd_prototyp_coop() -> void:
+func _spawn_rnd_prototyp_coop() -> bool:
+	var pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
+	var boss := _coop_spawn_boss("rnd_prototyp_boss", pos, 1.0, 1.0)
+	if not boss:
+		return false
 	_boss_wave = 1
 	MusicManager.play_boss()
 	_connect_boss_died()
-	var pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
-	_coop_spawn_boss("rnd_prototyp_boss", pos, 1.0, 1.0)
 	_show_boss_label("R&D-PROTOTYP — ÜBERTAKTUNG AKTIV")
+	return true
 
 
 func _on_boss_died() -> void:
+	if _transitioning or not is_inside_tree():
+		return
 	match _boss_wave:
 		1:
 			MusicManager.play_arena()
@@ -207,60 +220,74 @@ func _on_boss_died() -> void:
 			_trigger_victory()
 
 
-func _spawn_chef_biologin() -> void:
+func _spawn_chef_biologin() -> bool:
 	# Phase 2: Koop — Host spawnt + repliziert den Boss via Basis-Helfer; SP-Pfad unten unveraendert.
 	if CoopManager.is_coop():
-		_spawn_chef_biologin_coop()
-		return
+		return _spawn_chef_biologin_coop()
+	if not _BIO_SCENE or not is_instance_valid(room):
+		return false
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
+	var boss: Node = _BIO_SCENE.instantiate()
+	if not boss:
+		return false
 	_boss_wave = 2
 	MusicManager.play_boss()
 	_connect_boss_died()
-	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
-	var boss: Node = _BIO_SCENE.instantiate()
 	if boss is Node2D:
 		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if boss is Node2D:
+	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
 	_show_boss_label("CHEF-BIOLOGIN — TENTAKEL-PROTOKOLL")
+	return true
 
 
 ## Phase 2: Koop-Variante von _spawn_chef_biologin. Laeuft NUR host-seitig (Boss-Gate in _process).
-func _spawn_chef_biologin_coop() -> void:
+func _spawn_chef_biologin_coop() -> bool:
+	var pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
+	var boss := _coop_spawn_boss("chef_biologin_boss", pos, 1.0, 1.0)
+	if not boss:
+		return false
 	_boss_wave = 2
 	MusicManager.play_boss()
 	_connect_boss_died()
-	var pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
-	_coop_spawn_boss("chef_biologin_boss", pos, 1.0, 1.0)
 	_show_boss_label("CHEF-BIOLOGIN — TENTAKEL-PROTOKOLL")
+	return true
 
 
-func _spawn_inkubator() -> void:
+func _spawn_inkubator() -> bool:
 	# Phase 2: Koop — Host spawnt + repliziert den Boss via Basis-Helfer; SP-Pfad unten unveraendert.
 	if CoopManager.is_coop():
-		_spawn_inkubator_coop()
-		return
+		return _spawn_inkubator_coop()
+	if not _INK_SCENE or not is_instance_valid(room):
+		return false
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -280.0), 52.0)
+	var boss: Node = _INK_SCENE.instantiate()
+	if not boss:
+		return false
 	_boss_wave = 3
 	MusicManager.play_boss()
 	_connect_boss_died()
-	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -280.0), 52.0)
-	var boss: Node = _INK_SCENE.instantiate()
 	if boss is Node2D:
 		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if boss is Node2D:
+	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
 	_show_boss_label("DER INKUBATOR — BRUTSEQUENZ GESTARTET")
+	return true
 
 
 ## Phase 2: Koop-Variante von _spawn_inkubator. Laeuft NUR host-seitig (Boss-Gate in _process).
-func _spawn_inkubator_coop() -> void:
+func _spawn_inkubator_coop() -> bool:
+	var pos := _get_boss_spawn_position(Vector2(0.0, -280.0), 52.0)
+	var boss := _coop_spawn_boss("inkubator_boss", pos, 1.0, 1.0)
+	if not boss:
+		return false
 	_boss_wave = 3
 	MusicManager.play_boss()
 	_connect_boss_died()
-	var pos := _get_boss_spawn_position(Vector2(0.0, -280.0), 52.0)
-	_coop_spawn_boss("inkubator_boss", pos, 1.0, 1.0)
 	_show_boss_label("DER INKUBATOR — BRUTSEQUENZ GESTARTET")
+	return true
 
 
 func _trigger_victory() -> void:
@@ -271,11 +298,14 @@ func _trigger_victory() -> void:
 		return
 	_transitioning = true
 	if MetaProgression and RunManager:
-		var next_biome := RunManager.arena_index + 1
+		var next_biome := mini(RunManager.arena_index + 1, RunManager.FINAL_ARENA_INDEX)
 		if next_biome > MetaProgression.max_unlocked_biome:
 			MetaProgression.max_unlocked_biome = next_biome
 			MetaProgression.save_progression()
 	if RunManager:
+		if _xp_manager:
+			RunManager.xp_level = _xp_manager.current_level
+			RunManager.xp_current = _xp_manager.current_xp
 		RunManager.save_player_state(player)
 	if GameManager:
 		GameManager.set_state(GameManager.GameState.VICTORY)
@@ -287,7 +317,10 @@ func _trigger_victory() -> void:
 		else:
 			RunManager.is_victory = false
 			RunManager.complete_arena()
-	await get_tree().create_timer(2.0).timeout
+	var tree := get_tree()
+	if not tree:
+		return
+	await tree.create_timer(2.0, true, false, true).timeout
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	get_tree().paused = false
@@ -316,9 +349,11 @@ func _show_boss_label(text: String) -> void:
 		hud_layer.add_child(label)
 	else:
 		add_child(label)
-	label.scale = Vector2(0.5, 0.5)
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
+	label.scale = Vector2.ONE if reduced_motion else Vector2(0.5, 0.5)
 	var tween := label.create_tween()
-	tween.tween_property(label, "scale", Vector2.ONE, 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	if not reduced_motion:
+		tween.tween_property(label, "scale", Vector2.ONE, 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	tween.tween_interval(3.0)
 	tween.tween_property(label, "modulate:a", 0.0, 0.5)
 	tween.tween_callback(label.queue_free)
@@ -345,15 +380,20 @@ func _spawn_enemy(_progress: float) -> void:
 		_spawn_enemy_coop(type_name, _get_spawn_position(), _coop_enemy_seq)
 		return
 	var scene: PackedScene = ENEMY_SCENES.get(type_name)
-	if not scene:
+	if not scene or not is_instance_valid(room):
 		return
+	var spawn_pos := _get_spawn_position()
 	var enemy: Node = scene.instantiate()
 	## HP-Skalierung passiert zentral in EnemyBase._ready()
 	## (enemy_data.max_health * enemy_hp_multiplier). Frueher stand hier ein
 	## zweiter "hc.max_hp *= enemy_hp_multiplier"-Block — der war TOTER CODE
 	## (lief vor add_child, wurde von set_max_hp ueberschrieben) und ein Footgun.
+	## Position VOR add_child setzen, damit FtEliteQuarantaene._ready() das echte _last_pos cacht.
+	if enemy is Node2D:
+		(enemy as Node2D).position = spawn_pos
 	room.add_child(enemy)
-	enemy.global_position = _get_spawn_position()
+	if is_instance_valid(enemy) and enemy is Node2D:
+		(enemy as Node2D).global_position = spawn_pos
 
 
 func _get_wrap_map_id() -> String:
@@ -363,7 +403,7 @@ func _get_wrap_map_id() -> String:
 func _get_spawn_position() -> Vector2:
 	if _wrap_map_data:
 		return _get_wrap_spawn_position()
-	if not player:
+	if not is_instance_valid(player):
 		return Vector2.ZERO
 	var angle := randf() * TAU
 	var dist := randf_range(SPAWN_DISTANCE_MIN, SPAWN_DISTANCE_MAX)

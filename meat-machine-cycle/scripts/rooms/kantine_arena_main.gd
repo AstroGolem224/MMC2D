@@ -177,9 +177,15 @@ func _on_arena_ready() -> void:
 		Loc.t("BIOME_5_SUBTITLE"),
 		Color(0.65, 0.88, 0.25)
 	)
-	if EventBus:
-		EventBus.boss_died.connect(_on_boss_died, CONNECT_ONE_SHOT)
 	_register_table_exclusions()
+
+
+func _connect_boss_died() -> void:
+	if EventBus == null:
+		return
+	if EventBus.boss_died.is_connected(_on_boss_died):
+		EventBus.boss_died.disconnect(_on_boss_died)
+	EventBus.boss_died.connect(_on_boss_died, CONNECT_ONE_SHOT)
 
 
 func _exit_tree() -> void:
@@ -207,8 +213,10 @@ func _get_next_boss_time() -> float:
 
 func _process(delta: float) -> void:
 	super._process(delta)
-	if _kantine_floor and _wave_timer > 0.0:
+	if is_instance_valid(_kantine_floor) and _wave_timer > 0.0:
 		_kantine_floor.set_contamination(_wave_timer / WAVE_DURATION)
+	if not _wave_active:
+		return
 	# Phase 2: Boss-Spawn host-gaten (analog server_room/CEO) — sonst spawnt JEDER Peer
 	# einen eigenen Boss. Clients erhalten den Boss via _rpc_spawn_boss. Die Kontaminations-
 	# Bodeneffekt-Zeile oben bleibt all-Peer (rein visuell, lokal).
@@ -224,14 +232,19 @@ func _spawn_boss() -> void:
 	if CoopManager.is_coop():
 		_spawn_boss_coop()
 		return
-	_boss_spawned = true
-	MusicManager.play_boss()
+	if not BOSS_SCENE or not is_instance_valid(room):
+		return
 	var spawn_pos := _coop_boss_position()
 	var boss: Node = BOSS_SCENE.instantiate()
+	if not boss:
+		return
+	_boss_spawned = true
+	MusicManager.play_boss()
+	_connect_boss_died()
 	if boss is Node2D:
 		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if boss is Node2D:
+	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
 	_show_boss_label("SUPPENTOPF-UNGETÜM — TAGESMENÜ")
 
@@ -248,6 +261,7 @@ func _spawn_boss_coop() -> void:
 		return
 	_boss_spawned = true
 	MusicManager.play_boss()
+	_connect_boss_died()
 	_show_boss_label("SUPPENTOPF-UNGETÜM — TAGESMENÜ")
 
 
@@ -255,13 +269,17 @@ func _spawn_boss_coop() -> void:
 func _coop_boss_position() -> Vector2:
 	if _wrap_map_data != null:
 		return _get_boss_spawn_position(Vector2(0.0, -320.0), 52.0)
-	if not player:
+	if not is_instance_valid(player):
 		return Vector2.ZERO
 	var bpos := player.global_position + Vector2(0.0, -320.0)
 	return Vector2(bpos.x, _clamp_spawn_y(bpos.y))
 
 
 func _on_boss_died() -> void:
+	if _transitioning or not _boss_spawned or not is_inside_tree():
+		return
+	if CoopManager.is_coop() and not CoopManager.is_host():
+		return
 	MusicManager.play_arena()
 	_wave_timer = maxf(_wave_timer, WAVE_DURATION - 3.0)
 
@@ -281,9 +299,11 @@ func _show_boss_label(text: String) -> void:
 		hud_layer.add_child(label)
 	else:
 		add_child(label)
-	label.scale = Vector2(0.5, 0.5)
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
+	label.scale = Vector2.ONE if reduced_motion else Vector2(0.5, 0.5)
 	var tween := label.create_tween()
-	tween.tween_property(label, "scale", Vector2.ONE, 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	if not reduced_motion:
+		tween.tween_property(label, "scale", Vector2.ONE, 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	tween.tween_interval(3.0)
 	tween.tween_property(label, "modulate:a", 0.0, 0.5)
 	tween.tween_callback(label.queue_free)
@@ -306,7 +326,7 @@ func _get_wrap_map_id() -> String:
 func _get_spawn_position() -> Vector2:
 	if _wrap_map_data:
 		return _get_wrap_spawn_position()
-	if not player:
+	if not is_instance_valid(player):
 		return Vector2.ZERO
 	var angle := randf() * TAU
 	var dist := randf_range(SPAWN_DISTANCE_MIN, SPAWN_DISTANCE_MAX)
@@ -331,7 +351,7 @@ func _spawn_enemy(_progress: float) -> void:
 		_spawn_enemy_coop(type_name, _get_spawn_position(), _coop_enemy_seq)
 		return
 	var scene: PackedScene = ENEMY_SCENES.get(type_name)
-	if not scene:
+	if not scene or not is_instance_valid(room):
 		return
 	var enemy: Node = scene.instantiate()
 	## HP-Skalierung passiert zentral in EnemyBase._ready()

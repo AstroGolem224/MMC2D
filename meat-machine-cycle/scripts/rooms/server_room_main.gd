@@ -228,7 +228,7 @@ func _get_rack_scene(rack_idx: int) -> PackedScene:
 func _spawn_rack_triplex() -> void:
 	_boss_spawned = true
 	MusicManager.play_boss()
-	var base := player.global_position if player else Vector2.ZERO
+	var base := player.global_position if is_instance_valid(player) else Vector2.ZERO
 	## Dreieck-Formation: Speicher oben, Prozessor Mitte (spitze), Kuehlung unten.
 	var configs: Array = [
 		{"scene": _RACK_SPEICHER_SCENE,  "type": ServerRackBoss.RackType.DATENSPEICHER, "offset": Vector2(340.0, -140.0)},
@@ -272,13 +272,14 @@ func _spawn_rack_triplex() -> void:
 		if CoopManager.is_coop():
 			rpc("_rpc_spawn_rack", i, rack_type, spawn_pos, rack_name, has_revive)
 	## Primärer Rack trägt den Boss-HP-Bar-Event (stellvertretend für Gesamt-HP).
-	_primary_rack = _rack_refs[1] if _rack_refs.size() > 1 else null
+	_primary_rack = _rack_refs[1] if _rack_refs.size() > 1 else (_rack_refs[0] if not _rack_refs.is_empty() else null)
 	if EventBus and _primary_rack:
 		EventBus.boss_spawned.emit(_primary_rack, _triplex_max_hp_total, "MAINFRAME-CLUSTER")
 	_show_boss_label("MAINFRAME-CLUSTER — ONLINE")
-	_aura = BossLinkAura.new()
-	room.add_child(_aura)
-	_aura.setup(_rack_refs)
+	if is_instance_valid(room):
+		_aura = BossLinkAura.new()
+		room.add_child(_aura)
+		_aura.setup(_rack_refs)
 	# M5-Politur: Clients ihre eigene visual-only Aura aus den lokalen Rack-Nodes bauen lassen.
 	# Reliable + nach den Rack-RPCs gesendet → die Racks liegen client-seitig schon vor.
 	if CoopManager.is_coop():
@@ -288,6 +289,8 @@ func _spawn_rack_triplex() -> void:
 ## Instanziiert ein Rack lokal (Host oder Client — gemeinsamer Pfad).
 ## Connections + Aura-Setup nur auf dem Host.
 func _instantiate_rack(rack_idx: int, rack_type: int, spawn_pos: Vector2, rack_name: String, has_revive: bool) -> Node:
+	if not is_instance_valid(room) or not is_finite(spawn_pos.x) or not is_finite(spawn_pos.y):
+		return null
 	var scene: PackedScene = _get_rack_scene(rack_idx)
 	if not scene:
 		return null
@@ -311,7 +314,8 @@ func _instantiate_rack(rack_idx: int, rack_type: int, spawn_pos: Vector2, rack_n
 	if CoopManager.is_coop():
 		rack.add_child(_make_enemy_sync())
 	room.add_child(rack)
-	rack.global_position = spawn_pos
+	if is_instance_valid(rack) and rack is Node2D:
+		(rack as Node2D).global_position = spawn_pos
 	return rack
 
 
@@ -323,6 +327,8 @@ func _instantiate_rack(rack_idx: int, rack_type: int, spawn_pos: Vector2, rack_n
 ## M5-TODO: BossLinkAura nur host-seitig (Aura-Verbindungs-VFX fehlt auf dem Client).
 @rpc("authority", "call_remote", "reliable")
 func _rpc_spawn_rack(rack_idx: int, rack_type: int, spawn_pos: Vector2, rack_name: String, has_revive: bool) -> void:
+	if not is_finite(spawn_pos.x) or not is_finite(spawn_pos.y):
+		return
 	_instantiate_rack(rack_idx, rack_type, spawn_pos, rack_name, has_revive)
 
 
@@ -382,6 +388,8 @@ func _on_triplex_hp_changed(_old: float, _new: float, _max: float) -> void:
 
 
 func _on_rack_died(dead: Node) -> void:
+	if _transitioning or not is_inside_tree():
+		return
 	_racks_alive -= 1
 	if is_instance_valid(_aura):
 		_aura.notify_death()
@@ -389,7 +397,7 @@ func _on_rack_died(dead: Node) -> void:
 	if CoopManager.is_coop() and CoopManager.is_host():
 		rpc("_rpc_aura_refresh")
 	for r in _rack_refs:
-		if is_instance_valid(r) and r != dead and r.has_method("enrage"):
+		if is_instance_valid(r) and not r.is_queued_for_deletion() and r != dead and r.has_method("enrage"):
 			r.call("enrage")
 	if _racks_alive <= 0:
 		MusicManager.play_arena()
@@ -408,9 +416,12 @@ func _on_triplex_defeated() -> void:
 	_transitioning = true
 	_wave_active = false
 	if RunManager:
+		if _xp_manager:
+			RunManager.xp_level = _xp_manager.current_level
+			RunManager.xp_current = _xp_manager.current_xp
 		RunManager.save_player_state(player)
 	if MetaProgression and RunManager:
-		var next_biome := RunManager.arena_index + 1
+		var next_biome := mini(RunManager.arena_index + 1, RunManager.FINAL_ARENA_INDEX)
 		if next_biome > MetaProgression.max_unlocked_biome:
 			MetaProgression.max_unlocked_biome = next_biome
 			MetaProgression.save_progression()
@@ -424,7 +435,10 @@ func _on_triplex_defeated() -> void:
 		else:
 			RunManager.is_victory = false
 			RunManager.complete_arena()
-	await get_tree().create_timer(2.5).timeout
+	var tree := get_tree()
+	if not tree:
+		return
+	await tree.create_timer(2.5, true, false, true).timeout
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	get_tree().paused = false
@@ -447,9 +461,11 @@ func _show_boss_label(text: String) -> void:
 		hud_layer.add_child(label)
 	else:
 		add_child(label)
-	label.scale = Vector2(0.5, 0.5)
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
+	label.scale = Vector2.ONE if reduced_motion else Vector2(0.5, 0.5)
 	var tween := label.create_tween()
-	tween.tween_property(label, "scale", Vector2.ONE, 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	if not reduced_motion:
+		tween.tween_property(label, "scale", Vector2.ONE, 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	tween.tween_interval(3.0)
 	tween.tween_property(label, "modulate:a", 0.0, 0.5)
 	tween.tween_callback(label.queue_free)
@@ -477,12 +493,16 @@ func _spawn_enemy(_progress: float) -> void:
 		return
 	# SP: unveraenderter Pfad.
 	var scene: PackedScene = ENEMY_SCENES.get(type_name)
-	if not scene:
+	if not scene or not is_instance_valid(room):
 		return
+	var spawn_pos := _get_spawn_position()
 	var enemy: Node = scene.instantiate()
 	## HP-Skalierung passiert zentral in EnemyBase._ready()
 	## (enemy_data.max_health * enemy_hp_multiplier). Frueher stand hier ein
 	## zweiter "hc.max_hp *= enemy_hp_multiplier"-Block — der war TOTER CODE
 	## (lief vor add_child, wurde von set_max_hp ueberschrieben) und ein Footgun.
+	if enemy is Node2D:
+		(enemy as Node2D).position = spawn_pos
 	room.add_child(enemy)
-	enemy.global_position = _get_spawn_position()
+	if is_instance_valid(enemy) and enemy is Node2D:
+		(enemy as Node2D).global_position = spawn_pos

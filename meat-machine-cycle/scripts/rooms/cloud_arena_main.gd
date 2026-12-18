@@ -188,33 +188,59 @@ func _spawn_boss(n: int) -> void:
 	if CoopManager.is_coop():
 		_spawn_boss_coop(n)
 		return
-	MusicManager.play_boss()
+	if not is_instance_valid(room):
+		return
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	match n:
 		1:
-			_stage = Stage.BOSS1
+			if not _BOSS_P1_SCENE:
+				return
 			var b1: Node = _BOSS_P1_SCENE.instantiate()
+			if not b1:
+				return
+			_stage = Stage.BOSS1
+			MusicManager.play_boss()
+			if b1 is Node2D:
+				(b1 as Node2D).position = spawn_pos
 			room.add_child(b1)
-			b1.global_position = _get_spawn_position()
-			if b1.has_signal("phase_transition_ready"):
+			if is_instance_valid(b1) and b1 is Node2D:
+				(b1 as Node2D).global_position = spawn_pos
+			if is_instance_valid(b1) and b1.has_signal("phase_transition_ready"):
 				b1.phase_transition_ready.connect(_on_boss_down.bind(1), CONNECT_ONE_SHOT)
 			_show_boss_label("BOSS 1: DIE KORRUPTION")
 		2:
-			_stage = Stage.BOSS2
+			if not _BOSS_P3_SCENE:
+				return
 			var b2: Node = _BOSS_P3_SCENE.instantiate()
+			if not b2:
+				return
+			_stage = Stage.BOSS2
+			MusicManager.play_boss()
+			if b2 is Node2D:
+				(b2 as Node2D).position = spawn_pos
 			room.add_child(b2)
-			b2.global_position = _get_spawn_position()
+			if is_instance_valid(b2) and b2 is Node2D:
+				(b2 as Node2D).global_position = spawn_pos
 			_connect_boss_died(2)
 			_show_boss_label("BOSS 2: DAS VOID-PROTOKOLL")
 		3:
-			_stage = Stage.BOSS3
+			if not _BOSS_SERVER_SCENE:
+				return
 			var b3: Node = _BOSS_SERVER_SCENE.instantiate()
+			if not b3:
+				return
+			_stage = Stage.BOSS3
+			MusicManager.play_boss()
 			# Endloses Cloud-Level: Glitch-Teleport-Y-Clamp weiten, sonst klammert sich
 			# Der Server bei weit vom Ursprung entferntem Spieler aus dem Bild (Default ±320).
 			if b3 is DerServerBoss:
 				(b3 as DerServerBoss).arena_top_y = -100000.0
 				(b3 as DerServerBoss).arena_bottom_y = 100000.0
+			if b3 is Node2D:
+				(b3 as Node2D).position = spawn_pos
 			room.add_child(b3)
-			b3.global_position = _get_spawn_position()
+			if is_instance_valid(b3) and b3 is Node2D:
+				(b3 as Node2D).global_position = spawn_pos
 			_connect_boss_died(3)
 			_show_boss_label("BOSS 3: DER SERVER")
 
@@ -225,26 +251,35 @@ func _spawn_boss(n: int) -> void:
 ## am zurueckgegebenen Boss-Node. Clients bauen den Boss via _rpc_spawn_boss (ohne died-Connect)
 ## → host-autoritative Stage-Uebergaenge/Victory. HP-Skalierung bleibt zentral in EnemyBase._ready().
 func _spawn_boss_coop(n: int) -> void:
-	MusicManager.play_boss()
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	match n:
 		1:
+			var b1 := _coop_spawn_boss("server_cloud_boss_p1", spawn_pos, 1.0, 1.0)
+			if not b1:
+				return
 			_stage = Stage.BOSS1
-			var b1 := _coop_spawn_boss("server_cloud_boss_p1", _get_spawn_position(), 1.0, 1.0)
+			MusicManager.play_boss()
 			# P1 meldet seinen Tod via phase_transition_ready (custom Boss-Signal, KEIN boss_died)
 			# → host-seitig am Boss-Node verbinden (Client zaehlt keine Bosse).
-			if b1 and b1.has_signal("phase_transition_ready"):
+			if is_instance_valid(b1) and b1.has_signal("phase_transition_ready"):
 				b1.phase_transition_ready.connect(_on_boss_down.bind(1), CONNECT_ONE_SHOT)
 			_show_boss_label("BOSS 1: DIE KORRUPTION")
 		2:
+			var b2 := _coop_spawn_boss("server_cloud_boss_p3", spawn_pos, 1.0, 1.0)
+			if not b2:
+				return
 			_stage = Stage.BOSS2
-			_coop_spawn_boss("server_cloud_boss_p3", _get_spawn_position(), 1.0, 1.0)
+			MusicManager.play_boss()
 			_connect_boss_died(2)
 			_show_boss_label("BOSS 2: DAS VOID-PROTOKOLL")
 		3:
+			var b3 := _coop_spawn_boss("der_server_boss", spawn_pos, 1.0, 1.0)
+			if not b3:
+				return
 			_stage = Stage.BOSS3
-			var b3 := _coop_spawn_boss("der_server_boss", _get_spawn_position(), 1.0, 1.0)
+			MusicManager.play_boss()
 			# Y-Clamp-Weitung wie im SP-Pfad — rein host-seitige Mechanik (Clients syncen Position).
-			if b3 is DerServerBoss:
+			if is_instance_valid(b3) and b3 is DerServerBoss:
 				(b3 as DerServerBoss).arena_top_y = -100000.0
 				(b3 as DerServerBoss).arena_bottom_y = 100000.0
 			_connect_boss_died(3)
@@ -254,7 +289,9 @@ func _spawn_boss_coop(n: int) -> void:
 ## Ein Boss wurde besiegt. Boss 1+2 -> 2-min-Welle (PAUSE), dann naechster Boss.
 ## Boss 3 -> Sieg. HP-Skalierung passiert zentral in EnemyBase._ready().
 func _on_boss_down(n: int) -> void:
-	if _transitioning:
+	if _transitioning or not is_inside_tree():
+		return
+	if CoopManager.is_coop() and not CoopManager.is_host():
 		return
 	# SWARM-Followup: Boss 2+3 zaehlt zentral RunManager._on_boss_died (EventBus.boss_died).
 	# Boss 1 (Korruption/P1) emittiert KEIN boss_died (nur phase_transition_ready) —
@@ -271,6 +308,8 @@ func _on_boss_down(n: int) -> void:
 
 
 func _finish_victory() -> void:
+	if _transitioning:
+		return
 	# Phase 2: Im Koop entscheidet nur der Host den Victory-Uebergang; Clients laden synchron.
 	if CoopManager.is_coop() and not CoopManager.is_host():
 		return
@@ -278,9 +317,12 @@ func _finish_victory() -> void:
 	_stage = Stage.DONE
 	_wave_active = false
 	if RunManager:
+		if _xp_manager:
+			RunManager.xp_level = _xp_manager.current_level
+			RunManager.xp_current = _xp_manager.current_xp
 		RunManager.save_player_state(player)
 	if MetaProgression and RunManager:
-		var next_biome := RunManager.arena_index + 1
+		var next_biome := mini(RunManager.arena_index + 1, RunManager.FINAL_ARENA_INDEX)
 		if next_biome > MetaProgression.max_unlocked_biome:
 			MetaProgression.max_unlocked_biome = next_biome
 			MetaProgression.save_progression()
@@ -294,7 +336,10 @@ func _finish_victory() -> void:
 		else:
 			RunManager.is_victory = false
 			RunManager.complete_arena()
-	await get_tree().create_timer(2.5).timeout
+	var tree := get_tree()
+	if not tree:
+		return
+	await tree.create_timer(2.5, true, false, true).timeout
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	get_tree().paused = false
@@ -320,9 +365,11 @@ func _show_boss_label(text: String) -> void:
 		hud_layer.add_child(label)
 	else:
 		add_child(label)
-	label.scale = Vector2(0.5, 0.5)
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
+	label.scale = Vector2.ONE if reduced_motion else Vector2(0.5, 0.5)
 	var tween := label.create_tween()
-	tween.tween_property(label, "scale", Vector2.ONE, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	if not reduced_motion:
+		tween.tween_property(label, "scale", Vector2.ONE, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	tween.tween_interval(3.5)
 	tween.tween_property(label, "modulate:a", 0.0, 0.5)
 	tween.tween_callback(label.queue_free)
@@ -373,15 +420,18 @@ func _spawn_enemy(_progress: float) -> void:
 		_spawn_enemy_coop(type_name, _get_spawn_position(), _coop_enemy_seq)
 		return
 	var scene: PackedScene = ENEMY_SCENES.get(type_name)
-	if not scene:
+	if not scene or not is_instance_valid(room):
 		return
+	var spawn_pos := _get_spawn_position()
 	var enemy: Node = scene.instantiate()
 	## HP-Skalierung passiert zentral in EnemyBase._ready()
 	## (enemy_data.max_health * enemy_hp_multiplier). Frueher stand hier ein
 	## zweiter "hc.max_hp *= enemy_hp_multiplier"-Block — der war TOTER CODE
 	## (lief vor add_child, wurde von set_max_hp ueberschrieben) und ein Footgun.
+	## Position VOR add_child setzen, damit DsDatenpaket._glitch_spawn() nicht ueberschrieben wird.
+	if enemy is Node2D:
+		(enemy as Node2D).position = spawn_pos
 	room.add_child(enemy)
-	enemy.global_position = _get_spawn_position()
 
 
 func _get_wrap_map_id() -> String:
@@ -391,7 +441,7 @@ func _get_wrap_map_id() -> String:
 func _get_spawn_position() -> Vector2:
 	if _wrap_map_data:
 		return _get_wrap_spawn_position()
-	if not player:
+	if not is_instance_valid(player):
 		return Vector2.ZERO
 	var angle := randf() * TAU
 	var dist := randf_range(SPAWN_DISTANCE_MIN, SPAWN_DISTANCE_MAX)

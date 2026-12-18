@@ -89,7 +89,7 @@ static func setup_xp_manager(arena: Node) -> XPManager:
 
 ## Fügt MagnetArea zum Player hinzu (Radius 100).
 static func setup_magnet(player: CharacterBody2D) -> void:
-	if not player:
+	if not is_instance_valid(player):
 		return
 	var magnet := MagnetArea.new()
 	magnet.magnet_radius = 100.0
@@ -98,6 +98,8 @@ static func setup_magnet(player: CharacterBody2D) -> void:
 
 ## Setzt Camera2D-Limits und registriert sie im ScreenShakeSystem.
 static func setup_camera(player: CharacterBody2D, top: int, bottom: int, left: int, right: int) -> void:
+	if not is_instance_valid(player):
+		return
 	var cam := player.get_node_or_null("Camera2D") as Camera2D
 	if not cam:
 		return
@@ -111,22 +113,33 @@ static func setup_camera(player: CharacterBody2D, top: int, bottom: int, left: i
 ## Tauscht den Player-Node aus wenn char_data eine andere Scene vorgibt, initialisiert Stats.
 ## Gibt den (ggf. neuen) Player-Node zurück — Caller muss den Rückgabewert zuweisen.
 static func apply_character_data(room: Node2D, player: CharacterBody2D, char_data: CharacterData) -> CharacterBody2D:
+	if not is_instance_valid(room):
+		return player
 	var scene_path: String = char_data.scene_path if char_data and char_data.scene_path else "res://scenes/characters/player.tscn"
 	if scene_path != "res://scenes/characters/player.tscn":
-		var old := room.get_node_or_null("Player")
-		if old:
-			old.queue_free()
+		if not ResourceLoader.exists(scene_path):
+			push_error("ArenaBootstrap: character scene missing: %s" % scene_path)
+			return player
 		var new_scene := load(scene_path) as PackedScene
 		if not new_scene:
 			push_error("ArenaBootstrap: failed to load character scene: %s" % scene_path)
 			return player
 		var new_player := new_scene.instantiate() as CharacterBody2D
+		if not new_player:
+			push_error("ArenaBootstrap: character scene root is not CharacterBody2D: %s" % scene_path)
+			return player
+		var old := room.get_node_or_null("Player")
+		if is_instance_valid(old):
+			room.remove_child(old)
+			old.queue_free()
 		new_player.name = "Player"
 		room.add_child(new_player)
 		player = new_player
 	else:
-		player = room.get_node_or_null("Player") as CharacterBody2D
-	if player is CharacterController and char_data:
+		var existing := room.get_node_or_null("Player") as CharacterBody2D
+		if is_instance_valid(existing):
+			player = existing
+	if is_instance_valid(player) and player is CharacterController and char_data:
 		var stats: CharacterStats = (player as CharacterController).stats
 		if stats:
 			stats.init_from_character_data(char_data)
@@ -139,32 +152,41 @@ static func apply_character_data(room: Node2D, player: CharacterBody2D, char_dat
 ## Stellt HP, Upgrades und optional XP aus RunManager wieder her (Arena-Transition).
 ## xp_manager kann null sein wenn XP-Persistenz nicht benötigt wird (z.B. main.gd).
 static func restore_player_state(player: CharacterBody2D, upgrade_manager: UpgradeManager, xp_manager: XPManager) -> void:
-	if not RunManager or not RunManager.is_arena_transition:
+	if not RunManager or not RunManager.is_arena_transition or not is_instance_valid(player):
 		return
 	if upgrade_manager and RunManager.applied_upgrade_ids.size() > 0:
 		upgrade_manager.restore_upgrades(RunManager.applied_upgrade_ids)
 	var hc := player.get_node_or_null("HealthComponent") as HealthComponent
 	if hc:
-		if player is CharacterController and (player as CharacterController).stats:
-			var st: CharacterStats = (player as CharacterController).stats
-			if hc.max_hp != st.max_hp:
-				hc.set_max_hp(st.max_hp, false)
+		var st: CharacterStats = (player as CharacterController).stats if player is CharacterController else null
+		if st and hc.max_hp != st.max_hp:
+			hc.set_max_hp(st.max_hp, false)
 		hc.set_hp_from_fraction(RunManager.hp_fraction_on_exit)
+		if st:
+			st.current_hp = int(hc.current_hp)
 	if RunManager.saved_weapon_ids.size() > 0:
 		var wm := player.get_node_or_null("WeaponManager") as WeaponManager
 		if wm:
-			wm.clear_weapons()
-			# LOAD-403: Waffen-Szenen-Pfade sind dynamisch (weapon_id) → kein preload möglich.
-			# Threaded laden: alle Requests anstossen, dann einsammeln — parallele Disk-IO statt
-			# seriellem Blockieren beim Arena-Transition-Restore.
+			var valid_paths: Array[String] = []
 			for weapon_id: String in RunManager.saved_weapon_ids:
-				ResourceLoader.load_threaded_request("res://scenes/weapons/%s.tscn" % weapon_id)
-			for weapon_id: String in RunManager.saved_weapon_ids:
-				var scene := ResourceLoader.load_threaded_get("res://scenes/weapons/%s.tscn" % weapon_id) as PackedScene
+				var p := "res://scenes/weapons/%s.tscn" % weapon_id
+				if ResourceLoader.exists(p):
+					valid_paths.append(p)
+					# LOAD-403: Waffen-Szenen-Pfade sind dynamisch (weapon_id) → kein preload möglich.
+					# Threaded laden: alle Requests anstossen, dann einsammeln — parallele Disk-IO statt
+					# seriellem Blockieren beim Arena-Transition-Restore.
+					ResourceLoader.load_threaded_request(p)
+			var restored: Array[WeaponBase] = []
+			for p in valid_paths:
+				var scene := ResourceLoader.load_threaded_get(p) as PackedScene
 				if scene:
 					var weapon := scene.instantiate() as WeaponBase
 					if weapon:
-						wm.add_weapon(weapon, true)
+						restored.append(weapon)
+			if not restored.is_empty():
+				wm.clear_weapons()
+				for weapon in restored:
+					wm.add_weapon(weapon, true)
 	# Neues Biom startet wieder bei Level 1 (0 XP), damit die XP-Kurve frisch loslaeuft;
 	# bestehende Power-Ups & Waffen wurden oben unveraendert wiederhergestellt.
 	if xp_manager:
@@ -173,6 +195,8 @@ static func restore_player_state(player: CharacterBody2D, upgrade_manager: Upgra
 
 ## Zufällige Startwaffe vergeben (Zufallsmodus). Löscht alle vorhandenen Waffen und gibt eine zufällige zu.
 static func apply_random_start_weapon(player: CharacterBody2D) -> void:
+	if not is_instance_valid(player):
+		return
 	var wm := player.get_node_or_null("WeaponManager") as WeaponManager
 	if not wm:
 		return
@@ -182,14 +206,17 @@ static func apply_random_start_weapon(player: CharacterBody2D) -> void:
 		if not MetaProgression or MetaProgression.has_weapon_unlocked(wd.weapon_id):
 			shuffled.append(wd)
 	shuffled.shuffle()
-	wm.clear_weapons()
 	# LOAD-403: dynamischer Pfad (weapon_id) → kein preload. Schleife bricht nach der ERSTEN
 	# erfolgreich geladenen Waffe ab → genau ein load(); Threaded-Prefetch brächte hier keinen
 	# Vorteil (alle anstossen wäre verschwendete Arbeit). Single sync load() bleibt.
 	for wd in shuffled:
-		var scene := load("res://scenes/weapons/%s.tscn" % (wd as WeaponData).weapon_id) as PackedScene
+		var scene_path := "res://scenes/weapons/%s.tscn" % (wd as WeaponData).weapon_id
+		if not ResourceLoader.exists(scene_path):
+			continue
+		var scene := load(scene_path) as PackedScene
 		if scene:
 			var weapon := scene.instantiate() as WeaponBase
 			if weapon:
+				wm.clear_weapons()
 				wm.add_weapon(weapon, true)
 				break

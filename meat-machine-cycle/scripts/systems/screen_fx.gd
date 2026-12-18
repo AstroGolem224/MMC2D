@@ -38,6 +38,8 @@ func _ready() -> void:
 ## Liefert die ggf. gedeckelte Alpha fuer eine angeforderte Flash-Farbe.
 ## Reine Funktion → direkt testbar ohne SceneTree.
 func capped_alpha(requested_alpha: float, reduced_motion: bool) -> float:
+	if not is_finite(requested_alpha):
+		return 0.0
 	if reduced_motion:
 		return minf(requested_alpha, REDUCED_MOTION_FLASH_ALPHA_CAP)
 	return requested_alpha
@@ -79,14 +81,16 @@ func _ensure_invert_overlay() -> void:
 ## Spawnt einen Vollbild-ColorRect-Flash auf der persistenten CanvasLayer und faded ihn aus.
 ## host: beliebiger Node im aktuellen SceneTree (Guard fuer aktiven Tree).
 func flash(host: Node, color: Color, duration: float) -> void:
-	if host == null or not host.is_inside_tree():
+	if not is_instance_valid(host) or not host.is_inside_tree():
+		return
+	if not is_finite(duration) or duration <= 0.0:
 		return
 	var tree := host.get_tree()
 	if tree == null or tree.current_scene == null:
 		return
 	var rm := SettingsManager != null and SettingsManager.get_reduced_motion()
 	var out_alpha := capped_alpha(color.a, rm)
-	if out_alpha <= 0.001 or duration <= 0.0:
+	if not is_finite(out_alpha) or out_alpha <= 0.001:
 		return
 
 	_ensure_flash_overlay()
@@ -106,14 +110,16 @@ func flash(host: Node, color: Color, duration: float) -> void:
 ## Screen-Flash"). Startet voll invertiert und faded ueber [duration] zurueck auf normal.
 ## Respektiert Reduced Motion (deckelt die Invert-Staerke).
 func invert_flash(host: Node, duration: float = 0.25) -> void:
-	if host == null or not host.is_inside_tree():
+	if not is_instance_valid(host) or not host.is_inside_tree():
+		return
+	if not is_finite(duration) or duration <= 0.0:
 		return
 	var tree := host.get_tree()
 	if tree == null or tree.current_scene == null:
 		return
 	var rm := SettingsManager != null and SettingsManager.get_reduced_motion()
 	var start_amount := capped_alpha(1.0, rm)
-	if start_amount <= 0.001 or duration <= 0.0:
+	if not is_finite(start_amount) or start_amount <= 0.001:
 		return
 
 	_ensure_invert_overlay()
@@ -136,7 +142,7 @@ func _process(_delta: float) -> void:
 
 	if _flash_active:
 		_flash_elapsed += dt
-		if _flash_elapsed >= _flash_duration:
+		if not is_finite(_flash_duration) or _flash_duration <= 0.0 or _flash_elapsed >= _flash_duration:
 			_flash_active = false
 			if is_instance_valid(_flash_layer):
 				_flash_layer.visible = false
@@ -146,7 +152,7 @@ func _process(_delta: float) -> void:
 
 	if _invert_active:
 		_invert_elapsed += dt
-		if _invert_elapsed >= _invert_duration:
+		if not is_finite(_invert_duration) or _invert_duration <= 0.0 or _invert_elapsed >= _invert_duration:
 			_invert_active = false
 			if _invert_mat:
 				_invert_mat.set_shader_parameter("amount", 0.0)

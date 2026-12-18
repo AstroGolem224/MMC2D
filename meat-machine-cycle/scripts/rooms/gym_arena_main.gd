@@ -137,7 +137,7 @@ func _get_next_boss_time() -> float:
 
 func _process(delta: float) -> void:
 	super._process(delta)
-	if _wave_timer <= 0.0:
+	if not _wave_active or _wave_timer <= 0.0:
 		return
 	# Phase 2: Boss-Spawn host-gaten (analog server_room/CEO) — sonst spawnt JEDER Peer Bosse.
 	# Nur der Boss-Spawn-Teil unten ist host-autoritativ; die all-Peer-Logik (super._process,
@@ -148,58 +148,75 @@ func _process(delta: float) -> void:
 		_spawn_fitnessinstruktor()
 
 
+func _connect_boss_died() -> void:
+	if EventBus == null:
+		return
+	if EventBus.boss_died.is_connected(_on_boss_died):
+		EventBus.boss_died.disconnect(_on_boss_died)
+	EventBus.boss_died.connect(_on_boss_died, CONNECT_ONE_SHOT)
+
+
 func _spawn_fitnessinstruktor() -> void:
 	# Phase 2: Koop — Host spawnt + repliziert den Boss via Basis-Helfer; SP-Pfad unten unveraendert.
 	if CoopManager.is_coop():
 		_spawn_fitnessinstruktor_coop()
 		return
-	_boss_wave = 1
-	MusicManager.play_boss()
+	if not _INSTRUKTOR_SCENE or not is_instance_valid(room):
+		return
 	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -340.0), 52.0)
 	var boss: Node = _INSTRUKTOR_SCENE.instantiate()
+	if not boss:
+		return
+	_boss_wave = 1
+	MusicManager.play_boss()
 	if boss is Node2D:
 		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if boss is Node2D:
+	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
-	if EventBus:
-		EventBus.boss_died.connect(_on_boss_died, CONNECT_ONE_SHOT)
+	_connect_boss_died()
 	_show_boss_label("DER FITNESSINSTRUKTOR — KURS BEGINNT")
 
 
 ## Phase 2: Koop-Variante von _spawn_fitnessinstruktor. Laeuft NUR host-seitig (Boss-Gate in
 ## _process). Host spawnt + repliziert den Boss (Basis _coop_spawn_boss); Sieg-Connect/Label
 ## host-seitig. Clients bauen den Boss via _rpc_spawn_boss (ohne died-Connect) → host-autoritativ.
-## Position via _get_spawn_position() statt player-relativ: _coop_spawn_boss setzt die Position
-## auf allen Peers identisch (deterministischer Enemy_<seq>-Pfad), ein player-relativer Offset
-## waere clientseitig fuer den falschen (lokalen) Spieler.
 func _spawn_fitnessinstruktor_coop() -> void:
-	_boss_wave = 1
-	MusicManager.play_boss()
-	var boss := _coop_spawn_boss("der_fitnessinstruktor_boss", _get_spawn_position(), 1.0, 1.0)
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -340.0), 52.0)
+	var boss := _coop_spawn_boss("der_fitnessinstruktor_boss", spawn_pos, 1.0, 1.0)
 	if not boss:
 		return
+	_boss_wave = 1
+	MusicManager.play_boss()
 	# gym meldet Boss-Tod ueber das globale EventBus.boss_died (nicht ueber den Boss-Node) —
 	# host-seitig identisch zum SP-Pfad verbinden (Client zaehlt keine Bosse, host-autoritativ).
-	if EventBus:
-		EventBus.boss_died.connect(_on_boss_died, CONNECT_ONE_SHOT)
+	_connect_boss_died()
 	_show_boss_label("DER FITNESSINSTRUKTOR — KURS BEGINNT")
 
 
 func _on_boss_died() -> void:
+	if _transitioning or not is_inside_tree():
+		return
+	var tree := get_tree()
 	match _boss_wave:
 		1:
 			_boss_wave = 2
 			MusicManager.play_arena()
-			await get_tree().create_timer(2.5).timeout
-			if is_inside_tree():
-				_spawn_gewichtheber()
+			if not tree:
+				return
+			await tree.create_timer(2.5, true, false, true).timeout
+			if not is_instance_valid(self) or not is_inside_tree() or _transitioning or not _wave_active:
+				return
+			_spawn_gewichtheber()
 		2:
 			_boss_wave = 3
 			MusicManager.play_arena()
-			await get_tree().create_timer(2.5).timeout
-			if is_inside_tree():
-				_spawn_ago()
+			if not tree:
+				return
+			await tree.create_timer(2.5, true, false, true).timeout
+			if not is_instance_valid(self) or not is_inside_tree() or _transitioning or not _wave_active:
+				return
+			_spawn_ago()
 		3:
 			_wave_active = false
 			_trigger_victory()
@@ -210,29 +227,32 @@ func _spawn_gewichtheber() -> void:
 	if CoopManager.is_coop():
 		_spawn_gewichtheber_coop()
 		return
-	MusicManager.play_boss()
+	if not _GEWICHTHEBER_SCENE or not is_instance_valid(room):
+		return
 	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	var boss: Node = _GEWICHTHEBER_SCENE.instantiate()
+	if not boss:
+		return
+	MusicManager.play_boss()
 	if boss is Node2D:
 		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if boss is Node2D:
+	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
-	if EventBus:
-		EventBus.boss_died.connect(_on_boss_died, CONNECT_ONE_SHOT)
+	_connect_boss_died()
 	_show_boss_label("DER GEWICHTHEBER — KETTLEBELL-PROTOKOLL")
 
 
 ## Phase 2: Koop-Variante von _spawn_gewichtheber. Wird host-seitig aus _on_boss_died (nach dem
 ## Instruktor-Tod) aufgerufen → _boss_wave ist bereits auf 2 gesetzt. Spawn/Repl via _coop_spawn_boss,
-## Tod-Connect host-seitig ueber EventBus.boss_died (analog SP). Position via _get_spawn_position().
+## Tod-Connect host-seitig ueber EventBus.boss_died (analog SP).
 func _spawn_gewichtheber_coop() -> void:
-	MusicManager.play_boss()
-	var boss := _coop_spawn_boss("gewichtheber_boss", _get_spawn_position(), 1.0, 1.0)
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
+	var boss := _coop_spawn_boss("gewichtheber_boss", spawn_pos, 1.0, 1.0)
 	if not boss:
 		return
-	if EventBus:
-		EventBus.boss_died.connect(_on_boss_died, CONNECT_ONE_SHOT)
+	MusicManager.play_boss()
+	_connect_boss_died()
 	_show_boss_label("DER GEWICHTHEBER — KETTLEBELL-PROTOKOLL")
 
 
@@ -241,16 +261,19 @@ func _spawn_ago() -> void:
 	if CoopManager.is_coop():
 		_spawn_ago_coop()
 		return
-	MusicManager.play_boss()
+	if not _AGO_SCENE or not is_instance_valid(room):
+		return
 	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	var boss: Node = _AGO_SCENE.instantiate()
+	if not boss:
+		return
+	MusicManager.play_boss()
 	if boss is Node2D:
 		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if boss is Node2D:
+	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
-	if EventBus:
-		EventBus.boss_died.connect(_on_boss_died, CONNECT_ONE_SHOT)
+	_connect_boss_died()
 	_show_boss_label("DIE A.G.O. — DIE AKTIONÄRE TAGEN")
 
 
@@ -261,12 +284,12 @@ func _spawn_ago() -> void:
 ## _coop_spawn_boss), replizieren diese nicht zu Clients (kein Enemy_<seq>/Synchronizer) — analog
 ## Split-/Klon-Bosse. Host-Tod-Zaehlung via EventBus.boss_died bleibt korrekt; volle Replikation = Phase 3.
 func _spawn_ago_coop() -> void:
-	MusicManager.play_boss()
-	var boss := _coop_spawn_boss("die_ago_boss", _get_spawn_position(), 1.0, 1.0)
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
+	var boss := _coop_spawn_boss("die_ago_boss", spawn_pos, 1.0, 1.0)
 	if not boss:
 		return
-	if EventBus:
-		EventBus.boss_died.connect(_on_boss_died, CONNECT_ONE_SHOT)
+	MusicManager.play_boss()
+	_connect_boss_died()
 	_show_boss_label("DIE A.G.O. — DIE AKTIONÄRE TAGEN")
 
 
@@ -278,11 +301,14 @@ func _trigger_victory() -> void:
 		return
 	_transitioning = true
 	if MetaProgression and RunManager:
-		var next_biome := RunManager.arena_index + 1
+		var next_biome := mini(RunManager.arena_index + 1, RunManager.FINAL_ARENA_INDEX)
 		if next_biome > MetaProgression.max_unlocked_biome:
 			MetaProgression.max_unlocked_biome = next_biome
 			MetaProgression.save_progression()
 	if RunManager:
+		if _xp_manager:
+			RunManager.xp_level = _xp_manager.current_level
+			RunManager.xp_current = _xp_manager.current_xp
 		RunManager.save_player_state(player)
 	if GameManager:
 		GameManager.set_state(GameManager.GameState.VICTORY)
@@ -294,7 +320,10 @@ func _trigger_victory() -> void:
 		else:
 			RunManager.is_victory = false
 			RunManager.complete_arena()
-	await get_tree().create_timer(2.0).timeout
+	var tree := get_tree()
+	if not tree:
+		return
+	await tree.create_timer(2.0, true, false, true).timeout
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	get_tree().paused = false
@@ -323,9 +352,11 @@ func _show_boss_label(text: String) -> void:
 		hud_layer.add_child(label)
 	else:
 		add_child(label)
-	label.scale = Vector2(0.5, 0.5)
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
+	label.scale = Vector2.ONE if reduced_motion else Vector2(0.5, 0.5)
 	var tween := label.create_tween()
-	tween.tween_property(label, "scale", Vector2.ONE, 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	if not reduced_motion:
+		tween.tween_property(label, "scale", Vector2.ONE, 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	tween.tween_interval(3.0)
 	tween.tween_property(label, "modulate:a", 0.0, 0.5)
 	tween.tween_callback(label.queue_free)
@@ -338,7 +369,7 @@ func _get_wrap_map_id() -> String:
 func _get_spawn_position() -> Vector2:
 	if _wrap_map_data:
 		return _get_wrap_spawn_position()
-	if not player:
+	if not is_instance_valid(player):
 		return Vector2.ZERO
 	var angle := randf() * TAU
 	var dist := randf_range(SPAWN_DISTANCE_MIN, SPAWN_DISTANCE_MAX)
@@ -369,15 +400,16 @@ func _spawn_enemy(_progress: float) -> void:
 		_spawn_enemy_coop(type_name, _get_spawn_position(), _coop_enemy_seq)
 		return
 	var scene: PackedScene = ENEMY_SCENES.get(type_name)
-	if not scene:
+	if not scene or not is_instance_valid(room):
 		return
 	var enemy: Node = scene.instantiate()
 	## HP-Skalierung passiert zentral in EnemyBase._ready()
 	## (enemy_data.max_health * enemy_hp_multiplier). Frueher stand hier ein
 	## zweiter "hc.max_hp *= enemy_hp_multiplier"-Block — der war TOTER CODE
 	## (lief vor add_child, wurde von set_max_hp ueberschrieben) und ein Footgun.
-	(enemy as Node2D).scale = Vector2(0.75, 0.75)
-	## Position VOR add_child setzen — _ready() der Gegner sieht so bereits die echte
-	## Spawn-Position (Personal-Trainer cached dort sein initiales Patrol-Target).
-	enemy.global_position = _get_spawn_position()
+	if enemy is Node2D:
+		(enemy as Node2D).scale = Vector2(0.75, 0.75)
+		## Position VOR add_child setzen — _ready() der Gegner sieht so bereits die echte
+		## Spawn-Position (Personal-Trainer cached dort sein initiales Patrol-Target).
+		(enemy as Node2D).position = _get_spawn_position()
 	room.add_child(enemy)
