@@ -397,4 +397,39 @@
 - **Verification:**
   - `test_imp_regressions`: **242 passed, 0 failed** (415/415 scripts compile cleanly, 0 `SCRIPT ERROR`s, 0 Node/Timer leaks)
   - `upgrades/run_tests` (**4/0**), `test_selection_unlocks_and_merge` (**79/0**), `meta_unlocks` (**67/0**), `save_management` (**19/0**), `design_review` (**1035/0**), `puss_shop` (**160/0**), `test_shop_char_biome_and_fixes` (**PASS**)
+- **Commit:** `07b3f1d`
+
+### Loop 16 — `IMP-016` HUD Bug Fixes, Full ADR-3 Reduced Motion Wiring, Modal/Signal Cleanup & 10 Shader Correctness Fixes (`2026-12-18 15:55 CET`)
+- **Category:** UI / HUD / Accessibility (ADR-3) / Shaders / Memory Safety
+- **Discovery:**
+  1. **HUD state & visual bugs (`hud/MMCHud.gd`):**
+     - `Root/LeftCluster/Bars/TempArmorLabel` (parent `HBoxContainer` of `TempArmorRead` and `"◇ TEMP ARMOR"`) starts `visible = false` in `MMCHud.tscn:286`, and `_set_temp_armor()` only toggled `temp_armor_bar` & `temp_armor_read` — hiding the `◇ TEMP ARMOR +N` label permanently even while `temp_armor > 0`.
+     - `_ready()` did not reset `combo`, `elapsed`, or `powerups_count`, causing stale `.tscn` placeholders (`COMBO x12`, `08:34`, `07`) to flash at run start.
+     - `_flash_level()` created an untracked `fx_overlay.create_tween()`, so `_on_upgrade_screen_opened()` could not kill it and the tween kept overwriting `fx_overlay.color` while paused.
+     - `_DirectionIndicators._process()` skipped `queue_redraw()` whenever `EnemyQueryCache` became empty, freezing the last off-screen enemy arrows on screen permanently until another enemy spawned.
+     - `_glitch_burst_loop()` lacked `is_inside_tree()`, `is_instance_valid(_glitch_r)`, `is_instance_valid(boss_panel)`, and live `get_reduced_motion()` re-checks; `_process()` could freeze `boss_name.position.x` at a non-zero jitter offset when Reduced Motion was toggled mid-fight.
+     - `_shake()` ignored `SettingsManager.get_screen_shake()`; `_spawn_floater()` hardcoded `Vector2(70, 900)` (off-screen at 720p); `_coop_connect_local_xp()` connected directly without `_connect_external_signal()`.
+  2. **ADR-3 Reduced Motion gaps (`hud/mmc_fx_overlay.gd`, `title_screen.gd`, `biome_select_controller.gd`, `damage_number.gd`, `boss_indicator.gd`, `quest_indicator.gd`, `wrap_minimap.gd`):**
+     - `MMCFxOverlay` did not yet implement `set_reduced_motion(enabled)` (hooked from `SettingsManager` in Loop 13) nor apply it at boot, leaving CRT scanline scroll (`35.0`), phosphor flicker (`0.009`), chromatic split (`0.00075`), and looping haze breathing active under Reduced Motion; `_spawn_contrast_overlay()` also hardcoded `1.0` instead of `_contrast_value`/`_saturation_value`/`_brightness_value`.
+     - `title_screen.gd` blinked `PressAnyKey` under Reduced Motion and enabled `_accepting_input` before the first rendered frame; `biome_select_controller.gd:_flash_locked_label()` shook under Reduced Motion and drifted horizontally on rapid clicks; `damage_number.gd` applied `GLITCH_JITTER_PX` under Reduced Motion; `boss_indicator.gd`, `quest_indicator.gd`, and `wrap_minimap.gd` kept pulsing/bobbing continuously under Reduced Motion.
+  3. **Scene-bound signal leaks & modal UX issues (`powerup_card.gd`, `upgrade_selection_controller.gd`, `first_run_overlay.gd`, `loc.gd`):**
+     - `PowerupCard` connected to `Loc.language_changed` without disconnecting in `_exit_tree()`.
+     - `UpgradeSelectionController` never disconnected `get_viewport().size_changed`, lacked `is_inside_tree()` guards in `_entrance_done()`, did not refresh labels on `Loc.language_changed`, and displayed `[ESC] SKIP` / `[B] SKIP` even in upgrade mode when Skip is unavailable.
+     - `FirstRunOverlay._dismiss()` left its fullscreen `Dimmer` at `MOUSE_FILTER_STOP` for 0.35s after unpausing (swallowing gameplay clicks), ignored Gamepad `B` (`ui_cancel`), and did not unpause if freed before dismissal.
+  4. **10 GLSL/CanvasItem shader defects (`assets/shaders/*.gdshader`, `shaders/plant_sway.gdshader`):**
+     - 4 shaders double-multiplied `texture(TEXTURE, UV) * COLOR` (squaring base texture RGB & alpha because Godot 4 pre-initializes `fragment()` `COLOR = texture(TEXTURE, UV) * modulate`): `microwave_zone_fade.gdshader`, `plant_sway.gdshader`, `cloud_bevel_specular.gdshader`, `cloud_glass_parallax.gdshader`.
+     - 4 shaders invoked `smoothstep(edge0, edge1, x)` with `edge0 > edge1` (formal GLSL/SPIR-V undefined behavior): `aoe_ring_pulse.gdshader`, `carousel_ground_shadow.gdshader`, `dauer_praesentation_glow.gdshader`, `logo_glitch.gdshader`.
+     - 2 `hint_screen_texture` shaders used `filter_linear_mipmap` without `repeat_disable` (unnecessary full-screen backbuffer mipmaps + edge wrap-bleed on blur): `frosted_glass.gdshader`, `screen_invert.gdshader`.
+- **Implementation:**
+  - `hud/MMCHud.gd`: Resolved `temp_armor_label_row` and toggled it in `_set_temp_armor()`; initialized `set_combo(0)`, `set_elapsed_ms(0)`, and `powerups_count` in `_ready()`; tracked and killed `_level_flash_tween` in `_on_upgrade_screen_opened()`; tracked `_had_enemies` in `_DirectionIndicators._process()` for final clear redraw; hardened `_glitch_burst_loop()` and `_process()` boss-name reset; respected `get_screen_shake()` in `_shake()`; anchored `_spawn_floater()` relative to `hp_bar`; tracked Co-op XP signals via `_connect_external_signal()`.
+  - `hud/mmc_fx_overlay.gd`: Implemented `set_reduced_motion()`, `_apply_crt_motion_params()`, boot sync, static haze fallback under Reduced Motion, and stored-uniform initialization in `_spawn_contrast_overlay()`.
+  - `title_screen.gd`, `biome_select_controller.gd`, `damage_number.gd`, `boss_indicator.gd`, `quest_indicator.gd`, `wrap_minimap.gd`: Gated blink, locked-label shake (+ fixed X-drift), glitch jitter, and high-freq pulsing/bobbing on `SettingsManager.get_reduced_motion()`.
+  - `powerup_card.gd`, `upgrade_selection_controller.gd`, `first_run_overlay.gd`, `loc.gd`: Added `_exit_tree()` disconnects, mode-aware `UPGRADE_HINT_*_NOSKIP` keys in all 5 languages, `_entrance_done()` `is_inside_tree()` guards, and immediate `FirstRunOverlay` dimmer click release + `ui_cancel` + `_exit_tree()` unpause safety.
+  - Fixed all 10 `.gdshader` files (`COLOR.a *=` / `COLOR.rgb *=` / `varying vec4 v_modulate`, `1.0 - smoothstep(lo, hi, x)`, `filter_linear, repeat_disable`).
+  - Added 35 behavioral assertions in `tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions`: **277 passed, 0 failed** (415/415 scripts compile cleanly, 0 `SCRIPT ERROR`s, 0 leaks)
+  - `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `test_shop_char_biome_and_fixes` (**34/0**), `test_selection_unlocks_and_merge` (**79/0**), `test_pixel_shadows` (**133/0**), `perf_stability_r5` (**179/0**), `design_review` (**1035/0**)
+  - `soak_biome`: `arena_main.tscn` (**8/8 PASS**), `main_cloud.tscn` (**8/8 PASS**)
 - **Commit:** *(pending commit)*
+

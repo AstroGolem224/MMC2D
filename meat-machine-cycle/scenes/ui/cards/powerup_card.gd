@@ -39,6 +39,12 @@ func _ready() -> void:
 	if _view != null:
 		_apply_all()
 
+
+func _exit_tree() -> void:
+	var loc := get_node_or_null("/root/Loc")
+	if loc != null and loc.has_signal("language_changed") and loc.language_changed.is_connected(_on_language_changed):
+		loc.language_changed.disconnect(_on_language_changed)
+
 func setup(view: CardView) -> void:
 	_view = view
 	if view == null:

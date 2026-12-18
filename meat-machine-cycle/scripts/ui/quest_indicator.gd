@@ -169,7 +169,8 @@ func _draw() -> void:
 	var screen := _world_to_screen(poi_pos, camera, viewport_size)
 	if not is_finite(screen.x) or not is_finite(screen.y):
 		return
-	var alpha := 0.80 + 0.20 * absf(sin(_pulse_t))
+	var reduced_motion: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
+	var alpha := 0.92 if reduced_motion else (0.80 + 0.20 * absf(sin(_pulse_t)))
 	var color: Color = COLORS[_active_type]
 	if _active_type == QuestPoi.Type.ZONE_CAPTURE and _active_poi.get("is_golden") == true:
 		color = COLOR_GOLD
@@ -178,7 +179,8 @@ func _draw() -> void:
 	if on_screen:
 		if _player_in_zone():
 			return
-		var tip := screen - Vector2(0.0, bob_lift(_bob_t))
+		var lift := BOB_LIFT if reduced_motion else bob_lift(_bob_t)
+		var tip := screen - Vector2(0.0, lift)
 		_draw_pointer(tip, PI * 0.5, color, alpha)
 		_draw_tag(Loc.t(LABELS[_active_type]), tip - Vector2(0.0, 62.0), color, alpha)
 		return

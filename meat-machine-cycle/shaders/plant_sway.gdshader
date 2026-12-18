@@ -35,8 +35,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 tex = texture(TEXTURE, UV);
+	// COLOR is already texture(TEXTURE, UV) * modulate in Godot 4 canvas_item shaders.
 	// Subtle specular catch when upper leaves rustle past the player.
-	tex.rgb *= 1.0 + 0.05 * v_rustle_sheen;
-	COLOR = tex * COLOR;
+	COLOR.rgb *= 1.0 + 0.05 * v_rustle_sheen;
 }

@@ -50,8 +50,8 @@ void fragment() {
 	float fy    = fract(sin(ft * 91.7) * 43758.5453);
 	float flash = step(0.91, fr) * step(abs(UV.y - fy), 0.006) * 0.275;
 
-	float edge     = smoothstep(0.0, 0.022, UV.x) * smoothstep(1.0, 0.978, UV.x)
-	               * smoothstep(0.0, 0.022, UV.y) * smoothstep(1.0, 0.978, UV.y);
+	float edge     = smoothstep(0.0, 0.022, UV.x) * (1.0 - smoothstep(0.978, 1.0, UV.x))
+	               * smoothstep(0.0, 0.022, UV.y) * (1.0 - smoothstep(0.978, 1.0, UV.y));
 	float artifact = (bar + strip + flash) * edge * glitch_intensity;
 
 	vec3 glitch_col = mix(vec3(0.0, 0.85, 1.0), vec3(1.0, 0.27, 0.73), h2);

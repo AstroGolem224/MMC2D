@@ -26,7 +26,7 @@ void fragment() {
 	float scan = step(0.5, fract(UV.y * 14.0)) * 0.12 * max(0.0, 1.0 - d * 1.1);
 
 	// Außerhalb des Sprites weich ausblenden
-	float edge = smoothstep(1.18, 0.88, d);
+	float edge = 1.0 - smoothstep(0.88, 1.18, d);
 
 	float brightness = (ring + halo + ring2 + fill + scan) * edge;
 

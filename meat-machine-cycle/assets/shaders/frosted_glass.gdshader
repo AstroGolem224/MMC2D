@@ -1,6 +1,6 @@
 shader_type canvas_item;
 
-uniform sampler2D SCREEN_TEXTURE : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D SCREEN_TEXTURE : hint_screen_texture, filter_linear, repeat_disable;
 uniform float blur_radius : hint_range(0.0, 8.0) = 3.0;
 uniform vec4 tint : source_color = vec4(0.02, 0.02, 0.08, 0.88);
 

@@ -61,12 +61,14 @@ func _ready() -> void:
 	press_any_key.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.06, 0.96))
 	press_any_key.add_theme_stylebox_override("normal", PixelMenuStyle.make_badge_panel(true, 26.0, 26.0, 10.0))
 	press_any_key.modulate = Color.WHITE
-	_accepting_input = true
 	_setup_16_9_wrapper()
 	# LOAD4-03: Theora-Decoder-Start erst NACH dem ersten gerenderten Frame
 	# (autoplay=false in title_screen.tscn). Am Ende von _ready(), damit der
 	# await nicht Letterbox-Aufbau/Musik/Input um einen Frame verzoegert.
 	await get_tree().process_frame
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	_accepting_input = true
 	if is_instance_valid(bg_video):
 		bg_video.play()
 
@@ -92,6 +94,9 @@ func _setup_16_9_wrapper() -> void:
 
 func _process(delta: float) -> void:
 	if not _accepting_input:
+		return
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		press_any_key.modulate.a = 1.0
 		return
 	_blink_timer += delta
 	press_any_key.modulate.a = 1.0 if fmod(_blink_timer, 1.4) < 0.9 else 0.0

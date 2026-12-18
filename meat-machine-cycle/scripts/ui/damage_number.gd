@@ -262,6 +262,7 @@ func _draw() -> void:
 			has_cull = true
 
 	var fallback_font := ThemeDB.fallback_font
+	var reduced_motion: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
 	for i in _count:
 		var p := _pos[i]
 		if has_cull and (p.x < min_x or p.x > max_x or p.y < min_y or p.y > max_y):
@@ -280,7 +281,7 @@ func _draw() -> void:
 			sc = _pop_from[i] + (_pop_to[i] - _pop_from[i]) * eased
 		else:
 			sc = _pop_to[i]
-		if _jitter[i] != 0:
+		if _jitter[i] != 0 and not reduced_motion:
 			p += Vector2(randf_range(-GLITCH_JITTER_PX, GLITCH_JITTER_PX), randf_range(-2.0, 2.0))
 		var font: Font = _BOLD_FONT if _use_bold[i] != 0 else fallback_font
 		var fsize := _font_size[i]

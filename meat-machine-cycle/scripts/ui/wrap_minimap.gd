@@ -230,7 +230,10 @@ func _process(delta: float) -> void:
 		if _full_open:
 			set_full_open(false)
 		return
-	_pulse_t += delta * 4.5
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		_pulse_t = 0.0
+	else:
+		_pulse_t += delta * 4.5
 	_redraw_acc += delta
 	if _redraw_acc < MAP_INTERVAL:
 		return

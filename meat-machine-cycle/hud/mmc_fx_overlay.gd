@@ -40,6 +40,7 @@ const _CRT_HAZE_DEFAULT: float = 0.06
 var _crt_user_visible: bool = true
 var _haze_user_visible: bool = false
 var _crt_suppressed: bool = false
+var _reduced_motion: bool = false
 
 ## RENDER-302: Postprocess-Master (CRT-Layer + WorldEnv-Glow).
 ## Komposition: Postprocess sichtbar ⟺ User-Setting AN UND nicht im Menü.
@@ -75,6 +76,7 @@ func _ready() -> void:
 	## Setting beim Start anwenden, sobald SettingsManager bereit.
 	call_deferred("_apply_initial_scanline_setting")
 	call_deferred("_apply_initial_postprocess_setting")
+	call_deferred("_apply_initial_reduced_motion_setting")
 
 
 func _exit_tree() -> void:
@@ -99,6 +101,37 @@ func _apply_initial_postprocess_setting() -> void:
 	## dupliziertes Magic-Compare auf den Quality-Enum-Wert.
 	if SettingsManager and SettingsManager.has_method("apply_glow_quality"):
 		SettingsManager.apply_glow_quality()
+
+
+func _apply_initial_reduced_motion_setting() -> void:
+	if SettingsManager and SettingsManager.has_method("get_reduced_motion"):
+		set_reduced_motion(SettingsManager.get_reduced_motion())
+
+
+## ADR-3: Reduced Motion deaktiviert CRT-Scanline-Scroll, Flicker, RGB-Split und
+## Haze-Atmung, während statische Scanlines/Vignette erhalten bleiben.
+func set_reduced_motion(enabled: bool) -> void:
+	_reduced_motion = enabled
+	_apply_crt_motion_params()
+	if _reduced_motion:
+		_kill_haze_tween()
+		if _haze_rect and is_instance_valid(_haze_rect):
+			_haze_rect.color.a = 0.035
+	else:
+		_sync_overlay_visibility()
+
+
+func _apply_crt_motion_params() -> void:
+	if not _crt_material:
+		return
+	if _reduced_motion:
+		_crt_material.set_shader_parameter("scanline_speed", 0.0)
+		_crt_material.set_shader_parameter("flicker_strength", 0.0)
+		_crt_material.set_shader_parameter("chromatic_offset", 0.0)
+	else:
+		_crt_material.set_shader_parameter("scanline_speed", 35.0)
+		_crt_material.set_shader_parameter("flicker_strength", 0.009)
+		_crt_material.set_shader_parameter("chromatic_offset", 0.0 if _crt_suppressed else 0.00075)
 
 
 ## Public API — von MMCOptions / Debug-Panel aufgerufen.
@@ -152,7 +185,7 @@ func set_crt_haze_enabled(enabled: bool) -> void:
 	## der User Scanlines aktiv hat (Layer bleibt sichtbar, aber Haze-Term tot).
 	if _crt_material:
 		_crt_material.set_shader_parameter("haze_strength", _CRT_HAZE_DEFAULT if enabled else 0.0)
-		_crt_material.set_shader_parameter("chromatic_offset", 0.00075 if enabled else 0.0)
+		_crt_material.set_shader_parameter("chromatic_offset", (0.00075 if enabled else 0.0) if not _reduced_motion else 0.0)
 	_sync_overlay_visibility()
 
 
@@ -174,6 +207,11 @@ func _sync_overlay_visibility() -> void:
 
 
 func _ensure_haze_tween() -> void:
+	if _reduced_motion:
+		_kill_haze_tween()
+		if _haze_rect and is_instance_valid(_haze_rect):
+			_haze_rect.color.a = 0.035
+		return
 	if _haze_tween and _haze_tween.is_valid():
 		return
 	if _haze_rect and is_instance_valid(_haze_rect) and _haze_rect.is_inside_tree():
@@ -399,9 +437,9 @@ func _spawn_contrast_overlay() -> void:
 	rect.color = Color.WHITE
 	var mat := ShaderMaterial.new()
 	mat.shader = _CONTRAST_SHADER
-	mat.set_shader_parameter("contrast", 1.0)
-	mat.set_shader_parameter("saturation", 1.0)
-	mat.set_shader_parameter("brightness", 1.0)
+	mat.set_shader_parameter("contrast", _contrast_value)
+	mat.set_shader_parameter("saturation", _saturation_value)
+	mat.set_shader_parameter("brightness", _brightness_value)
 	rect.material = mat
 	_contrast_material = mat
 	layer.add_child(rect)
@@ -443,13 +481,13 @@ func _apply_crt_defaults(mat: ShaderMaterial) -> void:
 	## Defensive normalisation: überschreibt Legacy-/Debug-Werte (z.B. zu dunkles Vignette).
 	mat.set_shader_parameter("scanline_strength", 0.035)
 	mat.set_shader_parameter("scanline_density", 720.0)
-	mat.set_shader_parameter("scanline_speed", 35.0)
-	mat.set_shader_parameter("chromatic_offset", 0.00075)
+	mat.set_shader_parameter("scanline_speed", 0.0 if _reduced_motion else 35.0)
+	mat.set_shader_parameter("chromatic_offset", 0.0 if (_reduced_motion or _crt_suppressed) else 0.00075)
 	mat.set_shader_parameter("vignette_strength", 0.55)
 	mat.set_shader_parameter("vignette_inner", 0.50)
-	mat.set_shader_parameter("flicker_strength", 0.009)
+	mat.set_shader_parameter("flicker_strength", 0.0 if _reduced_motion else 0.009)
 	mat.set_shader_parameter("haze_color", Color(0.45, 0.05, 0.35, 1.0))
-	mat.set_shader_parameter("haze_strength", _CRT_HAZE_DEFAULT)
+	mat.set_shader_parameter("haze_strength", 0.0 if _crt_suppressed else _CRT_HAZE_DEFAULT)
 
 
 func _cleanup_duplicate_fx_layers() -> void:

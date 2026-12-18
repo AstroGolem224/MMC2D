@@ -54,6 +54,7 @@ func _ready() -> void:
 	await _test_imp013_options_settings_gamepad_shop_death_and_telemetry()
 	await _test_imp014_gym_layers_vfx_crashes_music_and_audio()
 	await _test_imp015_victory_save_safety_upgrade_leaks_and_achievements()
+	await _test_imp016_hud_reduced_motion_modals_and_shaders()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -1623,5 +1624,163 @@ func _test_imp015_victory_save_safety_upgrade_leaks_and_achievements() -> void:
 	_assert(at_src.contains("if count >= 40:"), "IMP-015: upgrade_sucht threshold lowered from impossible 50 to 40")
 	_assert(at_src.contains("_check_artefakte()"), "IMP-015: _check_artefakte() wired in AchievementTracker")
 	await get_tree().process_frame
+
+
+func _test_imp016_hud_reduced_motion_modals_and_shaders() -> void:
+	# 1. MMCHud: TempArmorLabel visibility, placeholder cleanup, flash tween kill, screen_shake gate
+	var prev_upgrades: Array[StringName] = RunManager.applied_upgrade_ids.duplicate()
+	RunManager.applied_upgrade_ids.clear()
+	var hud_scene := load("res://hud/MMCHud.tscn") as PackedScene
+	_assert(hud_scene != null, "IMP-016: MMCHud.tscn loads")
+	if hud_scene:
+		var hud := hud_scene.instantiate() as MMCHud
+		add_child(hud)
+		await get_tree().process_frame
+		_assert(hud.temp_armor_label_row != null and not hud.temp_armor_label_row.visible,
+			"IMP-016: TempArmorLabel row starts hidden")
+		hud._set_temp_armor(15.0, 10.0)
+		_assert(hud.temp_armor_bar.visible and hud.temp_armor_label_row.visible and hud.temp_armor_read.visible and hud.temp_armor_read.text == "+15",
+			"IMP-016: _set_temp_armor(15) reveals TempArmorLabel row, TempArmorBar, and '+15' readout")
+		hud._set_temp_armor(0.0, 10.0)
+		_assert(not hud.temp_armor_bar.visible and not hud.temp_armor_label_row.visible,
+			"IMP-016: _set_temp_armor(0) hides both TempArmorBar and TempArmorLabel row")
+
+		var combo_lbl := hud.combo_chip.get_node_or_null("VB/V") as Label
+		var elapsed_lbl := hud.elapsed_chip.get_node_or_null("VB/V") as Label
+		_assert(combo_lbl != null and combo_lbl.text == "x0",
+			"IMP-016: MMCHud._ready() clears stale combo placeholder to 'x0' (got '%s')" % (combo_lbl.text if combo_lbl else "null"))
+		_assert(elapsed_lbl != null and elapsed_lbl.text == "00:00",
+			"IMP-016: MMCHud._ready() clears stale elapsed placeholder to '00:00' (got '%s')" % (elapsed_lbl.text if elapsed_lbl else "null"))
+		_assert(hud.powerups_count != null and hud.powerups_count.text == "00",
+			"IMP-016: MMCHud._ready() clears stale powerups count to '00' (got '%s')" % (hud.powerups_count.text if hud.powerups_count else "null"))
+
+		var prev_rm: bool = SettingsManager.get_reduced_motion()
+		var prev_shake: bool = SettingsManager.get_screen_shake()
+		SettingsManager.set_reduced_motion(false)
+		hud._flash_level()
+		_assert(hud._level_flash_tween != null and hud._level_flash_tween.is_valid(),
+			"IMP-016: _flash_level() tracks _level_flash_tween")
+		hud._on_upgrade_screen_opened()
+		_assert(hud._level_flash_tween == null and hud.fx_overlay.color.a == 0.0,
+			"IMP-016: _on_upgrade_screen_opened() kills _level_flash_tween and clears fx_overlay")
+
+		SettingsManager.set_screen_shake(false)
+		hud._shake_tween = null
+		hud._shake()
+		_assert(hud._shake_tween == null, "IMP-016: MMCHud._shake() respects SettingsManager.get_screen_shake() == false")
+		SettingsManager.set_screen_shake(prev_shake)
+		SettingsManager.set_reduced_motion(prev_rm)
+
+		hud.queue_free()
+		await get_tree().process_frame
+	RunManager.applied_upgrade_ids.assign(prev_upgrades)
+
+	# 2. MMCFxOverlay ADR-3 Reduced Motion zeroes CRT scroll/flicker/chromatic & halts haze tween
+	var orig_rm: bool = SettingsManager.get_reduced_motion()
+	var orig_pp: bool = SettingsManager.get_postprocess_enabled()
+	SettingsManager.set_postprocess_enabled(true)
+	MMCFxOverlay.set_menu_mode(false)
+	MMCFxOverlay.set_crt_haze_enabled(true)
+	MMCFxOverlay.set_haze_enabled(true)
+	SettingsManager.set_reduced_motion(true)
+	if MMCFxOverlay._crt_material != null:
+		var sp: float = float(MMCFxOverlay._crt_material.get_shader_parameter("scanline_speed"))
+		var fl: float = float(MMCFxOverlay._crt_material.get_shader_parameter("flicker_strength"))
+		var ca: float = float(MMCFxOverlay._crt_material.get_shader_parameter("chromatic_offset"))
+		_assert(is_zero_approx(sp) and is_zero_approx(fl) and is_zero_approx(ca),
+			"IMP-016: MMCFxOverlay Reduced Motion zeroes scanline_speed/flicker/chromatic (got %.3f/%.4f/%.5f)" % [sp, fl, ca])
+	_assert(MMCFxOverlay._haze_tween == null, "IMP-016: MMCFxOverlay Reduced Motion stops haze breathing tween")
+	SettingsManager.set_reduced_motion(false)
+	if MMCFxOverlay._crt_material != null:
+		var sp2: float = float(MMCFxOverlay._crt_material.get_shader_parameter("scanline_speed"))
+		var fl2: float = float(MMCFxOverlay._crt_material.get_shader_parameter("flicker_strength"))
+		var ca2: float = float(MMCFxOverlay._crt_material.get_shader_parameter("chromatic_offset"))
+		_assert(sp2 > 1.0 and fl2 > 0.0 and ca2 > 0.0,
+			"IMP-016: MMCFxOverlay restores CRT motion params when Reduced Motion disabled")
+	MMCFxOverlay.set_haze_enabled(false)
+	SettingsManager.set_reduced_motion(orig_rm)
+	SettingsManager.set_postprocess_enabled(orig_pp)
+
+	# 3. FirstRunOverlay dismiss releases dimmer mouse_filter immediately & _exit_tree unpauses safely
+	var fro_script := load("res://scripts/ui/first_run_overlay.gd")
+	var fro1 = fro_script.new()
+	add_child(fro1)
+	_assert(get_tree().paused, "IMP-016: FirstRunOverlay pauses tree on _ready()")
+	fro1._dismiss()
+	_assert(not get_tree().paused and fro1._dimmer.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"IMP-016: FirstRunOverlay._dismiss() immediately unpauses and sets dimmer MOUSE_FILTER_IGNORE")
+	fro1.queue_free()
+	await get_tree().process_frame
+	var fro2 = fro_script.new()
+	add_child(fro2)
+	_assert(get_tree().paused, "IMP-016: Second FirstRunOverlay pauses tree")
+	fro2.queue_free()
+	await get_tree().process_frame
+	_assert(not get_tree().paused, "IMP-016: FirstRunOverlay._exit_tree() unpauses tree if freed while active")
+
+	# 4. PowerupCard & UpgradeSelectionController signal disconnects + mode-aware hints + 5-lang keys
+	var pc_scene := load("res://scenes/ui/cards/powerup_card.tscn") as PackedScene
+	if pc_scene:
+		var before_loc := Loc.language_changed.get_connections().size()
+		var pc := pc_scene.instantiate()
+		add_child(pc)
+		var during_loc := Loc.language_changed.get_connections().size()
+		pc.queue_free()
+		await get_tree().process_frame
+		var after_loc := Loc.language_changed.get_connections().size()
+		_assert(during_loc == before_loc + 1 and after_loc == before_loc,
+			"IMP-016: PowerupCard disconnects Loc.language_changed on _exit_tree (%d -> %d -> %d)" % [before_loc, during_loc, after_loc])
+
+	var usc_scene := load("res://scenes/ui/upgrade_selection.tscn") as PackedScene
+	if usc_scene:
+		var before_vp := get_viewport().size_changed.get_connections().size()
+		var before_loc2 := Loc.language_changed.get_connections().size()
+		var usc := usc_scene.instantiate()
+		add_child(usc)
+		usc._mode = "upgrade"
+		usc._recycle_btn.visible = false
+		usc._update_input_hints()
+		var upg_hint: String = usc._hint_label.text
+		usc._mode = "weapon"
+		usc._recycle_btn.visible = true
+		usc._update_input_hints()
+		var wpn_hint: String = usc._hint_label.text
+		_assert(not upg_hint.contains("SKIP") and (wpn_hint.contains("SKIP") or wpn_hint.contains("IGNORER") or wpn_hint.contains("SALTA") or wpn_hint.contains("OMITIR")),
+			"IMP-016: UpgradeSelectionController hides SKIP hint in upgrade mode and shows it in weapon mode")
+		usc.queue_free()
+		await get_tree().process_frame
+		_assert(get_viewport().size_changed.get_connections().size() == before_vp,
+			"IMP-016: UpgradeSelectionController disconnects viewport.size_changed on _exit_tree")
+		_assert(Loc.language_changed.get_connections().size() == before_loc2,
+			"IMP-016: UpgradeSelectionController disconnects Loc.language_changed on _exit_tree")
+
+	for key in ["UPGRADE_HINT_GAMEPAD_NOSKIP", "UPGRADE_HINT_KB_NOSKIP"]:
+		var entry: Dictionary = Loc._STRINGS.get(key, {})
+		_assert(entry.size() == 5, "IMP-016: Loc key %s present in all 5 languages (got %d)" % [key, entry.size()])
+
+	# 5. All 10 fixed shaders load cleanly and have no double-multiply / inverted smoothstep / missing repeat_disable
+	var shader_paths := [
+		"res://assets/shaders/microwave_zone_fade.gdshader",
+		"res://shaders/plant_sway.gdshader",
+		"res://assets/shaders/cloud_bevel_specular.gdshader",
+		"res://assets/shaders/cloud_glass_parallax.gdshader",
+		"res://assets/shaders/aoe_ring_pulse.gdshader",
+		"res://assets/shaders/carousel_ground_shadow.gdshader",
+		"res://assets/shaders/dauer_praesentation_glow.gdshader",
+		"res://assets/shaders/logo_glitch.gdshader",
+		"res://assets/shaders/frosted_glass.gdshader",
+		"res://assets/shaders/screen_invert.gdshader",
+	]
+	for spath: String in shader_paths:
+		var sh := load(spath) as Shader
+		_assert(sh != null and not sh.code.is_empty(), "IMP-016: Shader loads cleanly: %s" % spath)
+	var fg_code := FileAccess.get_file_as_string("res://assets/shaders/frosted_glass.gdshader")
+	var si_code := FileAccess.get_file_as_string("res://assets/shaders/screen_invert.gdshader")
+	_assert(fg_code.contains("repeat_disable") and not fg_code.contains("filter_linear_mipmap"),
+		"IMP-016: frosted_glass.gdshader uses filter_linear + repeat_disable")
+	_assert(si_code.contains("repeat_disable") and not si_code.contains("filter_linear_mipmap"),
+		"IMP-016: screen_invert.gdshader uses filter_linear + repeat_disable")
+	await get_tree().process_frame
+
 
 

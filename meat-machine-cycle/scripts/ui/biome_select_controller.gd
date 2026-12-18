@@ -843,10 +843,22 @@ func _on_start_pressed() -> void:
 		get_tree().change_scene_to_file(BIOME_DATA[_idx]["scene"])
 
 
+var _lock_flash_tween: Tween = null
+var _lbl_lock_base_x: float = NAN
+
+
 func _flash_locked_label() -> void:
 	if not _lbl_lock or not is_instance_valid(_lbl_lock):
 		return
-	var tw := create_tween()
-	tw.tween_property(_lbl_lock, "position:x", _lbl_lock.position.x - 6.0, 0.04)
-	tw.tween_property(_lbl_lock, "position:x", _lbl_lock.position.x + 6.0, 0.04)
-	tw.tween_property(_lbl_lock, "position:x", _lbl_lock.position.x, 0.04)
+	if _lock_flash_tween and _lock_flash_tween.is_valid():
+		_lock_flash_tween.kill()
+		if not is_nan(_lbl_lock_base_x):
+			_lbl_lock.position.x = _lbl_lock_base_x
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		return
+	_lbl_lock_base_x = _lbl_lock.position.x
+	var base_x := _lbl_lock_base_x
+	_lock_flash_tween = create_tween()
+	_lock_flash_tween.tween_property(_lbl_lock, "position:x", base_x - 6.0, 0.04)
+	_lock_flash_tween.tween_property(_lbl_lock, "position:x", base_x + 6.0, 0.04)
+	_lock_flash_tween.tween_property(_lbl_lock, "position:x", base_x, 0.04)

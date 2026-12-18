@@ -39,6 +39,7 @@ const RANKS := ["I", "II", "III", "MAX"]
 ## Bug #19 (2026-05-28): Temp-Armor-Anzeige (z.B. Cyber-Organik regenerating armor).
 ## Wird ab Wert > 0 sichtbar, sonst hidden. Referenz wird optional aufgelöst, damit
 ## ältere Saves/Scenes ohne den Node nicht crashen.
+@onready var temp_armor_label_row: Control = get_node_or_null("Root/LeftCluster/Bars/TempArmorLabel")
 @onready var temp_armor_bar: ProgressBar = get_node_or_null("%TempArmorBar")
 @onready var temp_armor_read: Label      = get_node_or_null("%TempArmorRead")
 @onready var xp_bar: ProgressBar       = %XpBar
@@ -129,6 +130,7 @@ var _combo_reset_timer: Timer = null
 var _shake_tween: Tween = null
 var _root_base_pos: Vector2 = Vector2.ZERO
 var _hp_bar_tween: Tween = null
+var _level_flash_tween: Tween = null
 var _hover_name_label: Label
 var _inspect_label: Label
 
@@ -157,11 +159,13 @@ func _ready() -> void:
 
 	_root_base_pos = root.position
 
-	## Placeholder-Text aus .tscn überschreiben — verhindert sichtbaren "07"/"78 / 120" Flash
+	## Placeholder-Text aus .tscn überschreiben — verhindert sichtbaren "07"/"78 / 120"/"x12"/"08:34" Flash
 	## vor dem ersten EventBus-Signal (passiert wenn player_stats_changed vor HUD-connect fired).
 	set_level(_level)
 	set_hp(_hp, _max_hp)
 	set_xp(_xp, _xp_needed)
+	set_combo(0)
+	set_elapsed_ms(0)
 	if scrap_value and RunManager:
 		scrap_value.text = str(RunManager.scrap)
 
@@ -171,6 +175,8 @@ func _ready() -> void:
 		_kills = RunManager.kills_this_run
 		set_kills(_kills)
 		_seed_powerups_from_run_state()
+	if powerups_count:
+		powerups_count.text = "%02d" % _powerups.size()
 
 	## EventBus-Verkabelung: HUD reagiert automatisch auf Gameplay-Signale.
 	_connect_event_bus_signal(&"player_stats_changed", _on_player_stats_changed)
@@ -321,6 +327,8 @@ func _process(delta: float) -> void:
 			boss_name.position.x = randf_range(-3, 3)
 		elif boss_name.position.x != 0.0:
 			boss_name.position.x = 0.0
+	elif boss_name and boss_name.position.x != 0.0:
+		boss_name.position.x = 0.0
 
 
 # ════════════════════════════════════════════════════════════════════
@@ -509,6 +517,8 @@ func _set_temp_armor(temp: float, base_armor: float) -> void:
 		return
 	var visible_now := temp > 0.01
 	temp_armor_bar.visible = visible_now
+	if temp_armor_label_row:
+		temp_armor_label_row.visible = visible_now
 	if temp_armor_read:
 		temp_armor_read.visible = visible_now
 	if not visible_now:
@@ -583,16 +593,16 @@ func _reset_combo_count() -> void:
 ## Cascade (inkl. Player-Spawn). Verbindet die lokalen XP-Signale des eigenen Spielers,
 ## statt auf die globalen EventBus-Signale zu warten (die im Koop per-Spieler nicht feuern).
 func _coop_connect_local_xp() -> void:
+	if not is_inside_tree():
+		return
 	for p in get_tree().get_nodes_in_group("player"):
 		if p.has_method("_is_my_coop_player") and p._is_my_coop_player() and \
 				p.has_method("get_coop_xp_manager"):
 			var xpm = p.get_coop_xp_manager()
 			if xpm == null:
 				break
-			if not xpm.xp_changed_local.is_connected(_on_xp_changed):
-				xpm.xp_changed_local.connect(_on_xp_changed)
-			if not xpm.leveled_up.is_connected(_on_leveled_up):
-				xpm.leveled_up.connect(_on_leveled_up)
+			_connect_external_signal(xpm, &"xp_changed_local", _on_xp_changed)
+			_connect_external_signal(xpm, &"leveled_up", _on_leveled_up)
 			## Initialen XP-Stand sofort anzeigen.
 			_on_xp_changed(xpm.current_xp, xpm.xp_to_next_level, xpm.current_level)
 			break
@@ -1009,6 +1019,7 @@ class _DirectionIndicators extends Control:
 	var _tri_cols: PackedColorArray = PackedColorArray()
 	var _tri_idx: PackedInt32Array = PackedInt32Array()
 	var _tri_vc: int = 0
+	var _had_enemies: bool = false
 
 	func _init() -> void:
 		var max_v := MAX_ENEMY_ARROWS * 6
@@ -1026,7 +1037,9 @@ class _DirectionIndicators extends Control:
 		_redraw_tick += 1
 		if _redraw_tick >= 3:
 			_redraw_tick = 0
-			if not EnemyQueryCache.get_enemy_nodes_2d().is_empty():
+			var has_enemies := not EnemyQueryCache.get_enemy_nodes_2d().is_empty()
+			if has_enemies or _had_enemies:
+				_had_enemies = has_enemies
 				queue_redraw()
 
 	func _draw() -> void:
@@ -1207,11 +1220,23 @@ func _glitch_burst_loop() -> void:
 	if _glitch_loop_active or not _glitch_b or not _glitch_r:
 		return
 	_glitch_loop_active = true
-	while is_instance_valid(self) and _glitch_loop_active:
+	while is_instance_valid(self) and is_inside_tree() and _glitch_loop_active:
+		if SettingsManager and SettingsManager.get_reduced_motion():
+			break
 		await get_tree().create_timer(randf_range(1.8, 3.2)).timeout
-		if not is_instance_valid(_glitch_b) or not boss_panel.visible:
+		if not is_instance_valid(self) or not is_inside_tree() or not _glitch_loop_active:
+			break
+		if SettingsManager and SettingsManager.get_reduced_motion():
+			break
+		if not is_instance_valid(_glitch_b) or not is_instance_valid(_glitch_r) or not is_instance_valid(boss_panel) or not boss_panel.visible:
 			continue
 		for i in range(randi_range(3, 5)):
+			if not is_instance_valid(self) or not is_inside_tree() or not _glitch_loop_active:
+				break
+			if SettingsManager and SettingsManager.get_reduced_motion():
+				break
+			if not is_instance_valid(_glitch_b) or not is_instance_valid(_glitch_r):
+				break
 			var jx: int = randi_range(-4, 4)
 			var jy: int = randi_range(-1, 1)
 			_glitch_b.position = Vector2(-2 + jx, jy)
@@ -1219,10 +1244,13 @@ func _glitch_burst_loop() -> void:
 			_glitch_b.visible_ratio = randf_range(0.3, 1.0)
 			_glitch_r.visible_ratio = randf_range(0.3, 1.0)
 			await get_tree().create_timer(0.04).timeout
-		_glitch_b.position = Vector2(-2, 0)
-		_glitch_r.position = Vector2( 2, 0)
-		_glitch_b.visible_ratio = 1.0
-		_glitch_r.visible_ratio = 1.0
+		if is_instance_valid(_glitch_b):
+			_glitch_b.position = Vector2(-2, 0)
+			_glitch_b.visible_ratio = 1.0
+		if is_instance_valid(_glitch_r):
+			_glitch_r.position = Vector2( 2, 0)
+			_glitch_r.visible_ratio = 1.0
+	_glitch_loop_active = false
 
 
 ## Corner-Bracket Custom-Drawer: 4 L-Striche an den Ecken eines Panels.
@@ -1448,7 +1476,7 @@ func _draw_level_diamond() -> void:
 
 # ── FX ─────────────────────────────────────────────────────────────
 func _shake() -> void:
-	if SettingsManager and SettingsManager.get_reduced_motion():
+	if SettingsManager and (SettingsManager.get_reduced_motion() or not SettingsManager.get_screen_shake()):
 		return
 	if _shake_tween:
 		_shake_tween.kill()
@@ -1461,11 +1489,13 @@ func _shake() -> void:
 func _flash_level() -> void:
 	if SettingsManager and SettingsManager.get_reduced_motion():
 		return
+	if _level_flash_tween and _level_flash_tween.is_valid():
+		_level_flash_tween.kill()
 	fx_overlay.color = Color(C_LVL_GREEN.r, C_LVL_GREEN.g, C_LVL_GREEN.b, 0.18)
 	## Tween am fx_overlay (process_mode=ALWAYS) — läuft auch während Pause,
 	## sonst bleibt der Magenta-Flash hängen sobald der Upgrade-Screen öffnet.
-	var tw := fx_overlay.create_tween()
-	tw.tween_property(fx_overlay, "color", Color(0, 0, 0, 0), 0.7)
+	_level_flash_tween = fx_overlay.create_tween()
+	_level_flash_tween.tween_property(fx_overlay, "color", Color(0, 0, 0, 0), 0.7)
 	var dtw := create_tween()
 	dtw.tween_property(level_diamond, "scale", Vector2(1.15, 1.15), 0.12)
 	dtw.tween_property(level_diamond, "scale", Vector2.ONE, 0.25)
@@ -1475,6 +1505,9 @@ func _flash_level() -> void:
 ## Killt laufende Flash-Tweens und setzt den FxOverlay hart auf transparent,
 ## damit kein eingefrorener Magenta-Tint auf dem paused Screen liegt.
 func _on_upgrade_screen_opened(_payload = null) -> void:
+	if _level_flash_tween and _level_flash_tween.is_valid():
+		_level_flash_tween.kill()
+	_level_flash_tween = null
 	if fx_overlay and is_instance_valid(fx_overlay):
 		fx_overlay.color = Color(0, 0, 0, 0)
 
@@ -1484,7 +1517,10 @@ func _spawn_floater(text: String, color: Color) -> void:
 	lbl.text = text
 	lbl.add_theme_color_override("font_color", color)
 	lbl.add_theme_font_size_override("font_size", 14)
-	lbl.position = Vector2(70, 900)
+	if hp_bar and is_instance_valid(hp_bar) and root and is_instance_valid(root):
+		lbl.position = hp_bar.global_position - root.global_position + Vector2(12.0, -18.0)
+	else:
+		lbl.position = Vector2(70, 900)
 	root.add_child(lbl)
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(lbl, "position:y", lbl.position.y - 72, 1.0)

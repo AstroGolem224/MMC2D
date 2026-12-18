@@ -7,6 +7,7 @@ extends CanvasLayer
 const AUTO_DISMISS_DELAY: float = 14.0
 
 var _timer: float = 0.0
+var _dimmer: ColorRect = null
 var _panel: Control = null
 var _bar: ProgressBar = null
 var _dismissed: bool = false
@@ -20,6 +21,12 @@ func _ready() -> void:
 	get_tree().paused = true
 
 
+func _exit_tree() -> void:
+	if not _dismissed and get_tree():
+		_dismissed = true
+		get_tree().paused = false
+
+
 func _process(delta: float) -> void:
 	if _dismissed:
 		return
@@ -30,12 +37,12 @@ func _process(delta: float) -> void:
 		_dismiss()
 
 
-## Dismiss nur auf explizites Bestaetigen/Pause/Mausklick — instinktives WASD beim
+## Dismiss nur auf explizites Bestaetigen/Abbrechen/Pause/Mausklick — instinktives WASD beim
 ## Run-Start darf das Briefing nicht ungelesen wegdruecken.
 func _unhandled_input(event: InputEvent) -> void:
 	if _dismissed:
 		return
-	if event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"pause"):
+	if event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause"):
 		_dismiss()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
@@ -47,27 +54,32 @@ func _dismiss() -> void:
 	if _dismissed:
 		return
 	_dismissed = true
-	get_tree().paused = false
+	if _dimmer and is_instance_valid(_dimmer):
+		_dimmer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if get_tree():
+		get_tree().paused = false
 	if _panel:
 		var tween := create_tween()
 		tween.tween_property(_panel, "modulate:a", 0.0, 0.35)
+		if _dimmer and is_instance_valid(_dimmer):
+			tween.parallel().tween_property(_dimmer, "modulate:a", 0.0, 0.35)
 		tween.tween_callback(queue_free)
 	else:
 		queue_free()
 
 
 func _build_ui() -> void:
-	var dimmer := ColorRect.new()
-	dimmer.name = "Dimmer"
-	dimmer.color = Color(0.015, 0.024, 0.042, 0.72)
-	dimmer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dimmer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_dimmer = ColorRect.new()
+	_dimmer.name = "Dimmer"
+	_dimmer.color = Color(0.015, 0.024, 0.042, 0.72)
+	_dimmer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dimmer.mouse_filter = Control.MOUSE_FILTER_STOP
 	## STOP konsumiert Mausklicks vor _unhandled_input — Klick-Dismiss direkt am Dimmer.
-	dimmer.gui_input.connect(func(ev: InputEvent) -> void:
+	_dimmer.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
 			_dismiss()
 	)
-	add_child(dimmer)
+	add_child(_dimmer)
 
 	var center := CenterContainer.new()
 	center.name = "BriefingCenter"

@@ -13,6 +13,12 @@ uniform float depth_strength : hint_range(0.0, 1.5) = 0.55;
 uniform float glow_threshold : hint_range(0.0, 1.0) = 0.28;
 uniform float glow_pulse : hint_range(0.0, 0.6) = 0.14;
 
+varying vec4 v_modulate;
+
+void vertex() {
+	v_modulate = COLOR;
+}
+
 void fragment() {
 	vec4 surf = texture(TEXTURE, UV);
 	vec2 uv2 = clamp(UV + depth_shift + cam_parallax, vec2(0.003), vec2(0.997));
@@ -21,5 +27,5 @@ void fragment() {
 	float glow = smoothstep(glow_threshold, 0.92, lum);
 	float pulse = 1.0 + glow_pulse * sin(TIME * 1.7);
 	vec3 col = mix(surf.rgb, under.rgb * pulse, glow * depth_strength);
-	COLOR = vec4(col, surf.a) * COLOR;
+	COLOR = vec4(col, surf.a) * v_modulate;
 }

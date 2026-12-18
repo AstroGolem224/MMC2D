@@ -15,6 +15,12 @@ uniform float sharpness : hint_range(1.0, 32.0) = 11.0;
 uniform float intensity : hint_range(0.0, 12.0) = 6.0;
 uniform vec4 edge_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 
+varying vec4 v_modulate;
+
+void vertex() {
+	v_modulate = COLOR;
+}
+
 float _lum(sampler2D tex, vec2 uv) {
 	vec3 c = texture(tex, uv).rgb;
 	return dot(c, vec3(0.333));
@@ -31,5 +37,5 @@ void fragment() {
 	vec2 n = gl > 0.001 ? grad / gl : vec2(0.0);
 	float facing = max(dot(n, normalize(light_dir)), 0.0);
 	float spec = pow(facing, sharpness) * gl * intensity * flash;
-	COLOR = vec4(base.rgb + edge_color.rgb * spec, base.a) * COLOR;
+	COLOR = vec4(base.rgb + edge_color.rgb * spec, base.a) * v_modulate;
 }

@@ -62,14 +62,22 @@ func _ready() -> void:
 	_build_cards()
 	_build_input_hints()
 	_build_recycle_button()
-	get_viewport().size_changed.connect(_fit_cards_to_viewport)
+	if Loc and Loc.has_signal(&"language_changed") and not Loc.language_changed.is_connected(_on_language_changed):
+		Loc.language_changed.connect(_on_language_changed)
+	var vp := get_viewport()
+	if vp and not vp.size_changed.is_connected(_fit_cards_to_viewport):
+		vp.size_changed.connect(_fit_cards_to_viewport)
 	_fit_cards_to_viewport()
 
 
-## STAB-101: EventBus (Autoload) ueberlebt diesen szenengebundenen Controller — Connections
-## beim Szenenwechsel trennen. (size_changed haengt am Viewport, der mit der Szene stirbt — bleibt.)
+## STAB-101: Autoload- und Viewport-Connections beim Szenenwechsel sauber trennen.
 func _exit_tree() -> void:
 	_pending_offers.clear()
+	var vp := get_viewport()
+	if vp and vp.size_changed.is_connected(_fit_cards_to_viewport):
+		vp.size_changed.disconnect(_fit_cards_to_viewport)
+	if Loc and Loc.has_signal(&"language_changed") and Loc.language_changed.is_connected(_on_language_changed):
+		Loc.language_changed.disconnect(_on_language_changed)
 	if EventBus:
 		if EventBus.upgrade_choice_offered.is_connected(_on_choices_offered):
 			EventBus.upgrade_choice_offered.disconnect(_on_choices_offered)
@@ -83,6 +91,12 @@ func _exit_tree() -> void:
 		if _coop_local_player.has_signal("coop_weapon_offered") and \
 				_coop_local_player.coop_weapon_offered.is_connected(_on_coop_weapon_offered):
 			_coop_local_player.coop_weapon_offered.disconnect(_on_coop_weapon_offered)
+
+
+func _on_language_changed(_lang: String) -> void:
+	_update_input_hints()
+	if _recycle_btn and is_instance_valid(_recycle_btn):
+		_recycle_btn.text = Loc.t("UPGRADE_RECYCLE")
 
 
 ## M4-D.4: Deferred — laeuft am Frame-Ende, nach dem vollstaendigen _ready()-Cascade
@@ -352,12 +366,14 @@ func _animate_entry() -> void:
 ## Kurzes Input-Delay + Release-Guard: im Kampf gehaltenes Space (= Dash) / Enter / Klick
 ## darf nicht in den frisch geoeffneten Screen durchschlagen.
 func _entrance_done() -> void:
+	if not is_inside_tree():
+		return
 	await get_tree().create_timer(0.15, true).timeout
-	while is_instance_valid(self) and visible and (
+	while is_instance_valid(self) and is_inside_tree() and visible and (
 		Input.is_physical_key_pressed(KEY_SPACE) or Input.is_action_pressed(&"ui_accept")
 	):
 		await get_tree().process_frame
-	if not is_instance_valid(self) or not visible:
+	if not is_instance_valid(self) or not is_inside_tree() or not visible:
 		return
 	_input_enabled = true
 
@@ -426,10 +442,11 @@ func _build_input_hints() -> void:
 func _update_input_hints() -> void:
 	if not _hint_label:
 		return
+	var can_skip := _mode == "weapon" and _recycle_btn != null and _recycle_btn.visible
 	if GamepadManager and GamepadManager.using_gamepad():
-		_hint_label.text = Loc.t("UPGRADE_HINT_GAMEPAD")
+		_hint_label.text = Loc.t("UPGRADE_HINT_GAMEPAD" if can_skip else "UPGRADE_HINT_GAMEPAD_NOSKIP")
 	else:
-		_hint_label.text = Loc.t("UPGRADE_HINT_KB")
+		_hint_label.text = Loc.t("UPGRADE_HINT_KB" if can_skip else "UPGRADE_HINT_KB_NOSKIP")
 
 
 func _build_recycle_button() -> void:

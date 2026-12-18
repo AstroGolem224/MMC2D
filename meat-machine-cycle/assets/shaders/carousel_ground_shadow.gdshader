@@ -15,7 +15,7 @@ void fragment() {
 
 	float dist = length(uv);
 
-	float alpha = smoothstep(0.5, 0.5 - softness, dist);
+	float alpha = 1.0 - smoothstep(0.5 - max(0.001, softness), 0.5, dist);
 	alpha *= intensity;
 
 	vec4 col = shadow_color;
