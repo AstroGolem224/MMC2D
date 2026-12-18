@@ -1016,6 +1016,36 @@
   - `bench_gameplay` @ 240 enemies (3-run POST median vs PRE): `proc_ms_avg` **`2.55ms -> 1.06ms` (`-58.4%`, best `0.95ms`)**, `phys_ms_avg` **`4.26ms -> 3.88ms` (`-8.9%`, best `3.57ms`)**, `frame_ms_p95` **`10.66ms -> 10.27ms` (`-3.7%`)**, `1%low FPS` **`91.7 -> 92.6` (best `97.1`)**, `0` spikes >16ms.
   - `soak_transitions.tscn`: **49/49 PASS** (`nodes=224/224/224`, `orphans=0`, `autoload_signals=188`).
   - `test_imp_regressions --verbose` (**614/0**, 0 `SCRIPT ERROR`s, 0 real leaks), `test_enemy_wayfinding` (**87/0**), `test_wrap_maps` (**184/0**), `perf_stability_r5` (**179/0**), `features` (**101/0**), full 10-file `pytest` (**100/0**, 0.78s).
+- **Commit:** `257c56e`
+
+### Loop 38 — `IMP-038` Core Simulation NaN Immunity, Endless XP Overflow Fix, `GameManager` Loading Bar Fix, Co-op Damage/Rumble Scoping & Config Validation (`2026-12-18 20:14 CET`)
+- **Category:** Core Simulation / Endless Mode / Loading UX / Co-op Attribution & Gamepad / Math & Config Validation (High)
+- **Discovery:**
+  1. **`HealthComponent` (`scripts/components/health_component.gd`):**
+     - `take_damage(NAN)`, `heal(NAN)`, `set_max_hp(NAN/-x)`, and `set_hp_from_fraction(NAN)` bypassed `<= 0.0` checks (`NAN <= 0.0` is `false`!), corrupting `current_hp` to `NAN` and turning entities immortal.
+     - `get_killer()` and `killed_by.emit(last_damage_source)` could return/emit a previously freed `Node` when an attacker/projectile was freed before a DoT kill.
+  2. **`XPManager` Endless Mode Int64 Overflow (`scripts/pickups/xp_manager.gd`):**
+     - `_recalc_xp_needed()` computed `int(xp_base * pow(1.2, current_level - 1))` without capping the exponent/result: at extreme Endless levels (`level > ~250`), `int(...)` overflowed signed `int64` to negative -> `maxi(1, neg) = 1` -> **infinite level-up hang**!
+     - `add_xp(value)` did not reject `value <= 0` (negative XP subtracted from `current_xp`), and `_on_xp_multiplier_changed(NAN)` bypassed `maxf(0.0, NAN)`.
+  3. **`GameManager` Broken Loading Progress Bar & Signal Teardown (`scripts/core/game_manager.gd`):**
+     - `_update_loading_progress(p)` queried `"ColorRect/CenterContainer/VBoxContainer/LoadingBar"`, which ALWAYS returned `null` because programmatically constructed nodes had auto-generated `@ColorRect@...` names — leaving the loading bar permanently frozen at `0%`!
+     - Reusing `_loading_overlay` across biome transitions did not reset `bar.value = 0.0` or refresh localized `Loc.t("UI_LOADING")` text after a language change.
+     - Missing `_exit_tree()` disconnecting `EventBus.player_died` (STAB-101).
+  4. **`RunManager` & `CharacterController` Co-op Attribution & Rumble Bleed (`scripts/core/run_manager.gd`, `scripts/characters/character_controller.gd`):**
+     - In Co-op, remote peer hits simulated on Host called `RunManager.record_damage_source(source)` and `GamepadManager.rumble(...)` unconditionally — overwriting the local player's `DeathScreen` killer and rumbling the Host's controller whenever a remote teammate got hit!
+     - `RunManager._on_damage_dealt()` did not guard `is_finite(amount) and amount > 0.0`, `save_player_state()` crashed on null/freed players, and `get_run_stats()["time_seconds"]` could go negative if `run_start_time` was reset/uninitialized.
+  5. **Math & Config `NaN`/`INF` Gaps (`damage_number.gd`, `damage_calculator.gd`, `character_stats.gd`, `enemy_time_scaler.gd`, `balance_config.gd`, `dungeon_config.gd`):**
+     - `DamageNumber.spawn`/`spawn_custom` spawned `NaN` labels/positions; `DamageCalculator.calculate`/`apply_soft_cap` propagated `NaN` (`maxf(1.0, NAN) == NAN`); `CharacterStats.heal`/`get_effective_dodge_chance` accepted `NaN`; `EnemyTimeScaler` accepted `NaN`/`INF`; `BalanceConfig.is_valid()` & `DungeonConfig.is_valid()` accepted `NaN` fields because `NAN <= 0.0` is `false`.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/components/health_component.gd`: Added `is_finite()` guards across `take_damage`, `heal`, `set_max_hp`, `set_hp_from_fraction`, `get_hp_percent`, and `is_instance_valid()` on `last_damage_source` / `get_killer()` / `killed_by`.
+  - `meat-machine-cycle/scripts/pickups/xp_manager.gd`: Rejected `value <= 0` and non-finite multipliers; added `MAX_XP_NEEDED = 1_000_000_000` and capped exponent (`<= 120.0`) before `int()` cast in `_recalc_xp_needed()`.
+  - `meat-machine-cycle/scripts/core/game_manager.gd`: Stored direct `_loading_label` & `_loading_bar` references (plus named container nodes), reset progress & refreshed `Loc.t("UI_LOADING")` on overlay reuse, guarded `is_finite(p)`, and disconnected `EventBus.player_died` in `_exit_tree()`.
+  - `meat-machine-cycle/scripts/core/run_manager.gd` & `scripts/characters/character_controller.gd`: Scoped `record_damage_source()` and `GamepadManager.rumble()` to the local Co-op peer, added finite guard on `total_damage_dealt`, freed-safe untyped `save_player_state()`, and `maxf(0.0, ...)` on `time_seconds`.
+  - `meat-machine-cycle/scripts/ui/damage_number.gd`, `scripts/systems/damage_calculator.gd`, `scripts/characters/character_stats.gd`, `scripts/core/{enemy_time_scaler,balance_config,dungeon_config}.gd`: Hardened all float inputs and config validators with `is_finite()`.
+  - Added 16 behavioral assertions in `_test_imp038_core_nan_endless_and_loading_bar()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **630 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `tests/design_review/run_tests.gd` (**1035/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/coop/run_tests.tscn` (**50/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), `tests/meta_unlocks/run_tests.gd` (**67/0**), full 10-file `pytest` (**100/0**, 0.78s)
 - **Commit:** *(pending commit)*
 
 

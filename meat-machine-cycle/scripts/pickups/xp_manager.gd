@@ -45,8 +45,13 @@ func _exit_tree() -> void:
 			EventBus.xp_multiplier_changed.disconnect(_on_xp_multiplier_changed)
 
 
+const MAX_XP_NEEDED: int = 1_000_000_000
+
+
 func _on_xp_multiplier_changed(multiplier: float) -> void:
-	xp_multiplier = maxf(0.0, multiplier)
+	if not is_finite(multiplier):
+		return
+	xp_multiplier = clampf(multiplier, 0.0, 100.0)
 
 
 func _on_xp_collected(value: int) -> void:
@@ -56,6 +61,8 @@ func _on_xp_collected(value: int) -> void:
 ## Akkumuliert XP (mit Multiplikatoren), löst Level-Ups aus. Public, damit der attributed-
 ## Modus direkt gefüttert werden kann (Gem → einsammelnder Spieler, M4-A.2).
 func add_xp(value: int) -> void:
+	if value <= 0:
+		return
 	var global_xp: float = RunManager.BALANCE_XP_FROM_GEMS_MULT if RunManager else 1.1
 	## Per-Biom-XP-Faktor. Enthält seit PT-04 zwei Anteile:
 	##   1. die Biom-Tiefe (1.0 + arena_index * 0.25), gesetzt im _ready der Arena — vorher
@@ -70,7 +77,14 @@ func add_xp(value: int) -> void:
 		biome_xp = CoopManager.run_state_value("biome_xp_multiplier", 1.0)
 	elif RunManager:
 		biome_xp = RunManager.biome_xp_multiplier
-	current_xp += int(ceilf(float(value) * xp_multiplier * global_xp * biome_xp))
+	var safe_xp_mult: float = xp_multiplier if is_finite(xp_multiplier) else 1.0
+	var safe_global: float = global_xp if is_finite(global_xp) else 1.1
+	var safe_biome: float = biome_xp if is_finite(biome_xp) else 1.0
+	var raw_gain: float = float(value) * maxf(0.0, safe_xp_mult) * maxf(0.0, safe_global) * maxf(0.0, safe_biome)
+	if not is_finite(raw_gain) or raw_gain <= 0.0:
+		return
+	var gain: int = mini(MAX_XP_NEEDED, int(ceilf(minf(float(MAX_XP_NEEDED), raw_gain))))
+	current_xp = mini(MAX_XP_NEEDED, current_xp + gain)
 	while current_xp >= xp_to_next_level:
 		current_xp -= xp_to_next_level
 		current_level += 1
@@ -101,8 +115,13 @@ func reset_level_for_biome() -> void:
 
 
 func _recalc_xp_needed() -> void:
-	# maxi(1,...) guards against int overflow at extreme levels turning to 0
-	xp_to_next_level = maxi(1, int(_balance.xp_base_to_level * pow(_balance.xp_scaling, current_level - 1)))
+	# Cap exponent & float result before int() cast so extreme Endless levels never overflow int64 to negative -> 1.
+	var exp_pow: float = minf(float(maxi(0, current_level - 1)), 120.0)
+	var needed_f: float = float(_balance.xp_base_to_level) * pow(_balance.xp_scaling, exp_pow)
+	if not is_finite(needed_f) or needed_f > float(MAX_XP_NEEDED):
+		xp_to_next_level = MAX_XP_NEEDED
+	else:
+		xp_to_next_level = maxi(1, int(needed_f))
 
 
 func _emit_xp_changed() -> void:

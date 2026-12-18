@@ -34,6 +34,8 @@ const _LOAD_TIMEOUT: float = 30.0          # Sicherheitsabbruch, nie ewig im Loa
 
 var _transition_active: bool = false       # Re-Entrancy-Guard
 var _loading_overlay: CanvasLayer = null   # lebt auf dem Autoload, überlebt Szenenwechsel
+var _loading_label: Label = null
+var _loading_bar: ProgressBar = null
 
 const _BLOCKING_MODAL_NAMES: Array[String] = ["UpgradeSelection", "WeaponSwapPanel"]
 
@@ -42,6 +44,10 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if EventBus:
 		EventBus.player_died.connect(_on_player_died)
+
+func _exit_tree() -> void:
+	if EventBus and EventBus.player_died.is_connected(_on_player_died):
+		EventBus.player_died.disconnect(_on_player_died)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
@@ -235,6 +241,10 @@ func _end_transition() -> void:
 
 func _show_loading_overlay() -> void:
 	if _loading_overlay and is_instance_valid(_loading_overlay):
+		if _loading_label and is_instance_valid(_loading_label):
+			_loading_label.text = Loc.t("UI_LOADING") if Loc else "LOADING…"
+		if _loading_bar and is_instance_valid(_loading_bar):
+			_loading_bar.value = 0.0
 		_loading_overlay.show()
 		return
 
@@ -243,16 +253,19 @@ func _show_loading_overlay() -> void:
 	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 
 	var bg := ColorRect.new()
+	bg.name = "ColorRect"
 	bg.color = UITheme.BG_VOID if UITheme else Color(0.031, 0.051, 0.075, 1.0)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_STOP  # Klicks schlucken während Load
 	layer.add_child(bg)
 
 	var center := CenterContainer.new()
+	center.name = "CenterContainer"
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.add_child(center)
 
 	var vbox := VBoxContainer.new()
+	vbox.name = "VBoxContainer"
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_theme_constant_override("separation", 12)
 	center.add_child(vbox)
@@ -276,14 +289,17 @@ func _show_loading_overlay() -> void:
 
 	add_child(layer)
 	_loading_overlay = layer
+	_loading_label = lbl
+	_loading_bar = bar
 
 
 func _update_loading_progress(p: float) -> void:
 	if not _loading_overlay or not is_instance_valid(_loading_overlay):
 		return
-	var bar := _loading_overlay.get_node_or_null("ColorRect/CenterContainer/VBoxContainer/LoadingBar") as ProgressBar
-	if bar:
-		bar.value = clampf(p, 0.0, 1.0)
+	if not is_finite(p):
+		return
+	if _loading_bar and is_instance_valid(_loading_bar):
+		_loading_bar.value = clampf(p, 0.0, 1.0)
 
 
 func _hide_loading_overlay() -> void:

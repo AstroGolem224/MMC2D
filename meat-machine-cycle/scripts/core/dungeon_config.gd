@@ -47,17 +47,17 @@ static func get_config() -> DungeonConfig:
 func is_valid() -> bool:
 	if biome_1_size < 2 or default_biome_size < 2:
 		return false
-	if secret_chance < 0.0 or secret_chance > 1.0:
+	if not is_finite(secret_chance) or secret_chance < 0.0 or secret_chance > 1.0:
 		return false
 	if enemy_count_per_room < 0:
 		return false
 	if enemy_count_min < 0 or enemy_count_max < enemy_count_min:
 		return false
-	if room_hp_scale_per_room < 0.0:
+	if not is_finite(room_hp_scale_per_room) or room_hp_scale_per_room < 0.0:
 		return false
 	if biome_hp_mult.is_empty():
 		return false
 	for m in biome_hp_mult:
-		if m <= 0.0:
+		if not is_finite(m) or m <= 0.0:
 			return false
 	return true

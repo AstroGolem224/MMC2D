@@ -776,7 +776,8 @@ func _on_hit_received(damage: float, knockback_force: float, direction: Vector2,
 	if _try_revive_on_lethal(final_damage, knockback_force, direction):
 		return
 
-	if RunManager:
+	var is_local_peer: bool = not CoopManager.is_coop() or _is_my_coop_player()
+	if RunManager and is_local_peer:
 		RunManager.record_damage_source(source)
 	if health_component:
 		health_component.take_damage(final_damage, source)
@@ -785,7 +786,7 @@ func _on_hit_received(damage: float, knockback_force: float, direction: Vector2,
 	if _state_machine:
 		_state_machine.transition_to("Hurt", {})
 
-	if GamepadManager:
+	if GamepadManager and is_local_peer:
 		GamepadManager.rumble(0.5, 0.2, 0.2)
 	if EventBus:
 		var prev_ep := EventBus.active_event_player
@@ -974,7 +975,7 @@ func take_damage(amount: float, source: Node = null, is_dot: bool = false) -> vo
 	if _try_revive_on_lethal(final_damage, 0.0, Vector2.ZERO):
 		return
 
-	if RunManager:
+	if RunManager and (not CoopManager.is_coop() or _is_my_coop_player()):
 		RunManager.record_damage_source(source)
 	if health_component:
 		health_component.take_damage(final_damage, source)

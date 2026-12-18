@@ -68,6 +68,8 @@ func _exit_tree() -> void:
 static func spawn(parent: Node, pos: Vector2, amount: float, is_crit: bool = false) -> void:
 	if SettingsManager and not SettingsManager.get_show_damage_numbers():
 		return
+	if not is_finite(amount) or not is_finite(pos.x) or not is_finite(pos.y):
+		return
 	## LOAD-401 / SWARM-BUG-19: current_scene ist beim threaded Szenenwechsel 1 Frame lang null —
 	## Guard VOR _acquire(), sonst leakt die Instanz.
 	if not is_instance_valid(parent):
@@ -98,8 +100,11 @@ static func spawn_custom(parent: Node, pos: Vector2, text: String, color: Color,
 		target_scale: float = 1.0, glitch_jitter: bool = false) -> void:
 	if SettingsManager and not SettingsManager.get_show_damage_numbers():
 		return
+	if not is_finite(pos.x) or not is_finite(pos.y):
+		return
 	if not is_instance_valid(parent):
 		return
+	var safe_scale := clampf(target_scale, 0.2, 4.0) if is_finite(target_scale) else 1.0
 	var instance := _acquire()
 	if instance.get_parent() != parent:
 		if instance.get_parent() != null:
@@ -116,7 +121,7 @@ static func spawn_custom(parent: Node, pos: Vector2, text: String, color: Color,
 		true,
 		glitch_jitter,
 		0.35,
-		target_scale,
+		safe_scale,
 		0.16
 	)
 

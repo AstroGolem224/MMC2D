@@ -30,40 +30,41 @@ func _ready() -> void:
 	last_damage_source = null
 
 
-## Liefert den letzten attribuierten Schadensverursacher (null wenn keiner bekannt).
+## Liefert den letzten attribuierten Schadensverursacher (null wenn keiner bekannt oder bereits freigegeben).
 func get_killer() -> Node:
-	return last_damage_source
+	return last_damage_source if is_instance_valid(last_damage_source) else null
 
 
 func take_damage(amount: float, source: Node = null) -> float:
-	# Invariante: Tote/Invincible nehmen keinen Schaden; amount<=0 ignoriert
-	if is_dead or invincible or amount <= 0.0:
+	# Invariante: Tote/Invincible nehmen keinen Schaden; non-finite oder amount<=0 ignoriert
+	if is_dead or invincible or not is_finite(amount) or amount <= 0.0:
 		return 0.0
 	# Koop: HP ist host-autoritativ. Clients mutieren NIE lokal — current_hp/Tod kommen
 	# vom Host (RPC, Task 3). Im SP/auf dem Host läuft alles normal. Zentrale Schleuse →
 	# deckt ALLE Routen (Projektil, DoT, AOE-Zone, Body-Collision) in einem Gate ab.
 	if CoopManager.is_coop() and not CoopManager.is_host():
 		return 0.0
-	if source != null:
-		last_damage_source = source
-	var old_hp := current_hp
-	current_hp = maxf(0.0, current_hp - amount)
+	var valid_src: Node = source if is_instance_valid(source) else null
+	if valid_src != null:
+		last_damage_source = valid_src
+	var old_hp := current_hp if is_finite(current_hp) else max_hp
+	current_hp = maxf(0.0, old_hp - amount)
 	health_changed.emit(old_hp, current_hp, max_hp)
-	damage_taken.emit(amount, source)
+	damage_taken.emit(amount, valid_src)
 	if current_hp <= 0.0:
 		if revive_handler.is_valid() and revive_handler.call():
 			return amount
 		is_dead = true
-		killed_by.emit(last_damage_source)
+		killed_by.emit(get_killer())
 		died.emit()
 	return amount
 
 
 func heal(amount: float) -> float:
-	if is_dead or amount <= 0.0:
+	if is_dead or not is_finite(amount) or amount <= 0.0:
 		return 0.0
-	var old_hp := current_hp
-	current_hp = minf(max_hp, current_hp + amount)
+	var old_hp := current_hp if is_finite(current_hp) else 0.0
+	current_hp = minf(max_hp, old_hp + amount)
 	var healed := current_hp - old_hp
 	if healed > 0.0:
 		health_changed.emit(old_hp, current_hp, max_hp)
@@ -71,19 +72,23 @@ func heal(amount: float) -> float:
 
 
 func get_hp_percent() -> float:
-	if max_hp <= 0.0:
+	if not is_finite(max_hp) or max_hp <= 0.0 or not is_finite(current_hp):
 		return 0.0
 	return clampf(current_hp / max_hp, 0.0, 1.0)
 
 
 func set_max_hp(value: float, heal_to_full: bool = false) -> void:
+	if not is_finite(value) or value <= 0.0:
+		return
 	max_hp = value
 	if heal_to_full:
 		current_hp = max_hp
 	else:
-		current_hp = minf(current_hp, max_hp)
+		current_hp = clampf(current_hp, 0.0, max_hp) if is_finite(current_hp) else max_hp
 
 
 func set_hp_from_fraction(fraction: float) -> void:
-	current_hp = clampf(fraction * max_hp, 0.0, max_hp)
+	if not is_finite(fraction) or not is_finite(max_hp) or max_hp <= 0.0:
+		return
+	current_hp = clampf(clampf(fraction, 0.0, 1.0) * max_hp, 0.0, max_hp)
 	health_changed.emit(0.0, current_hp, max_hp)

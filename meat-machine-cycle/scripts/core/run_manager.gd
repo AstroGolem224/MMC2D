@@ -275,7 +275,8 @@ func _on_boss_died() -> void:
 	bosses_killed += 1
 
 func _on_damage_dealt(amount: float, _pos: Vector2, _is_crit: bool) -> void:
-	total_damage_dealt += amount
+	if is_finite(amount) and amount > 0.0:
+		total_damage_dealt += amount
 
 ## Resolves a human-readable killer/damage source name from an enemy, hitbox child,
 ## projectile, or hazard node (ignoring auto-generated @Node@1234 names).
@@ -317,6 +318,10 @@ func record_damage_source(source: Node) -> void:
 		last_damage_source = resolved
 
 func _on_player_damaged(_amount: float, source: Node) -> void:
+	if CoopManager and CoopManager.is_coop() and EventBus:
+		var ep: Node = EventBus.active_event_player
+		if is_instance_valid(ep) and ep.has_method("_is_my_coop_player") and not ep.call("_is_my_coop_player"):
+			return
 	record_damage_source(source)
 
 func _on_player_killed_by(killer: Node) -> void:
@@ -339,7 +344,7 @@ func get_run_stats() -> Dictionary:
 		"kills": kills_this_run,
 		"bosses_killed": bosses_killed,
 		"biomes_completed": biomes_completed,
-		"time_seconds": (float(Time.get_ticks_msec()) / 1000.0) - run_start_time,
+		"time_seconds": maxf(0.0, (float(Time.get_ticks_msec()) / 1000.0) - run_start_time),
 		"endless_waves": endless_waves_survived,
 		"total_damage": total_damage_dealt,
 		"ally_kills": ally_kills_this_run,
@@ -439,13 +444,16 @@ func prepare_retry(scene: String, arena_idx: int = 0) -> void:
 	selected_biome_scene = scene
 
 
-func save_player_state(player: Node) -> void:
-	var hc: Node = player.get_node_or_null("HealthComponent")
+func save_player_state(player) -> void:
+	if not is_instance_valid(player) or not (player is Node):
+		return
+	var pnode := player as Node
+	var hc: Node = pnode.get_node_or_null("HealthComponent")
 	if hc and hc.has_method("get_hp_percent"):
 		hp_fraction_on_exit = (hc as HealthComponent).get_hp_percent()
 	else:
 		hp_fraction_on_exit = 1.0
-	var wm := player.get_node_or_null("WeaponManager") as WeaponManager
+	var wm := pnode.get_node_or_null("WeaponManager") as WeaponManager
 	if wm:
 		saved_weapon_ids.clear()
 		for id: StringName in wm.get_weapon_ids():

@@ -85,16 +85,16 @@ func is_alive() -> bool:
 
 
 func get_hp_percent() -> float:
-	if max_hp <= 0.0:
+	if not is_finite(max_hp) or max_hp <= 0.0 or not is_finite(current_hp):
 		return 0.0
 	return clampf(current_hp / max_hp, 0.0, 1.0)
 
 
 func heal(amount: float) -> float:
-	if amount <= 0.0:
+	if not is_finite(amount) or amount <= 0.0:
 		return 0.0
-	var old_hp := current_hp
-	current_hp = minf(max_hp, current_hp + amount)
+	var old_hp := current_hp if is_finite(current_hp) else 0.0
+	current_hp = minf(max_hp, old_hp + amount)
 	return current_hp - old_hp
 
 
@@ -103,6 +103,8 @@ func get_effective_crit_chance() -> float:
 
 
 func get_effective_dodge_chance() -> float:
+	if not is_finite(dodge_chance):
+		return 0.0
 	return clampf(dodge_chance, 0.0, MAX_DODGE_CHANCE)
 
 

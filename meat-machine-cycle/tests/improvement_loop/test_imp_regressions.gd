@@ -75,6 +75,7 @@ func _ready() -> void:
 	await _test_imp035_localization_and_data_integrity()
 	await _test_imp036_wrap_maps_coop_and_flow_field()
 	await _test_imp037_perf_consolidation_and_packed_queries()
+	await _test_imp038_core_nan_endless_and_loading_bar()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -4773,6 +4774,141 @@ func _test_imp037_perf_consolidation_and_packed_queries() -> void:
 	arena.free()
 	if EnemyQueryCache:
 		EnemyQueryCache.invalidate()
+	await get_tree().process_frame
+
+
+func _test_imp038_core_nan_endless_and_loading_bar() -> void:
+	# 1. HealthComponent NaN immunity & freed killer safety
+	var hc := HealthComponent.new()
+	hc.max_hp = 100.0
+	add_child(hc)
+	var killer_node := Node.new()
+	add_child(killer_node)
+	hc.take_damage(NAN, killer_node)
+	hc.heal(NAN)
+	hc.set_max_hp(NAN, true)
+	hc.set_max_hp(-50.0, true)
+	hc.set_hp_from_fraction(NAN)
+	_assert(is_equal_approx(hc.current_hp, 100.0) and is_equal_approx(hc.max_hp, 100.0),
+		"IMP-038: HealthComponent rejects NaN/negative damage, heal, max_hp, and fraction")
+	hc.take_damage(10.0, killer_node)
+	remove_child(killer_node)
+	killer_node.free()
+	var emitted_killer: Array = ["unset"]
+	hc.killed_by.connect(func(k): emitted_killer[0] = k)
+	hc.take_damage(200.0, null)
+	_assert(hc.is_dead and hc.get_killer() == null and emitted_killer[0] == null,
+		"IMP-038: HealthComponent returns/emits null (not freed Object) when last_damage_source was freed")
+	remove_child(hc)
+	hc.free()
+
+	# 2. XPManager negative XP rejection, NaN multiplier immunity & Endless Level 300 overflow guard
+	var xpm := XPManager.new()
+	xpm.setup_attributed()
+	add_child(xpm)
+	xpm.add_xp(-50)
+	xpm._on_xp_multiplier_changed(NAN)
+	_assert(xpm.current_xp == 0 and is_finite(xpm.xp_multiplier),
+		"IMP-038: XPManager rejects negative XP and NaN xp_multiplier")
+	xpm.current_level = 300
+	xpm._recalc_xp_needed()
+	_assert(xpm.xp_to_next_level == XPManager.MAX_XP_NEEDED,
+		"IMP-038: XPManager caps extreme Endless level 300 xp_to_next_level at MAX_XP_NEEDED (got %d)" % xpm.xp_to_next_level)
+	var lv_before := xpm.current_level
+	xpm.add_xp(100)
+	_assert(xpm.current_level == lv_before and xpm.current_xp > 0,
+		"IMP-038: XPManager.add_xp at Endless level 300 does not trigger int64-overflow infinite level-up")
+	remove_child(xpm)
+	xpm.free()
+
+	# 3. GameManager loading progress bar moves, guards NaN, and resets/re-localizes on reuse
+	var prev_lang: String = Loc.get_language()
+	Loc.set_language("de")
+	GameManager._show_loading_overlay()
+	GameManager._update_loading_progress(0.65)
+	_assert(GameManager._loading_bar != null and is_equal_approx(GameManager._loading_bar.value, 0.65),
+		"IMP-038: GameManager._update_loading_progress updates LoadingBar value (got %.2f)" % (GameManager._loading_bar.value if GameManager._loading_bar else -1.0))
+	GameManager._update_loading_progress(NAN)
+	_assert(is_equal_approx(GameManager._loading_bar.value, 0.65),
+		"IMP-038: GameManager._update_loading_progress ignores NaN")
+	Loc.set_language("en")
+	GameManager._show_loading_overlay()
+	_assert(is_equal_approx(GameManager._loading_bar.value, 0.0) and GameManager._loading_label.text == Loc.t("UI_LOADING"),
+		"IMP-038: GameManager._show_loading_overlay resets bar to 0 and refreshes localized UI_LOADING label")
+	GameManager._hide_loading_overlay()
+	Loc.set_language(prev_lang)
+
+	# 4. RunManager NaN damage immunity, Co-op remote attribution guard, save_player_state safety, time clamp
+	var prev_dmg := RunManager.total_damage_dealt
+	RunManager._on_damage_dealt(NAN, Vector2.ZERO, false)
+	RunManager._on_damage_dealt(-25.0, Vector2.ZERO, false)
+	_assert(is_equal_approx(RunManager.total_damage_dealt, prev_dmg),
+		"IMP-038: RunManager._on_damage_dealt ignores NaN and negative amounts")
+	RunManager.save_player_state(null)
+	var freed_p := Node.new()
+	freed_p.free()
+	RunManager.save_player_state(freed_p)
+	var prev_start := RunManager.run_start_time
+	RunManager.run_start_time = (float(Time.get_ticks_msec()) / 1000.0) + 999.0
+	_assert(RunManager.get_run_stats()["time_seconds"] >= 0.0,
+		"IMP-038: RunManager.get_run_stats() clamps time_seconds >= 0.0")
+	RunManager.run_start_time = prev_start
+
+	# Co-op remote peer damaged event must NOT overwrite local RunManager.last_damage_source
+	var prev_coop_active: bool = CoopManager._active
+	var prev_src: String = RunManager.last_damage_source
+	CoopManager._active = true
+	RunManager.last_damage_source = "LocalBoss"
+	var fake_remote := Node.new()
+	var remote_scr := GDScript.new()
+	remote_scr.source_code = "extends Node\nfunc _is_my_coop_player() -> bool:\n\treturn false\n"
+	remote_scr.reload()
+	fake_remote.set_script(remote_scr)
+	add_child(fake_remote)
+	var fake_enemy := Node.new()
+	fake_enemy.name = "RemoteSpamBot"
+	add_child(fake_enemy)
+	var prev_aep := EventBus.active_event_player
+	EventBus.active_event_player = fake_remote
+	RunManager._on_player_damaged(15.0, fake_enemy)
+	EventBus.active_event_player = prev_aep
+	_assert(RunManager.last_damage_source == "LocalBoss",
+		"IMP-038: RunManager._on_player_damaged ignores remote Co-op peer hits (got '%s')" % RunManager.last_damage_source)
+	remove_child(fake_remote)
+	fake_remote.free()
+	remove_child(fake_enemy)
+	fake_enemy.free()
+	CoopManager._active = prev_coop_active
+	RunManager.last_damage_source = prev_src
+
+	# 5. DamageNumber, DamageCalculator, CharacterStats, EnemyTimeScaler, BalanceConfig & DungeonConfig NaN immunity
+	var dn_parent := Node2D.new()
+	add_child(dn_parent)
+	DamageNumber.spawn(dn_parent, Vector2(NAN, 0.0), 12.0, false)
+	DamageNumber.spawn(dn_parent, Vector2.ZERO, NAN, true)
+	DamageNumber.spawn_custom(dn_parent, Vector2(INF, 0.0), "BAD", Color.WHITE)
+	_assert(dn_parent.get_child_count() == 0,
+		"IMP-038: DamageNumber rejects non-finite amount and coordinates without spawning overlay")
+	remove_child(dn_parent)
+	dn_parent.free()
+
+	var calc := DamageCalculator.calculate(NAN, NAN, NAN, NAN, NAN, NAN, NAN)
+	_assert(is_finite(calc["damage"]) and calc["damage"] >= 1.0 and is_finite(DamageCalculator.apply_soft_cap(NAN, 0.5, 0.5)),
+		"IMP-038: DamageCalculator returns finite >=1.0 damage and finite soft-cap on NaN inputs")
+	var cs := CharacterStats.new()
+	cs.current_hp = 50.0
+	cs.heal(NAN)
+	cs.dodge_chance = NAN
+	_assert(is_equal_approx(cs.current_hp, 50.0) and is_equal_approx(cs.get_effective_dodge_chance(), 0.0),
+		"IMP-038: CharacterStats.heal and get_effective_dodge_chance reject NaN")
+	_assert(is_equal_approx(EnemyTimeScaler.compute_mult(NAN, 0.1, 3.0, 60.0), 1.0) and EnemyTimeScaler.step_for(INF, 60.0) == 0,
+		"IMP-038: EnemyTimeScaler returns safe defaults on NaN/INF")
+	var bc := BalanceConfig.new()
+	bc.xp_scaling = NAN
+	var dc := DungeonConfig.new()
+	dc.secret_chance = NAN
+	_assert(not bc.is_valid() and not dc.is_valid(),
+		"IMP-038: BalanceConfig.is_valid() and DungeonConfig.is_valid() reject NaN fields")
 	await get_tree().process_frame
 
 

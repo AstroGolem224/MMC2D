@@ -53,25 +53,25 @@ static func get_config() -> BalanceConfig:
 func is_valid() -> bool:
 	if xp_base_to_level < 1:
 		return false
-	if xp_scaling <= 1.0:           # XP-Bedarf muss mit dem Level wachsen
+	if not is_finite(xp_scaling) or xp_scaling <= 1.0:           # XP-Bedarf muss mit dem Level wachsen
 		return false
-	if xp_from_gems_mult <= 0.0:
+	if not is_finite(xp_from_gems_mult) or xp_from_gems_mult <= 0.0:
 		return false
 	if difficulty_mult.size() != 4:
 		return false
 	for m in difficulty_mult:
-		if m <= 0.0:
+		if not is_finite(m) or m <= 0.0:
 			return false
-	if enemy_threat_mult <= 0.0:
+	if not is_finite(enemy_threat_mult) or enemy_threat_mult <= 0.0:
 		return false
-	if enemy_hp_arena_factor <= 0.0:
+	if not is_finite(enemy_hp_arena_factor) or enemy_hp_arena_factor <= 0.0:
 		return false
-	if enemy_damage_arena_factor <= 0.0:
+	if not is_finite(enemy_damage_arena_factor) or enemy_damage_arena_factor <= 0.0:
 		return false
-	if enemy_time_scale_per_min < 0.0:
+	if not is_finite(enemy_time_scale_per_min) or enemy_time_scale_per_min < 0.0:
 		return false
-	if enemy_time_scale_cap < 1.0:
+	if not is_finite(enemy_time_scale_cap) or enemy_time_scale_cap < 1.0:
 		return false
-	if enemy_time_scale_interval_s <= 0.0:
+	if not is_finite(enemy_time_scale_interval_s) or enemy_time_scale_interval_s <= 0.0:
 		return false
 	return true
