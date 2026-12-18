@@ -8,14 +8,17 @@ const _FADE_IN: float = 0.25
 const _FADE_OUT: float = 0.6
 const _REDRAW_INTERVAL: float = 1.0 / 30.0
 const _SEGS: int = 12
+const _MAX_ACTIVE: int = 20
 
 static var _unit_ring: PackedVector2Array = PackedVector2Array()
+static var _active_count: int = 0
 
 var _duration: float = 3.0
 var _radius: float = 80.0
 var _elapsed: float = 0.0
 var _vfx_alpha: float = 1.0
 var _redraw_accum: float = 0.0
+var _counted_active: bool = false
 
 var _p_pos: PackedVector2Array = PackedVector2Array()
 var _p_drift: PackedVector2Array = PackedVector2Array()
@@ -42,15 +45,19 @@ static func _ensure_ring() -> void:
 
 
 func setup(p_radius: float, p_duration: float = 3.0) -> void:
-	# LOWEND-05: Rein kosmetischer Boden-Rauch — bei vfx_alpha~0 gar nicht aufbauen.
-	if SettingsManager and SettingsManager.vfx_disabled():
+	# LOWEND-05: Rein kosmetischer Boden-Rauch — bei vfx_alpha~0 oder Cap gar nicht aufbauen.
+	if (SettingsManager and SettingsManager.vfx_disabled()) or _active_count >= _MAX_ACTIVE:
+		set_process(false)
 		queue_free()
 		return
+	if not _counted_active:
+		_counted_active = true
+		_active_count += 1
 	_ensure_ring()
 	_radius = p_radius
 	_duration = maxf(0.1, p_duration)
 	_vfx_alpha = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
-	if SettingsManager:
+	if SettingsManager and not SettingsManager.vfx_alpha_changed.is_connected(_on_vfx_alpha_changed):
 		SettingsManager.vfx_alpha_changed.connect(_on_vfx_alpha_changed)
 	# Boden-Effekt: absolut unter allen y-sortierten Entities (Gegner/Player
 	# laufen -4095..4096), aber ueber Floor-Tiles (-4096) und AoE-Zonen (-4095).
@@ -91,13 +98,20 @@ func _on_vfx_alpha_changed(v: float) -> void:
 
 ## STAB-101: SettingsManager (Autoload) ueberlebt dieses VFX — Connection beim Freigeben trennen.
 func _exit_tree() -> void:
+	if _counted_active:
+		_counted_active = false
+		_active_count = maxi(0, _active_count - 1)
 	if SettingsManager and SettingsManager.vfx_alpha_changed.is_connected(_on_vfx_alpha_changed):
 		SettingsManager.vfx_alpha_changed.disconnect(_on_vfx_alpha_changed)
 
 
 func _process(delta: float) -> void:
+	if _p_delay.size() < _PARTICLE_COUNT:
+		set_process(false)
+		return
 	_elapsed += delta
 	if _elapsed >= _duration + 0.05:
+		set_process(false)
 		queue_free()
 		return
 	for i in _PARTICLE_COUNT:
@@ -150,6 +164,8 @@ func _push_disc(vbase: int, ibase: int, pos: Vector2, r: float, col: Color) -> v
 
 
 func _draw() -> void:
+	if _p_alpha.size() < _PARTICLE_COUNT:
+		return
 	var vc := 0
 	var ic := 0
 	for i in _PARTICLE_COUNT:

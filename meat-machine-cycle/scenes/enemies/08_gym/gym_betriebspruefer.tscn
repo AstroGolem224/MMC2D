@@ -15,6 +15,7 @@ radius = 18.0
 radius = 21.0
 
 [node name="GymBetriebspruefer" type="CharacterBody2D"]
+collision_layer = 4
 script = ExtResource("1_gbp")
 enemy_data = ExtResource("2_gbp")
 enemy_category = 0

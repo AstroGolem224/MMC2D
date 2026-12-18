@@ -35,8 +35,10 @@ func start(initial_target: Node2D, jumps: int, dmg_per_jump: float, is_crit: boo
 		if hb and not hb.invincible:
 			var dir := (next_pos - current_pos).normalized()
 			hb.receive_hit(dmg_per_jump, 0.0, dir, self, is_crit)
-			if status and next.has_method("apply_status"):
+			if is_instance_valid(next) and status and next.has_method("apply_status"):
 				next.apply_status(status, self)
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
 		await get_tree().create_timer(HOP_DELAY).timeout
 		# Freed-Guard nach await (Pattern wie impact_vfx.gd): Szenenwechsel waehrend
 		# der Kette freed den Runner, der SceneTreeTimer resumed die Coroutine trotzdem.

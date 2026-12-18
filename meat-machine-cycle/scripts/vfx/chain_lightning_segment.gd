@@ -16,10 +16,14 @@ const FRAME_HEIGHT: float = 262.0
 const TARGET_BOLT_THICKNESS_PX: float = 36.0
 ## Godot CANVAS_ITEM_Z_MAX = 4096 — alles darüber wird nicht gerendert.
 const Z_TOP: int = 4096
+const _MAX_ACTIVE: int = 32
+
+static var _active_count: int = 0
 
 var _from: Vector2 = Vector2.ZERO
 var _to: Vector2 = Vector2.ZERO
 var _spr: Sprite2D = null
+var _counted_active: bool = false
 
 
 func setup(from_pos: Vector2, to_pos: Vector2) -> void:
@@ -31,11 +35,18 @@ func _ready() -> void:
 	z_as_relative = false
 	z_index = Z_TOP
 
+	if (SettingsManager and SettingsManager.vfx_disabled()) or _active_count >= _MAX_ACTIVE:
+		queue_free()
+		return
+
 	var delta := _to - _from
 	var distance := delta.length()
 	if distance < 0.5:
 		queue_free()
 		return
+
+	_counted_active = true
+	_active_count += 1
 
 	# Sprite zentriert auf Mittelpunkt, gedreht entlang der Segment-Achse.
 	global_position = (_from + _to) * 0.5
@@ -53,7 +64,7 @@ func _ready() -> void:
 	add_child(_spr)
 
 	var base_alpha := SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
-	modulate.a = clampf(base_alpha, 0.05, 1.0)
+	modulate.a = clampf(base_alpha, 0.0, 1.0)
 
 	# Frames laufen sequentiell, danach Fade-Out auf Frame 3 — sustained visual.
 	var anim_time := DURATION * ANIM_FRACTION
@@ -62,6 +73,12 @@ func _ready() -> void:
 	tw.tween_method(_set_frame, 0.0, float(SHEET_HFRAMES) - 0.001, anim_time)
 	tw.tween_property(self, "modulate:a", 0.0, fade_time)
 	tw.tween_callback(queue_free)
+
+
+func _exit_tree() -> void:
+	if _counted_active:
+		_counted_active = false
+		_active_count = maxi(0, _active_count - 1)
 
 
 func _set_frame(f: float) -> void:

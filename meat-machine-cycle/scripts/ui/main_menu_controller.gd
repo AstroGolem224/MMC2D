@@ -595,7 +595,7 @@ func _on_cheat_coins() -> void:
 		MetaProgression.add_coins(_CHEAT_COINS_AMOUNT)
 	_update_coins()
 	if SFX:
-		SFX.play("menu_select", 6.0)
+		SFX.play("menu_select", -6.0)
 	if coins_label:
 		var tween := create_tween()
 		tween.tween_property(coins_label, "modulate", Color(1.0, 0.9, 0.2, 1.0), 0.1)

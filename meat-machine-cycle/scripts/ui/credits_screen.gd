@@ -142,6 +142,7 @@ func _ready() -> void:
 
 func _play_music() -> void:
 	_music = AudioStreamPlayer.new()
+	_music.bus = &"Music"
 	_music.stream = CREDITS_MUSIC
 	_music.process_mode = Node.PROCESS_MODE_ALWAYS
 	_music.finished.connect(_on_music_finished)
@@ -179,7 +180,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_music_finished() -> void:
-	_close(true)
+	_close(skip_to_title)
 
 
 # ── Build ──────────────────────────────────────────────────────────────────────
@@ -283,7 +284,8 @@ func _build_ui(vp: Vector2) -> void:
 	crt_mat.shader = CRT_SHADER
 	crt_mat.set_shader_parameter("scanline_opacity", 0.18)
 	crt_mat.set_shader_parameter("grain_opacity", 0.03)
-	crt_mat.set_shader_parameter("time_scale", 1.0)
+	var reduced_motion: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
+	crt_mat.set_shader_parameter("time_scale", 0.0 if reduced_motion else 1.0)
 	var crt := ColorRect.new()
 	crt.visible = false  # globaler MMCFxOverlay übernimmt CRT
 	crt.material = crt_mat

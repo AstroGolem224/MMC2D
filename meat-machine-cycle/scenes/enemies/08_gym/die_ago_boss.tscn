@@ -26,6 +26,7 @@ hframes = 4
 vframes = 2
 
 [node name="Aktionaer1" type="CharacterBody2D" parent="."]
+collision_layer = 4
 position = Vector2(0.0, -160.0)
 script = ExtResource("2_ago")
 enemy_data = ExtResource("3_ago")
@@ -61,6 +62,7 @@ script = ExtResource("hc_ago")
 max_hp = 1500.0
 
 [node name="Aktionaer2" type="CharacterBody2D" parent="."]
+collision_layer = 4
 position = Vector2(160.0, 0.0)
 script = ExtResource("2_ago")
 enemy_data = ExtResource("3_ago")
@@ -96,6 +98,7 @@ script = ExtResource("hc_ago")
 max_hp = 1500.0
 
 [node name="Aktionaer3" type="CharacterBody2D" parent="."]
+collision_layer = 4
 position = Vector2(0.0, 160.0)
 script = ExtResource("2_ago")
 enemy_data = ExtResource("3_ago")
@@ -131,6 +134,7 @@ script = ExtResource("hc_ago")
 max_hp = 1500.0
 
 [node name="Aktionaer4" type="CharacterBody2D" parent="."]
+collision_layer = 4
 position = Vector2(-160.0, 0.0)
 script = ExtResource("2_ago")
 enemy_data = ExtResource("3_ago")

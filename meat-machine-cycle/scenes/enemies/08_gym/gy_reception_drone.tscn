@@ -14,6 +14,7 @@ radius = 13.0
 radius = 15.0
 
 [node name="GyReceptionDrone" type="CharacterBody2D"]
+collision_layer = 4
 script = ExtResource("1_gyreceptiond")
 enemy_data = ExtResource("3_gyreceptiond")
 enemy_category = 0

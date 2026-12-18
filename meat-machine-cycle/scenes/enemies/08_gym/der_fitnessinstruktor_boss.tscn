@@ -19,6 +19,7 @@ radius = 30.0
 script = ExtResource("1_fib")
 
 [node name="Fitnessinstruktor" type="CharacterBody2D" parent="."]
+collision_layer = 4
 script = ExtResource("2_fib")
 enemy_data = ExtResource("3_fib")
 enemy_category = 0

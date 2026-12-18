@@ -357,7 +357,10 @@ func _ready() -> void:
 	z_as_relative = false
 	z_index = 4096
 	## PERF-206: Sprite-Child einmalig auflösen (persistiert über Pool-Reuse hinweg).
-	_sprite = get_node_or_null("Sprite") as Sprite2D
+	var spr_node := get_node_or_null("Sprite")
+	if spr_node == null:
+		spr_node = get_node_or_null("Sprite2D")
+	_sprite = spr_node as Sprite2D
 	area_entered.connect(_on_area_entered)
 	body_entered.connect(_on_body_entered)
 	_apply_vfx_alpha(SettingsManager.get_vfx_alpha() if SettingsManager else 1.0)

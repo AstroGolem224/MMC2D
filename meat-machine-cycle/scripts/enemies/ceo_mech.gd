@@ -499,7 +499,23 @@ func _do_aerial_wave() -> void:
 			if fb:
 				bombs.append(fb)
 
+		if not is_inside_tree():
+			for m in markers:
+				if is_instance_valid(m):
+					m.queue_free()
+			for b in bombs:
+				if is_instance_valid(b):
+					b.queue_free()
+			return
 		await get_tree().create_timer(BOMB_TELEGRAPH).timeout
+		if not is_instance_valid(self):
+			for m in markers:
+				if is_instance_valid(m):
+					m.queue_free()
+			for b in bombs:
+				if is_instance_valid(b):
+					b.queue_free()
+			return
 		# Aktuelle Marker-Positionen vor dem Freigeben ablesen (Wrap-Shift-synchron!)
 		var impact_positions: Array[Vector2] = []
 		for idx in bomb_positions.size():
@@ -517,9 +533,8 @@ func _do_aerial_wave() -> void:
 			if is_instance_valid(b):
 				b.queue_free()  # Bombe ist eingeschlagen / oder abgebrochen bei Boss-Tod
 		if not _is_valid_and_alive():
-			if is_instance_valid(self):
-				_cleanup_bombs()
-				_end_aerial_wave()
+			_cleanup_bombs()
+			_end_aerial_wave()
 			return
 		for bpos in impact_positions:
 			if is_instance_valid(self):

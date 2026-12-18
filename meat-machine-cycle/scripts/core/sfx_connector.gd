@@ -78,8 +78,16 @@ func _on_weapon_fired(weapon: Node, _direction: Vector2) -> void:
 			SFX.play_varied("shoot_pager_bombe", -20.0, 0.08)
 		&"usb_granate":
 			SFX.play_varied("shoot_usb_granate", -2.0, 0.08)
-		&"meeting_protokoll":
+		&"meeting_protokoll", &"ausbildungsleiter":
 			SFX.play_varied("shoot_meeting_protokoll", -3.0, 0.1)
+		&"automatische_heftmaschine":
+			SFX.play_varied("shoot_heftklammer", -3.0, 0.12)
+		&"fallakte":
+			SFX.play_varied("shoot_aktenkoffer", -4.0, 0.12)
+		&"grease_gun":
+			SFX.play_varied("shoot_biohazard", -4.0, 0.1)
+		&"mainframe_stab":
+			SFX.play_varied("shoot_ping", -4.0, 0.1)
 		&"der_wischmopp":
 			SFX.play_varied("shoot_wischmopp", -2.0, 0.12)
 		_:
@@ -105,7 +113,7 @@ func _on_player_damaged(_amount: float, _source: Node) -> void:
 
 
 func _on_player_died() -> void:
-	SFX.play("player_death", 2.0)
+	SFX.play("player_death", 0.0)
 
 
 func _on_player_dashed() -> void:

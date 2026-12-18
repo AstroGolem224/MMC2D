@@ -557,12 +557,5 @@ static func _get_roi_arrow_tex() -> ImageTexture:
 
 
 func _flash_screen() -> void:
-	var flash := ColorRect.new()
-	flash.color = Color(1.0, 1.0, 1.0, 0.7)
-	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
-	# R3-STAB-02: Szenenwechsel-sicher.
-	if not SceneHelper.spawn_into_scene(get_tree(), flash):
-		return
-	var tw := create_tween()
-	tw.tween_property(flash, "modulate:a", 0.0, 0.35)
-	tw.tween_callback(flash.queue_free)
+	# ADR-3: zentral über ScreenFX (deckelt Alpha unter Reduced Motion auf 0.20, CanvasLayer + leak-safe Tween).
+	ScreenFX.flash(self, Color(1.0, 1.0, 1.0, 0.7), 0.35)

@@ -97,12 +97,30 @@ func get_global_track_display_names() -> Array[String]:
 	return names
 
 
+func _kill_duck_tween() -> void:
+	if _duck_tween and _duck_tween.is_valid():
+		_duck_tween.kill()
+	_duck_tween = null
+
+
+func _kill_all_tweens() -> void:
+	if _fade_tween_arena and _fade_tween_arena.is_valid():
+		_fade_tween_arena.kill()
+	_fade_tween_arena = null
+	if _fade_tween_boss and _fade_tween_boss.is_valid():
+		_fade_tween_boss.kill()
+	_fade_tween_boss = null
+	_kill_duck_tween()
+
+
 func set_global_override(enabled: bool, start_index: int) -> void:
 	_global_music_override = enabled
 	if enabled:
 		_ensure_global_streams()
 		_current_arena_index = clampi(start_index, 0, max(0, _global_streams_cache.size() - 1))
 		if _current_state == MusicState.ARENA and not _global_streams_cache.is_empty():
+			_kill_all_tweens()
+			_boss_player.stop()
 			_arena_player.stream = _global_streams_cache[_current_arena_index]
 			_arena_player.volume_db = -5.0
 			_arena_player.play()
@@ -110,6 +128,8 @@ func set_global_override(enabled: bool, start_index: int) -> void:
 		if not arena_tracks.is_empty():
 			_current_arena_index = randi() % arena_tracks.size()
 			if _current_state == MusicState.ARENA:
+				_kill_all_tweens()
+				_boss_player.stop()
 				_arena_player.stream = arena_tracks[_current_arena_index]
 				_arena_player.volume_db = -5.0
 				_arena_player.play()
@@ -152,11 +172,8 @@ func play_arena() -> void:
 			and _arena_player.stream in tracks:
 		return
 	_current_state = MusicState.ARENA
-	# Kill pending fade tweens to avoid race condition
-	if _fade_tween_arena and _fade_tween_arena.is_valid():
-		_fade_tween_arena.kill()
-	if _fade_tween_boss and _fade_tween_boss.is_valid():
-		_fade_tween_boss.kill()
+	# Kill pending fade/duck tweens to avoid race condition
+	_kill_all_tweens()
 	_boss_player.stop()
 	if tracks.is_empty():
 		return
@@ -172,9 +189,10 @@ func play_arena() -> void:
 func play_boss() -> void:
 	if _current_state == MusicState.BOSS:
 		return
-	_current_state = MusicState.BOSS
 	if boss_tracks.is_empty():
 		return
+	_current_state = MusicState.BOSS
+	_kill_duck_tween()
 	var track := boss_tracks[randi() % boss_tracks.size()]
 	# Fade out arena — store tween so play_arena() can kill it
 	if _fade_tween_arena and _fade_tween_arena.is_valid():
@@ -192,11 +210,21 @@ func play_boss() -> void:
 	_fade_tween_boss.tween_property(_boss_player, "volume_db", -3.0, CROSSFADE_DURATION)
 
 func play_menu() -> void:
-	if _current_state == MusicState.MENU:
+	if _current_state == MusicState.MENU and _arena_player.playing and _arena_player.stream == menu_track:
 		return
 	_current_state = MusicState.MENU
-	_stop_all_fade()
+	_kill_duck_tween()
+	if _fade_tween_arena and _fade_tween_arena.is_valid():
+		_fade_tween_arena.kill()
+	_fade_tween_arena = null
+	if _boss_player.playing:
+		if _fade_tween_boss and _fade_tween_boss.is_valid():
+			_fade_tween_boss.kill()
+		_fade_tween_boss = create_tween()
+		_fade_tween_boss.tween_property(_boss_player, "volume_db", -40.0, 0.5)
+		_fade_tween_boss.tween_callback(_boss_player.stop)
 	if not menu_track:
+		_arena_player.stop()
 		return
 	_arena_player.stream = menu_track
 	_arena_player.volume_db = -8.0
@@ -209,14 +237,15 @@ func stop_all() -> void:
 
 
 func _stop_all_fade() -> void:
+	_kill_duck_tween()
 	if _arena_player.playing:
-		if _fade_tween_arena:
+		if _fade_tween_arena and _fade_tween_arena.is_valid():
 			_fade_tween_arena.kill()
 		_fade_tween_arena = create_tween()
 		_fade_tween_arena.tween_property(_arena_player, "volume_db", -40.0, 0.5)
 		_fade_tween_arena.tween_callback(_arena_player.stop)
 	if _boss_player.playing:
-		if _fade_tween_boss:
+		if _fade_tween_boss and _fade_tween_boss.is_valid():
 			_fade_tween_boss.kill()
 		_fade_tween_boss = create_tween()
 		_fade_tween_boss.tween_property(_boss_player, "volume_db", -40.0, 0.5)
@@ -256,6 +285,8 @@ func get_track_names() -> Array[String]:
 func play_specific_track(index: int) -> void:
 	if arena_tracks.is_empty() or index < 0 or index >= arena_tracks.size():
 		return
+	_kill_all_tweens()
+	_boss_player.stop()
 	_current_state = MusicState.ARENA
 	_current_arena_index = index
 	_arena_player.stream = arena_tracks[_current_arena_index]
@@ -290,6 +321,8 @@ func skip_track() -> void:
 	var tracks := _get_active_tracks()
 	if tracks.is_empty():
 		return
+	_kill_all_tweens()
+	_boss_player.stop()
 	if tracks.size() > 1:
 		var new_index := randi() % (tracks.size() - 1)
 		if new_index >= _current_arena_index:
@@ -317,10 +350,7 @@ func _step_track(direction: int) -> void:
 	## Erlaubt Track-Wechsel auch in MENU/BOSS-States — User will selber wählen können.
 	_current_arena_index = posmod(_current_arena_index + direction, tracks.size())
 	_current_state = MusicState.ARENA
-	if _fade_tween_arena and _fade_tween_arena.is_valid():
-		_fade_tween_arena.kill()
-	if _fade_tween_boss and _fade_tween_boss.is_valid():
-		_fade_tween_boss.kill()
+	_kill_all_tweens()
 	_boss_player.stop()
 	_arena_player.stream = tracks[_current_arena_index]
 	_arena_player.volume_db = -5.0

@@ -152,6 +152,8 @@ const _EAGER_KEYS: Array[String] = [
 ]
 
 func _ready() -> void:
+	# UI-SFX (Pause, Options, Upgrade-Selection) müssen auch bei pausiertem Tree laufen.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	# Create general SFX pool
 	for i in MAX_PLAYERS:
 		var player := AudioStreamPlayer.new()
@@ -250,6 +252,12 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_scale: float = 1.0)
 func play_stream(stream: AudioStream, volume_db: float = -3.0, pitch_scale: float = 1.0, max_concurrent: int = MAX_DEATH_PLAYERS) -> void:
 	if stream == null:
 		return
+	# Retrigger-Throttle verhindert phasengleiches Clipping bei AoE-Multikills.
+	var stream_key: String = stream.resource_path if not stream.resource_path.is_empty() else str(stream.get_instance_id())
+	var now_ms := Time.get_ticks_msec()
+	var prev_ms: int = int(_last_play_ms.get(stream_key, -9999))
+	if now_ms - prev_ms < _MIN_RETRIGGER_MS:
+		return
 	var limit := mini(max_concurrent, _death_players.size())
 	var free_player: AudioStreamPlayer = null
 	var active := 0
@@ -261,6 +269,7 @@ func play_stream(stream: AudioStream, volume_db: float = -3.0, pitch_scale: floa
 			free_player = dp
 	if free_player == null or active >= limit:
 		return
+	_last_play_ms[stream_key] = now_ms
 	free_player.stream = stream
 	free_player.volume_db = volume_db
 	free_player.pitch_scale = pitch_scale

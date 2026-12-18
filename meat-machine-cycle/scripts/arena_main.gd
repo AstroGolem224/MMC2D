@@ -281,13 +281,12 @@ func _setup_magnet() -> void:
 
 
 func _setup_music() -> void:
-	## Büro-spezifische Tracks aus buero.tres laden.
-	## use_global_fallback() als Sicherheitsnetz falls die Ressource fehlt.
+	## Globale Fallback-Tracks (insb. boss_tracks) zuerst befuellen, dann Büro-spezifische
+	## Overrides aus buero.tres anwenden (analog wave_arena_main.gd).
+	MusicManager.use_global_fallback()
 	var bd = ResourceLoader.load("res://data/biome_dashboard/biomes/buero.tres")
 	if bd and bd.get("arena_tracks") and not (bd.arena_tracks as Array).is_empty():
 		MusicManager.arena_tracks = (bd.arena_tracks as Array).duplicate()
-	else:
-		MusicManager.use_global_fallback()
 	if bd and bd.get("boss_tracks") and not (bd.boss_tracks as Array).is_empty():
 		MusicManager.boss_tracks = (bd.boss_tracks as Array).duplicate()
 	MusicManager.play_arena()

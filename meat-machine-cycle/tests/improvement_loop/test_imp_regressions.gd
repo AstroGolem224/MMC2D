@@ -52,6 +52,7 @@ func _ready() -> void:
 	await _test_imp011_perf_pooling_shake_and_stealth()
 	await _test_imp012_coop_authority_hp_sync_and_weapon_offers()
 	await _test_imp013_options_settings_gamepad_shop_death_and_telemetry()
+	await _test_imp014_gym_layers_vfx_crashes_music_and_audio()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -1394,3 +1395,118 @@ func _test_imp013_options_settings_gamepad_shop_death_and_telemetry() -> void:
 		_assert(closed_cnt[0] == 1, "IMP-013: Double close() emits closed exactly once (got %d)" % closed_cnt[0])
 		opt.queue_free()
 		await get_tree().process_frame
+
+
+func _test_imp014_gym_layers_vfx_crashes_music_and_audio() -> void:
+	# 1. All 22 Gym CharacterBody2D nodes use collision_layer == 4 (EnemyBody, never World 1) + Sprite2D fallback
+	var gym_dir := DirAccess.open("res://scenes/enemies/08_gym")
+	_assert(gym_dir != null, "IMP-014: 08_gym directory opens")
+	var gym_bodies_checked: int = 0
+	var gym_layer_bad: Array[String] = []
+	if gym_dir:
+		gym_dir.list_dir_begin()
+		var fname := gym_dir.get_next()
+		while fname != "":
+			if fname.ends_with(".tscn"):
+				var ps := load("res://scenes/enemies/08_gym/" + fname) as PackedScene
+				if ps:
+					var inst := ps.instantiate()
+					var stack: Array[Node] = [inst]
+					while not stack.is_empty():
+						var n: Node = stack.pop_back()
+						if n is CharacterBody2D:
+							gym_bodies_checked += 1
+							if (n as CharacterBody2D).collision_layer != 4:
+								gym_layer_bad.append("%s:%s(layer=%d)" % [fname, n.name, (n as CharacterBody2D).collision_layer])
+						for ch in n.get_children():
+							stack.append(ch)
+					inst.free()
+			fname = gym_dir.get_next()
+		gym_dir.list_dir_end()
+	_assert(gym_bodies_checked >= 22 and gym_layer_bad.is_empty(),
+		"IMP-014: All %d Gym CharacterBody2D nodes have collision_layer == 4 (bad=%s)" % [gym_bodies_checked, str(gym_layer_bad)])
+
+	# Sprite2D fallback on Gym enemy & PrinterJam projectile
+	var gz_scene := load("res://scenes/enemies/08_gym/gy_cardio_zombie.tscn") as PackedScene
+	if gz_scene:
+		var gz := gz_scene.instantiate()
+		add_child(gz)
+		_assert(gz.sprite != null, "IMP-014: EnemyBase resolves Sprite2D fallback on gy_cardio_zombie")
+		gz.queue_free()
+	var pj_scene := load("res://scenes/weapons/printer_jam_projectile.tscn") as PackedScene
+	if pj_scene:
+		var pj := pj_scene.instantiate()
+		add_child(pj)
+		_assert(pj._sprite != null, "IMP-014: Projectile resolves Sprite2D fallback on printer_jam_projectile")
+		pj.queue_free()
+	await get_tree().process_frame
+
+	# 2. GroundSmoke & SpriteHitVFX do not crash on vfx_disabled() or null texture
+	var orig_vfx_alpha: float = SettingsManager.get_vfx_alpha()
+	SettingsManager.set_vfx_alpha(0.0)
+	var gs := GroundSmoke.new()
+	add_child(gs)
+	gs.setup(60.0, 2.0)
+	_assert(not gs.is_processing(), "IMP-014: GroundSmoke disables _process immediately when vfx_disabled()")
+	var sh_script := load("res://scripts/vfx/sprite_hit_vfx.gd")
+	var sh = sh_script.new()
+	add_child(sh)
+	_assert(not sh.is_processing(), "IMP-014: SpriteHitVFX disables _process immediately when _tex == null or vfx_disabled()")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(not is_instance_valid(gs) and not is_instance_valid(sh),
+		"IMP-014: GroundSmoke and SpriteHitVFX free cleanly without crashing in _process")
+	SettingsManager.set_vfx_alpha(orig_vfx_alpha)
+
+	# 3. MusicManager.play_menu() survives >0.6s after Arena playback (no self-fade kill)
+	var prev_arena_tracks := MusicManager.arena_tracks.duplicate()
+	var prev_boss_tracks := MusicManager.boss_tracks.duplicate()
+	var prev_menu_track := MusicManager.menu_track
+	MusicManager.use_global_fallback()
+	if not MusicManager.arena_tracks.is_empty():
+		MusicManager.menu_track = MusicManager.arena_tracks[0]
+		MusicManager.play_arena()
+		MusicManager.play_menu()
+		await get_tree().create_timer(0.6).timeout
+		_assert(MusicManager._current_state == MusicManager.MusicState.MENU and MusicManager._arena_player.playing and MusicManager._arena_player.volume_db > -20.0,
+			"IMP-014: MusicManager.play_menu() stays playing at menu volume after Arena transition (playing=%s, vol=%.1f)" % [str(MusicManager._arena_player.playing), MusicManager._arena_player.volume_db])
+
+	# 4. MusicManager.play_boss() with empty boss_tracks does not lock state in BOSS
+	MusicManager.boss_tracks.clear()
+	MusicManager.play_arena()
+	MusicManager.play_boss()
+	_assert(MusicManager._current_state == MusicManager.MusicState.ARENA,
+		"IMP-014: MusicManager.play_boss() with empty boss_tracks does not get stuck in BOSS state")
+	MusicManager.stop_all()
+	MusicManager.arena_tracks = prev_arena_tracks
+	MusicManager.boss_tracks = prev_boss_tracks
+	MusicManager.menu_track = prev_menu_track
+
+	# 5. SfxManager PROCESS_MODE_ALWAYS & Master bus AudioEffectLimiter
+	_assert(SFX.process_mode == Node.PROCESS_MODE_ALWAYS, "IMP-014: SfxManager uses PROCESS_MODE_ALWAYS for paused UI audio")
+	_assert(AudioServer.get_bus_effect_count(0) >= 1, "IMP-014: Master audio bus has AudioEffectLimiter configured")
+
+	# 6. CorpoDroneTrail top_level + wrap-shift handling
+	var trail_host := Node2D.new()
+	trail_host.global_position = Vector2(500.0, 300.0)
+	var trail_script := load("res://scripts/enemies/vfx/corpo_drone_trail.gd")
+	var trail = trail_script.new()
+	trail_host.add_child(trail)
+	add_child(trail_host)
+	trail._physics_process(0.016)
+	_assert(trail._line != null and trail._line.top_level, "IMP-014: CorpoDroneTrail Line2D uses top_level = true")
+	trail.on_world_shifted(Vector2(-200.0, 100.0))
+	_assert(trail._line.get_point_count() == 1 and trail._line.points[0].is_equal_approx(Vector2(300.0, 400.0)),
+		"IMP-014: CorpoDroneTrail shifts world-space trail points on wrap shift")
+	trail_host.queue_free()
+
+	# 7. CreditsScreen audio bus == Music & SpreadsheetWeapon uses ScreenFX.flash
+	var cred := CreditsScreen.new()
+	add_child(cred)
+	await get_tree().process_frame
+	_assert(cred._music != null and cred._music.bus == &"Music", "IMP-014: CreditsScreen music routed to Music bus")
+	cred.queue_free()
+	var sw_src := FileAccess.get_file_as_string("res://scripts/weapons/spreadsheet_weapon.gd")
+	_assert(sw_src.contains("ScreenFX.flash("), "IMP-014: SpreadsheetWeapon._flash_screen uses ADR-3 ScreenFX.flash")
+	await get_tree().process_frame
+

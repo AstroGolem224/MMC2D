@@ -83,7 +83,7 @@ func _burst_async(dir: Vector2, st, size: float) -> void:
 	var pierce: int = st.projectile_pierce if st else 0
 	var split: int = st.projectile_split if st else 0
 	for i in 3:
-		if not is_inside_tree():
+		if not is_instance_valid(self) or not is_inside_tree():
 			return
 		SFX.play_varied("shoot_pp_burst", -3.0, 0.1)
 		var t := float(i) / 2.0 - 0.5
@@ -95,7 +95,11 @@ func _burst_async(dir: Vector2, st, size: float) -> void:
 					_spawn_bullet_points(pos))
 		_spawn_flash_vfx(global_position, Color.WHITE, 3.5, 0.08)
 		ScreenShakeSystem.shake(0.1)
+		if not is_inside_tree():
+			return
 		await get_tree().create_timer(0.07).timeout
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
 
 
 # ── Slide 3: Details ────────────────────────────────────────────────────────
@@ -121,7 +125,7 @@ func _slide_probleme(st) -> void:
 	ScreenShakeSystem.hit_freeze(50)
 	_spawn_screen_flash(Color(0.15, 0.35, 1.0, 0.5), 0.15)
 	var aoe_r := AOE_RADIUS * ((st as CharacterStats).aoe_size_scale if st else 1.0)
-	for e in EnemyQueryCache.get_enemies():
+	for e in EnemyQueryCache.get_enemies().duplicate():
 		if not is_instance_valid(e) or not e is Node2D:
 			continue
 		if global_position.distance_to((e as Node2D).global_position) > aoe_r:
@@ -135,14 +139,14 @@ func _slide_probleme(st) -> void:
 # ── Slide 5: Fazit ──────────────────────────────────────────────────────────
 
 func _slide_fazit(st) -> void:
-	SFX.play("shoot_pp_wumm", 2.0)
+	SFX.play("shoot_pp_wumm", 0.0)
 	var nearest := _find_nearest_enemy()
 	var blast_pos := nearest.global_position if nearest and is_instance_valid(nearest) else global_position
 	var hit := _calc_hit(25.0, st)
 	var dmg := float(hit["damage"])
 	var is_crit := bool(hit["is_crit"])
 	var radius := AOE_RADIUS * ((st as CharacterStats).aoe_size_scale if st else 1.0)
-	for e in EnemyQueryCache.get_enemies():
+	for e in EnemyQueryCache.get_enemies().duplicate():
 		if not is_instance_valid(e) or not e is Node2D:
 			continue
 		if blast_pos.distance_to((e as Node2D).global_position) > radius:

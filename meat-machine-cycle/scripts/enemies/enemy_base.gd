@@ -97,7 +97,7 @@ const GEM_THRESHOLD_TANKY: float = 50.0
 
 @onready var health_component: HealthComponent = get_node_or_null("HealthComponent")
 @onready var hurtbox: Hurtbox = get_node_or_null("Hurtbox")
-@onready var sprite: Node = get_node_or_null("Sprite")
+@onready var sprite: Node = get_node_or_null("Sprite") if get_node_or_null("Sprite") != null else get_node_or_null("Sprite2D")
 
 
 func _enter_tree() -> void:
@@ -120,6 +120,10 @@ static func spawn_into_scene(tree: SceneTree, child: Node) -> bool:
 
 func _ready() -> void:
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
+	# Guard against enemy scenes leaving default collision_layer = 1 (World), which causes
+	# double-hits on piercing projectiles and solid enemy-vs-enemy wall collisions.
+	if collision_layer == 1:
+		collision_layer = 1 << 2
 	if is_finite(global_position.x) and is_finite(global_position.y):
 		_last_valid_pos = global_position
 		_last_finite_position = global_position
