@@ -73,6 +73,8 @@ func _start_pulse_tween(color_a: Color, color_b: Color) -> void:
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	_cascade_timer += delta
 	var cascade_cd := CASCADE_COOLDOWN_P1 if current_phase == 1 else CASCADE_COOLDOWN_P2
 	if _cascade_timer >= cascade_cd:
@@ -493,6 +495,7 @@ func _stop_core_charge() -> void:
 
 
 func _on_health_changed(_old: float, new_val: float, max_hp: float) -> void:
+	super._on_health_changed(_old, new_val, max_hp)
 	if EventBus:
 		EventBus.boss_hp_changed.emit(new_val, max_hp)
 

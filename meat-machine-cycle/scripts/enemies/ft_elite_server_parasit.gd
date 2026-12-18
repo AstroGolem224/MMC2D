@@ -30,11 +30,13 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	super._process(delta)
 	_wobble_phase = fmod(_wobble_phase + delta * 3.0, TAU)
-	_retarget_timer -= delta
-	if _retarget_timer <= 0.0:
-		_retarget_timer = RETARGET_INTERVAL
-		_update_tether_targets()
+	if not CoopManager._active or is_multiplayer_authority():
+		_retarget_timer -= delta
+		if _retarget_timer <= 0.0:
+			_retarget_timer = RETARGET_INTERVAL
+			_update_tether_targets()
 	_update_tether_visuals()
 
 

@@ -29,6 +29,8 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	if CoopManager._active and not CoopManager.is_host():
+		return
 	_spawn_timer -= delta
 	if _spawn_timer <= 0.0:
 		_spawn_timer = _get_spawn_interval()

@@ -46,6 +46,9 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	super._process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	## SILENCED: permanent deaktivieren
 	if not can_attack and not _reanimate_disabled:
 		_reanimate_disabled = true
@@ -71,6 +74,8 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	_update_movement(delta)
 
 

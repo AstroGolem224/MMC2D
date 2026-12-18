@@ -88,6 +88,8 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_tick_sprite_anim(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	if not target:
 		_acquire_target()
 	if not target:
@@ -245,6 +247,7 @@ func _trigger_overheat() -> void:
 
 
 func _on_health_changed(_old_hp: float, current_hp: float, max_hp: float) -> void:
+	super._on_health_changed(_old_hp, current_hp, max_hp)
 	if EventBus:
 		EventBus.boss_hp_changed.emit(current_hp, max_hp)
 	if max_hp <= 0.0:

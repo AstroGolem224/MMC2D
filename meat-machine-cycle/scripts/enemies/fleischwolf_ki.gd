@@ -93,6 +93,8 @@ func _enter_phase3() -> void:
 
 func _physics_process(delta: float) -> void:
 	_tick_sprite_anim(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	# Ueberlastungs-Countdown
 	if _is_overloaded:
 		_ueberlast_countdown -= delta

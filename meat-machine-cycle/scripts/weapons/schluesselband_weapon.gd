@@ -59,6 +59,8 @@ func _physics_process(delta: float) -> void:
 	# delta haelt die Cooldown-Timer korrekt. 30Hz statt der geteilten 15Hz:
 	# die Orbit-Hitbox ist klein und spieler-gebunden — bei 66ms Fenster koennte
 	# ein Dash-Gegner komplett durchtunneln, 33ms halbiert das Risiko.
+	if CoopManager._active and not CoopManager.is_host():
+		return
 	_contact_tick_accum += delta
 	if _contact_tick_accum >= _CONTACT_TICK_INTERVAL_FAST:
 		_tick_contact_cooldowns(_contact_tick_accum)

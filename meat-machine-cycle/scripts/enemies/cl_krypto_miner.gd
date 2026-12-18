@@ -16,6 +16,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	super._process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	_zone_timer -= delta
 	if _zone_timer <= 0.0:
 		_zone_timer = ZONE_INTERVAL

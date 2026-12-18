@@ -126,11 +126,18 @@ func _spawn_toxic_pool() -> void:
 	tick_timer.timeout.connect(func() -> void:
 		if not is_instance_valid(pool):
 			return
-		var p := PlayerQueryCache.get_player()
-		if p and p.global_position.distance_to(pool.global_position) <= POOL_RADIUS:
-			if p.has_method("take_damage"):
-				## SWARM-BUG-04: Player-Pfad + is_dot=true (kein I-Frame/Hurt-State pro Tick).
-				p.take_damage(POOL_DAMAGE_PER_SEC * 0.4, pool, true)
+		var players := PlayerQueryCache.get_players()
+		if players.is_empty():
+			var single := PlayerQueryCache.get_player()
+			if single:
+				players = [single]
+		for p in players:
+			if not is_instance_valid(p) or not (p is Node2D):
+				continue
+			if (p as Node2D).global_position.distance_to(pool.global_position) <= POOL_RADIUS:
+				if p.has_method("take_damage"):
+					## SWARM-BUG-04: Player-Pfad + is_dot=true (kein I-Frame/Hurt-State pro Tick).
+					p.take_damage(POOL_DAMAGE_PER_SEC * 0.4, pool, true)
 	)
 
 	get_tree().create_timer(POOL_DURATION).timeout.connect(func():

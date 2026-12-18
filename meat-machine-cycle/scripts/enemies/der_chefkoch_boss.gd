@@ -36,6 +36,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if CoopManager._active and not CoopManager.is_host():
+		return
 	if _buff_timer > 0.0:
 		_buff_timer -= delta
 		if _buff_timer <= 0.0:

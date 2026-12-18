@@ -80,6 +80,8 @@ func _on_aktionaer_hp_changed(_old: float, _new: float, _max: float) -> void:
 
 func _process(delta: float) -> void:
 	_tick_tisch_anim(delta)
+	if CoopManager._active and not CoopManager.is_host():
+		return
 	_spawn_timer += delta
 	if _spawn_timer >= _spawn_interval:
 		_spawn_timer = 0.0

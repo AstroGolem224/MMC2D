@@ -38,6 +38,9 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if CoopManager._active and not is_multiplayer_authority():
+		super._physics_process(delta)
+		return
 	if not target or not is_instance_valid(target):
 		return
 

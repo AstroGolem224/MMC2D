@@ -289,32 +289,66 @@ func coop_carry_restore(data: Dictionary) -> void:
 ## M4-C.2: Emittiert auf dem Client/Host des betroffenen Spielers, wenn ihm Upgrades angeboten
 ## werden. Die Overlay-UI (und der Smoke-Test) haengen sich hier an. Traegt die upgrade_ids.
 signal coop_upgrade_offered(upgrade_ids: PackedStringArray)
+signal coop_weapon_offered(weapon_ids: PackedStringArray)
 
 ## Fix 4 — Offer-Queue: bei Mehrfach-Level-Up (N leveled_up in einer Schleife) wuerden ohne
 ## Queue N Angebote sofort feuern und N-1 Wahlen verloren gehen. Stattdessen: immer nur EIN
 ## Angebot offen, das naechste wird erst nach erfolgreichem Pick abgeschickt.
 var _coop_pending_levels: int = 0
+var _coop_pending_offer_levels: Array[int] = []
 var _coop_offer_active: bool = false
 
 
 ## M4-C.2: Host-seitig aufgerufen, wenn der XPManager dieses Spielers einen Level-Up emittiert.
 ## Fix 1: _ensure_coop_upgrades() lazy aufrufen → _coop_upgrades garantiert existiert.
 ## Fix 4: Angebote sequenziell per Queue — nie zwei gleichzeitig offen.
-func _on_coop_leveled_up(_level: int) -> void:
+func _on_coop_leveled_up(new_level: int) -> void:
 	_ensure_coop_upgrades()  ## Fix 1: lazy/idempotent
 	if not _coop_upgrades:
 		return
-	_coop_pending_levels += 1
+	_coop_pending_offer_levels.append(new_level)
+	_coop_pending_levels = _coop_pending_offer_levels.size()
 	if not _coop_offer_active:
 		_send_next_coop_offer()
 
 
+func _generate_coop_weapon_offer_ids(wm: WeaponManager) -> PackedStringArray:
+	var owned: Array[StringName] = wm.get_weapon_ids() if wm else []
+	var eligible: Array[WeaponData] = []
+	for wd: WeaponData in ArenaBootstrap.ALL_WEAPON_DATA:
+		if wd == null or wd.weapon_id in owned:
+			continue
+		if MetaProgression and not MetaProgression.has_weapon_unlocked(wd.weapon_id):
+			continue
+		eligible.append(wd)
+	eligible.shuffle()
+	var ids := PackedStringArray()
+	for i in range(mini(3, eligible.size())):
+		ids.append(String(eligible[i].weapon_id))
+	return ids
+
+
 ## Fix 4: Naechstes Angebot aus der Queue absenden. Nur EIN Angebot gleichzeitig offen.
 func _send_next_coop_offer() -> void:
-	if _coop_pending_levels <= 0 or not _coop_upgrades:
+	if _coop_pending_offer_levels.is_empty() or not _coop_upgrades:
+		_coop_pending_levels = 0
 		return
+	var lvl: int = _coop_pending_offer_levels.pop_front()
+	_coop_pending_levels = _coop_pending_offer_levels.size()
 	_coop_offer_active = true
-	_coop_pending_levels -= 1
+
+	var wm := get_node_or_null("WeaponManager") as WeaponManager
+	var w_count: int = wm.get_weapon_count() if wm else 0
+	var want_weapon: bool = RunManager.should_offer_weapon(lvl, w_count) if RunManager else (lvl > 0 and lvl % 5 == 0 and w_count < WeaponManager.MAX_WEAPONS)
+	if want_weapon:
+		var w_ids := _generate_coop_weapon_offer_ids(wm)
+		if not w_ids.is_empty():
+			if _coop_peer_id == CoopManager.local_peer_id():
+				_rpc_offer_weapon(w_ids)
+			else:
+				rpc_id(_coop_peer_id, "_rpc_offer_weapon", w_ids)
+			return
+
 	var choices: Array[UpgradeData] = _coop_upgrades.generate_choices()
 	var ids := PackedStringArray()
 	for c in choices:
@@ -338,6 +372,12 @@ func _rpc_offer_upgrade(upgrade_ids: PackedStringArray) -> void:
 	coop_upgrade_offered.emit(upgrade_ids)
 
 
+## Host → Client: Waffen-Angebot (Level %5) fuer den besitzenden Peer.
+@rpc("authority", "call_remote", "reliable")
+func _rpc_offer_weapon(weapon_ids: PackedStringArray) -> void:
+	coop_weapon_offered.emit(weapon_ids)
+
+
 ## M4-C.2: Vom Overlay/Test aufgerufen, wenn der lokale Spieler ein Upgrade gewaehlt hat.
 ## Sendet die Wahl per RPC an den Host (oder wendet sie direkt an, wenn Host-eigener Player).
 func coop_pick_upgrade(upgrade_id: String) -> void:
@@ -345,6 +385,14 @@ func coop_pick_upgrade(upgrade_id: String) -> void:
 		_rpc_pick_upgrade(upgrade_id)
 	else:
 		rpc_id(1, "_rpc_pick_upgrade", upgrade_id)
+
+
+## Vom Overlay aufgerufen, wenn der lokale Koop-Spieler eine Waffe gewaehlt (oder "" = recycelt) hat.
+func coop_pick_weapon(weapon_id: String) -> void:
+	if _coop_peer_id == CoopManager.local_peer_id() and CoopManager.is_host():
+		_rpc_pick_weapon(weapon_id)
+	else:
+		rpc_id(1, "_rpc_pick_weapon", weapon_id)
 
 
 ## Client → Host: Upgrade-Wahl. Laeuft auf dem HOST. Validierung: der RPC-Sender muss der
@@ -363,6 +411,48 @@ func _rpc_pick_upgrade(upgrade_id: String) -> void:
 	## Fix 4: Angebot geschlossen → naechstes aus der Queue (falls Mehrfach-Level-Up).
 	_coop_offer_active = false
 	_send_next_coop_offer()
+
+
+## Client → Host: Waffen-Wahl (oder leerer String = Recycle → sofortiges Upgrade-Angebot).
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_pick_weapon(weapon_id: String) -> void:
+	var sender := multiplayer.get_remote_sender_id()
+	if sender != 0 and sender != _coop_peer_id:
+		return
+	if weapon_id.is_empty():
+		_coop_offer_active = false
+		_coop_pending_offer_levels.push_front(0)  # 0 => normales Upgrade-Angebot
+		_coop_pending_levels = _coop_pending_offer_levels.size()
+		_send_next_coop_offer()
+		return
+	var wm := get_node_or_null("WeaponManager") as WeaponManager
+	if wm:
+		var wid := StringName(weapon_id)
+		if not (wid in wm.get_weapon_ids()):
+			var scene := load("res://scenes/weapons/%s.tscn" % weapon_id) as PackedScene
+			if scene:
+				var w := scene.instantiate() as WeaponBase
+				if w:
+					wm.add_weapon(w)
+					if CoopManager.is_coop() and CoopManager.is_host() and multiplayer.has_multiplayer_peer() and not multiplayer.get_peers().is_empty():
+						rpc("_rpc_sync_add_weapon", weapon_id)
+	_coop_offer_active = false
+	_send_next_coop_offer()
+
+
+## Host → Clients: spiegelt eine neu gewaehlte Koop-Waffe in den lokalen WeaponManager (HUD/Visuals).
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_add_weapon(weapon_id: String) -> void:
+	if not is_inside_tree():
+		return
+	var wm := get_node_or_null("WeaponManager") as WeaponManager
+	if not wm or StringName(weapon_id) in wm.get_weapon_ids():
+		return
+	var scene := load("res://scenes/weapons/%s.tscn" % weapon_id) as PackedScene
+	if scene:
+		var w := scene.instantiate() as WeaponBase
+		if w:
+			wm.add_weapon(w)
 
 
 ## Koop-Kamera-Setup: nur die Kamera des EIGENEN Spielers ist aktiv. Im SP übersprungen.

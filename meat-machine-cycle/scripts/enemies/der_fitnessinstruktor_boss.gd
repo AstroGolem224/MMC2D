@@ -57,6 +57,8 @@ func _process(delta: float) -> void:
 		set_process(false)
 		return
 	_tick_sprite_anim(delta)
+	if CoopManager._active and not CoopManager.is_host():
+		return
 	if _instruktor.get("_maximalpuls_active"):
 		return  ## Maximalpuls handles itself
 

@@ -23,6 +23,8 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	if not is_instance_valid(target):
 		return
 	_update_position(delta)

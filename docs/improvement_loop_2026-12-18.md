@@ -306,5 +306,25 @@
   - **`bench_gameplay.tscn` (`arena_main.tscn`, Q-Route ON, headless):**
     - **90 enemies:** `phys` `2.44ms (max 2.84)` → **`1.99ms (max 2.43)` (-18.4%)**; `1%low` `103.7 FPS` → **`117.3 FPS` (+13.1%)**; `min` `92.0` → **`110.6 FPS` (+20.2%)**; `p99/max` `9.64/10.87ms` → **`8.52/9.04ms`**
     - **240 enemies:** `phys` `4.26ms (max 4.60)` → **`3.59ms (max 3.73)` (-15.7% / -18.9% max)**; `proc` `1.33ms` → **`1.10ms` (-17.3%)**; `1%low` `90.5 FPS` → **`96.3 FPS` (+6.4%)**; `min` `85.1` → **`95.7 FPS` (+12.5%)**; `p99/max` `11.05/11.75ms` → **`10.38/10.45ms`**
+- **Commit:** `5f7868e`
+
+### Loop 12 — `IMP-012` Co-op Client Simulation Gates (27 Bosses/Elites + 9 Weapons + Destructibles), Boss HP Sync, Co-op Level-Up Weapon Offers & Multi-Player Boss Pools (`2026-12-18 15:14 CET`)
+- **Category:** Co-op / Multiplayer Authority / Gameplay / Parity (High)
+- **Discovery:**
+  1. **Missing `super._on_health_changed(...)` on 3 bosses (`pl_aktenvernichter_boss.gd`, `server_cloud_boss_p1.gd`, `server_cloud_boss_p3.gd`):** Overriding `_on_health_changed()` without calling `super._on_health_changed()` bypassed `EnemyBase._rpc_sync_hp`, so Co-op Clients never saw live Boss HP bars on these 3 bosses.
+  2. **27 custom bosses/elites & 9 custom weapons simulated AI/spawning/damage on Co-op Clients:** Bosses/elites overriding `_physics_process()`/`_process()` without `CoopManager._active and not is_multiplayer_authority()` (or `not CoopManager.is_host()` on `Node2D` coordinators) spawned local ghost minions, zones, projectiles, and beams on Co-op Clients; summon weapons (`ausbildungsleiter`, `automatische_heftmaschine`, `mainframe_stab`, `meeting_protokoll`) spawned phantom local allies/turrets on Clients; ranged/orbital weapons (`aktenkoffer`, `presentation`, `fallakte`, `schluesselband`, `spreadsheet`) ran local damage ticks on Clients; `DestructibleDecoration._on_hit()` allowed phantom client drops.
+  3. **Co-op players never received Level-5/10 weapon offers (`character_controller.gd`, `upgrade_selection_controller.gd`):** `_on_coop_leveled_up(_level)` discarded the level number and only ever generated stat upgrades; `UpgradeSelectionController._get_player_weapon_ids()` always read Player 1's `WeaponManager` instead of `_coop_local_player`.
+  4. **Boss hazard pools only damaged Player 1 in Co-op (`printer_jam_boss.gd`, `pl_schrottgolem_boss.gd`, `rnd_prototyp_boss.gd`, `chief_wellbeing_officer_boss.gd`):** All 4 pools queried `PlayerQueryCache.get_player()` instead of iterating `PlayerQueryCache.get_players()`.
+- **Implementation:**
+  - `pl_aktenvernichter_boss.gd`, `server_cloud_boss_p1.gd`, `server_cloud_boss_p3.gd`: Added `super._on_health_changed(...)` so `_rpc_sync_hp` replicates live Boss HP to Co-op Clients.
+  - Added Co-op Client simulation gates (`if CoopManager._active and not is_multiplayer_authority(): return` / `not CoopManager.is_host()`) across all 27 custom bosses & elites (`abteilungsleiter`, `agile_transformation`, `betriebsrat`, `board_member_construct`, `ceo_mech`, `chef_biologin`, `cl_krypto_miner`, `der_betriebsrat`, `der_chefkoch`, `der_fitnessinstruktor`, `der_server`, `die_ago`, `fleischwolf_ki`, `ft_elite_server_parasit`, `ft_revisions_loop`, `gewichtheber`, `hr_tribunal`, `inkubator`, `kantine_koch`, `kantine_suppentopf`, `merger_megalith`, `pl_aktenvernichter`, `pl_schrottgolem`, `reorg_committee`, `rnd_prototyp`, `server_cloud_boss_p1`, `server_cloud_boss_p3`) while preserving client-side sprite/visual animations and `super._process`/`super._physics_process` hit-flash/NaN-guards.
+  - Gated all 9 custom weapons (`ausbildungsleiter`, `automatische_heftmaschine`, `mainframe_stab`, `meeting_protokoll`, `aktenkoffer`, `presentation`, `fallakte`, `schluesselband`, `spreadsheet`) so Clients keep orbital/ring visuals without spawning phantom summons or dealing duplicate damage; Host-gated `DestructibleDecoration._on_hit()`.
+  - `character_controller.gd` & `upgrade_selection_controller.gd`: Wired Co-op Level-Up weapon offers (`coop_weapon_offered`, `_rpc_offer_weapon`, `coop_pick_weapon`, `_rpc_pick_weapon`, `_rpc_sync_add_weapon`) respecting `RunManager.should_offer_weapon()`, with Recycle (`""`) falling back cleanly to an upgrade offer, and fixed `_get_player_weapon_ids()` to read `_coop_local_player`.
+  - `printer_jam_boss.gd`, `pl_schrottgolem_boss.gd`, `rnd_prototyp_boss.gd`, `chief_wellbeing_officer_boss.gd`: Iterated all players from `PlayerQueryCache.get_players()` in pool ticks.
+  - Added 15 assertions in `tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions`: **189 passed, 0 failed** (all 415 scripts compile cleanly, 0 SCRIPT ERRORs)
+  - `coop` (**50/0**), `ceo_boss` (**19/0**), `cloud_bosses` (**45/0**), `boss_spec_fixes` (**53/0**), `server_boss` (**30/0**), `spreadsheet_weapon` (**20/0**), `test_selection_unlocks_and_merge` (**79/0**), `perf_stability_r5` (**179/0**)
 - **Commit:** *(pending commit)*
+
 

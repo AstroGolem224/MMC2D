@@ -28,6 +28,8 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	if CoopManager._active and not CoopManager.is_host():
+		return
 	_update_compliance_shield()
 
 

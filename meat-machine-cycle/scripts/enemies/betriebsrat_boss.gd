@@ -42,6 +42,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if CoopManager._active and not CoopManager.is_host():
+		return
 	if _phase != 1:
 		return
 

@@ -66,6 +66,8 @@ func _process(delta: float) -> void:
 	_update_spiral(delta, snap["atk_speed"], snap["aoe_scale"])
 	# R5-PROJ-03: Kontakt-Check gedrosselt statt jeden Frame; akkumuliertes delta
 	# haelt die Cooldown-Timer korrekt.
+	if CoopManager._active and not CoopManager.is_host():
+		return
 	_contact_tick_accum += delta
 	if _contact_tick_accum >= ORBIT_CONTACT_TICK_INTERVAL:
 		_tick_contact(_contact_tick_accum)

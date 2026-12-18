@@ -91,6 +91,9 @@ func _process(delta: float) -> void:
 	_sprite.modulate.a = lerpf(0.546, 0.7, _pulse)
 	_sprite.rotation += ROTATE_SPEED * delta
 
+	if CoopManager._active and not CoopManager.is_host():
+		return
+
 	var atk_spd := maxf(0.1, _get_attack_speed())
 	var eff_tick := TICK_RATE / atk_spd
 	_tick_timer += delta

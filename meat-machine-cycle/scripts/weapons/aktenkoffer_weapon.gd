@@ -61,6 +61,8 @@ func _toggle_mode() -> void:
 
 
 func _process(delta: float) -> void:
+	if CoopManager._active and not CoopManager.is_host():
+		return
 	if not _owner_body or not is_instance_valid(_owner_body):
 		return
 	if _bonus_dmg_timer > 0.0:

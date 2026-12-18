@@ -50,6 +50,7 @@ func _ready() -> void:
 	await _test_imp009_wrap_shift_telegraphs_composites_and_patrols()
 	await _test_imp010_modals_focus_rebind_passives_and_synergies()
 	await _test_imp011_perf_pooling_shake_and_stealth()
+	await _test_imp012_coop_authority_hp_sync_and_weapon_offers()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -1146,6 +1147,110 @@ func _test_imp011_perf_pooling_shake_and_stealth() -> void:
 	_assert(arena_src.contains("g.has_method(\"release_to_pool\")"),
 		"IMP-011: arena_main._cleanup_gems() returns pooled XPGems via release_to_pool()")
 	await get_tree().process_frame
+
+
+func _test_imp012_coop_authority_hp_sync_and_weapon_offers() -> void:
+	# 1. Missing super._on_health_changed restored on all 3 bosses
+	for p in [
+		"res://scripts/enemies/pl_aktenvernichter_boss.gd",
+		"res://scripts/enemies/server_cloud_boss_p1.gd",
+		"res://scripts/enemies/server_cloud_boss_p3.gd",
+	]:
+		var src := FileAccess.get_file_as_string(p)
+		_assert(src.contains("super._on_health_changed("),
+			"IMP-012: %s calls super._on_health_changed() for Co-op Client HP sync" % p.get_file())
+
+	# 2. Multi-player hazard pools iterate PlayerQueryCache.get_players()
+	for p in [
+		"res://scripts/enemies/printer_jam_boss.gd",
+		"res://scripts/enemies/pl_schrottgolem_boss.gd",
+		"res://scripts/enemies/rnd_prototyp_boss.gd",
+		"res://scripts/enemies/chief_wellbeing_officer_boss.gd",
+	]:
+		var src := FileAccess.get_file_as_string(p)
+		_assert(src.contains("PlayerQueryCache.get_players()"),
+			"IMP-012: %s hazard pool damages all Co-op players" % p.get_file())
+
+	# 3. Behavioral Co-op Client gate on DestructibleDecoration._on_hit & custom summon weapon
+	var prev_coop_active: bool = CoopManager._active
+	var prev_coop_host: bool = CoopManager._is_host
+	CoopManager._active = true
+	CoopManager._is_host = false
+
+	var dd := DestructibleDecoration.new()
+	add_child(dd)
+	var hp_before: float = dd._hp
+	dd._on_hit(999.0, 0.0, Vector2.RIGHT, null)
+	_assert(is_equal_approx(dd._hp, hp_before) and not dd._dead,
+		"IMP-012: DestructibleDecoration._on_hit() is no-op on Co-op Client")
+	dd.queue_free()
+
+	var aw_scene := load("res://scenes/weapons/ausbildungsleiter.tscn") as PackedScene
+	if aw_scene:
+		var aw := aw_scene.instantiate() as WeaponBase
+		add_child(aw)
+		var prev_timer: float = aw._spawn_timer
+		aw._process(10.0)
+		_assert(is_equal_approx(aw._spawn_timer, prev_timer),
+			"IMP-012: AusbildungsleiterWeapon._process() gated on Co-op Client")
+		aw.queue_free()
+
+	# 4. Co-op level-up weapon offers (Level 2 → upgrade, Level 5 → weapon, Recycle → upgrade, Pick → equips)
+	CoopManager._active = true
+	CoopManager._is_host = true
+	var coop_p := CharacterController.new()
+	coop_p.name = "Player_1"
+	coop_p.stats = CharacterStats.new()
+	var wm := WeaponManager.new()
+	wm.name = "WeaponManager"
+	coop_p.add_child(wm)
+	add_child(coop_p)
+	coop_p._coop_peer_id = CoopManager.local_peer_id()
+	var got_upgrades: Array = []
+	var got_weapons: Array = []
+	coop_p.coop_upgrade_offered.connect(func(ids: PackedStringArray) -> void: got_upgrades.append(ids))
+	coop_p.coop_weapon_offered.connect(func(ids: PackedStringArray) -> void: got_weapons.append(ids))
+
+	# Level 2 → normal upgrade offer
+	coop_p._on_coop_leveled_up(2)
+	_assert(got_upgrades.size() == 1 and got_weapons.is_empty(),
+		"IMP-012: Co-op Level 2 offers upgrades (u=%d, w=%d)" % [got_upgrades.size(), got_weapons.size()])
+	if got_upgrades.size() >= 1 and got_upgrades[0].size() > 0:
+		coop_p.coop_pick_upgrade(got_upgrades[0][0])
+	_assert(not coop_p._coop_offer_active, "IMP-012: Co-op upgrade pick closes active offer")
+
+	# Level 5 (0 weapons < MAX_WEAPONS) → weapon offer
+	coop_p._on_coop_leveled_up(5)
+	_assert(got_weapons.size() == 1 and got_weapons[0].size() > 0,
+		"IMP-012: Co-op Level 5 offers weapon choices (w=%d)" % got_weapons.size())
+
+	# Recycle ("") → immediately falls back to upgrade offer
+	coop_p.coop_pick_weapon("")
+	_assert(got_upgrades.size() == 2 and coop_p._coop_offer_active,
+		"IMP-012: Co-op weapon recycle immediately offers upgrade fallback")
+	if got_upgrades.size() >= 2 and got_upgrades[1].size() > 0:
+		coop_p.coop_pick_upgrade(got_upgrades[1][0])
+
+	# Level 10 → weapon offer, then pick weapon → equipped in WeaponManager
+	coop_p._on_coop_leveled_up(10)
+	_assert(got_weapons.size() == 2 and got_weapons[1].size() > 0,
+		"IMP-012: Co-op Level 10 offers weapon choices")
+	if got_weapons.size() >= 2 and got_weapons[1].size() > 0:
+		var chosen_wid: String = got_weapons[1][0]
+		coop_p.coop_pick_weapon(chosen_wid)
+		_assert(StringName(chosen_wid) in wm.get_weapon_ids() and not coop_p._coop_offer_active,
+			"IMP-012: Co-op weapon pick equips '%s' into player's WeaponManager" % chosen_wid)
+
+	coop_p.queue_free()
+	CoopManager._active = prev_coop_active
+	CoopManager._is_host = prev_coop_host
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Projectile.clear_pool()
+	ImpactVFX.clear_pool()
+	XPGem.clear_pool()
+	MeatcoinPickup.clear_pool()
+
 
 
 

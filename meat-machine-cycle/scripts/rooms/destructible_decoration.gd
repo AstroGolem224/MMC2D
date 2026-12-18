@@ -76,6 +76,8 @@ static func _get_shadow_material() -> ShaderMaterial:
 func _on_hit(damage: float, _kf: float, _dir: Vector2, _src: Node) -> void:
 	if _dead:
 		return
+	if CoopManager._active and not CoopManager.is_host():
+		return
 	_hp -= damage
 	if _hp > 0.0:
 		return

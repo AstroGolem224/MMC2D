@@ -68,6 +68,8 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_tick_sprite_anim(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	var is_frozen: bool = _status_component != null and _status_component._active.get(StatusEffectData.StatusType.FROZEN, false)
 	if is_frozen:
 		velocity = Vector2.ZERO

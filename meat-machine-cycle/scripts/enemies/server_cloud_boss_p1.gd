@@ -54,6 +54,9 @@ func _ready() -> void:
 
 ## PERF-08: _physics_process for deterministic timing (was _process).
 func _physics_process(delta: float) -> void:
+	if CoopManager._active and not is_multiplayer_authority():
+		super._physics_process(delta)
+		return
 	_stream_timer += delta
 	if _stream_timer >= 3.5:
 		_stream_timer = 0.0
@@ -384,6 +387,7 @@ func _cleanup_shields() -> void:
 
 
 func _on_health_changed(_old: float, new_val: float, max_hp: float) -> void:
+	super._on_health_changed(_old, new_val, max_hp)
 	if EventBus:
 		EventBus.boss_hp_changed.emit(new_val, max_hp)
 

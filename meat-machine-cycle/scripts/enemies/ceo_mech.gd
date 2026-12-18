@@ -176,6 +176,9 @@ func _process(delta: float) -> void:
 			_walk_step = (_walk_step + 1) % WALK_FRAME_ORDER.size()
 			_walk_sprite.frame = WALK_FRAME_ORDER[_walk_step]
 
+	if CoopManager._active and not is_multiplayer_authority():
+		return
+
 	if _laser_dmg_cooldown > 0.0:
 		_laser_dmg_cooldown -= delta
 

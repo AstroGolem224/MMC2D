@@ -108,6 +108,9 @@ func _enter_phase3() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if CoopManager._active and not is_multiplayer_authority():
+		super._physics_process(delta)
+		return
 	if _is_overloaded:
 		_ueberlast_countdown -= delta
 		if _ueberlast_countdown <= 0.0:

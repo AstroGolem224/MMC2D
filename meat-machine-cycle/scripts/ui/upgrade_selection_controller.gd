@@ -80,6 +80,9 @@ func _exit_tree() -> void:
 		if _coop_local_player.has_signal("coop_upgrade_offered") and \
 				_coop_local_player.coop_upgrade_offered.is_connected(_on_coop_upgrade_offered):
 			_coop_local_player.coop_upgrade_offered.disconnect(_on_coop_upgrade_offered)
+		if _coop_local_player.has_signal("coop_weapon_offered") and \
+				_coop_local_player.coop_weapon_offered.is_connected(_on_coop_weapon_offered):
+			_coop_local_player.coop_weapon_offered.disconnect(_on_coop_weapon_offered)
 
 
 ## M4-D.4: Deferred — laeuft am Frame-Ende, nach dem vollstaendigen _ready()-Cascade
@@ -93,6 +96,9 @@ func _coop_connect_local_player() -> void:
 	if _coop_local_player and _coop_local_player.has_signal("coop_upgrade_offered"):
 		if not _coop_local_player.coop_upgrade_offered.is_connected(_on_coop_upgrade_offered):
 			_coop_local_player.coop_upgrade_offered.connect(_on_coop_upgrade_offered)
+	if _coop_local_player and _coop_local_player.has_signal("coop_weapon_offered"):
+		if not _coop_local_player.coop_weapon_offered.is_connected(_on_coop_weapon_offered):
+			_coop_local_player.coop_weapon_offered.connect(_on_coop_weapon_offered)
 
 
 ## M4-D.4: Koop-Level-Up-Angebot empfangen. upgrade_ids (StringNames als Strings) →
@@ -105,6 +111,23 @@ func _on_coop_upgrade_offered(upgrade_ids: PackedStringArray) -> void:
 			choices.append(ud)
 	if not choices.is_empty():
 		_on_choices_offered(choices)
+
+
+func _on_coop_weapon_offered(weapon_ids: PackedStringArray) -> void:
+	var choices: Array[Resource] = []
+	for id in weapon_ids:
+		var wd := _coop_lookup_weapon(id)
+		if wd:
+			choices.append(wd)
+	if not choices.is_empty():
+		_on_weapons_offered(choices)
+
+
+func _coop_lookup_weapon(id: String) -> WeaponData:
+	for wd: WeaponData in ArenaBootstrap.ALL_WEAPON_DATA:
+		if wd and String(wd.weapon_id) == id:
+			return wd
+	return null
 
 
 ## M4-D.4: id -> UpgradeData direkt via UpgradeRegistry (GC-02: Pool-Cache liegt
@@ -352,12 +375,16 @@ func _on_choice_clicked(index: int) -> void:
 	if _mode == "weapon":
 		if index < 0 or index >= _weapon_choices.size():
 			return
-		if EventBus:
+		var chosen_w := _weapon_choices[index] as WeaponData
+		if CoopManager.is_coop() and is_instance_valid(_coop_local_player) and _coop_local_player.has_method("coop_pick_weapon") and chosen_w != null:
+			_coop_local_player.coop_pick_weapon(String(chosen_w.weapon_id))
+		elif EventBus:
 			EventBus.weapon_chosen.emit(_weapon_choices[index])
 		visible = false
 		_set_tree_paused(false)
 		_set_crt_haze(true)
-		_advance_room()
+		if not CoopManager.is_coop():
+			_advance_room()
 		_process_next_offer()
 		return
 	if index < 0 or index >= _choices.size():
@@ -421,7 +448,11 @@ func _build_recycle_button() -> void:
 ## Returns the StringName IDs of weapons the player currently holds.
 ## Uses group lookup so it works from any scene context.
 func _get_player_weapon_ids() -> Array[StringName]:
-	var player := get_tree().get_first_node_in_group("player")
+	var player: Node = null
+	if CoopManager.is_coop() and is_instance_valid(_coop_local_player):
+		player = _coop_local_player
+	else:
+		player = get_tree().get_first_node_in_group("player")
 	if not player:
 		return []
 	var wm := player.get_node_or_null("WeaponManager") as WeaponManager
@@ -450,7 +481,9 @@ func _on_weapons_offered(weapons: Array[Resource]) -> void:
 
 	# Alle angebotenen Waffen bereits owned oder gesperrt → Fallback auf normale Powerups.
 	if _weapon_choices.is_empty():
-		if EventBus:
+		if CoopManager.is_coop() and is_instance_valid(_coop_local_player) and _coop_local_player.has_method("coop_pick_weapon"):
+			_coop_local_player.coop_pick_weapon("")
+		elif EventBus:
 			EventBus.weapon_choice_recycled.emit()
 		return
 
@@ -504,7 +537,9 @@ func _on_recycle_pressed() -> void:
 	visible = false
 	_set_tree_paused(false)
 	_set_crt_haze(true)
-	if EventBus:
+	if CoopManager.is_coop() and is_instance_valid(_coop_local_player) and _coop_local_player.has_method("coop_pick_weapon"):
+		_coop_local_player.coop_pick_weapon("")
+	elif EventBus:
 		EventBus.weapon_choice_recycled.emit()
 	_process_next_offer()
 
