@@ -874,7 +874,41 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **523 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 leaks**
   - `tests/passives/run_tests.tscn` (**10/0**), `tests/upgrades/run_tests.tscn` (**4/0**), `tests/coop/run_tests.tscn` (**50/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), `tests/design_review/run_tests.gd` (**1035/0**), `pytest` (**100/0**, 0.79s)
+- **Commit:** `745658e`
+
+### Loop 33 — `IMP-033` Audio/Music Co-op Mixing & Safety, GamepadManager Deadzone/Vibration, Settings/Keybind Hardening & Reduced-Motion Shaders (`2026-12-18 19:33 CET`)
+- **Category:** Audio & Music / Gamepad & Input / Settings & Keybind Safety / Shaders & Accessibility (ADR-3) (High)
+- **Discovery:**
+  1. **`SfxConnector` (`scripts/core/sfx_connector.gd`):**
+     - Missing `_exit_tree()` disconnecting all 11 `EventBus` signals (STAB-101).
+     - `_on_weapon_fired(weapon: Node, _direction)` crashed on null or freed `weapon` references (and a typed `Node` parameter rejected previously-freed objects before entering the function body).
+     - In Co-op, remote peer gunfire, dashes, heals, and hits played at full local `0 dB` volume, and `_on_player_damaged()` played the **local** character's (`RunManager.selected_character_id`) hurt voice when a remote peer got hit.
+  2. **`SfxManager` (`scripts/core/sfx_manager.gd`):**
+     - `play()`, `play_stream()`, and `play_varied()` did not guard `volume_db`, `pitch_scale`, `variation`, or `base_pitch` against `NaN`/`INF`/extreme values (e.g., `maxf(0.05, NAN)` propagated `NAN` to `AudioStreamPlayer`).
+  3. **`MusicManager` (`scripts/core/music_manager.gd`):**
+     - `_unhandled_input()` processed `music_next`/`music_prev` (`8`/`9`) even while typing inside a focused `LineEdit`/`TextEdit` (Co-op Room Code, BugReporter) or while `OptionsMenu` was capturing a keybind!
+     - `duck()`, `play_specific_track()`, `skip_track()`, `_step_track()`, `set_global_override()`, and `_on_boss_track_finished()` lacked `is_instance_valid(_arena_player/_boss_player)` guards and `duck()` did not sanitize `NaN`/negative `duration`.
+  4. **`GamepadManager` (`scripts/core/gamepad_manager.gd`):**
+     - Division-by-zero / `NaN` in `_process()`: passing `aim_deadzone >= 1.0` or `NAN` via `update_deadzone()` caused `(raw.length() - aim_deadzone) / (1.0 - aim_deadzone)` to divide by zero and produce `NaN`/`INF` `right_stick`; output magnitude was also unclamped (`> 1.0` on diagonal overshoot).
+     - `rumble()` did not sanitize `NaN`/`INF`/negative parameters; disconnecting a joypad or `_exit_tree()` never stopped vibration (`Input.stop_joy_vibration`) or restored `MOUSE_MODE_VISIBLE`; disconnecting `active_device` dropped to `-1` even when a second joypad remained connected.
+  5. **`SettingsManager` (`scripts/core/settings_manager.gd`) & `MMCOptions` (`options/MMCOptions.gd`):**
+     - Float setters (`set_master_vol`, `set_sfx_vol`, `set_music_vol`, `set_gamepad_deadzone`, `set_vfx_alpha`) accepted `NaN` (`clampf(NAN, ...)` stays `NAN`), and `load_settings()` did not sanitize/clamp loaded volumes, deadzone, colorblind mode, language, music track index, or `KEY_NONE` (`0`) bindings; `set_key_binding()` allowed `KEY_NONE` (`0`) to wipe an action's keyboard binding.
+     - `MMCOptions._input()` fell through to `close()` when pressing gamepad `ui_cancel` (`B`) during keybind capture (`listening_key != ""`) instead of cancelling listening, accepted empty `OS.get_keycode_string()` keys, and ignored `SettingsManager.get_reduced_motion()` on `open()`/`close()` fade tweens.
+  6. **Reduced-Motion Shader Gaps (`enemy_glitch.gdshader`, `title_glitch.gdshader`, `hr_manager.gd`, `cloud_floor.gd`):**
+     - `HrManager` applied permanent flickering chromatic aberration (`enemy_glitch_mat.tres`) even when `SettingsManager.get_reduced_motion()` was enabled; `title_glitch.gdshader` and `enemy_glitch.gdshader` did not gate burst terms on `step(0.001, glitch_rate)`; `CloudFloor` kept running camera-driven glass parallax, `glow_pulse`, and bevel velocity flash under Reduced Motion.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/core/sfx_connector.gd`: Added `_exit_tree()` disconnecting all 11 `EventBus` signals; untyped & validated `weapon`/Co-op helpers with `is_instance_valid()`; attenuated remote Co-op peer SFX (`-7.0 dB`) and used the damaged peer's own `character_id` for hurt voice lines.
+  - `meat-machine-cycle/scripts/core/sfx_manager.gd`: Sanitized `volume_db` (`[-80, 24]`), `pitch_scale`/`base_pitch` (`[0.05, 4.0]`), and `variation` (`[0.0, 0.95]`) with `is_finite()` fallbacks.
+  - `meat-machine-cycle/scripts/core/music_manager.gd`: Guarded `_unhandled_input()` against focused `LineEdit`/`TextEdit` and active `OptionsMenu` keybind capture; sanitized `duck()` duration (`[0.05, 5.0]`) and guarded `_arena_player`/`_boss_player` validity.
+  - `meat-machine-cycle/scripts/core/gamepad_manager.gd`: Added `_sanitize_deadzone()` (`[0.05, 0.90]`), clamped `right_stick` magnitude to `[0.0, 1.0]`, sanitized `rumble()`, stopped vibration on disconnect/`_exit_tree()`, restored mouse visibility on exit, and fell back to remaining connected joypads on disconnect.
+  - `meat-machine-cycle/scripts/core/settings_manager.gd` & `meat-machine-cycle/options/MMCOptions.gd`: Added `is_finite` float guards, sanitized `load_settings()` fields, rejected `keycode <= 0` / unknown actions, added `reduced_motion_changed` signal + `_apply_reduced_motion_shaders()` + `_exit_tree()` viewport cleanup; fixed `MMCOptions` `ui_cancel` during rebind, empty key labels, and Reduced Motion instant `open()`/`close()`.
+  - `meat-machine-cycle/assets/shaders/{enemy_glitch,title_glitch}.gdshader`, `scripts/enemies/hr_manager.gd`, `scripts/rooms/cloud_floor.gd`: Guaranteed zero burst at `glitch_rate == 0`, synced `enemy_glitch_mat.tres` & `HrManager` with Reduced Motion, and froze `CloudFloor` glass parallax/glow pulse/bevel flash under Reduced Motion.
+  - Added 24 behavioral assertions in `_test_imp033_audio_gamepad_shaders_and_rebind()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **547 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 leaks**
+  - `tests/coop/run_tests.tscn` (**50/0**), `tests/ui/test_pixel_menus.tscn` (**58/0**), `tests/ui/test_remaining_menus.tscn` (**66/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/design_review/run_tests.gd` (**1035/0**), `tests/perf_stability_r5/run_tests.gd` (**EXIT=0**), `pytest` (**100/0**, 0.78s)
 - **Commit:** *(pending commit)*
+
 
 
 

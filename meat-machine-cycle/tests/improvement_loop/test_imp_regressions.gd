@@ -70,6 +70,7 @@ func _ready() -> void:
 	await _test_imp030_boss_phases_coop_aoe_and_teardown()
 	await _test_imp031_multires_ui_gamepad_and_modals()
 	await _test_imp032_passives_upgrades_coop_scoping_and_13chars()
+	await _test_imp033_audio_gamepad_shaders_and_rebind()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -4012,6 +4013,203 @@ func _test_imp032_passives_upgrades_coop_scoping_and_13chars() -> void:
 		"IMP-032: PlayerQueryCache.get_player() returns null instead of freed instance in the same physics frame")
 	PlayerQueryCache.invalidate()
 	await get_tree().process_frame
+
+
+class _CoopAudioPeer extends Node2D:
+	var is_local_peer: bool = true
+	var stats: CharacterStats = CharacterStats.new()
+
+	func _is_my_coop_player() -> bool:
+		return is_local_peer
+
+
+func _test_imp033_audio_gamepad_shaders_and_rebind() -> void:
+	# 1. SfxConnector: _exit_tree() disconnects all 11 EventBus signals, guards freed weapon, attenuates remote Co-op peer
+	var sc_script := load("res://scripts/core/sfx_connector.gd") as Script
+	_assert(sc_script != null, "IMP-033: sfx_connector.gd loads")
+	if sc_script:
+		var sc: Node = sc_script.new()
+		add_child(sc)
+		_assert(EventBus.weapon_fired.is_connected(Callable(sc, "_on_weapon_fired")) and EventBus.room_cleared.is_connected(Callable(sc, "_on_room_cleared")),
+			"IMP-033: SfxConnector connects EventBus signals on _ready()")
+		# Null / freed weapon must not crash
+		sc._on_weapon_fired(null, Vector2.RIGHT)
+		var freed_w := Node.new()
+		freed_w.free()
+		sc._on_weapon_fired(freed_w, Vector2.RIGHT)
+		_assert(true, "IMP-033: SfxConnector._on_weapon_fired ignores null/freed weapon cleanly")
+
+		# Co-op remote peer attenuation
+		var prev_coop_active: bool = CoopManager._active
+		var prev_coop_host: bool = CoopManager._is_host
+		var prev_ep: Node = EventBus.active_event_player
+		CoopManager._active = true
+		CoopManager._is_host = true
+		var local_peer := _CoopAudioPeer.new()
+		local_peer.is_local_peer = true
+		var remote_peer := _CoopAudioPeer.new()
+		remote_peer.is_local_peer = false
+		EventBus.active_event_player = local_peer
+		_assert(is_equal_approx(sc._coop_db_offset(), 0.0),
+			"IMP-033: SfxConnector local Co-op peer has 0.0 dB offset")
+		EventBus.active_event_player = remote_peer
+		_assert(sc._coop_db_offset() < -5.0,
+			"IMP-033: SfxConnector remote Co-op peer is attenuated (got %.1f dB)" % sc._coop_db_offset())
+		sc._on_player_damaged(5.0, null)
+		sc._on_player_dashed()
+		sc._on_healed(5.0)
+		EventBus.active_event_player = prev_ep
+		CoopManager._active = prev_coop_active
+		CoopManager._is_host = prev_coop_host
+		local_peer.free()
+		remote_peer.free()
+
+		remove_child(sc)
+		sc.free()
+		_assert(not EventBus.weapon_fired.is_connected(Callable(sc, "_on_weapon_fired")) and not EventBus.room_cleared.is_connected(Callable(sc, "_on_room_cleared")),
+			"IMP-033: SfxConnector._exit_tree() disconnects EventBus signals cleanly")
+
+	# 2. SfxManager: sanitizes NaN / INF volume_db, pitch_scale, variation
+	SFX._last_play_ms.clear()
+	SFX.play("menu_select", NAN, NAN)
+	SFX._last_play_ms.clear()
+	SFX.play("menu_select", INF, -10.0)
+	SFX._last_play_ms.clear()
+	SFX.play_varied("menu_select", -INF, NAN, NAN)
+	var all_sfx_finite := true
+	for p in SFX._players:
+		if not is_finite(p.volume_db) or not is_finite(p.pitch_scale) or p.pitch_scale < 0.05 or p.pitch_scale > 4.0:
+			all_sfx_finite = false
+			break
+	_assert(all_sfx_finite, "IMP-033: SfxManager sanitizes NaN/INF volume_db and pitch_scale across pooled players")
+
+	# 3. MusicManager: duck(NAN) finite + _unhandled_input ignored in LineEdit and during OptionsMenu keybind listen
+	var prev_arena_tracks := MusicManager.arena_tracks.duplicate()
+	var prev_boss_tracks := MusicManager.boss_tracks.duplicate()
+	MusicManager.use_global_fallback()
+	MusicManager.play_arena()
+	MusicManager.duck(NAN)
+	MusicManager.duck(-5.0)
+	_assert(MusicManager._duck_tween == null or MusicManager._duck_tween.is_valid(),
+		"IMP-033: MusicManager.duck() handles NaN/negative duration safely")
+	var start_idx: int = MusicManager._current_arena_index
+	var le := LineEdit.new()
+	add_child(le)
+	le.grab_focus()
+	await get_tree().process_frame
+	var next_ev := InputEventAction.new()
+	next_ev.action = &"music_next"
+	next_ev.pressed = true
+	MusicManager._unhandled_input(next_ev)
+	_assert(MusicManager._current_arena_index == start_idx,
+		"IMP-033: MusicManager._unhandled_input ignores music_next while LineEdit has focus")
+	le.release_focus()
+	remove_child(le)
+	le.free()
+	var prev_opt_vis: bool = OptionsMenu.visible
+	var prev_opt_listen: String = str(OptionsMenu.get("listening_key"))
+	OptionsMenu.visible = true
+	OptionsMenu.set("listening_key", "dash")
+	MusicManager._unhandled_input(next_ev)
+	_assert(MusicManager._current_arena_index == start_idx,
+		"IMP-033: MusicManager._unhandled_input ignores music_next while OptionsMenu is capturing a keybind")
+	OptionsMenu.set("listening_key", prev_opt_listen)
+	OptionsMenu.visible = prev_opt_vis
+	MusicManager.stop_all()
+	MusicManager.arena_tracks = prev_arena_tracks
+	MusicManager.boss_tracks = prev_boss_tracks
+
+	# 4. GamepadManager: deadzone clamping prevents div-by-zero/NaN, rumble sanitizes NaN/INF, disconnect cleans state
+	var prev_dz: float = GamepadManager.aim_deadzone
+	var prev_dev: int = GamepadManager.active_device
+	var prev_gp: bool = GamepadManager.is_gamepad_active
+	GamepadManager.update_deadzone(1.0)
+	_assert(GamepadManager.aim_deadzone <= 0.90 and GamepadManager.aim_deadzone >= 0.05,
+		"IMP-033: GamepadManager.update_deadzone(1.0) clamps below 1.0 (got %.2f)" % GamepadManager.aim_deadzone)
+	GamepadManager.update_deadzone(NAN)
+	_assert(is_finite(GamepadManager.aim_deadzone) and GamepadManager.aim_deadzone >= 0.05 and GamepadManager.aim_deadzone <= 0.90,
+		"IMP-033: GamepadManager.update_deadzone(NAN) falls back to finite default")
+	GamepadManager.active_device = 0
+	GamepadManager.aim_deadzone = 1.0  # Direct bad assignment must also be guarded in _process
+	GamepadManager._process(0.016)
+	_assert(is_finite(GamepadManager.right_stick.x) and is_finite(GamepadManager.right_stick.y) and GamepadManager.right_stick.length() <= 1.001,
+		"IMP-033: GamepadManager._process produces finite clamped right_stick even with raw deadzone=1.0")
+	GamepadManager.rumble(NAN, INF, -1.0)
+	GamepadManager._on_joy_connection_changed(0, false)
+	_assert(GamepadManager.active_device == -1 and GamepadManager.right_stick == Vector2.ZERO,
+		"IMP-033: GamepadManager disconnect clears active_device and right_stick cleanly")
+	GamepadManager.aim_deadzone = prev_dz
+	GamepadManager.active_device = prev_dev
+	GamepadManager._set_gamepad_active(prev_gp)
+
+	# 5. SettingsManager: rejects NaN floats & KEY_NONE bindings; Reduced Motion updates enemy_glitch_mat.tres + emits signal
+	var prev_master: float = SettingsManager.get_master_vol()
+	var prev_vfx: float = SettingsManager.get_vfx_alpha()
+	var prev_sdz: float = SettingsManager.get_gamepad_deadzone()
+	SettingsManager.set_master_vol(NAN)
+	SettingsManager.set_vfx_alpha(NAN)
+	SettingsManager.set_gamepad_deadzone(NAN)
+	_assert(is_equal_approx(SettingsManager.get_master_vol(), prev_master) and is_equal_approx(SettingsManager.get_vfx_alpha(), prev_vfx) and is_equal_approx(SettingsManager.get_gamepad_deadzone(), prev_sdz),
+		"IMP-033: SettingsManager float setters reject NaN without corrupting state")
+
+	var prev_dash_kc: int = SettingsManager.get_action_keycode(&"dash")
+	SettingsManager.set_key_binding(&"dash", KEY_NONE)
+	SettingsManager.set_key_binding(&"nonexistent_action_xyz", KEY_F)
+	_assert(SettingsManager.get_action_keycode(&"dash") == prev_dash_kc,
+		"IMP-033: SettingsManager.set_key_binding rejects KEY_NONE and unknown actions")
+
+	var prev_rm: bool = SettingsManager.get_reduced_motion()
+	var rm_signals: Array[bool] = []
+	var rm_cb := func(enabled: bool) -> void: rm_signals.append(enabled)
+	SettingsManager.reduced_motion_changed.connect(rm_cb)
+	SettingsManager.set_reduced_motion(not prev_rm)
+	SettingsManager.set_reduced_motion(true)
+	var glitch_mat := load("res://assets/shaders/enemy_glitch_mat.tres") as ShaderMaterial
+	_assert(glitch_mat != null and is_equal_approx(float(glitch_mat.get_shader_parameter("glitch_rate")), 0.0) and is_equal_approx(float(glitch_mat.get_shader_parameter("ca_base")), 0.0),
+		"IMP-033: Reduced Motion sets enemy_glitch_mat glitch_rate=0 and ca_base=0")
+	SettingsManager.set_reduced_motion(false)
+	_assert(glitch_mat != null and is_equal_approx(float(glitch_mat.get_shader_parameter("glitch_rate")), 1.0),
+		"IMP-033: Disabling Reduced Motion restores enemy_glitch_mat glitch_rate=1")
+	_assert(rm_signals.size() >= 2, "IMP-033: SettingsManager emits reduced_motion_changed signal")
+	SettingsManager.reduced_motion_changed.disconnect(rm_cb)
+
+	# 6. MMCOptions: ui_cancel cancels keybind listening without closing OptionsMenu; Reduced Motion instant open/close
+	SettingsManager.set_reduced_motion(true)
+	var opt_scene := load("res://options/MMCOptions.tscn") as PackedScene
+	if opt_scene:
+		var opt := opt_scene.instantiate()
+		add_child(opt)
+		opt.open()
+		_assert(opt.visible and is_equal_approx(opt.root_ctrl.modulate.a, 1.0),
+			"IMP-033: MMCOptions.open() is instant under Reduced Motion")
+		opt.set("listening_key", "dash")
+		var cancel_ev := InputEventAction.new()
+		cancel_ev.action = &"ui_cancel"
+		cancel_ev.pressed = true
+		opt._input(cancel_ev)
+		_assert(opt.visible and str(opt.get("listening_key")) == "",
+			"IMP-033: ui_cancel (e.g. gamepad B) cancels keybind listening without closing MMCOptions")
+		opt.close()
+		_assert(not opt.visible, "IMP-033: MMCOptions.close() hides immediately under Reduced Motion")
+		remove_child(opt)
+		opt.free()
+
+	# 7. CloudFloor & glitch shaders honor Reduced Motion
+	var cf := CloudFloor.new()
+	cf._build_fx_layers()
+	cf._update_glass_uniforms()
+	cf._update_bevel_uniforms()
+	_assert(cf._glass_mat != null and is_equal_approx(float(cf._glass_mat.get_shader_parameter("glow_pulse")), 0.0) and is_equal_approx(float(cf._bevel_mat.get_shader_parameter("flash")), 0.0),
+		"IMP-033: CloudFloor freezes glass glow_pulse and bevel flash under Reduced Motion")
+	cf.free()
+	SettingsManager.set_reduced_motion(prev_rm)
+
+	var eg_src := FileAccess.get_file_as_string("res://assets/shaders/enemy_glitch.gdshader")
+	var tg_src := FileAccess.get_file_as_string("res://assets/shaders/title_glitch.gdshader")
+	_assert(eg_src.contains("step(0.001, glitch_rate)") and tg_src.contains("step(0.001, glitch_rate)"),
+		"IMP-033: enemy_glitch and title_glitch shaders guarantee zero glitch burst at glitch_rate == 0")
+	await get_tree().process_frame
+
 
 
 

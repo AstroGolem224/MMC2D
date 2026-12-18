@@ -222,7 +222,8 @@ func _ensure_loaded(key: String) -> AudioStream:
 func play(sound_name: String, volume_db: float = -6.0, pitch_scale: float = 1.0) -> void:
 	if _players.is_empty():
 		return
-	var safe_pitch := maxf(0.05, pitch_scale)
+	var safe_vol: float = clampf(volume_db, -80.0, 24.0) if is_finite(volume_db) else -6.0
+	var safe_pitch: float = clampf(pitch_scale, 0.05, 4.0) if is_finite(pitch_scale) else 1.0
 	var resolved_name := _resolve_sound_name(sound_name)
 	var now_ms := Time.get_ticks_msec()
 	var prev_ms: int = int(_last_play_ms.get(resolved_name, -9999))
@@ -238,7 +239,7 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_scale: float = 1.0)
 	for player in _players:
 		if not player.playing:
 			player.stream = stream
-			player.volume_db = volume_db
+			player.volume_db = safe_vol
 			player.pitch_scale = safe_pitch
 			player.play()
 			return
@@ -247,7 +248,7 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_scale: float = 1.0)
 	_steal_index = (_steal_index + 1) % _players.size()
 	_players[_steal_index].stop()
 	_players[_steal_index].stream = stream
-	_players[_steal_index].volume_db = volume_db
+	_players[_steal_index].volume_db = safe_vol
 	_players[_steal_index].pitch_scale = safe_pitch
 	_players[_steal_index].play()
 
@@ -256,7 +257,8 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_scale: float = 1.0)
 func play_stream(stream: AudioStream, volume_db: float = -3.0, pitch_scale: float = 1.0, max_concurrent: int = MAX_DEATH_PLAYERS) -> void:
 	if stream == null or _death_players.is_empty():
 		return
-	var safe_pitch := maxf(0.05, pitch_scale)
+	var safe_vol: float = clampf(volume_db, -80.0, 24.0) if is_finite(volume_db) else -3.0
+	var safe_pitch: float = clampf(pitch_scale, 0.05, 4.0) if is_finite(pitch_scale) else 1.0
 	# Retrigger-Throttle verhindert phasengleiches Clipping bei AoE-Multikills.
 	var stream_key: String = stream.resource_path if not stream.resource_path.is_empty() else str(stream.get_instance_id())
 	var now_ms := Time.get_ticks_msec()
@@ -276,7 +278,7 @@ func play_stream(stream: AudioStream, volume_db: float = -3.0, pitch_scale: floa
 		return
 	_last_play_ms[stream_key] = now_ms
 	free_player.stream = stream
-	free_player.volume_db = volume_db
+	free_player.volume_db = safe_vol
 	free_player.pitch_scale = safe_pitch
 	free_player.play()
 
@@ -284,7 +286,9 @@ func play_stream(stream: AudioStream, volume_db: float = -3.0, pitch_scale: floa
 ## Play with random pitch variation (retro feel).
 ## base_pitch verschiebt das Zentrum der Variation (SWARM-UX-01: Crit-Hits höher).
 func play_varied(sound_name: String, volume_db: float = -6.0, variation: float = 0.1, base_pitch: float = 1.0) -> void:
-	var pitch := base_pitch * randf_range(1.0 - variation, 1.0 + variation)
+	var safe_var: float = clampf(variation, 0.0, 0.95) if is_finite(variation) else 0.1
+	var safe_base: float = clampf(base_pitch, 0.05, 4.0) if is_finite(base_pitch) else 1.0
+	var pitch := safe_base * randf_range(1.0 - safe_var, 1.0 + safe_var)
 	play(sound_name, volume_db, pitch)
 
 

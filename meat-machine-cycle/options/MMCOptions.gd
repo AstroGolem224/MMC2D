@@ -257,22 +257,31 @@ func _switch_tab_relative(step: int) -> void:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if listening_key != "" and event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
-		var ke := event as InputEventKey
-		var kc: int = ke.physical_keycode if ke.physical_keycode != KEY_NONE else ke.keycode
-		if kc == KEY_ESCAPE or ke.keycode == KEY_ESCAPE:
+	if listening_key != "":
+		if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
+			var ke := event as InputEventKey
+			var kc: int = ke.physical_keycode if ke.physical_keycode != KEY_NONE else ke.keycode
+			if kc == KEY_ESCAPE or ke.keycode == KEY_ESCAPE:
+				_cancel_keybind_listening()
+				get_viewport().set_input_as_handled()
+				return
+			var key_label: String = OS.get_keycode_string(kc).to_upper() if kc > 0 else ""
+			if kc <= 0 or key_label.is_empty():
+				get_viewport().set_input_as_handled()
+				return
+			settings["key_" + listening_key] = key_label
+			if SettingsManager and _KEY_TO_ACTION.has(listening_key):
+				SettingsManager.set_key_binding(_KEY_TO_ACTION[listening_key], kc)
+			listening_key = ""
+			_listening_btn = null
+			_emit_changed()
+			_rebuild_rows()
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("ui_cancel"):
 			_cancel_keybind_listening()
 			get_viewport().set_input_as_handled()
 			return
-		settings["key_" + listening_key] = OS.get_keycode_string(kc).to_upper()
-		if SettingsManager and _KEY_TO_ACTION.has(listening_key):
-			SettingsManager.set_key_binding(_KEY_TO_ACTION[listening_key], kc)
-		listening_key = ""
-		_listening_btn = null
-		_emit_changed()
-		_rebuild_rows()
-		get_viewport().set_input_as_handled()
-		return
 	## ESC/B schliesst das Options-Menue (oder gibt erst Fokus aus einem Textfeld frei).
 	if event.is_action_pressed("ui_cancel"):
 		var focus_owner := get_viewport().gui_get_focus_owner()
@@ -439,9 +448,12 @@ func open() -> void:
 	_pull_from_settings_manager()
 	set_tab(current_tab)
 	show()
-	_fade_tween = create_tween()
-	root_ctrl.modulate.a = 0.0
-	_fade_tween.tween_property(root_ctrl, "modulate:a", 1.0, 0.12)
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		root_ctrl.modulate.a = 1.0
+	else:
+		_fade_tween = create_tween()
+		root_ctrl.modulate.a = 0.0
+		_fade_tween.tween_property(root_ctrl, "modulate:a", 1.0, 0.12)
 	for b in _nav_buttons:
 		if is_instance_valid(b) and b.get_meta("active", false):
 			b.grab_focus.call_deferred()
@@ -454,6 +466,12 @@ func close() -> void:
 	_cancel_keybind_listening()
 	if _fade_tween and _fade_tween.is_valid():
 		_fade_tween.kill()
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		_is_closing = false
+		root_ctrl.modulate.a = 0.0
+		hide()
+		closed.emit()
+		return
 	_fade_tween = create_tween()
 	_fade_tween.tween_property(root_ctrl, "modulate:a", 0.0, 0.1)
 	_fade_tween.tween_callback(func():

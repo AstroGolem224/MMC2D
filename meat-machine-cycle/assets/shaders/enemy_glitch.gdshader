@@ -13,8 +13,8 @@ float rand(vec2 co) {
 
 void fragment() {
 	float t = TIME * glitch_rate;
-	// Glitch-Impuls: feuert in kurzen Bursts (staerkere Aberration).
-	float g = step(0.88, rand(vec2(floor(t * 1.7), 0.0)));
+	// Glitch-Impuls: feuert in kurzen Bursts (staerkere Aberration); bei glitch_rate == 0 aus (Reduced Motion).
+	float g = step(0.88, rand(vec2(floor(t * 1.7), 0.0))) * step(0.001, glitch_rate);
 	float ca = ca_base + 0.006 * g;
 
 	vec4 base = texture(TEXTURE, UV);                       // Silhouette (Alpha) + Gruen

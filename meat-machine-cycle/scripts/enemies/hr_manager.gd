@@ -14,4 +14,7 @@ func _ready() -> void:
 	if spr and spr is Node2D:
 		(spr as Node2D).scale *= _SPRITE_SCALE_MULT
 	if spr and spr is CanvasItem:
+		var reduced: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
+		_GLITCH_MAT.set_shader_parameter("glitch_rate", 0.0 if reduced else 1.0)
+		_GLITCH_MAT.set_shader_parameter("ca_base", 0.0 if reduced else 0.003)
 		(spr as CanvasItem).material = _GLITCH_MAT

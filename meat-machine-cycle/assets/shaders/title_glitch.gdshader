@@ -16,10 +16,10 @@ float rand(vec2 co) {
 void fragment() {
 	float t = TIME * glitch_rate;
 
-	// Glitch-Impuls: feuert ca. 6-8% der Zeit in kurzen Bursts
+	// Glitch-Impuls: feuert ca. 6-8% der Zeit in kurzen Bursts; bei glitch_rate == 0 garantiert aus.
 	float g1 = step(0.935, rand(vec2(floor(t * 1.1), 0.0)));
 	float g2 = step(0.960, rand(vec2(floor(t * 1.9), 1.0)));
-	float glitch_on = clamp(g1 + g2, 0.0, 1.0);
+	float glitch_on = clamp(g1 + g2, 0.0, 1.0) * step(0.001, glitch_rate);
 
 	// ── Horizontaler Slice-Shift ───────────────────────────────────────────────
 	// Feine Zeilen

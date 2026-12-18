@@ -118,7 +118,7 @@ func set_global_override(enabled: bool, start_index: int) -> void:
 	if enabled:
 		_ensure_global_streams()
 		_current_arena_index = clampi(start_index, 0, max(0, _global_streams_cache.size() - 1))
-		if _current_state == MusicState.ARENA and not _global_streams_cache.is_empty():
+		if _current_state == MusicState.ARENA and not _global_streams_cache.is_empty() and is_instance_valid(_arena_player) and is_instance_valid(_boss_player):
 			_kill_all_tweens()
 			_boss_player.stop()
 			_arena_player.stream = _global_streams_cache[_current_arena_index]
@@ -127,7 +127,7 @@ func set_global_override(enabled: bool, start_index: int) -> void:
 	else:
 		if not arena_tracks.is_empty():
 			_current_arena_index = randi() % arena_tracks.size()
-			if _current_state == MusicState.ARENA:
+			if _current_state == MusicState.ARENA and is_instance_valid(_arena_player) and is_instance_valid(_boss_player):
 				_kill_all_tweens()
 				_boss_player.stop()
 				_arena_player.stream = arena_tracks[_current_arena_index]
@@ -283,6 +283,8 @@ func get_track_names() -> Array[String]:
 
 
 func play_specific_track(index: int) -> void:
+	if not is_instance_valid(_arena_player) or not is_instance_valid(_boss_player):
+		return
 	if arena_tracks.is_empty() or index < 0 or index >= arena_tracks.size():
 		return
 	_kill_all_tweens()
@@ -296,6 +298,9 @@ func play_specific_track(index: int) -> void:
 
 ## Duckt die Musik kurz (z.B. für einen großen Explosion-Impact).
 func duck(duration: float = 0.4) -> void:
+	if not is_instance_valid(_arena_player) or not is_instance_valid(_boss_player):
+		return
+	var safe_dur: float = clampf(duration, 0.05, 5.0) if is_finite(duration) else 0.4
 	# Kein Duck während eines laufenden Crossfades — zwei Tweens würden sonst um
 	# dieselben volume_db-Properties kämpfen (Fade-Out könnte "zurückgezogen" werden).
 	if (_fade_tween_arena and _fade_tween_arena.is_valid()) \
@@ -311,11 +316,13 @@ func duck(duration: float = 0.4) -> void:
 	_boss_player.volume_db  = -32.0
 	_duck_tween = create_tween()
 	_duck_tween.tween_interval(0.12)
-	_duck_tween.tween_property(_arena_player, "volume_db", _duck_restore_arena, duration)
-	_duck_tween.parallel().tween_property(_boss_player, "volume_db", _duck_restore_boss, duration)
+	_duck_tween.tween_property(_arena_player, "volume_db", _duck_restore_arena, safe_dur)
+	_duck_tween.parallel().tween_property(_boss_player, "volume_db", _duck_restore_boss, safe_dur)
 
 
 func skip_track() -> void:
+	if not is_instance_valid(_arena_player) or not is_instance_valid(_boss_player):
+		return
 	if _current_state != MusicState.ARENA:
 		return
 	var tracks := _get_active_tracks()
@@ -344,6 +351,8 @@ func previous_track() -> void:
 
 
 func _step_track(direction: int) -> void:
+	if not is_instance_valid(_arena_player) or not is_instance_valid(_boss_player):
+		return
 	var tracks := _get_active_tracks()
 	if tracks.is_empty():
 		return
@@ -359,15 +368,26 @@ func _step_track(direction: int) -> void:
 
 ## Global Input-Hook: reagiert auf music_prev/music_next in allen Scenes (Menu, Arena, Pause).
 func _unhandled_input(event: InputEvent) -> void:
+	if not (event.is_action_pressed(&"music_next") or event.is_action_pressed(&"music_prev")):
+		return
+	var vp := get_viewport()
+	if vp:
+		var focus_owner := vp.gui_get_focus_owner()
+		if focus_owner is LineEdit or focus_owner is TextEdit:
+			return
+	if OptionsMenu and OptionsMenu.visible and str(OptionsMenu.get("listening_key")) != "":
+		return
 	if event.is_action_pressed(&"music_next"):
 		next_track()
-		get_viewport().set_input_as_handled()
+		if vp:
+			vp.set_input_as_handled()
 	elif event.is_action_pressed(&"music_prev"):
 		previous_track()
-		get_viewport().set_input_as_handled()
+		if vp:
+			vp.set_input_as_handled()
 
 func _on_boss_track_finished() -> void:
-	if _current_state == MusicState.BOSS:
+	if _current_state == MusicState.BOSS and is_instance_valid(_boss_player):
 		_boss_player.play()
 
 

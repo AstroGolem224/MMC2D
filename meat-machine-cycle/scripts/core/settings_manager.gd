@@ -7,10 +7,12 @@ extends Node
 signal vfx_alpha_changed(value: float)
 signal global_music_changed(enabled: bool, track_index: int)
 signal show_asset_names_on_hover_changed(enabled: bool)
+signal reduced_motion_changed(enabled: bool)
 
 const SAVE_PATH: String = "user://settings.cfg"
 const BACKUP_PATH: String = "user://settings.cfg.bak"
 const _COLORBLIND_SHADER := preload("res://assets/shaders/colorblind.gdshader")
+const _ENEMY_GLITCH_MAT_PATH: String = "res://assets/shaders/enemy_glitch_mat.tres"
 
 enum Difficulty { EASY, NORMAL, HARD, INSANE }
 ## RENDER-306: Quality-Presets bündeln die einzelnen Render-Schalter
@@ -202,6 +204,8 @@ func get_global_music_track_index() -> int:
 
 
 func set_master_vol(val: float) -> void:
+	if not is_finite(val):
+		return
 	var v := clampf(val, 0.0, 1.0)
 	if is_equal_approx(v, _master_vol):
 		return
@@ -210,6 +214,8 @@ func set_master_vol(val: float) -> void:
 	_schedule_save()
 
 func set_sfx_vol(val: float) -> void:
+	if not is_finite(val):
+		return
 	var v := clampf(val, 0.0, 1.0)
 	if is_equal_approx(v, _sfx_vol):
 		return
@@ -218,6 +224,8 @@ func set_sfx_vol(val: float) -> void:
 	_schedule_save()
 
 func set_music_vol(val: float) -> void:
+	if not is_finite(val):
+		return
 	var v := clampf(val, 0.0, 1.0)
 	if is_equal_approx(v, _music_vol):
 		return
@@ -274,6 +282,8 @@ func set_reduced_motion(enabled: bool) -> void:
 	_reduced_motion = enabled
 	if MMCFxOverlay and MMCFxOverlay.has_method("set_reduced_motion"):
 		MMCFxOverlay.set_reduced_motion(enabled)
+	_apply_reduced_motion_shaders()
+	reduced_motion_changed.emit(_reduced_motion)
 	save_settings()
 
 func set_colorblind_mode(mode: int) -> void:
@@ -285,6 +295,8 @@ func set_colorblind_mode(mode: int) -> void:
 	save_settings()
 
 func set_gamepad_deadzone(val: float) -> void:
+	if not is_finite(val):
+		return
 	var v := clampf(val, 0.05, 0.5)
 	if is_equal_approx(v, _gamepad_deadzone):
 		return
@@ -300,6 +312,8 @@ func set_gamepad_rumble(val: bool) -> void:
 	save_settings()
 
 func set_vfx_alpha(val: float) -> void:
+	if not is_finite(val):
+		return
 	var v := clampf(val, 0.0, 1.0)
 	if is_equal_approx(v, _vfx_alpha):
 		return
@@ -540,23 +554,29 @@ func load_settings() -> void:
 		# auf vollständig geladenem (hier: Default-)State.
 		set_quality_preset(_detect_default_preset())
 		return
-	_master_vol = float(cfg.get_value("settings", "master_vol", 1.0))
-	_sfx_vol = float(cfg.get_value("settings", "sfx_vol", 0.8))
-	_music_vol = float(cfg.get_value("settings", "music_vol", 0.7))
+	var raw_master := float(cfg.get_value("settings", "master_vol", 1.0))
+	_master_vol = clampf(raw_master, 0.0, 1.0) if is_finite(raw_master) else 1.0
+	var raw_sfx := float(cfg.get_value("settings", "sfx_vol", 0.8))
+	_sfx_vol = clampf(raw_sfx, 0.0, 1.0) if is_finite(raw_sfx) else 0.8
+	var raw_music := float(cfg.get_value("settings", "music_vol", 0.7))
+	_music_vol = clampf(raw_music, 0.0, 1.0) if is_finite(raw_music) else 0.7
 	_resolution_index = _clamp_resolution_index(int(cfg.get_value("settings", "resolution_index", 0)))
 	_difficulty = clampi(int(cfg.get_value("settings", "difficulty", Difficulty.NORMAL)), 0, Difficulty.INSANE)
 	_vsync_enabled = bool(cfg.get_value("settings", "vsync_enabled", true))
 	_max_fps = maxi(int(cfg.get_value("settings", "max_fps", 60)), 0)
 	_screen_shake_enabled = bool(cfg.get_value("settings", "screen_shake_enabled", true))
 	_reduced_motion = bool(cfg.get_value("settings", "reduced_motion", false))
-	_colorblind_mode = int(cfg.get_value("settings", "colorblind_mode", 0))
-	_gamepad_deadzone = float(cfg.get_value("gamepad", "deadzone", 0.2))
+	_colorblind_mode = clampi(int(cfg.get_value("settings", "colorblind_mode", 0)), 0, COLORBLIND_NAMES.size() - 1)
+	var raw_dz := float(cfg.get_value("gamepad", "deadzone", 0.2))
+	_gamepad_deadzone = clampf(raw_dz, 0.05, 0.5) if is_finite(raw_dz) else 0.2
 	_gamepad_rumble = bool(cfg.get_value("gamepad", "rumble", true))
 	# LOWEND-05: Auf [0,1] clampen (spiegelt set_vfx_alpha), damit ein gespeicherter 0.0-Wert
 	# nach Reload erhalten bleibt und das "VFX aus"-Gate (<=0.05) persistent greift.
-	_vfx_alpha = clampf(float(cfg.get_value("settings", "vfx_alpha", 1.0)), 0.0, 1.0)
+	var raw_vfx := float(cfg.get_value("settings", "vfx_alpha", 1.0))
+	_vfx_alpha = clampf(raw_vfx, 0.0, 1.0) if is_finite(raw_vfx) else 1.0
 	_gore_mode = clampi(int(cfg.get_value("settings", "gore_mode", 0)), 0, 2)
-	_language = str(cfg.get_value("settings", "language", "de"))
+	var raw_lang := str(cfg.get_value("settings", "language", "de"))
+	_language = raw_lang if raw_lang in ["de", "en", "fr", "it", "es"] else "de"
 	_manual_fire = bool(cfg.get_value("settings", "manual_fire", false))
 	_show_damage_numbers = bool(cfg.get_value("settings", "show_damage_numbers", true))
 	_show_asset_names_on_hover = bool(cfg.get_value("settings", "show_asset_names_on_hover", false))
@@ -570,12 +590,12 @@ func load_settings() -> void:
 	var has_saved_preset := cfg.has_section_key("settings", "quality_preset")
 	_quality_preset = clampi(int(cfg.get_value("settings", "quality_preset", Quality.HIGH)), 0, Quality.CUSTOM)
 	_global_music_enabled = bool(cfg.get_value("settings", "global_music_enabled", false))
-	_global_music_track_index = int(cfg.get_value("settings", "global_music_track_index", 0))
+	_global_music_track_index = maxi(int(cfg.get_value("settings", "global_music_track_index", 0)), 0)
 	# Load custom key bindings
 	_custom_bindings.clear()
 	for action in REMAPPABLE_ACTIONS:
 		var kc: int = int(cfg.get_value("bindings", str(action), -1))
-		if kc >= 0:
+		if kc > 0:
 			_custom_bindings[action] = kc
 			_apply_key_binding(action, kc)
 	_apply_master()
@@ -586,6 +606,7 @@ func load_settings() -> void:
 	_apply_vsync()
 	_apply_max_fps()
 	_apply_colorblind()
+	_apply_reduced_motion_shaders()
 	# R2-LOW-01: Erststart-Default NUR wenn kein Preset gespeichert war. Erst hier
 	# (nach allen _apply_*) ausführen, damit set_quality_preset() auf vollständig
 	# geladenem State arbeitet und nicht von halb-initialisierten Feldern abhängt.
@@ -775,12 +796,34 @@ func _setup_colorblind_filter() -> void:
 	_colorblind_layer.add_child(_colorblind_rect)
 	add_child(_colorblind_layer)
 
-	_colorblind_rect.size = get_viewport().get_visible_rect().size
-	get_viewport().size_changed.connect(func():
-		if is_instance_valid(_colorblind_rect):
-			_colorblind_rect.size = get_viewport().get_visible_rect().size
-	)
+	var vp := get_viewport()
+	if vp:
+		_colorblind_rect.size = vp.get_visible_rect().size
+		if not vp.size_changed.is_connected(_on_viewport_size_changed):
+			vp.size_changed.connect(_on_viewport_size_changed)
 	_apply_colorblind()
+
+
+func _on_viewport_size_changed() -> void:
+	var vp := get_viewport()
+	if vp and is_instance_valid(_colorblind_rect):
+		_colorblind_rect.size = vp.get_visible_rect().size
+
+
+func _exit_tree() -> void:
+	var vp := get_viewport()
+	if vp and vp.size_changed.is_connected(_on_viewport_size_changed):
+		vp.size_changed.disconnect(_on_viewport_size_changed)
+	if is_instance_valid(_save_timer):
+		_save_timer.stop()
+
+
+func _apply_reduced_motion_shaders() -> void:
+	if ResourceLoader.exists(_ENEMY_GLITCH_MAT_PATH):
+		var mat := ResourceLoader.load(_ENEMY_GLITCH_MAT_PATH) as ShaderMaterial
+		if mat:
+			mat.set_shader_parameter("glitch_rate", 0.0 if _reduced_motion else 1.0)
+			mat.set_shader_parameter("ca_base", 0.0 if _reduced_motion else 0.003)
 
 
 func _apply_colorblind() -> void:
@@ -790,6 +833,8 @@ func _apply_colorblind() -> void:
 	_colorblind_rect.visible = _colorblind_mode != 0
 
 func set_key_binding(action: StringName, keycode: int) -> void:
+	if keycode <= 0 or not InputMap.has_action(action):
+		return
 	_custom_bindings[action] = keycode
 	_apply_key_binding(action, keycode)
 	save_settings()
@@ -814,7 +859,7 @@ func get_action_keycode(action: StringName) -> int:
 
 
 func _replace_action_key_event(action: StringName, keycode: int) -> void:
-	if not InputMap.has_action(action):
+	if keycode <= 0 or not InputMap.has_action(action):
 		return
 	for event in InputMap.action_get_events(action).duplicate():
 		if event is InputEventKey:

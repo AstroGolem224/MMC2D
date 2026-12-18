@@ -205,6 +205,12 @@ func _redraw_layers() -> void:
 func _update_glass_uniforms() -> void:
 	if not _glass_mat:
 		return
+	var reduced: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
+	if reduced:
+		_glass_mat.set_shader_parameter("cam_parallax", Vector2.ZERO)
+		_glass_mat.set_shader_parameter("glow_pulse", 0.0)
+		return
+	_glass_mat.set_shader_parameter("glow_pulse", 0.14)
 	var cam := get_viewport().get_camera_2d()
 	if not cam:
 		return
@@ -216,6 +222,9 @@ func _update_glass_uniforms() -> void:
 
 func _update_bevel_uniforms() -> void:
 	if not _bevel_mat:
+		return
+	if SettingsManager != null and SettingsManager.get_reduced_motion():
+		_bevel_mat.set_shader_parameter("flash", 0.0)
 		return
 	var speed: float = 0.0
 	if _player is CharacterBody2D:
