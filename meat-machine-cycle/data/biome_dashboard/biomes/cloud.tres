@@ -1,9 +1,9 @@
 [gd_resource type="Resource" script_class="BiomeData" load_steps=5 format=3 uid="uid://b4gnkogway2lh"]
 
 [ext_resource type="Script" uid="uid://bnodj84b4cmob" path="res://addons/biome_dashboard/data/resources/biome_data.gd" id="1_qgy3d"]
-[ext_resource type="AudioStream" uid="uid://dpo0lm8hbfc2c" path="res://assets/music/biomes/09_cloud/mmc_ost_cloud_01_winrar_eternity.mp3" id="2_track1"]
-[ext_resource type="AudioStream" uid="uid://bc461aurjqho5" path="res://assets/music/biomes/09_cloud/mmc_ost_cloud_02_pirated_consciousness.mp3" id="3_track2"]
-[ext_resource type="AudioStream" uid="uid://bol8mfdp0vrot" path="res://assets/music/biomes/09_cloud/mmc_ost_cloud_03_admin_privileges.mp3" id="4_track3"]
+[ext_resource type="AudioStream" uid="uid://dpo0lm8hbfc2c" path="res://assets/music/biomes/09_cloud/mmc_ost_cloud_01_winrar_eternity.ogg" id="2_track1"]
+[ext_resource type="AudioStream" uid="uid://bc461aurjqho5" path="res://assets/music/biomes/09_cloud/mmc_ost_cloud_02_pirated_consciousness.ogg" id="3_track2"]
+[ext_resource type="AudioStream" uid="uid://bol8mfdp0vrot" path="res://assets/music/biomes/09_cloud/mmc_ost_cloud_03_admin_privileges.ogg" id="4_track3"]
 
 [resource]
 script = ExtResource("1_qgy3d")

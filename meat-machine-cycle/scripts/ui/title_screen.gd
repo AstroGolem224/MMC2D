@@ -1,7 +1,7 @@
 ## Title Screen — Background-Video + "press any key".
 extends Control
 
-const _MENU_TRACK := preload("res://assets/music/menus/clawmachinegames_mmc_ost_track_0_mmc_title_track.mp3")
+const _MENU_TRACK := preload("res://assets/music/menus/clawmachinegames_mmc_ost_track_0_mmc_title_track.ogg")
 
 @onready var bg_video:      VideoStreamPlayer = $BgClip/BgVideo
 @onready var press_any_key: Label             = $PressAnyKey

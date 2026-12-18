@@ -99,7 +99,7 @@ func _build_track_row(bd, prop_name: String, idx: int, stream: AudioStream) -> C
 
 
 func _shorten(fname: String) -> String:
-	var stripped := fname.replace("ClawMachineGames - ", "").replace("MMC OST - ", "").replace(".mp3", "")
+	var stripped := fname.replace("ClawMachineGames - ", "").replace("MMC OST - ", "").replace(".ogg", "").replace(".mp3", "")
 	if stripped.length() > 40:
 		stripped = stripped.substr(0, 37) + "…"
 	return stripped
@@ -140,7 +140,7 @@ func _open_add_dialog(bd, prop_name: String) -> void:
 	dlg.file_mode = EditorFileDialog.FILE_MODE_OPEN_FILES
 	dlg.access = EditorFileDialog.ACCESS_RESOURCES
 	dlg.current_dir = "res://assets/music/"
-	dlg.filters = PackedStringArray(["*.mp3 ; MP3", "*.ogg ; OGG", "*.wav ; WAV"])
+	dlg.filters = PackedStringArray(["*.ogg ; OGG", "*.mp3 ; MP3", "*.wav ; WAV"])
 	dlg.files_selected.connect(func(paths: PackedStringArray):
 		var arr: Array = bd.get(prop_name)
 		for p in paths:

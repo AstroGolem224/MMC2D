@@ -26,31 +26,31 @@ var menu_track: AudioStream
 
 ## Explizite Pfade — DirAccess-Listing für res:// in Godot-4-Release-Builds unzuverlässig.
 const _GLOBAL_ARENA_PATHS: Array[String] = [
-	"res://assets/music/global/clawmachinegames_mmc_ost_track_3_chrome_blood_protocol.mp3",
-	"res://assets/music/global/clawmachinegames_mmc_ost_track_4_chrome_blood_protocol_2.mp3",
-	"res://assets/music/global/clawmachinegames_mmc_ost_track_7_chrome_cathedral.mp3",
-	"res://assets/music/global/clawmachinegames_mmc_ost_track_8_chrome_cathedral.mp3",
-	"res://assets/music/global/edm1.mp3",
-	"res://assets/music/global/kpop1.mp3",
-	"res://assets/music/global/mmc_ost_carpet_floor2.mp3",
-	"res://assets/music/global/mmc_ost_industrial.mp3",
-	"res://assets/music/global/mmc_ost_industrial_1.mp3",
-	"res://assets/music/global/mmc_ost_metal.mp3",
-	"res://assets/music/global/mmc_ost_metal_1.mp3",
-	"res://assets/music/global/mmc_ost_straaaaange.mp3",
-	"res://assets/music/global/mmc_ost_techno.mp3",
-	"res://assets/music/global/mmc_ost_techno_1.mp3",
-	"res://assets/music/global/mmc_ost_track_1_neon_faultline.mp3",
-	"res://assets/music/global/mmc_ost_track_2_neon_faultline_2.mp3",
-	"res://assets/music/global/mmc_ost_unsetteling.mp3",
-	"res://assets/music/global/mmc_ost_unsetteling_1.mp3",
-	"res://assets/music/global/mmc_ost_unsettleing.mp3",
+	"res://assets/music/global/clawmachinegames_mmc_ost_track_3_chrome_blood_protocol.ogg",
+	"res://assets/music/global/clawmachinegames_mmc_ost_track_4_chrome_blood_protocol_2.ogg",
+	"res://assets/music/global/clawmachinegames_mmc_ost_track_7_chrome_cathedral.ogg",
+	"res://assets/music/global/clawmachinegames_mmc_ost_track_8_chrome_cathedral.ogg",
+	"res://assets/music/global/edm1.ogg",
+	"res://assets/music/global/kpop1.ogg",
+	"res://assets/music/global/mmc_ost_carpet_floor2.ogg",
+	"res://assets/music/global/mmc_ost_industrial.ogg",
+	"res://assets/music/global/mmc_ost_industrial_1.ogg",
+	"res://assets/music/global/mmc_ost_metal.ogg",
+	"res://assets/music/global/mmc_ost_metal_1.ogg",
+	"res://assets/music/global/mmc_ost_straaaaange.ogg",
+	"res://assets/music/global/mmc_ost_techno.ogg",
+	"res://assets/music/global/mmc_ost_techno_1.ogg",
+	"res://assets/music/global/mmc_ost_track_1_neon_faultline.ogg",
+	"res://assets/music/global/mmc_ost_track_2_neon_faultline_2.ogg",
+	"res://assets/music/global/mmc_ost_unsetteling.ogg",
+	"res://assets/music/global/mmc_ost_unsetteling_1.ogg",
+	"res://assets/music/global/mmc_ost_unsettleing.ogg",
 ]
 const _GLOBAL_BOSS_PATHS: Array[String] = [
-	"res://assets/music/bosses/clawmachinegames_mmc_ost_track_6_neon_boss_protocol_2.mp3",
-	"res://assets/music/bosses/clawmachinegames_mmc_ost_track_8_boss_process_access_denied.mp3",
-	"res://assets/music/bosses/mmc_ost_boss_fight_3.mp3",
-	"res://assets/music/bosses/mmc_ost_long_boss_fight.mp3",
+	"res://assets/music/bosses/clawmachinegames_mmc_ost_track_6_neon_boss_protocol_2.ogg",
+	"res://assets/music/bosses/clawmachinegames_mmc_ost_track_8_boss_process_access_denied.ogg",
+	"res://assets/music/bosses/mmc_ost_boss_fight_3.ogg",
+	"res://assets/music/bosses/mmc_ost_long_boss_fight.ogg",
 ]
 
 
@@ -229,10 +229,15 @@ func _on_arena_track_finished() -> void:
 		if tracks.is_empty():
 			return
 		if tracks.size() > 1:
+			# Tracklisten können beim Biomwechsel ersetzt werden, während der alte
+			# Player noch ausklingt. Ein alter Index darf den Shuffle nicht kippen.
+			_current_arena_index = clampi(_current_arena_index, 0, tracks.size() - 1)
 			var new_index := randi() % (tracks.size() - 1)
 			if new_index >= _current_arena_index:
 				new_index += 1
 			_current_arena_index = new_index
+		else:
+			_current_arena_index = 0
 		_arena_player.stream = tracks[_current_arena_index]
 		_arena_player.play()
 	elif _current_state == MusicState.MENU and menu_track:
@@ -334,3 +339,24 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_boss_track_finished() -> void:
 	if _current_state == MusicState.BOSS:
 		_boss_player.play()
+
+
+func _exit_tree() -> void:
+	if _fade_tween_arena and _fade_tween_arena.is_valid():
+		_fade_tween_arena.kill()
+	if _fade_tween_boss and _fade_tween_boss.is_valid():
+		_fade_tween_boss.kill()
+	if _duck_tween and _duck_tween.is_valid():
+		_duck_tween.kill()
+	if is_instance_valid(_arena_player):
+		_arena_player.stop()
+		_arena_player.stream = null
+	if is_instance_valid(_boss_player):
+		_boss_player.stop()
+		_boss_player.stream = null
+	arena_tracks.clear()
+	boss_tracks.clear()
+	_global_streams_cache.clear()
+	menu_track = null
+	if SettingsManager and SettingsManager.global_music_changed.is_connected(_on_global_music_changed):
+		SettingsManager.global_music_changed.disconnect(_on_global_music_changed)

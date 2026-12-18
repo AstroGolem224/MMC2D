@@ -1,10 +1,10 @@
 [gd_resource type="Resource" script_class="BiomeData" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://addons/biome_dashboard/data/resources/biome_data.gd" id="1_ma6r3"]
-[ext_resource type="AudioStream" uid="uid://d3f2f7hrbrf73" path="res://assets/music/biomes/06_recycling/Mmc_ost_recycling_02_welcome_to_the_cycle.mp3" id="2_track1"]
-[ext_resource type="AudioStream" uid="uid://dof7laekirjlq" path="res://assets/music/biomes/06_recycling/Mmc_ost_recycling_05_tax.mp3" id="3_track2"]
-[ext_resource type="AudioStream" uid="uid://c3fpvgkjkr835" path="res://assets/music/biomes/06_recycling/mmc_ost_recycling_01_schreddern.mp3" id="4_track3"]
-[ext_resource type="AudioStream" uid="uid://tb7pomc2ol2d" path="res://assets/music/biomes/06_recycling/mmc_ost_recycling_bribe_accepted.mp3" id="5_track4"]
+[ext_resource type="AudioStream" uid="uid://d3f2f7hrbrf73" path="res://assets/music/biomes/06_recycling/Mmc_ost_recycling_02_welcome_to_the_cycle.ogg" id="2_track1"]
+[ext_resource type="AudioStream" uid="uid://dof7laekirjlq" path="res://assets/music/biomes/06_recycling/Mmc_ost_recycling_05_tax.ogg" id="3_track2"]
+[ext_resource type="AudioStream" uid="uid://c3fpvgkjkr835" path="res://assets/music/biomes/06_recycling/mmc_ost_recycling_01_schreddern.ogg" id="4_track3"]
+[ext_resource type="AudioStream" uid="uid://tb7pomc2ol2d" path="res://assets/music/biomes/06_recycling/mmc_ost_recycling_bribe_accepted.ogg" id="5_track4"]
 
 [resource]
 script = ExtResource("1_ma6r3")

@@ -7,7 +7,7 @@ extends CanvasLayer
 
 const BG_PIXEL_TEX    := preload("res://assets/ui/pixel_menu/menu_bg_pixel.png")
 const CRT_SHADER      := preload("res://assets/shaders/crt_overlay.gdshader")
-const CREDITS_MUSIC   := preload("res://assets/music/menus/mmc_ost_aiislove_new_best.mp3")
+const CREDITS_MUSIC   := preload("res://assets/music/menus/mmc_ost_aiislove_new_best.ogg")
 
 const BG_VOID     := PixelMenuStyle.COL_VOID
 const AMBER       := PixelMenuStyle.COL_AMBER

@@ -1,12 +1,12 @@
 [gd_resource type="Resource" script_class="BiomeData" load_steps=8 format=3 uid="uid://c4dji8ub65rtg"]
 
 [ext_resource type="Script" uid="uid://bnodj84b4cmob" path="res://addons/biome_dashboard/data/resources/biome_data.gd" id="1_buero"]
-[ext_resource type="AudioStream" uid="uid://pnqlc5m8m5sg" path="res://assets/music/biomes/01_office/mmc_ost_office_01_please_hold_(formular_27b6).mp3" id="2_track1"]
-[ext_resource type="AudioStream" uid="uid://d1peyry5kthyi" path="res://assets/music/biomes/01_office/mmc_ost_office_02_cc_everyone_(pc_load_letter).mp3" id="3_track2"]
-[ext_resource type="AudioStream" uid="uid://cnblyhq3avwe3" path="res://assets/music/biomes/01_office/mmc_ost_office_02_golden_parachute.mp3" id="4_track3"]
-[ext_resource type="AudioStream" uid="uid://bijqdavmb5p7j" path="res://assets/music/biomes/01_office/mmc_ost_office_04_as_per_my_last_email.mp3" id="5_track4"]
-[ext_resource type="AudioStream" uid="uid://cgcsafvf1fd58" path="res://assets/music/biomes/01_office/mmc_ost_office_05_synergy_paradigm.mp3" id="6_track5"]
-[ext_resource type="AudioStream" uid="uid://d1k2gu22xtqpr" path="res://assets/music/biomes/01_office/mmc_ost_office_06_corporate_benefits.mp3" id="7_track6"]
+[ext_resource type="AudioStream" uid="uid://pnqlc5m8m5sg" path="res://assets/music/biomes/01_office/mmc_ost_office_01_please_hold_(formular_27b6).ogg" id="2_track1"]
+[ext_resource type="AudioStream" uid="uid://d1peyry5kthyi" path="res://assets/music/biomes/01_office/mmc_ost_office_02_cc_everyone_(pc_load_letter).ogg" id="3_track2"]
+[ext_resource type="AudioStream" uid="uid://cnblyhq3avwe3" path="res://assets/music/biomes/01_office/mmc_ost_office_02_golden_parachute.ogg" id="4_track3"]
+[ext_resource type="AudioStream" uid="uid://bijqdavmb5p7j" path="res://assets/music/biomes/01_office/mmc_ost_office_04_as_per_my_last_email.ogg" id="5_track4"]
+[ext_resource type="AudioStream" uid="uid://cgcsafvf1fd58" path="res://assets/music/biomes/01_office/mmc_ost_office_05_synergy_paradigm.ogg" id="6_track5"]
+[ext_resource type="AudioStream" uid="uid://d1k2gu22xtqpr" path="res://assets/music/biomes/01_office/mmc_ost_office_06_corporate_benefits.ogg" id="7_track6"]
 
 [resource]
 script = ExtResource("1_buero")

@@ -1,12 +1,12 @@
 [gd_resource type="Resource" script_class="BiomeData" load_steps=8 format=3 uid="uid://c1h572akse6yc"]
 
 [ext_resource type="Script" uid="uid://bnodj84b4cmob" path="res://addons/biome_dashboard/data/resources/biome_data.gd" id="1_vfrr6"]
-[ext_resource type="AudioStream" uid="uid://di7x8owfkb84j" path="res://assets/music/biomes/03_ceo/mmc_ost_CEO_04_android_messiah.mp3" id="2_track1"]
-[ext_resource type="AudioStream" uid="uid://bspi5bd5khox8" path="res://assets/music/biomes/03_ceo/mmc_ost_CEO_05_all_for_the_weekend.mp3" id="3_track2"]
-[ext_resource type="AudioStream" uid="uid://bpo4p2ad5awcl" path="res://assets/music/biomes/03_ceo/mmc_ost_CEO_05_they_want_my_bosses.mp3" id="4_track3"]
-[ext_resource type="AudioStream" uid="uid://d2hcgpptcbacc" path="res://assets/music/biomes/03_ceo/mmc_ost_CEO_Ooh_Ooh_01.mp3" id="5_track4"]
-[ext_resource type="AudioStream" uid="uid://dgc3wa3mgp0d3" path="res://assets/music/biomes/03_ceo/mmc_ost_CEO_boardroom_glow_01.mp3" id="6_track5"]
-[ext_resource type="AudioStream" uid="uid://bnkus3i5qslki" path="res://assets/music/biomes/03_ceo/mmc_ost_CEO_boardroom_royal.mp3" id="7_track6"]
+[ext_resource type="AudioStream" uid="uid://di7x8owfkb84j" path="res://assets/music/biomes/03_ceo/mmc_ost_CEO_04_android_messiah.ogg" id="2_track1"]
+[ext_resource type="AudioStream" uid="uid://bspi5bd5khox8" path="res://assets/music/biomes/03_ceo/mmc_ost_CEO_05_all_for_the_weekend.ogg" id="3_track2"]
+[ext_resource type="AudioStream" uid="uid://bpo4p2ad5awcl" path="res://assets/music/biomes/03_ceo/mmc_ost_CEO_05_they_want_my_bosses.ogg" id="4_track3"]
+[ext_resource type="AudioStream" uid="uid://d2hcgpptcbacc" path="res://assets/music/biomes/03_ceo/mmc_ost_CEO_Ooh_Ooh_01.ogg" id="5_track4"]
+[ext_resource type="AudioStream" uid="uid://dgc3wa3mgp0d3" path="res://assets/music/biomes/03_ceo/mmc_ost_CEO_boardroom_glow_01.ogg" id="6_track5"]
+[ext_resource type="AudioStream" uid="uid://bnkus3i5qslki" path="res://assets/music/biomes/03_ceo/mmc_ost_CEO_boardroom_royal.ogg" id="7_track6"]
 
 [resource]
 script = ExtResource("1_vfrr6")

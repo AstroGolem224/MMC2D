@@ -1,12 +1,12 @@
 [gd_resource type="Resource" script_class="BiomeData" load_steps=8 format=3 uid="uid://c6gh3b5udm5jj"]
 
 [ext_resource type="Script" uid="uid://bnodj84b4cmob" path="res://addons/biome_dashboard/data/resources/biome_data.gd" id="1_ucinq"]
-[ext_resource type="AudioStream" uid="uid://8oohynx2m6rg" path="res://assets/music/biomes/07_fleshtek_outpost/mmc_ost_outpost_01_mandatory_donation.mp3" id="2_track1"]
-[ext_resource type="AudioStream" uid="uid://btwtm6bqrs7ot" path="res://assets/music/biomes/07_fleshtek_outpost/mmc_ost_outpost_02_lending_a_hand.mp3" id="3_track2"]
-[ext_resource type="AudioStream" uid="uid://d2l8j70cw354n" path="res://assets/music/biomes/07_fleshtek_outpost/mmc_ost_outpost_03_fifteen_seconds.mp3" id="4_track3"]
-[ext_resource type="AudioStream" uid="uid://b8i85ynj7j07h" path="res://assets/music/biomes/07_fleshtek_outpost/mmc_ost_outpost_04_asset_liquidation.mp3" id="5_track4"]
-[ext_resource type="AudioStream" uid="uid://du6roec04vx6a" path="res://assets/music/biomes/07_fleshtek_outpost/mmc_ost_outpost_04_mandatory_donor.mp3" id="6_track5"]
-[ext_resource type="AudioStream" uid="uid://cyohcotgl64wn" path="res://assets/music/biomes/07_fleshtek_outpost/mmc_ost_outpost_04_synergistic_fusion.mp3" id="7_track6"]
+[ext_resource type="AudioStream" uid="uid://8oohynx2m6rg" path="res://assets/music/biomes/07_fleshtek_outpost/mmc_ost_outpost_01_mandatory_donation.ogg" id="2_track1"]
+[ext_resource type="AudioStream" uid="uid://btwtm6bqrs7ot" path="res://assets/music/biomes/07_fleshtek_outpost/mmc_ost_outpost_02_lending_a_hand.ogg" id="3_track2"]
+[ext_resource type="AudioStream" uid="uid://d2l8j70cw354n" path="res://assets/music/biomes/07_fleshtek_outpost/mmc_ost_outpost_03_fifteen_seconds.ogg" id="4_track3"]
+[ext_resource type="AudioStream" uid="uid://b8i85ynj7j07h" path="res://assets/music/biomes/07_fleshtek_outpost/mmc_ost_outpost_04_asset_liquidation.ogg" id="5_track4"]
+[ext_resource type="AudioStream" uid="uid://du6roec04vx6a" path="res://assets/music/biomes/07_fleshtek_outpost/mmc_ost_outpost_04_mandatory_donor.ogg" id="6_track5"]
+[ext_resource type="AudioStream" uid="uid://cyohcotgl64wn" path="res://assets/music/biomes/07_fleshtek_outpost/mmc_ost_outpost_04_synergistic_fusion.ogg" id="7_track6"]
 
 [resource]
 script = ExtResource("1_ucinq")
