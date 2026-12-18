@@ -31,6 +31,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await _test_imp002_hazard_masks_stacking_and_damage_paths()
 	await _test_imp003_death_attribution_and_bug_reporter()
+	await _test_imp004_wrap_shift_overlays_slip_and_void_chasm()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -187,4 +188,74 @@ func _test_imp003_death_attribution_and_bug_reporter() -> void:
 	# Restore clean state
 	RunManager.last_damage_source = saved_source
 	EventBus.run_started.emit()
+
+
+class _SlipDummyPlayer extends CharacterBody2D:
+	var slip_factor: float = 0.0
+
+
+func _test_imp004_wrap_shift_overlays_slip_and_void_chasm() -> void:
+	# 1. EnemyHealthBarOverlay & DamageNumber stay anchored at (0,0) across wrap world-shift
+	var room := Node2D.new()
+	add_child(room)
+	var hp_ov := EnemyHealthBarOverlay.new()
+	add_child(hp_ov)
+	var dmg_ov := DamageNumber.new()
+	add_child(dmg_ov)
+	dmg_ov._push_entry(Vector2(200.0, 300.0), "42", Color.WHITE, Color.BLACK, 14, 2, false, false, 1.0, 1.0, 0.1)
+	var ctrl := WrapWorldController.new()
+	var data := WrapMapData.load_for_biome("01_office")
+	var dummy_p := _SlipDummyPlayer.new()
+	room.add_child(dummy_p)
+	room.add_child(ctrl)
+	ctrl.setup(room, dummy_p, data, null)
+	ctrl._apply_world_shift(Vector2(-3072.0, 0.0))
+	_assert(hp_ov.is_in_group("wrap_map_container") and hp_ov.global_position == Vector2.ZERO,
+		"IMP-004: EnemyHealthBarOverlay stays at (0,0) after wrap shift (got %s)" % str(hp_ov.global_position))
+	_assert(dmg_ov.is_in_group("wrap_map_container") and dmg_ov.global_position == Vector2.ZERO,
+		"IMP-004: DamageNumberOverlay stays at (0,0) after wrap shift (got %s)" % str(dmg_ov.global_position))
+	_assert(dmg_ov._count == 1 and is_equal_approx(dmg_ov._pos[0].x, 200.0 - 3072.0),
+		"IMP-004: Active DamageNumber entry shifted by -3072 (got %s)" % str(dmg_ov._pos[0] if dmg_ov._count > 0 else Vector2.ZERO))
+	ctrl.queue_free()
+	hp_ov.queue_free()
+	dmg_ov.queue_free()
+	room.queue_free()
+	await get_tree().process_frame
+
+	# 2. Cloud WrapMapRenderer separates VoidChasms_* from LowProps_*
+	var cloud_data := WrapMapData.load_for_biome("09_cloud")
+	var cloud_rend := WrapMapRenderer.new()
+	add_child(cloud_rend)
+	cloud_rend.setup_from_data(cloud_data)
+	var void_count := 0
+	var void_in_deco := false
+	for vb in cloud_rend._tile_void_bodies:
+		if is_instance_valid(vb):
+			void_count += 1
+			if vb.is_in_group("low_prop") or vb.is_in_group("decoration"):
+				void_in_deco = true
+	_assert(void_count > 0, "IMP-004: 09_cloud creates dedicated VoidChasms_* bodies (count=%d)" % void_count)
+	_assert(not void_in_deco, "IMP-004: VoidChasms_* bodies are NOT in low_prop/decoration groups")
+	cloud_rend.queue_free()
+	await get_tree().process_frame
+
+	# 3. Kantine WrapMapRenderer writes CharacterController.slip_factor (not slippery_factor)
+	var kant_data := WrapMapData.load_for_biome("04_kantine")
+	var kant_rend := WrapMapRenderer.new()
+	var slip_p := _SlipDummyPlayer.new()
+	slip_p.add_to_group("player")
+	add_child(slip_p)
+	add_child(kant_rend)
+	kant_rend.setup_from_data(kant_data)
+	kant_rend._player = slip_p
+	_assert(not kant_data.slippery_rects.is_empty(), "IMP-004: 04_kantine has slippery_rects")
+	if not kant_data.slippery_rects.is_empty():
+		slip_p.global_position = kant_data.slippery_rects[0].get_center()
+		kant_rend._physics_process(0.1)
+		_assert(slip_p.slip_factor > 0.1,
+			"IMP-004: Kantine slippery puddle updates player.slip_factor (got %.3f)" % slip_p.slip_factor)
+	kant_rend.queue_free()
+	slip_p.queue_free()
+	await get_tree().process_frame
+
 

@@ -18,6 +18,7 @@ var _tile_plant_bounds: Array[Array] = []
 var _tile_visible: PackedByteArray = PackedByteArray()
 var _tile_wall_bodies: Array[StaticBody2D] = []
 var _tile_prop_bodies: Array[StaticBody2D] = []
+var _tile_void_bodies: Array[StaticBody2D] = []
 var _tile_collider_active: PackedByteArray = PackedByteArray()
 var _corruption_level: float = 0.0
 var _linear_filter: bool = false
@@ -85,6 +86,7 @@ func setup_from_data(data: WrapMapData) -> void:
 	_tile_visible.clear()
 	_tile_wall_bodies.clear()
 	_tile_prop_bodies.clear()
+	_tile_void_bodies.clear()
 	_tile_collider_active.clear()
 
 	for oy in y_offsets:
@@ -270,22 +272,44 @@ func _build_tile_instance(origin: Vector2, ox: int, oy: int) -> void:
 
 	# 4) Low baked-in props -> Layer 1, groups "low_prop" + "decoration"
 	#    Blocks player & enemy movement; bosses pass at 50% speed; ALL projectiles fly cleanly OVER them!
+	#    Cloud "void_chasm" pits are placed on a separate VoidChasms_<ox>_<oy> body (NOT "low_prop"/"decoration")
+	#    so bosses remain blocked by void chasms while passing cleanly over regular low props.
 	var prop_body: StaticBody2D = null
+	var void_body: StaticBody2D = null
 	if not map_data.low_prop_rects.is_empty():
-		prop_body = StaticBody2D.new()
-		prop_body.name = "LowProps_%d_%d" % [ox, oy]
-		prop_body.position = origin
-		prop_body.collision_layer = 1
-		prop_body.collision_mask = 0
-		prop_body.add_to_group("low_prop")
-		prop_body.add_to_group("decoration")
+		var kinds := map_data.low_prop_kinds
 		for i in map_data.low_prop_rects.size():
 			var r: Rect2 = map_data.low_prop_rects[i]
-			var oid := prop_body.create_shape_owner(prop_body)
-			prop_body.shape_owner_set_transform(oid, Transform2D(0.0, r.position + r.size * 0.5))
-			prop_body.shape_owner_add_shape(oid, _low_prop_shapes[i])
-		add_child(prop_body)
+			var is_void := i < kinds.size() and kinds[i] == "void_chasm"
+			if is_void:
+				if void_body == null:
+					void_body = StaticBody2D.new()
+					void_body.name = "VoidChasms_%d_%d" % [ox, oy]
+					void_body.position = origin
+					void_body.collision_layer = 1
+					void_body.collision_mask = 0
+					void_body.add_to_group("void_chasm")
+				var vid := void_body.create_shape_owner(void_body)
+				void_body.shape_owner_set_transform(vid, Transform2D(0.0, r.position + r.size * 0.5))
+				void_body.shape_owner_add_shape(vid, _low_prop_shapes[i])
+			else:
+				if prop_body == null:
+					prop_body = StaticBody2D.new()
+					prop_body.name = "LowProps_%d_%d" % [ox, oy]
+					prop_body.position = origin
+					prop_body.collision_layer = 1
+					prop_body.collision_mask = 0
+					prop_body.add_to_group("low_prop")
+					prop_body.add_to_group("decoration")
+				var oid := prop_body.create_shape_owner(prop_body)
+				prop_body.shape_owner_set_transform(oid, Transform2D(0.0, r.position + r.size * 0.5))
+				prop_body.shape_owner_add_shape(oid, _low_prop_shapes[i])
+		if prop_body != null:
+			add_child(prop_body)
+		if void_body != null:
+			add_child(void_body)
 	_tile_prop_bodies.append(prop_body)
+	_tile_void_bodies.append(void_body)
 	_tile_collider_active.append(1)
 
 
@@ -333,6 +357,10 @@ func update_active_colliders(player_pos: Vector2) -> void:
 		if is_instance_valid(pb):
 			pb.collision_layer = layer
 			PhysicsServer2D.body_set_space(pb.get_rid(), target_space)
+		var vb := _tile_void_bodies[i] if i < _tile_void_bodies.size() else null
+		if is_instance_valid(vb):
+			vb.collision_layer = layer
+			PhysicsServer2D.body_set_space(vb.get_rid(), target_space)
 
 
 func get_door_open_amount(index: int) -> float:
@@ -613,5 +641,5 @@ func _physics_process(delta: float) -> void:
 		return
 	var slip_target := 1.0 if is_slippery_world_pos(_player.global_position) else 0.0
 	_slippery_blend = lerpf(_slippery_blend, slip_target, minf(1.0, delta * 8.0))
-	if "slippery_factor" in _player:
-		_player.set("slippery_factor", _slippery_blend)
+	if "slip_factor" in _player:
+		_player.set("slip_factor", _slippery_blend)

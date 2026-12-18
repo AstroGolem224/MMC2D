@@ -72,6 +72,7 @@ func _start_pulse_tween(color_a: Color, color_b: Color) -> void:
 
 
 func _process(delta: float) -> void:
+	super._process(delta)
 	_cascade_timer += delta
 	var cascade_cd := CASCADE_COOLDOWN_P1 if current_phase == 1 else CASCADE_COOLDOWN_P2
 	if _cascade_timer >= cascade_cd:

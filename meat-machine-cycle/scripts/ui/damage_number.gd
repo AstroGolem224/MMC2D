@@ -44,9 +44,19 @@ var _ascent_half: PackedFloat32Array = PackedFloat32Array()
 
 func _ready() -> void:
 	name = "DamageNumberOverlay"
+	add_to_group("wrap_map_container")
+	add_to_group("wrap_shift_listener")
 	z_as_relative = false
 	z_index = 4096
 	set_process(false)
+
+
+func on_wrap_world_shift(shift: Vector2) -> void:
+	if _count <= 0:
+		return
+	for i in _count:
+		_pos[i] += shift
+	queue_redraw()
 
 
 func _exit_tree() -> void:

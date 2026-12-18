@@ -19,6 +19,7 @@ var _icap: int = 0
 
 func _ready() -> void:
 	name = "EnemyHealthBarOverlay"
+	add_to_group("wrap_map_container")
 	z_as_relative = false
 	z_index = 4096
 	active = self

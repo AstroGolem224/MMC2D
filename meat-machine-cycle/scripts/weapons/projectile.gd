@@ -680,10 +680,19 @@ func _activate_vfx() -> void:
 	if trail_mode == TrailMode.KINETIC and _trail_line:
 		_trail_line.clear_points()
 		_trail_line.visible = true
+		add_to_group(&"wrap_shift_listener")
 	elif trail_mode == TrailMode.SMOKE and _smoke:
 		_smoke.visible = true
 		_smoke.restart()
 		_smoke.emitting = true
+
+
+func on_wrap_world_shift(shift: Vector2) -> void:
+	if _trail_line != null and _trail_active:
+		var pts := _trail_line.points
+		for i in pts.size():
+			pts[i] += shift
+		_trail_line.points = pts
 
 
 ## Deaktiviert Trail/Smoke und gibt den Cap-Slot frei. Idempotent (Guard via _trail_active),
@@ -692,6 +701,8 @@ func _deactivate_trail() -> void:
 	## Funken unabhängig vom Trail-Status stoppen (sparks zählen nicht gegen den Cap).
 	if _sparks:
 		_sparks.emitting = false
+	if is_in_group(&"wrap_shift_listener"):
+		remove_from_group(&"wrap_shift_listener")
 	if not _trail_active:
 		return
 	_trail_active = false

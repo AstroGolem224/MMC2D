@@ -11,6 +11,8 @@
 class_name WrapWorldController
 extends Node
 
+signal world_shifted(shift: Vector2)
+
 var map_data: WrapMapData = null
 var room: Node2D = null
 var player: CharacterBody2D = null
@@ -312,6 +314,12 @@ func _apply_world_shift(shift: Vector2) -> void:
 		var cam := player.get_node_or_null("Camera2D") as Camera2D
 		if cam:
 			cam.reset_smoothing()
+
+	# Notify overlays, top_level trails, and delayed telegraphs about the atomic world shift.
+	var tree := get_tree()
+	if tree != null:
+		tree.call_group(&"wrap_shift_listener", &"on_wrap_world_shift", shift)
+	world_shifted.emit(shift)
 
 	if EnemyQueryCache:
 		EnemyQueryCache.invalidate()

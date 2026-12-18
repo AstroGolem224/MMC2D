@@ -107,6 +107,30 @@
   - `tests/improvement_loop/test_imp_regressions.tscn`: **33 passed, 0 failed**
   - `tests/test_killed_by_dot.tscn`: **RESULT: 0 failures**
   - `tests/ui/test_result_screens.tscn`: **85 passed, 0 failed**
+- **Commit:** `b234c9d`
+
+### Loop 4 — `IMP-004` Wrap-Map Overlays & Trails After Seam Shift, Kantine Slippery Puddles & Cloud `void_chasm` Collider Separation (`2026-12-18 14:14 CET`)
+- **Category:** Gameplay / Visuals / Wrap-Map / Stability (P0)
+- **Discovery:** Deep wrap-map audit uncovered 4 P0 bugs breaking every wrap-around biome after crossing a tile seam:
+  1. **`EnemyHealthBarOverlay` & `DamageNumberOverlay` disappeared permanently on wrap:** Neither node had the `"wrap_map_container"` group, so `WrapWorldController._apply_world_shift()` shifted their origin by `±3072 px` while their `_draw()` methods drew at world-space coordinates in local space — moving all enemy HP bars and damage numbers permanently off-screen after the first wrap crossing.
+  2. **3072 px cross-screen projectile trail smear & unshifted `DODGE!` labels:** `Projectile._trail_line` (`Line2D` with `top_level = true`) and `CharacterController._dodge_label_pool` (`top_level = true`) did not receive the atomic world shift, creating screen-spanning smear lines on wrap crossing.
+  3. **Kantine slippery puddles completely disabled (`wrap_map_renderer.gd:616`):** Wrote `"slippery_factor"` instead of `CharacterController.slip_factor`.
+  4. **Boss `low_prop` / Cloud `void_chasm` collision bug:** `WrapMapRenderer` merged `09_cloud`'s 16 `void_chasm` pits into `LowProps_<ox>_<oy>` (`"low_prop"`/`"decoration"`), and `EnemyBase._update_boss_decoration_interaction()` only added collision exceptions within 400 px of the tile origin `(0,0)` — hard-blocking bosses on low props everywhere >400 px from `(0,0)` while exempting them from Cloud void pits <400 px from `(0,0)`. Plus `CeoMech` and `ServerCloudBossP3` overrode `_process()` without calling `super._process(delta)`.
+- **Implementation:**
+  - `wrap_world_controller.gd`: Added `world_shifted(shift: Vector2)` signal and `"wrap_shift_listener"` group broadcast (`on_wrap_world_shift`) on `_apply_world_shift()`.
+  - `enemy_health_bar_overlay.gd`: Joined `"wrap_map_container"` so HP bars stay anchored at `(0,0)`.
+  - `damage_number.gd`: Joined `"wrap_map_container"` + `"wrap_shift_listener"` and implemented `on_wrap_world_shift(shift)` to shift active floating numbers smoothly.
+  - `projectile.gd` & `character_controller.gd`: Implemented `on_wrap_world_shift(shift)` for active `top_level` kinetic trails and visible `DODGE!` labels.
+  - `wrap_map_renderer.gd`: Fixed `"slippery_factor"` → `"slip_factor"`; split `void_chasm` shapes into dedicated `VoidChasms_<ox>_<oy>` (`"void_chasm"` group, outside `"low_prop"`/`"decoration"`) synced in `update_active_colliders()`.
+  - `enemy_base.gd`, `ceo_mech.gd`, `server_cloud_boss_p3.gd`: Unconditionally exempted bosses from tile-spanning `"low_prop"` bodies, detected low-prop slow via `WrapFlowField.active`, and added `super._process(delta)` to `CeoMech` and `ServerCloudBossP3`.
+  - Extended `tests/improvement_loop/test_imp_regressions.gd` with 7 new behavioral assertions.
+- **Verification:**
+  - `tests/improvement_loop/test_imp_regressions.tscn`: **40 passed, 0 failed**
+  - `tests/wrap_map/test_wrap_maps.tscn`: **184 passed, 0 failed**
+  - `tests/wayfinding/test_enemy_wayfinding.tscn`: **87 passed, 0 failed**
+  - `tests/minimap_route/test_minimap_and_routes.tscn`: **153 passed, 0 failed**
+  - `tests/projectile_vfx/run_tests.gd` (**73/0**), `ceo_boss` (**19/0**), `cloud_bosses` (**45/0**)
+
 
 
 

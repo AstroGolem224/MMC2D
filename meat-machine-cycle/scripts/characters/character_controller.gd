@@ -639,6 +639,7 @@ func _try_dodge() -> bool:
 
 
 func _init_dodge_label_pool() -> void:
+	add_to_group(&"wrap_shift_listener")
 	for i in _DODGE_POOL_SIZE:
 		var lbl := Label.new()
 		lbl.text = "DODGE!"
@@ -650,6 +651,12 @@ func _init_dodge_label_pool() -> void:
 		lbl.visible = false
 		add_child(lbl)
 		_dodge_label_pool.append(lbl)
+
+
+func on_wrap_world_shift(shift: Vector2) -> void:
+	for lbl in _dodge_label_pool:
+		if is_instance_valid(lbl) and lbl.visible:
+			lbl.global_position += shift
 
 
 func _spawn_dodge_text() -> void:

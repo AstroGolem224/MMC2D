@@ -594,6 +594,14 @@ func _update_boss_decoration_interaction(delta: float) -> void:
 	for d in decos:
 		if not is_instance_valid(d):
 			continue
+		# Tile-spanning WrapMapRenderer LowProps_<ox>_<oy> bodies sit at tile origin (0,0/±W)
+		# while their collision shapes span the entire 3072x3072 tile. Always exempt bosses so
+		# they never get hard-blocked by low props far from the tile origin (void_chasm lives on
+		# a separate VoidChasms_* body outside "low_prop"/"decoration" and stays solid!).
+		if d.is_in_group("low_prop"):
+			if d is PhysicsBody2D:
+				add_collision_exception_with(d)
+			continue
 		var dsq := my_pos.distance_squared_to(d.global_position)
 		if dsq > _DECORATION_EXCEPTION_DIST_SQ:
 			continue
@@ -602,6 +610,9 @@ func _update_boss_decoration_interaction(delta: float) -> void:
 		if d is PhysicsBody2D:
 			add_collision_exception_with(d)
 		if not overlapping and dsq <= _DECORATION_OVERLAP_DIST_SQ and _overlaps_decoration_shape(my_pos, d):
+			overlapping = true
+	if not overlapping and WrapFlowField.active != null:
+		if not WrapFlowField.active.is_pos_clear(my_pos, false) and WrapFlowField.active.is_pos_clear(my_pos, true):
 			overlapping = true
 	decoration_speed_multiplier = _DECORATION_SLOW_FACTOR if overlapping else 1.0
 
