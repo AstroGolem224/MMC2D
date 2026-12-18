@@ -155,10 +155,13 @@ func _spawn_boss_wave(idx: int) -> void:
 	var scene: PackedScene = ENEMY_SCENES.get(BOSS_WAVE_TYPES[idx])
 	if not scene:
 		return
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	var boss: Node = scene.instantiate()
+	if boss is Node2D:
+		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if player:
-		boss.global_position = player.global_position + Vector2(0.0, -300.0)
+	if boss is Node2D:
+		(boss as Node2D).global_position = spawn_pos
 	_boss_music_active = true
 	if boss.has_node("HealthComponent"):
 		var hc := boss.get_node("HealthComponent") as HealthComponent
@@ -175,7 +178,7 @@ func _spawn_boss_wave(idx: int) -> void:
 ## Clients bauen den Boss via _rpc_spawn_boss (ohne died/tree_exiting-Connect) → host-autoritative
 ## Victory. Gleiche Boss-Position/Scale/HP-Mult wie SP (kein Scale/HP-Mult in diesem Biom → 1.0).
 func _spawn_boss_wave_coop(idx: int) -> void:
-	var pos := player.global_position + Vector2(0.0, -300.0) if player else Vector2.ZERO
+	var pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	var boss := _coop_spawn_boss(BOSS_WAVE_TYPES[idx], pos, 1.0, 1.0)
 	if not boss:
 		return
@@ -314,13 +317,17 @@ func _spawn_enemy(_progress: float) -> void:
 	var scene: PackedScene = ENEMY_SCENES.get(type_name)
 	if not scene:
 		return
+	var spawn_pos := _get_spawn_position()
 	var enemy: Node = scene.instantiate()
 	## HP-Skalierung passiert zentral in EnemyBase._ready()
 	## (enemy_data.max_health * enemy_hp_multiplier). Frueher stand hier ein
 	## zweiter "hc.max_hp *= enemy_hp_multiplier"-Block — der war TOTER CODE
 	## (lief vor add_child, wurde von set_max_hp ueberschrieben) und ein Footgun.
+	if enemy is Node2D:
+		(enemy as Node2D).position = spawn_pos
 	room.add_child(enemy)
-	enemy.global_position = _get_spawn_position()
+	if is_instance_valid(enemy) and enemy is Node2D:
+		(enemy as Node2D).global_position = spawn_pos
 
 
 func _get_wrap_map_id() -> String:

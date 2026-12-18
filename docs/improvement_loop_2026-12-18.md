@@ -130,6 +130,28 @@
   - `tests/wayfinding/test_enemy_wayfinding.tscn`: **87 passed, 0 failed**
   - `tests/minimap_route/test_minimap_and_routes.tscn`: **153 passed, 0 failed**
   - `tests/projectile_vfx/run_tests.gd` (**73/0**), `ceo_boss` (**19/0**), `cloud_bosses` (**45/0**)
+- **Commit:** `6e33236`
+
+### Loop 5 — `IMP-005` Walkable Boss Spawns Across 6 Wrap-Map Biomes, Safe Boss Teleports, Pre-`add_child` Positioning & Boss `_exit_tree()` Cleanup (`2026-12-18 14:18 CET`)
+- **Category:** Gameplay / Biomes / Wrap-Map / Stability (P0)
+- **Discovery:**
+  1. **Unwalkable boss spawns across 6 biomes:** `server_room_main.gd` clamped all 3 Server Rack bosses to legacy `y ∈ [-240, 240]` instead of `02_server`'s `[0..1152)` Tube and set `arena_top_y = -200` / `arena_bottom_y = 260`. `kantine_arena_main.gd`, `recycling_arena_main.gd`, `fleshtek_arena_main.gd`, `fleshtek_outpost_arena_main.gd`, and `gym_arena_main.gd` spawned bosses at raw `player + Vector2(0, -300/-340)` without checking Hybrid-A walls or Tube boundaries.
+  2. **Unwalkable boss/enemy teleports:** `ServerRackBoss` (leash + escape), `DerServerBoss` (also computed `target_pos` *before* 0.1s fade `await`, breaking across wrap shifts), `AgileTransformationBoss`, `InkubatorBoss`, and `DsDatenpaket` teleported to unvalidated offsets (inside walls or Cloud `void_chasm` pits).
+  3. **`add_child` before position assignment:** `PlMahnschreibenSwarmSpawner._ready()` in `recycling_arena_main.gd` ran while `global_position == (0,0)`, spawning its 4 swarm members at world origin instead of `_get_spawn_position()`.
+  4. **Missing `super._exit_tree()` on 5 bosses:** `CeoMech`, `KantineSuppentopfBoss`, `GewichtheberBoss`, `ServerCloudBossP1`, and `ServerCloudBossP3` bypassed `EnemyBase._exit_tree()`, leaking `EnemyHealthBarOverlay` registrations and base signal connections. Also `server_room_main.gd` never restored arena music after defeating all 3 racks.
+- **Implementation:**
+  - `wrap_map_data.gd` & `wrap_world_controller.gd`: Added `WrapMapData.active_map_data` lifecycle tracking, `find_safe_near_position(center, min_r, max_r, margin)` with Torus/Tube clamping & guaranteed walkable fallback, and hardened `find_safe_spawn_position()`.
+  - `wave_arena_main.gd`: Added `_get_boss_spawn_position(preferred_offset, margin)` preferring the classic offset when walkable and falling back to a guaranteed obstacle-free ring.
+  - `server_room_main.gd`, `kantine_arena_main.gd`, `recycling_arena_main.gd`, `fleshtek_arena_main.gd`, `fleshtek_outpost_arena_main.gd`, `gym_arena_main.gd`: Routed SP & Co-op boss spawns through `_get_boss_spawn_position()`, set `position` before `room.add_child()` (including `_spawn_enemy` in Recycling), updated `ServerRackBoss` Tube bounds and `Kantine._clamp_spawn_y()`, and restored arena music on Server Triplex defeat.
+  - `server_rack_boss.gd`, `der_server_boss.gd`, `agile_transformation_boss.gd`, `inkubator_boss.gd`, `ds_datenpaket.gd`: Validated all teleports/glitch-spawns via `WrapMapData.active_map_data.find_safe_near_position()` (and post-`await` in `DerServerBoss`).
+  - `ceo_mech.gd`, `kantine_suppentopf_boss.gd`, `gewichtheber_boss.gd`, `server_cloud_boss_p1.gd`, `server_cloud_boss_p3.gd`: Added `super._exit_tree()`.
+  - Extended `tests/improvement_loop/test_imp_regressions.gd` with 29 new assertions across all 9 biomes.
+- **Verification:**
+  - `tests/improvement_loop/test_imp_regressions.tscn`: **69 passed, 0 failed**
+  - `tests/wrap_map/test_wrap_maps.tscn`: **184 passed, 0 failed**
+  - `tests/vfx/test_entity_proportions.tscn`: **89 passed, 0 failed**
+  - `tests/server_boss` (**30/0**), `cloud_bosses` (**45/0**), `boss_spec_fixes` (**53/0**)
+
 
 
 

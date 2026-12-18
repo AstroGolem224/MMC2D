@@ -483,6 +483,7 @@ func _enter_phase_2(_max_hp: float) -> void:
 func _exit_tree() -> void:
 	_cleanup_beams()
 	_cleanup_p3_effects()
+	super._exit_tree()
 
 
 ## Stirbt der Boss mitten im Collapse/Black-Hole: Player-Slow zuruecknehmen (sonst

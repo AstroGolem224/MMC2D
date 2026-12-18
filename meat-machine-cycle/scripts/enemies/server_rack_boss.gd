@@ -203,10 +203,14 @@ func _check_leash_to_player() -> void:
 		return
 	if global_position.distance_to(p.global_position) <= LEASH_MAX_DISTANCE:
 		return
-	var side: int = 1 if randi() % 2 == 0 else -1
-	var dist := randf_range(LEASH_TELEPORT_MIN, LEASH_TELEPORT_MAX)
-	var new_pos := p.global_position + Vector2(side * dist, 0.0)
-	new_pos.y = clampf(p.global_position.y + randf_range(-120.0, 120.0), arena_top_y + 50.0, arena_bottom_y - 50.0)
+	var new_pos: Vector2
+	if WrapMapData.active_map_data != null:
+		new_pos = WrapMapData.active_map_data.find_safe_near_position(p.global_position, LEASH_TELEPORT_MIN, LEASH_TELEPORT_MAX, 48.0)
+	else:
+		var side: int = 1 if randi() % 2 == 0 else -1
+		var dist := randf_range(LEASH_TELEPORT_MIN, LEASH_TELEPORT_MAX)
+		new_pos = p.global_position + Vector2(side * dist, 0.0)
+		new_pos.y = clampf(p.global_position.y + randf_range(-120.0, 120.0), arena_top_y + 50.0, arena_bottom_y - 50.0)
 	global_position = new_pos
 	if SFX:
 		SFX.play_varied("boss_server_teleport", -2.5, 0.1)
@@ -397,10 +401,13 @@ func _do_escape_teleport() -> void:
 		return
 	var player := PlayerQueryCache.get_player()
 	if player:
-		var p := player.global_position
-		var angle := randf() * TAU
-		global_position = p + Vector2(cos(angle), sin(angle)) * randf_range(200.0, 350.0)
-		global_position.y = clampf(global_position.y, arena_top_y + 50.0, arena_bottom_y - 50.0)
+		if WrapMapData.active_map_data != null:
+			global_position = WrapMapData.active_map_data.find_safe_near_position(player.global_position, 200.0, 350.0, 48.0)
+		else:
+			var p := player.global_position
+			var angle := randf() * TAU
+			global_position = p + Vector2(cos(angle), sin(angle)) * randf_range(200.0, 350.0)
+			global_position.y = clampf(global_position.y, arena_top_y + 50.0, arena_bottom_y - 50.0)
 	_glitch_flash(_get_base_modulate())
 
 

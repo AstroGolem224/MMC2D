@@ -27,6 +27,7 @@ func setup(p_room: Node2D, p_player: CharacterBody2D, p_data: WrapMapData, p_ren
 	player = p_player
 	map_data = p_data
 	renderer = p_renderer
+	WrapMapData.active_map_data = map_data
 	process_physics_priority = -50
 
 	if is_instance_valid(player) and map_data:
@@ -36,6 +37,11 @@ func setup(p_room: Node2D, p_player: CharacterBody2D, p_data: WrapMapData, p_ren
 			renderer.update_active_colliders(player.global_position)
 
 	_spawn_destructibles()
+
+
+func _exit_tree() -> void:
+	if WrapMapData.active_map_data == map_data:
+		WrapMapData.active_map_data = null
 
 
 func _configure_camera(p: CharacterBody2D) -> void:

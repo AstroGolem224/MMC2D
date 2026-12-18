@@ -243,8 +243,13 @@ func _spawn_rack_triplex() -> void:
 	var revive_idx: int = randi() % configs.size()
 	for i in configs.size():
 		var cfg = configs[i]
-		var spawn_pos := base + (cfg["offset"] as Vector2)
-		spawn_pos.y = clampf(spawn_pos.y, _get_wall_top_y() + 80.0, _get_wall_bottom_y() - 80.0)
+		var offset := cfg["offset"] as Vector2
+		var spawn_pos: Vector2
+		if _wrap_map_data != null:
+			spawn_pos = _get_boss_spawn_position(offset, 48.0)
+		else:
+			spawn_pos = base + offset
+			spawn_pos.y = clampf(spawn_pos.y, _get_wall_top_y() + 80.0, _get_wall_bottom_y() - 80.0)
 		var rack_name := "Rack_%d" % i
 		var rack_type: int = cfg["type"]
 		var has_revive: bool = (i == revive_idx)
@@ -288,12 +293,19 @@ func _instantiate_rack(rack_idx: int, rack_type: int, spawn_pos: Vector2, rack_n
 		return null
 	var rack: Node = scene.instantiate()
 	rack.name = rack_name
+	if rack is Node2D:
+		(rack as Node2D).position = spawn_pos
 	if rack is ServerRackBoss:
-		(rack as ServerRackBoss)._rack_type = rack_type as ServerRackBoss.RackType
-		## Spielbereich-Grenzen (innen, hinter den Rack-Wänden) statt Physik-Wand-Grenzen.
-		(rack as ServerRackBoss).arena_top_y = _get_wall_top_y() + 120.0
-		(rack as ServerRackBoss).arena_bottom_y = _get_wall_bottom_y() - 60.0
-		(rack as ServerRackBoss).has_revive_shield = has_revive
+		var srb := rack as ServerRackBoss
+		srb._rack_type = rack_type as ServerRackBoss.RackType
+		if _wrap_map_data != null:
+			srb.arena_top_y = 96.0
+			srb.arena_bottom_y = _wrap_map_data.height - 96.0
+		else:
+			## Spielbereich-Grenzen (innen, hinter den Rack-Wänden) statt Physik-Wand-Grenzen.
+			srb.arena_top_y = _get_wall_top_y() + 120.0
+			srb.arena_bottom_y = _get_wall_bottom_y() - 60.0
+		srb.has_revive_shield = has_revive
 	## M4-D-Review FIX 3: MultiplayerSynchronizer anhängen (position/velocity host→client).
 	## Analog _instantiate_synced_enemy in der Basisklasse.
 	if CoopManager.is_coop():
@@ -380,6 +392,7 @@ func _on_rack_died(dead: Node) -> void:
 		if is_instance_valid(r) and r != dead and r.has_method("enrage"):
 			r.call("enrage")
 	if _racks_alive <= 0:
+		MusicManager.play_arena()
 		# SWARM-Followup: bosses_killed zaehlt zentral RunManager._on_boss_died via boss_died-Emit.
 		if EventBus:
 			EventBus.boss_died.emit()

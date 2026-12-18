@@ -32,6 +32,7 @@ func _ready() -> void:
 	await _test_imp002_hazard_masks_stacking_and_damage_paths()
 	await _test_imp003_death_attribution_and_bug_reporter()
 	await _test_imp004_wrap_shift_overlays_slip_and_void_chasm()
+	await _test_imp005_safe_boss_spawns_and_teleports()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -204,7 +205,7 @@ func _test_imp004_wrap_shift_overlays_slip_and_void_chasm() -> void:
 	add_child(dmg_ov)
 	dmg_ov._push_entry(Vector2(200.0, 300.0), "42", Color.WHITE, Color.BLACK, 14, 2, false, false, 1.0, 1.0, 0.1)
 	var ctrl := WrapWorldController.new()
-	var data := WrapMapData.load_for_biome("01_office")
+	var data := WrapMapData.load_for_biome("01_buero")
 	var dummy_p := _SlipDummyPlayer.new()
 	room.add_child(dummy_p)
 	room.add_child(ctrl)
@@ -257,5 +258,53 @@ func _test_imp004_wrap_shift_overlays_slip_and_void_chasm() -> void:
 	kant_rend.queue_free()
 	slip_p.queue_free()
 	await get_tree().process_frame
+
+
+func _test_imp005_safe_boss_spawns_and_teleports() -> void:
+	# 1. Verify find_safe_near_position returns strictly walkable positions on all 9 biomes (even from wall edges)
+	var biomes := [
+		"01_buero", "02_server", "03_ceo", "04_kantine", "05_recycling",
+		"06_fleshtek", "07_fleshtek_outpost", "08_gym", "09_cloud",
+	]
+	for bid: String in biomes:
+		var md := WrapMapData.load_for_biome(bid)
+		_assert(md != null, "IMP-005: %s wrap map loads" % bid)
+		if md == null:
+			continue
+		var all_ok := true
+		for i in 12:
+			var probe_center := md.player_spawn if i < 6 else Vector2(100.0 + float(i) * 200.0, 40.0)
+			var pos := md.find_safe_near_position(probe_center, 180.0, 380.0, 48.0)
+			if not md.is_point_walkable(pos, 12.0):
+				all_ok = false
+				break
+			if not md.wrap_y and (pos.y < 12.0 or pos.y > md.height - 12.0):
+				all_ok = false
+				break
+		_assert(all_ok, "IMP-005: %s find_safe_near_position always walkable & within tube bounds" % bid)
+
+	# 2. Verify all 5 custom _exit_tree() bosses call super._exit_tree()
+	for path: String in [
+		"res://scripts/enemies/ceo_mech.gd",
+		"res://scripts/enemies/kantine_suppentopf_boss.gd",
+		"res://scripts/enemies/gewichtheber_boss.gd",
+		"res://scripts/enemies/server_cloud_boss_p1.gd",
+		"res://scripts/enemies/server_cloud_boss_p3.gd",
+	]:
+		var src := FileAccess.get_file_as_string(path)
+		_assert(src.contains("super._exit_tree()"), "IMP-005: %s calls super._exit_tree()" % path.get_file())
+
+	# 3. Verify all 6 previously-raw biome arenas now use _get_boss_spawn_position()
+	for arena_path: String in [
+		"res://scripts/rooms/server_room_main.gd",
+		"res://scripts/rooms/kantine_arena_main.gd",
+		"res://scripts/rooms/recycling_arena_main.gd",
+		"res://scripts/rooms/fleshtek_arena_main.gd",
+		"res://scripts/rooms/fleshtek_outpost_arena_main.gd",
+		"res://scripts/rooms/gym_arena_main.gd",
+	]:
+		var src := FileAccess.get_file_as_string(arena_path)
+		_assert(src.contains("_get_boss_spawn_position("), "IMP-005: %s uses _get_boss_spawn_position()" % arena_path.get_file())
+
 
 

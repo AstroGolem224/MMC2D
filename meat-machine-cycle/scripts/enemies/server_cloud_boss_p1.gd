@@ -388,6 +388,7 @@ func _exit_tree() -> void:
 	_cleanup_beams()
 	_cleanup_warning_rings()
 	_cleanup_shields()
+	super._exit_tree()
 
 
 func _on_died() -> void:

@@ -220,11 +220,13 @@ func _spawn_boss() -> void:
 		return
 	_boss_spawned = true
 	MusicManager.play_boss()
+	var spawn_pos := _coop_boss_position()
 	var boss: Node = BOSS_SCENE.instantiate()
+	if boss is Node2D:
+		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if player:
-		var bpos := player.global_position + Vector2(0.0, -320.0)
-		boss.global_position = Vector2(bpos.x, _clamp_spawn_y(bpos.y))
+	if boss is Node2D:
+		(boss as Node2D).global_position = spawn_pos
 	_show_boss_label("SUPPENTOPF-UNGETÜM — TAGESMENÜ")
 
 
@@ -243,9 +245,10 @@ func _spawn_boss_coop() -> void:
 	_show_boss_label("SUPPENTOPF-UNGETÜM — TAGESMENÜ")
 
 
-## Boss-Spawn-Position wie SP (ueber dem Host-Spieler, y geclampt). Host hat immer einen
-## gueltigen self.player.
+## Boss-Spawn-Position wie SP (bevorzugt ueber dem Spieler, auf Wrap-Maps garantiert begehbar).
 func _coop_boss_position() -> Vector2:
+	if _wrap_map_data != null:
+		return _get_boss_spawn_position(Vector2(0.0, -320.0), 52.0)
 	if not player:
 		return Vector2.ZERO
 	var bpos := player.global_position + Vector2(0.0, -320.0)
@@ -281,6 +284,8 @@ func _show_boss_label(text: String) -> void:
 
 
 func _clamp_spawn_y(y: float) -> float:
+	if _wrap_map_data != null:
+		return clampf(y, 96.0, _wrap_map_data.height - 96.0)
 	if not _kantine_floor:
 		return y
 	var safe_min := (_kantine_floor._top_row + 1) * _kantine_floor._draw_size + 8.0

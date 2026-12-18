@@ -117,6 +117,7 @@ func _is_valid_and_alive() -> bool:
 func _exit_tree() -> void:
 	_cleanup_beams()
 	_cleanup_bombs()
+	super._exit_tree()
 
 
 func _cleanup_beams() -> void:

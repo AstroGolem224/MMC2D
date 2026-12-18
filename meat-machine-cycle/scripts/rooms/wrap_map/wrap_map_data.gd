@@ -144,6 +144,9 @@ func is_slippery(world_pos: Vector2) -> bool:
 	return false
 
 
+## Active biome WrapMapData reference maintained by WrapWorldController for O(1) walkability checks.
+static var active_map_data: WrapMapData = null
+
 ## Finds a guaranteed obstacle-free spawn position just outside the player's viewport.
 func find_safe_spawn_position(around_pos: Vector2, half_w: float, half_h: float, min_margin: float = 28.0) -> Vector2:
 	for _attempt in 28:
@@ -163,13 +166,35 @@ func find_safe_spawn_position(around_pos: Vector2, half_w: float, half_h: float,
 		if is_point_walkable(cand, min_margin):
 			return cand
 
-	# Fallback: spiral around player at moderate distance
-	for r_step: float in [280.0, 380.0, 480.0, 180.0]:
-		for i in 12:
-			var ang := (float(i) / 12.0) * TAU
-			var cand: Vector2 = around_pos + Vector2(cos(ang), sin(ang)) * r_step
+	return find_safe_near_position(around_pos, 180.0, 480.0, min_margin)
+
+
+## Finds a guaranteed walkable position within [min_radius, max_radius] around `center`
+## (respecting Torus/Tube bounds, walls, low props, and Cloud void_chasm pits).
+func find_safe_near_position(center: Vector2, min_radius: float, max_radius: float, margin: float = 36.0) -> Vector2:
+	var min_r := maxf(16.0, min_radius)
+	var max_r := maxf(min_r, max_radius)
+	for _attempt in 28:
+		var ang := randf() * TAU
+		var dist := randf_range(min_r, max_r)
+		var cand := center + Vector2(cos(ang), sin(ang)) * dist
+		if not wrap_y:
+			var y_pad := minf(margin + 64.0, height * 0.45)
+			cand.y = clampf(cand.y, y_pad, height - y_pad)
+		if is_point_walkable(cand, margin):
+			return cand
+
+	# Deterministic spiral sweep at relaxed margin before falling back to guaranteed walkable spawn
+	var relax_margin := minf(margin, 18.0)
+	for r_step: float in [280.0, 380.0, 480.0, 180.0, 120.0]:
+		for i in 16:
+			var ang := (float(i) / 16.0) * TAU
+			var cand: Vector2 = center + Vector2(cos(ang), sin(ang)) * r_step
 			if not wrap_y:
-				cand.y = clampf(cand.y, 110.0, height - 110.0)
-			if is_point_walkable(cand, 18.0):
+				var y_pad := minf(relax_margin + 72.0, height * 0.45)
+				cand.y = clampf(cand.y, y_pad, height - y_pad)
+			if is_point_walkable(cand, relax_margin):
 				return cand
-	return around_pos + Vector2(180.0, 0.0)
+	if is_point_walkable(center, 12.0):
+		return center
+	return player_spawn

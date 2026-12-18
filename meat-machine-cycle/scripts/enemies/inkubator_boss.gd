@@ -96,7 +96,10 @@ func _check_leash_to_player() -> void:
 		return
 	if global_position.distance_to(p.global_position) <= LEASH_MAX_DISTANCE:
 		return
-	global_position = p.global_position + Vector2(randf_range(-LEASH_TELEPORT_OFFSET, LEASH_TELEPORT_OFFSET), -LEASH_TELEPORT_OFFSET)
+	if WrapMapData.active_map_data != null:
+		global_position = WrapMapData.active_map_data.find_safe_near_position(p.global_position, 220.0, LEASH_TELEPORT_OFFSET + 120.0, 48.0)
+	else:
+		global_position = p.global_position + Vector2(randf_range(-LEASH_TELEPORT_OFFSET, LEASH_TELEPORT_OFFSET), -LEASH_TELEPORT_OFFSET)
 	SFX.play_varied("boss_fleshtek_spawn", -3.0, 0.1)
 
 

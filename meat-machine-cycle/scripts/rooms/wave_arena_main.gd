@@ -441,6 +441,20 @@ func _get_wrap_spawn_position() -> Vector2:
 	return _wrap_map_data.find_safe_spawn_position(player.global_position, half_w, half_h)
 
 
+## Returns a guaranteed walkable boss spawn position near `player + preferred_offset`
+## on wrap-maps (falling back to a safe ring around the player if blocked by walls/voids).
+func _get_boss_spawn_position(preferred_offset: Vector2 = Vector2(0.0, -300.0), margin: float = 48.0) -> Vector2:
+	if not is_instance_valid(player):
+		return _wrap_map_data.player_spawn if _wrap_map_data else Vector2.ZERO
+	var desired := player.global_position + preferred_offset
+	if _wrap_map_data != null:
+		if _wrap_map_data.is_point_walkable(desired, margin):
+			return desired
+		var pref_dist := clampf(preferred_offset.length(), 220.0, 420.0)
+		return _wrap_map_data.find_safe_near_position(player.global_position, maxf(180.0, pref_dist * 0.7), pref_dist + 140.0, margin)
+	return desired
+
+
 func _setup_floor() -> void:
 	var wrap_id := _get_wrap_map_id()
 	if not wrap_id.is_empty() and _setup_wrap_map(wrap_id):

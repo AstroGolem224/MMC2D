@@ -201,12 +201,6 @@ func _spawn_minions() -> void:
 func _glitch_teleport() -> void:
 	if not is_instance_valid(self):
 		return
-	var player := PlayerQueryCache.get_player()
-	var target_pos := global_position
-	if player:
-		var angle := randf() * TAU
-		target_pos = player.global_position + Vector2(cos(angle), sin(angle)) * randf_range(160.0, GLITCH_DISTANCE)
-		target_pos.y = clampf(target_pos.y, arena_top_y + 40.0, arena_bottom_y - 40.0)
 	SFX.play_varied("boss_server_teleport", -2.0, 0.1)
 	## Schneller Teleport-Zyklus: Sprite in 0.1s ausfaden ...
 	if sprite and is_instance_valid(sprite):
@@ -215,8 +209,18 @@ func _glitch_teleport() -> void:
 		await tw_out.finished
 	else:
 		await get_tree().create_timer(0.1).timeout
-	if not is_instance_valid(self):
+	if not is_instance_valid(self) or not is_inside_tree():
 		return
+	## Ziel erst NACH dem await berechnen (Wrap-Shift-sicher) und gegen WrapMapData/void_chasm pruefen.
+	var player := PlayerQueryCache.get_player()
+	var target_pos := global_position
+	if is_instance_valid(player):
+		if WrapMapData.active_map_data != null:
+			target_pos = WrapMapData.active_map_data.find_safe_near_position(player.global_position, 160.0, GLITCH_DISTANCE, 48.0)
+		else:
+			var angle := randf() * TAU
+			target_pos = player.global_position + Vector2(cos(angle), sin(angle)) * randf_range(160.0, GLITCH_DISTANCE)
+			target_pos.y = clampf(target_pos.y, arena_top_y + 40.0, arena_bottom_y - 40.0)
 	## ... an der Zielposition wieder einblenden, gefolgt von einem radialen Daten-Flash.
 	global_position = target_pos
 	_spawn_data_flash(target_pos)

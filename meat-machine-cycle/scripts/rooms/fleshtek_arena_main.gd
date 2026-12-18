@@ -173,10 +173,13 @@ func _spawn_betriebsrat() -> void:
 	_boss_wave = 1
 	MusicManager.play_boss()
 	_connect_boss_died()
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	var boss: Node = _BETRIEBSRAT_SCENE.instantiate()
+	if boss is Node2D:
+		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if player:
-		boss.global_position = player.global_position + Vector2(0.0, -300.0)
+	if boss is Node2D:
+		(boss as Node2D).global_position = spawn_pos
 	_show_boss_label("DER BETRIEBSRAT — TAGESORDNUNG")
 
 
@@ -188,8 +191,7 @@ func _spawn_betriebsrat_coop() -> void:
 	_boss_wave = 1
 	MusicManager.play_boss()
 	_connect_boss_died()
-	# Spawn-Position identisch zum SP-Pfad (relativ zum Host-Player).
-	var pos := player.global_position + Vector2(0.0, -300.0) if player else Vector2.ZERO
+	var pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	_coop_spawn_boss("der_betriebsrat_boss", pos, 1.0, 1.0)
 	_show_boss_label("DER BETRIEBSRAT — TAGESORDNUNG")
 
@@ -215,10 +217,13 @@ func _spawn_cwo() -> void:
 	_boss_wave = 2
 	MusicManager.play_boss()
 	_connect_boss_died()
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	var boss: Node = _CWO_SCENE.instantiate()
+	if boss is Node2D:
+		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if player:
-		boss.global_position = player.global_position + Vector2(0.0, -300.0)
+	if boss is Node2D:
+		(boss as Node2D).global_position = spawn_pos
 	_show_boss_label("CHIEF WELLBEING OFFICER — HEILPROTOKOLL")
 
 
@@ -227,7 +232,7 @@ func _spawn_cwo_coop() -> void:
 	_boss_wave = 2
 	MusicManager.play_boss()
 	_connect_boss_died()
-	var pos := player.global_position + Vector2(0.0, -300.0) if player else Vector2.ZERO
+	var pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	_coop_spawn_boss("chief_wellbeing_officer_boss", pos, 1.0, 1.0)
 	_show_boss_label("CHIEF WELLBEING OFFICER — HEILPROTOKOLL")
 
@@ -240,10 +245,13 @@ func _spawn_agile_transformation() -> void:
 	_boss_wave = 3
 	MusicManager.play_boss()
 	_connect_boss_died()
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	var boss: Node = _AGILE_SCENE.instantiate()
+	if boss is Node2D:
+		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if player:
-		boss.global_position = player.global_position + Vector2(0.0, -300.0)
+	if boss is Node2D:
+		(boss as Node2D).global_position = spawn_pos
 	_show_boss_label("AGILE TRANSFORMATION — SPRINT GESTARTET")
 
 
@@ -253,7 +261,7 @@ func _spawn_agile_transformation_coop() -> void:
 	_boss_wave = 3
 	MusicManager.play_boss()
 	_connect_boss_died()
-	var pos := player.global_position + Vector2(0.0, -300.0) if player else Vector2.ZERO
+	var pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	_coop_spawn_boss("agile_transformation_boss", pos, 1.0, 1.0)
 	_show_boss_label("AGILE TRANSFORMATION — SPRINT GESTARTET")
 

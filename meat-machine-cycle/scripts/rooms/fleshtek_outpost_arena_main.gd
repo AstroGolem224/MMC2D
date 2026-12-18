@@ -172,10 +172,13 @@ func _spawn_rnd_prototyp() -> void:
 	_boss_wave = 1
 	MusicManager.play_boss()
 	_connect_boss_died()
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	var boss: Node = _RND_SCENE.instantiate()
+	if boss is Node2D:
+		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if player:
-		boss.global_position = player.global_position + Vector2(0.0, -300.0)
+	if boss is Node2D:
+		(boss as Node2D).global_position = spawn_pos
 	_show_boss_label("R&D-PROTOTYP — ÜBERTAKTUNG AKTIV")
 
 
@@ -186,7 +189,7 @@ func _spawn_rnd_prototyp_coop() -> void:
 	_boss_wave = 1
 	MusicManager.play_boss()
 	_connect_boss_died()
-	var pos := player.global_position + Vector2(0.0, -300.0) if player else _get_spawn_position()
+	var pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	_coop_spawn_boss("rnd_prototyp_boss", pos, 1.0, 1.0)
 	_show_boss_label("R&D-PROTOTYP — ÜBERTAKTUNG AKTIV")
 
@@ -212,10 +215,13 @@ func _spawn_chef_biologin() -> void:
 	_boss_wave = 2
 	MusicManager.play_boss()
 	_connect_boss_died()
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	var boss: Node = _BIO_SCENE.instantiate()
+	if boss is Node2D:
+		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if player:
-		boss.global_position = player.global_position + Vector2(0.0, -300.0)
+	if boss is Node2D:
+		(boss as Node2D).global_position = spawn_pos
 	_show_boss_label("CHEF-BIOLOGIN — TENTAKEL-PROTOKOLL")
 
 
@@ -224,7 +230,7 @@ func _spawn_chef_biologin_coop() -> void:
 	_boss_wave = 2
 	MusicManager.play_boss()
 	_connect_boss_died()
-	var pos := player.global_position + Vector2(0.0, -300.0) if player else _get_spawn_position()
+	var pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	_coop_spawn_boss("chef_biologin_boss", pos, 1.0, 1.0)
 	_show_boss_label("CHEF-BIOLOGIN — TENTAKEL-PROTOKOLL")
 
@@ -237,10 +243,13 @@ func _spawn_inkubator() -> void:
 	_boss_wave = 3
 	MusicManager.play_boss()
 	_connect_boss_died()
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -280.0), 52.0)
 	var boss: Node = _INK_SCENE.instantiate()
+	if boss is Node2D:
+		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if player:
-		boss.global_position = player.global_position + Vector2(0.0, -280.0)
+	if boss is Node2D:
+		(boss as Node2D).global_position = spawn_pos
 	_show_boss_label("DER INKUBATOR — BRUTSEQUENZ GESTARTET")
 
 
@@ -249,7 +258,7 @@ func _spawn_inkubator_coop() -> void:
 	_boss_wave = 3
 	MusicManager.play_boss()
 	_connect_boss_died()
-	var pos := player.global_position + Vector2(0.0, -280.0) if player else _get_spawn_position()
+	var pos := _get_boss_spawn_position(Vector2(0.0, -280.0), 52.0)
 	_coop_spawn_boss("inkubator_boss", pos, 1.0, 1.0)
 	_show_boss_label("DER INKUBATOR — BRUTSEQUENZ GESTARTET")
 

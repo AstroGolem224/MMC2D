@@ -100,9 +100,13 @@ func _shoot_cooldown_for_phase() -> float:
 
 
 func _do_glitch_teleport() -> void:
-	var angle := randf() * TAU
-	var dist := randf_range(80.0, TELEPORT_RANGE)
-	var new_pos := global_position + Vector2(cos(angle), sin(angle)) * dist
+	var new_pos: Vector2
+	if WrapMapData.active_map_data != null:
+		new_pos = WrapMapData.active_map_data.find_safe_near_position(global_position, 80.0, TELEPORT_RANGE, 44.0)
+	else:
+		var angle := randf() * TAU
+		var dist := randf_range(80.0, TELEPORT_RANGE)
+		new_pos = global_position + Vector2(cos(angle), sin(angle)) * dist
 	if _phase == 3:
 		_spawn_afterimage_ring()
 	global_position = new_pos

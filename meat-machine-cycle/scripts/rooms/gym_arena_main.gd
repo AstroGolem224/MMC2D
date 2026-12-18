@@ -155,10 +155,13 @@ func _spawn_fitnessinstruktor() -> void:
 		return
 	_boss_wave = 1
 	MusicManager.play_boss()
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -340.0), 52.0)
 	var boss: Node = _INSTRUKTOR_SCENE.instantiate()
+	if boss is Node2D:
+		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if player:
-		boss.global_position = player.global_position + Vector2(0.0, -340.0)
+	if boss is Node2D:
+		(boss as Node2D).global_position = spawn_pos
 	if EventBus:
 		EventBus.boss_died.connect(_on_boss_died, CONNECT_ONE_SHOT)
 	_show_boss_label("DER FITNESSINSTRUKTOR — KURS BEGINNT")
@@ -208,10 +211,13 @@ func _spawn_gewichtheber() -> void:
 		_spawn_gewichtheber_coop()
 		return
 	MusicManager.play_boss()
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	var boss: Node = _GEWICHTHEBER_SCENE.instantiate()
+	if boss is Node2D:
+		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if player:
-		boss.global_position = player.global_position + Vector2(0.0, -300.0)
+	if boss is Node2D:
+		(boss as Node2D).global_position = spawn_pos
 	if EventBus:
 		EventBus.boss_died.connect(_on_boss_died, CONNECT_ONE_SHOT)
 	_show_boss_label("DER GEWICHTHEBER — KETTLEBELL-PROTOKOLL")
@@ -236,10 +242,13 @@ func _spawn_ago() -> void:
 		_spawn_ago_coop()
 		return
 	MusicManager.play_boss()
+	var spawn_pos := _get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)
 	var boss: Node = _AGO_SCENE.instantiate()
+	if boss is Node2D:
+		(boss as Node2D).position = spawn_pos
 	room.add_child(boss)
-	if player:
-		boss.global_position = player.global_position + Vector2(0.0, -300.0)
+	if boss is Node2D:
+		(boss as Node2D).global_position = spawn_pos
 	if EventBus:
 		EventBus.boss_died.connect(_on_boss_died, CONNECT_ONE_SHOT)
 	_show_boss_label("DIE A.G.O. — DIE AKTIONÄRE TAGEN")

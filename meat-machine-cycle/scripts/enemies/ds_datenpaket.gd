@@ -19,9 +19,12 @@ func _glitch_spawn() -> void:
 	var pl := PlayerQueryCache.get_player()
 	if not pl:
 		return
-	var angle := randf() * TAU
-	var dist := randf_range(180.0, TELEPORT_OFFSET_MAX)
-	global_position = pl.global_position + Vector2(cos(angle), sin(angle)) * dist
+	if WrapMapData.active_map_data != null:
+		global_position = WrapMapData.active_map_data.find_safe_near_position(pl.global_position, 180.0, TELEPORT_OFFSET_MAX, 28.0)
+	else:
+		var angle := randf() * TAU
+		var dist := randf_range(180.0, TELEPORT_OFFSET_MAX)
+		global_position = pl.global_position + Vector2(cos(angle), sin(angle)) * dist
 	if sprite:
 		sprite.modulate = Color(0.0, 1.0, 1.2, 0.0)
 		var tween := create_tween()

@@ -219,6 +219,7 @@ func _tick_sprite_anim(delta: float) -> void:
 
 func _exit_tree() -> void:
 	_cleanup_markers()
+	super._exit_tree()
 
 
 func _on_died() -> void:

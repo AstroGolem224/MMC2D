@@ -217,6 +217,7 @@ func _cleanup_markers() -> void:
 
 func _exit_tree() -> void:
 	_cleanup_markers()
+	super._exit_tree()
 
 
 func _spawn_minions(count: int, cap: int) -> void:
