@@ -66,6 +66,7 @@ func _ready() -> void:
 	await _test_imp026_static_counters_pools_and_coop_exit()
 	await _test_imp027_hotpath_consolidation_and_culling()
 	await _test_imp028_pickups_magnet_quests_and_modals()
+	await _test_imp029_save_corruption_http_and_rewards()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -3339,6 +3340,201 @@ func _test_imp028_pickups_magnet_quests_and_modals() -> void:
 		xp_p.release_to_pool()
 	if is_instance_valid(mc_p):
 		mc_p.release_to_pool()
+	await get_tree().process_frame
+
+
+func _test_imp029_save_corruption_http_and_rewards() -> void:
+	const SaveTransferScript = preload("res://scripts/core/save_transfer.gd")
+	# 1. SaveTransfer: rejects NaN best_damage & future export_format_version
+	var nan_cfg := ConfigFile.new()
+	nan_cfg.set_value("highscores", "best_damage", NAN)
+	nan_cfg.set_value("integrity", "checksum", SaveTransferScript.compute_integrity_checksum(0, 1, 0, 0, 0, 0, 0, 1, 0, 0))
+	_assert(not SaveTransferScript.verify_integrity(nan_cfg),
+		"IMP-029: SaveTransfer.verify_integrity() rejects NaN best_damage")
+
+	var valid_payload := ConfigFile.new()
+	valid_payload.set_value("save", "version", MetaProgression.CURRENT_SAVE_VERSION)
+	valid_payload.set_value("meta", "meat_coins", 100)
+	valid_payload.set_value("integrity", "checksum", SaveTransferScript.compute_integrity_checksum(0, 1, 0, 0, 0, 0, 100, 1, 0, 0))
+	var exp_txt: String = SaveTransferScript.build_export_text(valid_payload, MetaProgression.CURRENT_SAVE_VERSION, "test")
+	var future_txt: String = exp_txt.replace("export_format_version=1", "export_format_version=99")
+	var parsed_future: Dictionary = SaveTransferScript.parse_import(future_txt, MetaProgression.CURRENT_SAVE_VERSION)
+	_assert(int(parsed_future["code"]) == SaveTransferScript.ImportResult.VERSION_TOO_NEW,
+		"IMP-029: SaveTransfer.parse_import() rejects future export_format_version with VERSION_TOO_NEW (got %d)" % int(parsed_future["code"]))
+
+	# 2. RunRewardResolver: sanitizes negative / NaN inputs while preserving exact valid formula
+	var bad_vic := RunRewardResolver.resolve({
+		"outcome": "victory", "rooms": -5, "kills": -100, "bosses": -3,
+		"biomes": -2, "time_s": NAN, "streak": -4, "arena_index": -1, "is_final": true
+	})
+	_assert(int(bad_vic["final_ncpfs"]) >= 0 and int(bad_vic["time_bonus"]) == 30,
+		"IMP-029: RunRewardResolver victory sanitizes negative/NaN inputs (ncpfs=%d, tb=%d)" % [int(bad_vic["final_ncpfs"]), int(bad_vic["time_bonus"])])
+	var bad_death := RunRewardResolver.resolve({
+		"outcome": "death", "kills": -500, "golden_parachute": true, "scrap": -99
+	})
+	_assert(int(bad_death["final_ncpfs"]) == 0,
+		"IMP-029: RunRewardResolver death clamps negative scrap to 0 (got %d)" % int(bad_death["final_ncpfs"]))
+	var ok_death := RunRewardResolver.resolve({"outcome": "death", "kills": 100, "golden_parachute": false, "scrap": 0})
+	_assert(int(ok_death["final_ncpfs"]) == 90,
+		"IMP-029: RunRewardResolver valid death formula unchanged (expected 90, got %d)" % int(ok_death["final_ncpfs"]))
+
+	# 3. MetaProgression: snapshot existing user:// saves before testing restore_from_backup & _load_local_save
+	MetaProgression._join_save_task()
+	MetaProgression._save_queued = false
+	var had_orig_save := FileAccess.file_exists(MetaProgression.SAVE_PATH)
+	var orig_save_txt := FileAccess.get_file_as_string(MetaProgression.SAVE_PATH) if had_orig_save else ""
+	var had_orig_bak := FileAccess.file_exists(MetaProgression.BACKUP_PATH)
+	var orig_bak_txt := FileAccess.get_file_as_string(MetaProgression.BACKUP_PATH) if had_orig_bak else ""
+
+	# Write valid main save (555 coins) and corrupt backup -> restore_from_backup MUST fail & preserve SAVE_PATH
+	var good_cfg := ConfigFile.new()
+	good_cfg.set_value("save", "version", MetaProgression.CURRENT_SAVE_VERSION)
+	good_cfg.set_value("meta", "meat_coins", 555)
+	good_cfg.set_value("meta", "unlocked_characters", ["klaus"])
+	good_cfg.set_value("meta", "unlocked_weapons", [])
+	good_cfg.set_value("integrity", "checksum", SaveTransferScript.compute_integrity_checksum(0, 1, 0, 0, 0, 0, 555, 1, 0, 0))
+	good_cfg.save(MetaProgression.SAVE_PATH)
+	var bad_bak := FileAccess.open(MetaProgression.BACKUP_PATH, FileAccess.WRITE)
+	bad_bak.store_string("[meta]\nmeat_coins=999999\n[integrity]\nchecksum=\"deadbeef\"\n")
+	bad_bak.close()
+
+	MetaProgression._load_local_save()
+	var restore_bad := MetaProgression.restore_from_backup()
+	_assert(not restore_bad and MetaProgression.meat_coins == 555,
+		"IMP-029: restore_from_backup() rejects tampered backup without overwriting valid SAVE_PATH (ok=%s, coins=%d)" % [str(restore_bad), MetaProgression.meat_coins])
+
+	# Write valid backup (777 coins) -> restore_from_backup succeeds atomically and preserves BACKUP_PATH
+	var bak_valid := ConfigFile.new()
+	bak_valid.set_value("save", "version", MetaProgression.CURRENT_SAVE_VERSION)
+	bak_valid.set_value("meta", "meat_coins", 777)
+	bak_valid.set_value("meta", "unlocked_characters", ["klaus", "roxy"])
+	bak_valid.set_value("meta", "unlocked_weapons", [])
+	bak_valid.set_value("integrity", "checksum", SaveTransferScript.compute_integrity_checksum(0, 1, 0, 0, 0, 0, 777, 2, 0, 0))
+	bak_valid.save(MetaProgression.BACKUP_PATH)
+	var restore_ok := MetaProgression.restore_from_backup()
+	_assert(restore_ok and MetaProgression.meat_coins == 777 and FileAccess.file_exists(MetaProgression.BACKUP_PATH),
+		"IMP-029: restore_from_backup() restores valid backup atomically and preserves BACKUP_PATH (ok=%s, coins=%d)" % [str(restore_ok), MetaProgression.meat_coins])
+
+	# 4. MetaProgression._load_local_save(): sanitizes negative ints, NaN floats, and non-Array scalar corruption
+	MetaProgression.unlocked_weapon_ids = [&"stale_weapon"]
+	MetaProgression.unlocked_characters = [&"klaus", &"stale_char"]
+	var dirty_cfg := ConfigFile.new()
+	dirty_cfg.set_value("save", "version", MetaProgression.CURRENT_SAVE_VERSION)
+	dirty_cfg.set_value("meta", "meat_coins", -42)
+	dirty_cfg.set_value("meta", "unlocked_weapons", "not_an_array")
+	dirty_cfg.set_value("meta", "unlocked_characters", 12345)
+	dirty_cfg.set_value("highscores", "best_level", -3)
+	dirty_cfg.set_value("highscores", "best_run_time", NAN)
+	dirty_cfg.set_value("lifetime", "total_playtime_seconds", INF)
+	dirty_cfg.save(MetaProgression.SAVE_PATH)
+	MetaProgression._load_local_save()
+	_assert(MetaProgression.meat_coins == 0 and MetaProgression.best_level == 1
+		and is_equal_approx(MetaProgression.best_run_time, 0.0) and is_equal_approx(MetaProgression.total_playtime_seconds, 0.0),
+		"IMP-029: _load_local_save() clamps negative ints & non-finite floats cleanly")
+	_assert(MetaProgression.unlocked_weapon_ids.is_empty() and MetaProgression.unlocked_characters == [&"klaus"],
+		"IMP-029: _load_local_save() clears stale array members on scalar corruption while keeping klaus")
+
+	# 5. MetaProgression._on_run_ended() clamps negative counters & NaN time_seconds
+	var kills_before := MetaProgression.total_kills_all_time
+	var time_before := MetaProgression.total_playtime_seconds
+	MetaProgression._on_run_ended({"kills": -50, "time_seconds": NAN, "bosses_killed": -2, "ally_kills": -3, "event_rooms": -1})
+	MetaProgression._join_save_task()
+	MetaProgression._save_queued = false
+	_assert(MetaProgression.total_kills_all_time == kills_before and is_equal_approx(MetaProgression.total_playtime_seconds, time_before),
+		"IMP-029: _on_run_ended() clamps negative counters and NaN time_seconds")
+
+	# Restore original user:// saves & clean temporary backup/save state
+	var udir := DirAccess.open("user://")
+	if had_orig_save:
+		var fs := FileAccess.open(MetaProgression.SAVE_PATH, FileAccess.WRITE)
+		if fs:
+			fs.store_string(orig_save_txt)
+			fs.close()
+	elif udir and FileAccess.file_exists(MetaProgression.SAVE_PATH):
+		udir.remove(MetaProgression.SAVE_PATH.get_file())
+	if had_orig_bak:
+		var fb := FileAccess.open(MetaProgression.BACKUP_PATH, FileAccess.WRITE)
+		if fb:
+			fb.store_string(orig_bak_txt)
+			fb.close()
+	elif udir and FileAccess.file_exists(MetaProgression.BACKUP_PATH):
+		udir.remove(MetaProgression.BACKUP_PATH.get_file())
+	if had_orig_save or had_orig_bak:
+		MetaProgression._load_local_save()
+	else:
+		MetaProgression.meat_coins = 0
+		MetaProgression.unlocked_characters = [&"klaus"]
+		MetaProgression.unlocked_weapon_ids = []
+
+	# 6. MetaProgression.apply_meta_bonuses() scopes EventBus.active_event_player for Co-op magnet_radius_changed
+	var p1 := CharacterController.new()
+	p1.stats = CharacterStats.new()
+	var p2 := CharacterController.new()
+	p2.stats = CharacterStats.new()
+	var m1 := MagnetArea.new()
+	var m2 := MagnetArea.new()
+	p1.add_child(m1)
+	p2.add_child(m2)
+	add_child(p1)
+	add_child(p2)
+	var snap_mag := MetaProgression.get_meta_bonus_snapshot()
+	snap_mag["artefakt_magnet_implantat"] = true
+	MetaProgression.apply_meta_bonuses(p1, snap_mag)
+	_assert(is_equal_approx(m1.magnet_radius, 150.0) and is_equal_approx(m2.magnet_radius, 100.0),
+		"IMP-029: apply_meta_bonuses() scopes magnet_radius_changed to target player only (p1=%.1f, p2=%.1f)" % [m1.magnet_radius, m2.magnet_radius])
+	p1.queue_free()
+	p2.queue_free()
+
+	# 7. AchievementTracker: disconnects EventBus signals on _exit_tree() & ignores remote Co-op peer damage
+	var at_script := load("res://scripts/core/achievement_tracker.gd") as GDScript
+	var at: Node = at_script.new()
+	add_child(at)
+	_assert(EventBus.enemy_killed.is_connected(at._on_enemy_killed) and EventBus.player_damaged.is_connected(at._on_player_damaged),
+		"IMP-029: AchievementTracker connects EventBus signals in _ready()")
+	var prev_active := CoopManager._active
+	var prev_host := CoopManager._is_host
+	var prev_ep := EventBus.active_event_player
+	CoopManager._active = true
+	CoopManager._is_host = true
+	var remote_p := CharacterController.new()
+	remote_p._coop_peer_id = 999
+	add_child(remote_p)
+	at._arena_took_damage = false
+	EventBus.active_event_player = remote_p
+	at._on_player_damaged(15.0, null)
+	EventBus.active_event_player = prev_ep
+	_assert(not at._arena_took_damage,
+		"IMP-029: AchievementTracker ignores remote Co-op peer damage for local 'unberuehrt' tracking")
+	CoopManager._active = prev_active
+	CoopManager._is_host = prev_host
+	remote_p.queue_free()
+	remove_child(at)
+	_assert(not EventBus.enemy_killed.is_connected(at._on_enemy_killed) and not EventBus.player_damaged.is_connected(at._on_player_damaged),
+		"IMP-029: AchievementTracker._exit_tree() disconnects all EventBus signals cleanly")
+	at.free()
+
+	# 8. BugFetcher / BugUploader / Telemetry / MetaProgression hardening contracts
+	var bf_script := load("res://scripts/core/bug_fetcher.gd") as GDScript
+	var bf: Node = bf_script.new()
+	add_child(bf)
+	_assert(bf._http != null and bf._http.timeout > 0.0,
+		"IMP-029: BugFetcher sets a non-zero HTTPRequest timeout (got %.1f)" % (bf._http.timeout if bf._http else -1.0))
+	remove_child(bf)
+	bf.free()
+	var bu_script := load("res://scripts/core/bug_uploader.gd") as GDScript
+	var bu: Node = bu_script.new()
+	add_child(bu)
+	remove_child(bu)
+	bu.free()
+	var bf_src := FileAccess.get_file_as_string("res://scripts/core/bug_fetcher.gd")
+	var bu_src := FileAccess.get_file_as_string("res://scripts/core/bug_uploader.gd")
+	var mp_src := FileAccess.get_file_as_string("res://scripts/core/meta_progression.gd")
+	_assert(bf_src.contains("id.uri_encode()") and bf_src.contains("func _exit_tree()"),
+		"IMP-029: BugFetcher URI-encodes row IDs and cancels HTTP requests on _exit_tree()")
+	_assert(bu_src.contains("func _exit_tree()") and bu_src.contains("not is_inside_tree()"),
+		"IMP-029: BugUploader cancels HTTP requests on _exit_tree() and guards post-await continuations")
+	_assert(mp_src.contains("_write_payload_atomic(cloud_cfg)") and mp_src.contains("if tree == null or not SteamManager:"),
+		"IMP-029: MetaProgression uses atomic cloud write and guards leaderboard timer tree lifetime")
 	await get_tree().process_frame
 
 

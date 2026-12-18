@@ -27,7 +27,7 @@ static func resolve(ctx: Dictionary) -> Dictionary:
 
 
 static func _time_bonus(time_s: float) -> int:
-	if time_s <= TIME_BONUS_THRESHOLD_S:
+	if not is_finite(time_s) or time_s <= TIME_BONUS_THRESHOLD_S:
 		return 30
 	@warning_ignore("integer_division")
 	return maxi(0, 30 - int(time_s - TIME_BONUS_THRESHOLD_S) / 60)
@@ -37,13 +37,14 @@ static func _time_bonus(time_s: float) -> int:
 ## (kumulative Stats + steigende acm dominieren den abklingenden time_bonus).
 ## Emergente Eigenschaft, kein erzwungener Invariant — bei Formeländerungen prüfen.
 static func _resolve_victory(ctx: Dictionary) -> Dictionary:
-	var rooms: int = int(ctx.get("rooms", 0))
-	var kills: int = int(ctx.get("kills", 0))
-	var bosses: int = int(ctx.get("bosses", 0))
-	var biomes: int = int(ctx.get("biomes", 0))
-	var time_s: float = float(ctx.get("time_s", 0.0))
-	var streak: int = int(ctx.get("streak", 0))
-	var arena_index: int = int(ctx.get("arena_index", 0))
+	var rooms: int = maxi(0, int(ctx.get("rooms", 0)))
+	var kills: int = maxi(0, int(ctx.get("kills", 0)))
+	var bosses: int = maxi(0, int(ctx.get("bosses", 0)))
+	var biomes: int = maxi(0, int(ctx.get("biomes", 0)))
+	var raw_time: float = float(ctx.get("time_s", 0.0))
+	var time_s: float = maxf(0.0, raw_time) if is_finite(raw_time) else 0.0
+	var streak: int = maxi(0, int(ctx.get("streak", 0)))
+	var arena_index: int = maxi(0, int(ctx.get("arena_index", 0)))
 	var is_final: bool = bool(ctx.get("is_final", false))
 
 	var tb := _time_bonus(time_s)
@@ -53,8 +54,8 @@ static func _resolve_victory(ctx: Dictionary) -> Dictionary:
 	var biome_pts := (biomes * 25) if is_final else 0
 	var rooms_pts := rooms * 2
 	var kills_pts := kills * 0.3
-	var raw := int((rooms_pts + kills_pts + boss_pts + biome_pts + tb + sb) * acm)
-	var final_ncpfs := int(raw * COIN_MULTIPLIER)
+	var raw := maxi(0, int((rooms_pts + kills_pts + boss_pts + biome_pts + tb + sb) * acm))
+	var final_ncpfs := maxi(0, int(raw * COIN_MULTIPLIER))
 
 	return {
 		"outcome": "victory", "is_final": is_final,
@@ -68,12 +69,12 @@ static func _resolve_victory(ctx: Dictionary) -> Dictionary:
 
 
 static func _resolve_death(ctx: Dictionary) -> Dictionary:
-	var kills: int = int(ctx.get("kills", 0))
+	var kills: int = maxi(0, int(ctx.get("kills", 0)))
 	var golden_parachute: bool = bool(ctx.get("golden_parachute", false))
-	var scrap: int = int(ctx.get("scrap", 0))
+	var scrap: int = maxi(0, int(ctx.get("scrap", 0)))
 
 	var base := scrap if golden_parachute else int(50 + kills * 0.1)
-	var final_ncpfs := int(base * COIN_MULTIPLIER)
+	var final_ncpfs := maxi(0, int(base * COIN_MULTIPLIER))
 
 	return {
 		"outcome": "death", "golden_parachute": golden_parachute,

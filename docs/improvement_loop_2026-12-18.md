@@ -768,6 +768,35 @@
   - `test_map_quests` (**163/0**), `test_minimap_and_routes` (**153/0**), `test_pickup_stability_and_magnet` (**39/0**), `test_puss_shop` (**160/0**), `features` (**101/0**), `perf_stability_r5` (**179/0**)
   - Live 2-process ENet Co-op smokes (`run_progression_levelup_smoke.sh`, `run_progression_xp_smoke.sh`, `run_downstate_smoke.sh`): **3/3 PASS**
   - Full Python `pytest` (all 10 `.py` files): **100 passed, 0 failed** (0.79s)
+- **Commit:** `6b6a790`
+
+### Loop 29 — `IMP-029` Save Integrity, Backup/Cloud Atomicity, Reward Sanitization, HTTP Teardown & Achievement Co-op Hygiene (`2026-12-18 18:58 CET`)
+- **Category:** Persistence / Stability / Security / Co-op / Telemetry (High)
+- **Discovery:**
+  1. **Save corruption & backup clobbering (`meta_progression.gd`, `save_transfer.gd`):**
+     - `MetaProgression.restore_from_backup()` blindly copied raw `BACKUP_PATH` bytes over `SAVE_PATH` via non-atomic `FileAccess.WRITE`, without validating `verify_save_integrity()` first — restoring a corrupt/tampered backup destroyed a valid main save.
+     - `MetaProgression._download_from_cloud()` wrote `SAVE_PATH` directly via non-atomic `FileAccess.WRITE` instead of `_write_payload_atomic(cloud_cfg)`.
+     - `MetaProgression._load_local_save()` accepted negative integers and `NAN`/`INF` floats without sanitization, only cleared array properties (`unlocked_weapon_ids`, `unlocked_characters`, `characters_won_with`, `total_unique_upgrade_ids`, `unlocked_achievements`, `unlocked_uniques`) when `saved_* is Array` (leaking stale in-memory entries on scalar corruption during mid-session reload), and did not warn on `_version > CURRENT_SAVE_VERSION`.
+     - `MetaProgression._on_run_ended()` accumulated negative counters and non-finite `time_seconds`; `_queue_leaderboard_upload()` called `get_tree().create_timer()` without null-checking `get_tree()` or validating `self` inside the timeout retry callback.
+     - `MetaProgression.apply_meta_bonuses()` emitted `EventBus.magnet_radius_changed` without scoping `EventBus.active_event_player = ctrl`, allowing Co-op P1's `artefakt_magnet_implantat` to alter P2's `MagnetArea`.
+     - `SaveTransfer.verify_integrity()` cast `best_damage` directly with `int(float(...))` without rejecting non-finite `NAN`/`INF` values; `SaveTransfer.parse_import()` did not reject `export_format_version > EXPORT_FORMAT_VERSION`.
+  2. **HTTPRequest teardown hangs & URI injection (`bug_uploader.gd`, `bug_fetcher.gd`):**
+     - `BugFetcher` created `HTTPRequest` with default `timeout = 0` (infinite hang leaving `_busy = true` forever on stalled sockets), lacked `_exit_tree()` request cancellation and post-`await` tree/response validation, and interpolated raw `id` into query URLs without `uri_encode()`.
+     - `BugUploader` lacked `_exit_tree()` request cancellation and post-`await` `is_instance_valid(self) / is_inside_tree() / res is Array` guards across `enqueue()`, `_process_item()`, `_upload_screenshot()`, `_insert_row()`, and `_drain_queue()`.
+  3. **AchievementTracker lifecycle & Co-op leaks (`achievement_tracker.gd`), RunRewardResolver edge cases (`run_reward_resolver.gd`), Telemetry null safety (`telemetry.gd`):**
+     - `AchievementTracker` never disconnected its 12 `EventBus` signals in `_exit_tree()` (STAB-101), flipped `_arena_took_damage = true` when remote Co-op teammates took damage (breaking local `"unberuehrt"`), and omitted `_check_unique_upgrades()` from `_check_lifetime_achievements()`.
+     - `RunRewardResolver` could return negative or NaN `final_ncpfs` when passed negative counters or non-finite `time_s`.
+     - `Telemetry._on_boss_died()` dereferenced `RunManager.bosses_killed` without checking `RunManager`.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/core/meta_progression.gd`: Added `_sanitize_non_negative_float()`, sanitized all integer/float/array fields & future-version warning in `_load_local_save()`, clamped `_on_run_ended()` stats, scoped `EventBus.active_event_player` in `apply_meta_bonuses()`, switched `_download_from_cloud()` to `_write_payload_atomic(cloud_cfg)`, guarded `get_tree()`/`SteamManager`/`self` in `_queue_leaderboard_upload()`, and pre-validated + cross-platform atomically restored `restore_from_backup()` without clobbering `BACKUP_PATH`.
+  - `meat-machine-cycle/scripts/core/save_transfer.gd`: Rejected non-finite `best_damage` in `verify_integrity()` and rejected `export_format_version > EXPORT_FORMAT_VERSION` with `ImportResult.VERSION_TOO_NEW` in `parse_import()`.
+  - `meat-machine-cycle/scripts/core/bug_uploader.gd` & `scripts/core/bug_fetcher.gd`: Added `_http.timeout = 15.0`, `_exit_tree()` request cancellation & busy reset, post-`await` validity/response guards, and `id.uri_encode()`.
+  - `meat-machine-cycle/scripts/core/achievement_tracker.gd`: Added `_exit_tree()` disconnecting all 12 `EventBus` signals, canonical `_is_my_coop_player()` remote-peer filter in `_on_player_damaged()`, and `_check_unique_upgrades()` in `_check_lifetime_achievements()`.
+  - `meat-machine-cycle/scripts/core/run_reward_resolver.gd` & `scripts/core/telemetry.gd`: Clamped negative inputs / guarded non-finite `time_s` (preserving exact formula for all valid inputs) and null-guarded `RunManager` in `_on_boss_died()`.
+  - Added 18 behavioral & contract assertions in `_test_imp029_save_corruption_http_and_rewards()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd` (with full `user://` save snapshot/restore hygiene).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **469 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 leaks**
+  - `save_management/run_tests.gd` (**19/0**), `save_management/e2e_driver.tscn` (**E2E 6/0**), `meta_unlocks` (**67/0**), `design_review` (**1035/0**), `features` (**101/0**), `pytest` (**100/0**, 0.78s)
 - **Commit:** *(pending commit)*
 
 

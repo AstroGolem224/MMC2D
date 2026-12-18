@@ -16,8 +16,15 @@ var _http: HTTPRequest
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_http = HTTPRequest.new()
+	_http.timeout = 15.0
 	add_child(_http)
 	_load_env()
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_http):
+		_http.cancel_request()
+	_busy = false
 
 
 ## Parst res://tools/.env (KEY=VALUE). Aktiviert nur im Editor mit gültigem Key+URL.
@@ -56,9 +63,7 @@ func _auth_headers(extra: Array) -> Array:
 
 ## GET der bugs-Tabelle (neuste zuerst). Array von Dictionaries, [] bei Fehler.
 func fetch_bugs() -> Array:
-	if not _enabled:
-		return []
-	if _busy:
+	if not _enabled or _busy or not is_instance_valid(_http) or not is_inside_tree():
 		return []
 	_busy = true
 	var endpoint := "%s/rest/v1/bugs?order=created_at.desc&select=*" % _url
@@ -67,8 +72,11 @@ func fetch_bugs() -> Array:
 		_busy = false
 		return []
 	var res = await _http.request_completed
+	if not is_instance_valid(self) or not is_inside_tree() or not (res is Array) or (res as Array).size() < 4:
+		_busy = false
+		return []
 	_busy = false
-	var code: int = res[1]
+	var code: int = int(res[1])
 	if code < 200 or code >= 300:
 		DebugLogger.warn("BugFetcher", "fetch_bugs Status %d" % code)
 		return []
@@ -80,12 +88,12 @@ func fetch_bugs() -> Array:
 
 ## PATCH des Status einer DB-Zeile. status = "open"|"fixed". true bei 2xx.
 func set_status(id: String, status: String) -> bool:
-	if not _enabled or (status != "open" and status != "fixed"):
+	if not _enabled or (status != "open" and status != "fixed") or id.is_empty():
 		return false
-	if _busy:
+	if _busy or not is_instance_valid(_http) or not is_inside_tree():
 		return false
 	_busy = true
-	var endpoint := "%s/rest/v1/bugs?id=eq.%s" % [_url, id]
+	var endpoint := "%s/rest/v1/bugs?id=eq.%s" % [_url, id.uri_encode()]
 	var headers := _auth_headers(["Content-Type: application/json", "Prefer: return=minimal"])
 	var body := JSON.stringify({"status": status})
 	var err := _http.request(endpoint, headers, HTTPClient.METHOD_PATCH, body)
@@ -93,8 +101,11 @@ func set_status(id: String, status: String) -> bool:
 		_busy = false
 		return false
 	var res = await _http.request_completed
+	if not is_instance_valid(self) or not is_inside_tree() or not (res is Array) or (res as Array).size() < 4:
+		_busy = false
+		return false
 	_busy = false
-	var code: int = res[1]
+	var code: int = int(res[1])
 	if code < 200 or code >= 300:
 		DebugLogger.warn("BugFetcher", "set_status Status %d" % code)
 		return false

@@ -179,7 +179,7 @@ func log_reward_breakdown(breakdown: Dictionary, run_id: int) -> void:
 
 
 func _on_boss_died() -> void:
-	_log("boss_died", {"run_id": _run_id, "bosses_this_run": RunManager.bosses_killed})
+	_log("boss_died", {"run_id": _run_id, "bosses_this_run": RunManager.bosses_killed if RunManager else 0})
 
 
 func _on_upgrade_collected(data: Resource) -> void:

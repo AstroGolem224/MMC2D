@@ -80,6 +80,28 @@ func _ready() -> void:
 	EventBus.secret_room_entered.connect(_on_secret_room_entered)
 
 
+func _exit_tree() -> void:
+	if not EventBus:
+		return
+	var pairs := {
+		&"run_started": _on_run_started,
+		&"run_ended": _on_run_ended,
+		&"arena_complete": _on_arena_complete,
+		&"enemy_killed": _on_enemy_killed,
+		&"boss_died": _on_boss_died,
+		&"player_leveled_up": _on_player_leveled_up,
+		&"player_damaged": _on_player_damaged,
+		&"upgrade_collected": _on_upgrade_collected,
+		&"meta_upgrade_purchased": _on_meta_upgrade_purchased,
+		&"character_unlocked": _on_character_unlocked,
+		&"event_room_complete": _on_event_room_complete,
+		&"secret_room_entered": _on_secret_room_entered,
+	}
+	for sig_name: StringName in pairs:
+		if EventBus.is_connected(sig_name, pairs[sig_name]):
+			EventBus.disconnect(sig_name, pairs[sig_name])
+
+
 ## Prueft ob ein Achievement bereits freigeschaltet ist.
 func is_unlocked(id: StringName) -> bool:
 	if not MetaProgression:
@@ -171,6 +193,10 @@ func _on_player_leveled_up(new_level: int) -> void:
 
 
 func _on_player_damaged(_amount: float, _source: Node) -> void:
+	if CoopManager and CoopManager.is_coop() and EventBus and is_instance_valid(EventBus.active_event_player):
+		var ep := EventBus.active_event_player
+		if ep.has_method("_is_my_coop_player") and not ep._is_my_coop_player():
+			return
 	_arena_took_damage = true
 
 
@@ -206,6 +232,7 @@ func _check_lifetime_achievements() -> void:
 	_check_meta_purchases()
 	_check_artefakte()
 	_check_event_rooms()
+	_check_unique_upgrades()
 
 
 func _current_total_kills() -> int:

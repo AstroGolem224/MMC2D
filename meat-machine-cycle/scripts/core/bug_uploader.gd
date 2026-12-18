@@ -43,6 +43,13 @@ func _ready() -> void:
 		_drain_queue()
 
 
+func _exit_tree() -> void:
+	if is_instance_valid(_http):
+		_http.cancel_request()
+	_busy = false
+	_draining = false
+
+
 ## Ob der Cloud-Upload aktiv ist (Config geladen). UI prüft das, um nicht
 ## "sende…" zu zeigen wenn gar nicht gesendet wird (z.B. cfg fehlt im Build).
 func is_enabled() -> bool:
@@ -73,6 +80,8 @@ func enqueue(payload: Dictionary, screenshot_png: PackedByteArray) -> void:
 		_append_queue_line(item)
 		return
 	await _process_item(item)
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	_drain_queue()
 
 
@@ -91,6 +100,8 @@ func _process_item(item: Dictionary, from_queue: bool = false) -> bool:
 	if b64 != "":
 		var png := Marshalls.base64_to_raw(b64)
 		var shot_url := await _upload_screenshot(png)
+		if not is_instance_valid(self) or not is_inside_tree():
+			return false
 		if shot_url != "" and shot_url != "__error__":
 			payload["screenshot_url"] = shot_url
 			# Erfolgreichen Upload im Item vermerken: ein Insert-Fehlschlag requeued
@@ -100,6 +111,8 @@ func _process_item(item: Dictionary, from_queue: bool = false) -> bool:
 			DebugLogger.warn("BugUploader", "Screenshot-Upload fehlgeschlagen — Report wird ohne Screenshot gesendet")
 
 	var ok := await _insert_row(payload)
+	if not is_instance_valid(self) or not is_inside_tree():
+		return false
 	_busy = false
 	if not ok and not from_queue:
 		_append_queue_line(item)
@@ -110,6 +123,8 @@ func _process_item(item: Dictionary, from_queue: bool = false) -> bool:
 ## Lädt PNG in den Storage-Bucket. Returns public-URL, "" wenn kein Screenshot,
 ## "__error__" bei Fehler.
 func _upload_screenshot(png: PackedByteArray) -> String:
+	if not is_instance_valid(_http) or not is_inside_tree():
+		return "__error__"
 	var fname := "bug_%d_%s.png" % [Time.get_ticks_msec(), str(randi())]
 	var endpoint := "%s/storage/v1/object/%s/%s" % [_url, _bucket, fname]
 	var headers := [
@@ -121,7 +136,9 @@ func _upload_screenshot(png: PackedByteArray) -> String:
 	if err != OK:
 		return "__error__"
 	var res = await _http.request_completed
-	var code: int = res[1]
+	if not is_instance_valid(self) or not is_inside_tree() or not (res is Array) or (res as Array).size() < 4:
+		return "__error__"
+	var code: int = int(res[1])
 	if code < 200 or code >= 300:
 		DebugLogger.warn("BugUploader", "Storage-Upload Status %d" % code)
 		return "__error__"
@@ -131,6 +148,8 @@ func _upload_screenshot(png: PackedByteArray) -> String:
 ## Insert in die bugs-Tabelle. Returns true bei 2xx.
 ## return=minimal (kein RETURNING) — insert-only-RLS erlaubt kein SELECT.
 func _insert_row(payload: Dictionary) -> bool:
+	if not is_instance_valid(_http) or not is_inside_tree():
+		return false
 	for f in INT_FIELDS:
 		if payload.has(f):
 			payload[f] = int(payload[f])
@@ -146,7 +165,9 @@ func _insert_row(payload: Dictionary) -> bool:
 	if err != OK:
 		return false
 	var res = await _http.request_completed
-	var code: int = res[1]
+	if not is_instance_valid(self) or not is_inside_tree() or not (res is Array) or (res as Array).size() < 4:
+		return false
+	var code: int = int(res[1])
 	if code < 200 or code >= 300:
 		DebugLogger.warn("BugUploader", "Row-Insert Status %d: %s" % [code, (res[3] as PackedByteArray).get_string_from_utf8()])
 		return false
@@ -180,6 +201,8 @@ func _drain_queue() -> void:
 		if typeof(parsed) != TYPE_DICTIONARY:
 			continue
 		var ok := await _process_item(parsed, true)
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
 		if not ok:
 			# Mutiertes Item requeuen (nicht die Original-Zeile): ein bereits
 			# erfolgreicher Screenshot-Upload bleibt so vermerkt — der Retry

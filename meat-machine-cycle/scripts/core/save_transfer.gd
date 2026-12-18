@@ -65,10 +65,13 @@ static func verify_integrity(cfg: ConfigFile) -> bool:
 		(4 if bool(cfg.get_value("artefakte", "ueberstunden_chip", false)) else 0) |
 		(8 if bool(cfg.get_value("artefakte", "magnet_implantat", false)) else 0)
 	)
+	var raw_bd: float = float(cfg.get_value("highscores", "best_damage", 0.0))
+	if not is_finite(raw_bd):
+		return false
 	var expected := compute_integrity_checksum(
 		int(cfg.get_value("highscores", "best_kills", 0)),
 		int(cfg.get_value("highscores", "best_level", 1)),
-		int(float(cfg.get_value("highscores", "best_damage", 0.0))),
+		int(raw_bd),
 		int(cfg.get_value("meta", "runs_completed", 0)),
 		int(cfg.get_value("lifetime", "total_kills", 0)),
 		int(cfg.get_value("lifetime", "ncpf_earned_total", 0)),
@@ -101,6 +104,9 @@ static func parse_import(text: String, current_save_version: int) -> Dictionary:
 		return {"code": ImportResult.READ_FAILED, "payload_cfg": null, "meta": {}}
 	if str(cfg.get_value(EXPORT_SECTION, "magic", "")) != EXPORT_MAGIC:
 		return {"code": ImportResult.BAD_MAGIC, "payload_cfg": null, "meta": {}}
+	var export_fmt := int(cfg.get_value(EXPORT_SECTION, "export_format_version", 1))
+	if export_fmt > EXPORT_FORMAT_VERSION:
+		return {"code": ImportResult.VERSION_TOO_NEW, "payload_cfg": null, "meta": {"export_format_version": export_fmt}}
 	var save_version := int(cfg.get_value(EXPORT_SECTION, "save_version", 0))
 	if save_version > current_save_version:
 		return {"code": ImportResult.VERSION_TOO_NEW, "payload_cfg": null, "meta": {"save_version": save_version}}

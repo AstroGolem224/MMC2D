@@ -149,11 +149,11 @@ func _on_run_ended(stats: Dictionary) -> void:
 	if bool(stats.get("is_victory", false)) or int(stats.get("rooms_cleared", 0)) > 0 \
 			or int(stats.get("biomes_completed", 0)) > 0 or int(stats.get("kills", 0)) > 0:
 		runs_completed += 1
-	total_kills_all_time += int(stats.get("kills", 0))
-	total_playtime_seconds += float(stats.get("time_seconds", 0.0))
-	total_bosses_killed += int(stats.get("bosses_killed", 0))
-	ally_kills_lifetime += int(stats.get("ally_kills", 0))
-	event_rooms_completed += int(stats.get("event_rooms", 0))
+	total_kills_all_time += maxi(0, int(stats.get("kills", 0)))
+	total_playtime_seconds += _sanitize_non_negative_float(stats.get("time_seconds", 0.0))
+	total_bosses_killed += maxi(0, int(stats.get("bosses_killed", 0)))
+	ally_kills_lifetime += maxi(0, int(stats.get("ally_kills", 0)))
+	event_rooms_completed += maxi(0, int(stats.get("event_rooms", 0)))
 
 	# Unique Upgrades: neue IDs mergen
 	var run_upgrades = stats.get("applied_upgrade_ids", [])
@@ -496,7 +496,10 @@ func apply_meta_bonuses(ctrl: CharacterController, snap: Dictionary = {}) -> voi
 	if snap.get("artefakt_magnet_implantat", false):
 		s.magnet_multiplier *= 1.5
 		if EventBus:
+			var prev_ep: Node = EventBus.active_event_player
+			EventBus.active_event_player = ctrl
 			EventBus.magnet_radius_changed.emit(s.magnet_multiplier)
+			EventBus.active_event_player = prev_ep
 
 # --- Artefakte ---
 # GD-REV P2.1 / GD-001: Generischer Kauf/Refund über MetaShopCatalog (einzige Preisquelle).
@@ -705,6 +708,11 @@ func load_progression() -> void:
 	call_deferred(&"_deferred_cloud_sync")
 
 
+static func _sanitize_non_negative_float(val: Variant) -> float:
+	var f: float = float(val)
+	return f if (is_finite(f) and f > 0.0) else 0.0
+
+
 ## Liest ausschliesslich den lokalen Save in die Member-Variablen. Kein Netz-IO.
 func _load_local_save() -> void:
 	var cfg := ConfigFile.new()
@@ -726,28 +734,31 @@ func _load_local_save() -> void:
 	# Schema version — v1 saves haben keinen version-Key (Wert 1 als Default).
 	# Alle fehlenden Keys nutzen get_value-Defaults → kein Crash bei alten Saves.
 	var _version: int = int(cfg.get_value("save", "version", 1))
-	meat_coins = int(cfg.get_value("meta", KEY_COINS, 0))
-	hp_upgrades_bought = int(cfg.get_value("meta", KEY_HP_UPGRADES, 0))
+	if _version > CURRENT_SAVE_VERSION:
+		push_warning("[MetaProgression] Save-Version %d ist neuer als unterstützt (%d) — lade bekannte Felder." % [_version, CURRENT_SAVE_VERSION])
+	meat_coins = maxi(0, int(cfg.get_value("meta", KEY_COINS, 0)))
+	hp_upgrades_bought = maxi(0, int(cfg.get_value("meta", KEY_HP_UPGRADES, 0)))
 	reroll_unlocked = bool(cfg.get_value("meta", KEY_REROLL_UNLOCK, false))
-	start_weapon_level = int(cfg.get_value("meta", KEY_START_WEAPON_LEVEL, 0))
-	boss_kill_streak = int(cfg.get_value("meta", KEY_BOSS_KILL_STREAK, 0))
-	speed_upgrades_bought = int(cfg.get_value("meta", "speed_upgrades", 0))
-	attack_speed_upgrades = int(cfg.get_value("meta", "attack_speed_upgrades", 0))
-	luck_upgrades_bought = int(cfg.get_value("meta", "luck_upgrades", 0))
-	aoe_upgrades_bought = int(cfg.get_value("meta", "aoe_upgrades", 0))
-	damage_upgrades_bought = int(cfg.get_value("meta", "damage_upgrades", 0))
-	xp_upgrades_bought = int(cfg.get_value("meta", "xp_upgrades", 0))
+	start_weapon_level = maxi(0, int(cfg.get_value("meta", KEY_START_WEAPON_LEVEL, 0)))
+	boss_kill_streak = maxi(0, int(cfg.get_value("meta", KEY_BOSS_KILL_STREAK, 0)))
+	speed_upgrades_bought = maxi(0, int(cfg.get_value("meta", "speed_upgrades", 0)))
+	attack_speed_upgrades = maxi(0, int(cfg.get_value("meta", "attack_speed_upgrades", 0)))
+	luck_upgrades_bought = maxi(0, int(cfg.get_value("meta", "luck_upgrades", 0)))
+	aoe_upgrades_bought = maxi(0, int(cfg.get_value("meta", "aoe_upgrades", 0)))
+	damage_upgrades_bought = maxi(0, int(cfg.get_value("meta", "damage_upgrades", 0)))
+	xp_upgrades_bought = maxi(0, int(cfg.get_value("meta", "xp_upgrades", 0)))
 	start_upgrade_unlocked = bool(cfg.get_value("meta", "start_upgrade_unlocked", false))
 	# Ersetzen statt mergen — bei Mid-Session-Reload (Import/Restore/Cloud-Sync)
 	# dürfen keine Waffen aus dem alten Stand in den geladenen Save kontaminieren.
+	# Immer zuerst leeren, damit auch korrupte Nicht-Array-Werte keinen alten Stand stehen lassen.
+	unlocked_weapon_ids.clear()
 	var saved_weapons = cfg.get_value("meta", "unlocked_weapons", [])
 	if saved_weapons is Array:
-		unlocked_weapon_ids.clear()
 		for id in saved_weapons:
 			unlocked_weapon_ids.append(StringName(id))
+	unlocked_characters.clear()
 	var saved_chars = cfg.get_value("meta", "unlocked_characters", ["klaus"])
 	if saved_chars is Array:
-		unlocked_characters.clear()
 		for id in saved_chars:
 			unlocked_characters.append(StringName(id))
 	# Basis-Charaktere muessen auch bei korrupter/leer editierter Save-Liste erhalten bleiben.
@@ -757,36 +768,36 @@ func _load_local_save() -> void:
 	# nach unlock_character() verloren gegangen. Einmalige Wiederherstellung fuer betroffene Saves.
 	if _version < 8 and not (&"roxy" in unlocked_characters):
 		unlocked_characters.append(&"roxy")
-	best_kills = int(cfg.get_value("highscores", "best_kills", 0))
-	best_level = int(cfg.get_value("highscores", "best_level", 1))
+	best_kills = maxi(0, int(cfg.get_value("highscores", "best_kills", 0)))
+	best_level = maxi(1, int(cfg.get_value("highscores", "best_level", 1)))
 	# V8: best_level war durch fehlenden xp_level-Save immer 1 — bei alten Saves zurücksetzen.
 	if _version < 8 and best_level <= 1:
 		best_level = 1  # bleibt 1; nächster Run schreibt echten Wert
-	best_run_time = float(cfg.get_value("highscores", "best_run_time", 0.0))
-	best_damage = float(cfg.get_value("highscores", "best_damage", 0.0))
-	best_endless_waves = int(cfg.get_value("highscores", "best_endless_waves", 0))
-	runs_completed = int(cfg.get_value("meta", "runs_completed", 0))
-	total_kills_all_time = int(cfg.get_value("lifetime", "total_kills", 0))
-	total_playtime_seconds = float(cfg.get_value("lifetime", "total_playtime_seconds", 0.0))
-	total_bosses_killed = int(cfg.get_value("lifetime", "total_bosses_killed", 0))
-	ally_kills_lifetime = int(cfg.get_value("lifetime", "ally_kills", 0))
-	event_rooms_completed = int(cfg.get_value("lifetime", "event_rooms_completed", 0))
+	best_run_time = _sanitize_non_negative_float(cfg.get_value("highscores", "best_run_time", 0.0))
+	best_damage = _sanitize_non_negative_float(cfg.get_value("highscores", "best_damage", 0.0))
+	best_endless_waves = maxi(0, int(cfg.get_value("highscores", "best_endless_waves", 0)))
+	runs_completed = maxi(0, int(cfg.get_value("meta", "runs_completed", 0)))
+	total_kills_all_time = maxi(0, int(cfg.get_value("lifetime", "total_kills", 0)))
+	total_playtime_seconds = _sanitize_non_negative_float(cfg.get_value("lifetime", "total_playtime_seconds", 0.0))
+	total_bosses_killed = maxi(0, int(cfg.get_value("lifetime", "total_bosses_killed", 0)))
+	ally_kills_lifetime = maxi(0, int(cfg.get_value("lifetime", "ally_kills", 0)))
+	event_rooms_completed = maxi(0, int(cfg.get_value("lifetime", "event_rooms_completed", 0)))
 	secret_room_visited = bool(cfg.get_value("lifetime", "secret_room_visited", false))
 	ceo_floor_completed = bool(cfg.get_value("lifetime", "ceo_floor_completed", false))
 	map_quest_elites_killed = maxi(0, int(cfg.get_value("lifetime", "map_quest_elites_killed", 0)))
 	map_quest_zones_completed = maxi(0, int(cfg.get_value("lifetime", "map_quest_zones_completed", 0)))
 	map_quest_chests_opened = maxi(0, int(cfg.get_value("lifetime", "map_quest_chests_opened", 0)))
+	characters_won_with.clear()
 	var saved_won_with = cfg.get_value("lifetime", "characters_won_with", [])
 	if saved_won_with is Array:
-		characters_won_with.clear()
 		for id in saved_won_with:
 			characters_won_with.append(StringName(id))
+	total_unique_upgrade_ids.clear()
 	var saved_unique_upgrades = cfg.get_value("lifetime", "unique_upgrade_ids", [])
 	if saved_unique_upgrades is Array:
-		total_unique_upgrade_ids.clear()
 		for uid in saved_unique_upgrades:
 			total_unique_upgrade_ids.append(StringName(uid))
-	max_unlocked_biome = int(cfg.get_value("meta", "max_unlocked_biome", 0))
+	max_unlocked_biome = maxi(0, int(cfg.get_value("meta", "max_unlocked_biome", 0)))
 	# V8: Biome-Locking ist neu — alte Saves hatten freie Auswahl, daher alle Biome freischalten.
 	if _version < 8 and runs_completed > 0:
 		max_unlocked_biome = maxi(max_unlocked_biome, 3)
@@ -794,17 +805,17 @@ func _load_local_save() -> void:
 	artefakt_sicherheitsausweis = bool(cfg.get_value("artefakte", "sicherheitsausweis", false))
 	artefakt_ueberstunden_chip = bool(cfg.get_value("artefakte", "ueberstunden_chip", false))
 	artefakt_magnet_implantat = bool(cfg.get_value("artefakte", "magnet_implantat", false))
+	unlocked_achievements.clear()
 	var saved_achievements = cfg.get_value("achievements", "unlocked", [])
 	if saved_achievements is Array:
-		unlocked_achievements.clear()
 		for id in saved_achievements:
 			unlocked_achievements.append(StringName(id))
 	# V6: NCPF lifetime total (default 0 fuer alte Saves — rueckwaertskompatibel)
-	ncpf_earned_total = int(cfg.get_value("lifetime", "ncpf_earned_total", 0))
+	ncpf_earned_total = maxi(0, int(cfg.get_value("lifetime", "ncpf_earned_total", 0)))
 	# V7: freigeschaltete Unique Upgrades (Shop-Gate)
+	unlocked_uniques.clear()
 	var saved_uniques = cfg.get_value("uniques", "unlocked", [])
 	if saved_uniques is Array:
-		unlocked_uniques.clear()
 		for uid in saved_uniques:
 			unlocked_uniques.append(StringName(uid))
 
@@ -1054,23 +1065,10 @@ func _download_from_cloud() -> void:
 			if local_score > cloud_score:
 				push_warning("[MetaProgression] Cloud-Save neuer aber weniger Progress (cloud=%d, local=%d) — lokaler Save behalten." % [cloud_score, local_score])
 				return
-	# Backup: lokalen Save sichern bevor Cloud-Daten ihn ueberschreiben.
-	if FileAccess.file_exists(SAVE_PATH):
-		var bak_src := FileAccess.open(SAVE_PATH, FileAccess.READ)
-		if bak_src:
-			var bak_content := bak_src.get_as_text()
-			bak_src.close()
-			var bak := FileAccess.open(BACKUP_PATH, FileAccess.WRITE)
-			if bak:
-				bak.store_string(bak_content)
-				bak.close()
-				print("[MetaProgression] Lokaler Save gesichert vor Cloud-Download.")
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if not file:
-		push_warning("[MetaProgression] Cloud-Download: Konnte '%s' nicht schreiben." % SAVE_PATH)
+	# Atomar schreiben (sichert vorherigen lokalen Save automatisch als BACKUP_PATH).
+	if not _write_payload_atomic(cloud_cfg):
+		push_warning("[MetaProgression] Cloud-Download: Konnte '%s' nicht atomar schreiben." % SAVE_PATH)
 		return
-	file.store_string(cloud_data)
-	file.close()
 	print("[MetaProgression] Cloud-Save heruntergeladen (%d Bytes, cloud=%d > local)." % [cloud_data.length(), cloud_timestamp])
 
 
@@ -1092,19 +1090,26 @@ func submit_highscores_to_steam(records: Dictionary) -> void:
 const _LB_TIMEOUT_SEC: float = 10.0
 
 func _queue_leaderboard_upload(board_name: String, sort: int, display: int, score: int, _retry: bool = false) -> void:
+	var tree := get_tree()
+	if tree == null or not SteamManager:
+		return
 	# Callable must be declared before the lambda so the body can disconnect(self).
 	var lb_ready_cb: Callable
-	var timeout_timer := get_tree().create_timer(_LB_TIMEOUT_SEC)
+	var timeout_timer := tree.create_timer(_LB_TIMEOUT_SEC)
 	lb_ready_cb = func(lbname: String, _h: int) -> void:
+		if not SteamManager:
+			return
 		if lbname != board_name:
 			return
 		if SteamManager.leaderboard_ready.is_connected(lb_ready_cb):
 			SteamManager.leaderboard_ready.disconnect(lb_ready_cb)
 		SteamManager.upload_leaderboard_score(board_name, score)
 	timeout_timer.timeout.connect(func() -> void:
-		if not SteamManager.leaderboard_ready.is_connected(lb_ready_cb):
+		if not SteamManager or not SteamManager.leaderboard_ready.is_connected(lb_ready_cb):
 			return
 		SteamManager.leaderboard_ready.disconnect(lb_ready_cb)
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
 		if not _retry:
 			push_warning("[MetaProgression] Leaderboard '%s' Timeout — 1 Retry." % board_name)
 			_queue_leaderboard_upload(board_name, sort, display, score, true)
@@ -1211,16 +1216,31 @@ func restore_from_backup() -> bool:
 		return false
 	_join_save_task()
 	_save_queued = false
-	var bak := FileAccess.open(BACKUP_PATH, FileAccess.READ)
-	if not bak:
+	var bak_cfg := ConfigFile.new()
+	if bak_cfg.load(BACKUP_PATH) != OK or not verify_save_integrity(bak_cfg):
+		push_warning("[MetaProgression] Backup korrupt oder Integrität ungültig — Wiederherstellung abgebrochen.")
 		return false
-	var content := bak.get_as_text()
-	bak.close()
-	var dst := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if not dst:
+	var tmp_path := SAVE_PATH + ".restoretmp"
+	if bak_cfg.save(tmp_path) != OK or not FileAccess.file_exists(tmp_path):
 		return false
-	dst.store_string(content)
-	dst.close()
+	var dir := DirAccess.open("user://")
+	if not dir:
+		return false
+	var old_tmp := SAVE_PATH + ".prerestore"
+	var had_prev := FileAccess.file_exists(SAVE_PATH)
+	if had_prev:
+		if FileAccess.file_exists(old_tmp):
+			dir.remove(old_tmp.get_file())
+		if dir.rename(SAVE_PATH.get_file(), old_tmp.get_file()) != OK:
+			dir.remove(tmp_path.get_file())
+			return false
+	if dir.rename(tmp_path.get_file(), SAVE_PATH.get_file()) != OK:
+		if had_prev and FileAccess.file_exists(old_tmp):
+			dir.rename(old_tmp.get_file(), SAVE_PATH.get_file())
+		dir.remove(tmp_path.get_file())
+		return false
+	if had_prev and FileAccess.file_exists(old_tmp):
+		dir.remove(old_tmp.get_file())
 	_load_local_save()
 	call_deferred(&"_upload_to_cloud")
 	return true
