@@ -64,12 +64,12 @@ func _sync_boss_group() -> void:
 	if tree == null or tree.get_node_count_in_group(&"boss") == 0:
 		return
 	for b in tree.get_nodes_in_group(&"boss"):
-		if b is Node2D and is_instance_valid(b) and not _bosses.has(b):
+		if is_instance_valid(b) and b is Node2D and not _bosses.has(b):
 			_bosses.append(b as Node2D)
 
 
 func _on_boss_spawned(boss: Node, _max_hp: float, _boss_name: String) -> void:
-	if boss is Node2D and not _bosses.has(boss):
+	if is_instance_valid(boss) and boss is Node2D and not _bosses.has(boss):
 		_bosses.append(boss as Node2D)
 		_redraw_accum = REDRAW_INTERVAL
 
@@ -91,13 +91,15 @@ func _process(delta: float) -> void:
 	_group_sync_accum += delta
 	if _group_sync_accum >= GROUP_SYNC_INTERVAL:
 		_group_sync_accum = 0.0
-		if get_tree().get_node_count_in_group(&"boss") > 0:
+		var tree := get_tree()
+		if tree != null and tree.get_node_count_in_group(&"boss") > 0:
 			_sync_boss_group()
 	if _bosses.is_empty():
 		if had_bosses:
 			queue_redraw()  ## letzten Pfeil einmalig löschen
 		return
-	_pulse_t += delta * PULSE_SPEED
+	if not (SettingsManager != null and SettingsManager.get_reduced_motion()):
+		_pulse_t += delta * PULSE_SPEED
 	_redraw_accum += delta
 	if _redraw_accum >= REDRAW_INTERVAL:
 		_redraw_accum = 0.0
@@ -144,9 +146,11 @@ func _draw() -> void:
 func _avoid_minimap(edge_pos: Vector2, viewport_size: Vector2) -> Vector2:
 	var p := edge_pos
 	if not is_instance_valid(_minimap):
-		var mms := get_tree().get_nodes_in_group("wrap_minimap")
-		if not mms.is_empty() and mms[0] is WrapMinimap:
-			_minimap = mms[0] as WrapMinimap
+		var tree := get_tree()
+		if tree != null:
+			var mms := tree.get_nodes_in_group("wrap_minimap")
+			if not mms.is_empty() and is_instance_valid(mms[0]) and mms[0] is WrapMinimap:
+				_minimap = mms[0] as WrapMinimap
 	if is_instance_valid(_minimap):
 		var mm_rect := _minimap.get_hud_rect().grow(24.0)
 		if mm_rect.has_point(p):

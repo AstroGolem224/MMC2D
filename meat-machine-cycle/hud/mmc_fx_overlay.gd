@@ -287,24 +287,33 @@ func _get_short_glow_environment() -> Environment:
 ## Live-Kontrast-Slider — driver für den eigenen Contrast-Shader-Postprocess.
 ## 1.0 = neutral (Layer wird unsichtbar geschaltet, kein unnötiger Pass).
 func set_contrast(value: float) -> void:
-	_contrast_value = value
+	if not is_finite(value):
+		return
+	var safe := clampf(value, 0.5, 2.0)
+	_contrast_value = safe
 	if _contrast_material:
-		_contrast_material.set_shader_parameter("contrast", value)
+		_contrast_material.set_shader_parameter("contrast", safe)
 	## Sichtbarkeit zentral: an Postprocess-Master UND neutral-Check gekoppelt.
 	_sync_contrast_visibility()
 
 
 func set_saturation(value: float) -> void:
-	_saturation_value = value
+	if not is_finite(value):
+		return
+	var safe := clampf(value, 0.0, 2.0)
+	_saturation_value = safe
 	if _contrast_material:
-		_contrast_material.set_shader_parameter("saturation", value)
+		_contrast_material.set_shader_parameter("saturation", safe)
 	_sync_contrast_visibility()
 
 
 func set_brightness(value: float) -> void:
-	_brightness_value = value
+	if not is_finite(value):
+		return
+	var safe := clampf(value, 0.5, 2.0)
+	_brightness_value = safe
 	if _contrast_material:
-		_contrast_material.set_shader_parameter("brightness", value)
+		_contrast_material.set_shader_parameter("brightness", safe)
 	_sync_contrast_visibility()
 
 
@@ -372,11 +381,16 @@ func _schedule_shader_prewarm() -> void:
 	tree.root.add_child(layer)
 	# Nach 2 Render-Frames komplett freigeben (0 permanente Nodes/Resources).
 	tree.process_frame.connect(func() -> void:
-		if is_instance_valid(layer):
-			tree.process_frame.connect(func() -> void:
-				if is_instance_valid(layer):
-					layer.queue_free()
-			, CONNECT_ONE_SHOT)
+		if not is_instance_valid(layer):
+			return
+		var t2 := get_tree() if is_instance_valid(self) and is_inside_tree() else null
+		if t2 == null:
+			layer.queue_free()
+			return
+		t2.process_frame.connect(func() -> void:
+			if is_instance_valid(layer):
+				layer.queue_free()
+		, CONNECT_ONE_SHOT)
 	, CONNECT_ONE_SHOT)
 
 

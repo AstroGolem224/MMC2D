@@ -1046,7 +1046,38 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **630 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `tests/design_review/run_tests.gd` (**1035/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/coop/run_tests.tscn` (**50/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), `tests/meta_unlocks/run_tests.gd` (**67/0**), full 10-file `pytest` (**100/0**, 0.78s)
+- **Commit:** `4757326`
+
+### Loop 39 — `IMP-039` HUD / FX Overlay / Boss Indicator & Inter-Arena Co-op, NaN, Reduced Motion & Re-Entrancy Hardening (`2026-12-18 20:20 CET`)
+- **Category:** HUD / Visual Effects / Boss Telemetry / Event Room & Post-Biome Selection / Co-op Authority / Reduced Motion (High)
+- **Discovery:**
+  1. **`MMCHud` (`hud/MMCHud.gd`):**
+     - `_exit_tree()` did not kill active `_shake_tween`, `_hp_bar_tween`, or `_level_flash_tween` tweens during teardown.
+     - `_process()`, `_alive_boss_count()`, and `_update_multi_boss()` lacked `get_tree()` null guards, and deferred `_coop_seed_powerups_from_player()` lacked `is_inside_tree()`.
+     - `_on_player_damaged()` flashed/shook the local HUD for any peer's damage instead of scoping to the local Co-op peer (`EventBus.active_event_player`), and `_on_boss_spawned()` did not check `is_instance_valid(_boss)`.
+     - `set_hp()`, `set_timer()`, `set_boss_countdown()`, `set_boss()`, `_set_temp_armor()`, `_on_player_damaged()`, `_on_boss_hp_changed()`, `_update_multi_boss()`, and `_update_primary_boss_row()` lacked `is_finite()` guards (risking `NaN` timer/HP bars).
+  2. **`MMCFxOverlay` (`hud/mmc_fx_overlay.gd`):**
+     - `set_contrast()`, `set_saturation()`, and `set_brightness()` accepted `NaN`/unbounded values, and `_schedule_shader_prewarm`'s deferred frame callback lacked `is_instance_valid(self) and is_inside_tree()`.
+  3. **`BossIndicator` (`scripts/ui/boss_indicator.gd`):**
+     - `_sync_boss_group()` and `_on_boss_spawned()` checked `b is Node2D` before `is_instance_valid(b)`.
+     - `_process()` and `_avoid_minimap()` lacked null-tree guards; `_pulse_t` continued pulsing under Reduced Motion (ADR-3).
+  4. **`EventRoomController` (`scripts/rooms/event_room_controller.gd`):**
+     - `_on_answer_pressed()` and `_on_angebot_choice()` lacked re-entrancy (`_answering` / `_angebot_chosen`) and array bounds guards; `hp_fraction_on_exit` lacked `is_finite()`.
+     - `_unhandled_input()` did not ignore inputs while `OptionsMenu.visible`, and `_on_weiter_pressed()` allowed Co-op Clients to trigger local scene transitions instead of delegating to Host `broadcast_load_scene()`.
+  5. **`PostBiomeSelectionController` (`scripts/ui/post_biome_selection_controller.gd`):**
+     - `_do_continue()` did not route Co-op transitions through Host `broadcast_load_scene()` (and ignore Client presses).
+     - `_input()` and `_unhandled_input()` lacked `_leaving` guards, and `KEY_SPACE` emitted `pressed` on focused buttons even when `btn.disabled` was `true`.
+- **Implementation:**
+  - `meat-machine-cycle/hud/MMCHud.gd`: Killed all 3 HUD tweens in `_exit_tree()`, added null-tree / `is_inside_tree()` / `is_instance_valid(_boss)` guards, scoped `_on_player_damaged()` to local Co-op peer, and added `is_finite()` validation across all numeric HUD setters/updaters.
+  - `meat-machine-cycle/hud/mmc_fx_overlay.gd`: Added `is_finite()` + range clamps (`[0.5, 2.0]`, `[0.0, 2.0]`, `[0.5, 2.0]`) and prewarm validity/tree guards.
+  - `meat-machine-cycle/scripts/ui/boss_indicator.gd`: Reversed `is_instance_valid(b) and b is Node2D`, added null-tree guards, and froze `_pulse_t` under `SettingsManager.get_reduced_motion()`.
+  - `meat-machine-cycle/scripts/rooms/event_room_controller.gd` & `scripts/ui/post_biome_selection_controller.gd`: Added re-entrancy/bounds/`_leaving`/`OptionsMenu.visible`/`not btn.disabled` guards, `is_finite()` HP carry-over guard, and Co-op Host `broadcast_load_scene()` / Client authority gating.
+  - Added 10 behavioral assertions in `_test_imp039_hud_fx_boss_indicator_and_inter_arena()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **640 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `test_puss_shop.tscn` (**160/0**), `test_remaining_menus.tscn` (**66/0**), `test_pixel_menus.tscn` (**58/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/coop/run_tests.tscn` (**50/0**), `soak_transitions.tscn` (**49/0**, flat 224 nodes/0 orphans), `tests/perf_stability_r5/run_tests.gd` (**179/0**), full 10-file `pytest` (**100/0**, 0.79s)
 - **Commit:** *(pending commit)*
+
 
 
 

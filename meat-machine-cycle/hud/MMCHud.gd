@@ -206,6 +206,15 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _shake_tween and _shake_tween.is_valid():
+		_shake_tween.kill()
+	_shake_tween = null
+	if _hp_bar_tween and _hp_bar_tween.is_valid():
+		_hp_bar_tween.kill()
+	_hp_bar_tween = null
+	if _level_flash_tween and _level_flash_tween.is_valid():
+		_level_flash_tween.kill()
+	_level_flash_tween = null
 	for entry: Dictionary in _external_connections:
 		var emitter: Object = entry.get("emitter")
 		var signal_name: StringName = entry.get("signal", &"")
@@ -298,6 +307,9 @@ func _on_language_changed(_new_lang: String) -> void:
 
 
 func _process(delta: float) -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
 	# BUG-34: Boss-HP-Panel an dieselbe Lebensdauer koppeln wie den Boss-Pfeil
 	# (boss_indicator.gd). Die Leiste verschwand bisher NUR via boss_died-Signal
 	# oder HP<=0. Wird der Boss-Node still ge-queue_free'd (Despawn, verschluckter
@@ -307,8 +319,8 @@ func _process(delta: float) -> void:
 		# LOAD-404: Früh-Ausstieg via get_node_count_in_group() (O(1) interner Counter,
 		# kein Array-Alloc). Nur wenn die Gruppe nicht-leer ist, lohnt der is_instance_valid-Walk.
 		var any_boss_alive := false
-		if get_tree().get_node_count_in_group("boss") > 0:
-			for b in get_tree().get_nodes_in_group("boss"):
+		if tree.get_node_count_in_group("boss") > 0:
+			for b in tree.get_nodes_in_group("boss"):
 				if is_instance_valid(b):
 					any_boss_alive = true
 					break
@@ -336,23 +348,27 @@ func _process(delta: float) -> void:
 # ════════════════════════════════════════════════════════════════════
 
 func set_hp(current: float, max_val: float) -> void:
-	_hp = current
-	_max_hp = maxf(1.0, max_val)
+	if not is_finite(current) or not is_finite(max_val):
+		return
+	var safe_max := maxf(1.0, max_val)
+	var safe_cur := clampf(current, 0.0, safe_max)
+	_hp = safe_cur
+	_max_hp = safe_max
 	hp_bar.max_value = _max_hp
-	hp_bar.value = current
-	hp_read.text = "%d / %d" % [int(ceil(current)), int(_max_hp)]
-	var low_state: int = 1 if (current / _max_hp < 0.3) else 0
+	hp_bar.value = safe_cur
+	hp_read.text = "%d / %d" % [int(ceil(safe_cur)), int(_max_hp)]
+	var low_state: int = 1 if (safe_cur / _max_hp < 0.3) else 0
 	if low_state != _hp_low_state:
 		_hp_low_state = low_state
 		hp_read.add_theme_color_override("font_color", C_DANGER if low_state == 1 else C_OK)
 
 
 func set_xp(current: int, needed: int) -> void:
-	_xp = current
+	_xp = maxi(0, current)
 	_xp_needed = maxi(1, needed)
 	xp_bar.max_value = _xp_needed
-	xp_bar.value = current
-	xp_read.text = "%d / %d" % [current, _xp_needed]
+	xp_bar.value = _xp
+	xp_read.text = "%d / %d" % [_xp, _xp_needed]
 
 
 func set_level(n: int) -> void:
@@ -379,7 +395,9 @@ func set_combo(n: int) -> void:
 
 ## Legacy-Shim: Arenen rufen set_timer(seconds: float) — Forward in elapsed_ms.
 func set_timer(seconds: float) -> void:
-	set_elapsed_ms(int(seconds * 1000.0))
+	if not is_finite(seconds):
+		return
+	set_elapsed_ms(int(maxf(0.0, seconds) * 1000.0))
 
 
 func set_elapsed_ms(ms: int) -> void:
@@ -397,6 +415,8 @@ func set_elapsed_ms(ms: int) -> void:
 
 ## Legacy-Shim: Arena-Countdown bis zum nächsten Boss.
 func set_boss_countdown(seconds: float) -> void:
+	if not is_finite(seconds):
+		return
 	set_next_boss_ms(int(seconds * 1000.0))
 
 
@@ -459,14 +479,18 @@ func set_endless_wave(wave: int) -> void:
 
 
 func set_boss(bname: String, hp: float, max_hp: float, phase: int, total_phases: int) -> void:
+	if not is_finite(hp) or not is_finite(max_hp):
+		return
+	var safe_max := maxf(1.0, max_hp)
+	var safe_hp := clampf(hp, 0.0, safe_max)
 	boss_name.text = "▼ %s ▼" % bname
-	_boss_hp = hp
-	_boss_max_hp = maxf(1.0, max_hp)
+	_boss_hp = safe_hp
+	_boss_max_hp = safe_max
 	_boss_phase = phase
 	_boss_total_phases = maxi(1, total_phases)
 	boss_bar.max_value = _boss_max_hp
-	boss_bar.value = hp
-	boss_hp_read.text = "%d / %d" % [int(ceil(hp)), int(_boss_max_hp)]
+	boss_bar.value = safe_hp
+	boss_hp_read.text = "%d / %d" % [int(ceil(safe_hp)), int(_boss_max_hp)]
 	_rebuild_phases()
 	_boss_seen_alive = false  # BUG-34: neuer Boss → Validity-Sweep re-armen
 	boss_panel.visible = true
@@ -515,7 +539,9 @@ func _on_player_stats_changed(stats: Dictionary) -> void:
 func _set_temp_armor(temp: float, base_armor: float) -> void:
 	if not temp_armor_bar:
 		return
-	var visible_now := temp > 0.01
+	var safe_temp: float = maxf(0.0, temp) if is_finite(temp) else 0.0
+	var safe_base: float = maxf(0.0, base_armor) if is_finite(base_armor) else 0.0
+	var visible_now := safe_temp > 0.01
 	temp_armor_bar.visible = visible_now
 	if temp_armor_label_row:
 		temp_armor_label_row.visible = visible_now
@@ -525,11 +551,11 @@ func _set_temp_armor(temp: float, base_armor: float) -> void:
 		return
 	# Bar zeigt temp relativ zur Base-Armor (so wirkt der Bonus proportional).
 	# Wenn keine Base-Armor: fester Maxwert 40 (= ARMOR_SOFT_CAP) als Referenz.
-	var ref: float = maxf(base_armor, 1.0) if base_armor > 0.0 else 40.0
-	temp_armor_bar.max_value = maxf(ref, temp)
-	temp_armor_bar.value = temp
+	var ref: float = maxf(safe_base, 1.0) if safe_base > 0.0 else 40.0
+	temp_armor_bar.max_value = maxf(ref, safe_temp)
+	temp_armor_bar.value = safe_temp
 	if temp_armor_read:
-		temp_armor_read.text = "+%d" % int(round(temp))
+		temp_armor_read.text = "+%d" % int(round(safe_temp))
 
 
 func _on_xp_changed(current_xp: int, xp_to_next: int, new_level: int) -> void:
@@ -544,8 +570,13 @@ func _on_leveled_up(new_level: int) -> void:
 
 
 func _on_player_damaged(amount: float, _source: Node) -> void:
-	if amount <= 0.0:
+	if not is_finite(amount) or amount <= 0.0:
 		return
+	# Koop: Remote-Peer-Hits auf dem Host duerfen nicht den lokalen HUD schuetteln/flashen.
+	if CoopManager and CoopManager.is_coop() and EventBus:
+		var ep: Node = EventBus.active_event_player
+		if is_instance_valid(ep) and ep.has_method("_is_my_coop_player") and not ep.call("_is_my_coop_player"):
+			return
 	_spawn_floater("-%d" % int(ceil(amount)), C_DANGER)
 	_shake()
 	_flash_hp_bar()
@@ -667,8 +698,15 @@ func notify_coop_upgrade(ud: Resource) -> void:
 ## Clients tracken Picks nicht lokal, die laufen am Host). In-Biom-Picks kommen separat optimistisch
 ## über notify_coop_upgrade dazu (kein Clobbern, da dies einmalig beim _ready läuft).
 func _coop_seed_powerups_from_player() -> void:
+	if not is_inside_tree():
+		return
+	var tree := get_tree()
+	if tree == null:
+		return
 	var ids: Array = []
-	for p in get_tree().get_nodes_in_group("player"):
+	for p in tree.get_nodes_in_group("player"):
+		if not is_instance_valid(p):
+			continue
 		if not (p.has_method("_is_my_coop_player") and p._is_my_coop_player()):
 			continue
 		if p.has_method("get_coop_upgrade_manager"):
@@ -695,11 +733,11 @@ func _coop_seed_powerups_from_player() -> void:
 
 func _on_boss_spawned(_boss: Node, max_hp: float, boss_name_str: String) -> void:
 	# R3: Namen pro Boss-Instanz merken (für poll-basierte Mehr-Boss-Leisten).
-	if _boss:
+	if is_instance_valid(_boss):
 		_boss_names[_boss.get_instance_id()] = boss_name_str.to_upper()
 	# BUG-06: query actual phase count — bosses expose get_total_phases(); fallback 1 for single-phase.
 	var total_phases := 1
-	if _boss and _boss.has_method("get_total_phases"):
+	if is_instance_valid(_boss) and _boss.has_method("get_total_phases"):
 		total_phases = maxi(1, _boss.get_total_phases())
 	set_boss(boss_name_str.to_upper(), max_hp, max_hp, 1, total_phases)
 	## Sync Glitch-Layer mit dem neuen BossName-Text.
@@ -711,18 +749,22 @@ func _on_boss_spawned(_boss: Node, max_hp: float, boss_name_str: String) -> void
 
 
 func _on_boss_hp_changed(current: float, max_hp: float) -> void:
-	_boss_hp = current
-	_boss_max_hp = maxf(1.0, max_hp)
+	if not is_finite(current) or not is_finite(max_hp):
+		return
+	var safe_max := maxf(1.0, max_hp)
+	var safe_cur := clampf(current, 0.0, safe_max)
+	_boss_hp = safe_cur
+	_boss_max_hp = safe_max
 	boss_bar.max_value = _boss_max_hp
-	boss_bar.value = current
-	boss_hp_read.text = "%d / %d" % [int(ceil(current)), int(_boss_max_hp)]
+	boss_bar.value = safe_cur
+	boss_hp_read.text = "%d / %d" % [int(ceil(safe_cur)), int(_boss_max_hp)]
 	# R4-CPU-01 Review-Fix: dieser signal-getriebene Zeile-0-Write laeuft am Poll vorbei
 	# und kann in Multi-Boss-Situationen den falschen Boss anzeigen (boss_hp_changed traegt
 	# keine Identitaet; take_damage emittiert auch bei old==new, z.B. Hit auf 0-HP-Fragment).
 	# Ohne Aenderung der (Count, HP-Summe)-Signatur wuerde das Gate die Korrektur dauerhaft
 	# blocken (pre-Gate: 1 Frame) → Signatur invalidieren, naechster Poll rendert neu.
 	_multi_boss_count_sig = -1
-	if current <= 0:
+	if safe_cur <= 0.0:
 		## Multi-Boss: erst verstecken, wenn wirklich kein Boss mehr lebt.
 		if _alive_boss_count() == 0:
 			_hide_boss_panel()
@@ -743,8 +785,11 @@ func _on_boss_died() -> void:
 ## Zaehlt lebende Bosse in der "boss"-Gruppe — der gerade sterbende Boss kann noch in
 ## der Gruppe sein (queue_free pending), daher zusaetzlich HP/Deletion pruefen.
 func _alive_boss_count() -> int:
+	var tree := get_tree()
+	if tree == null:
+		return 0
 	var alive := 0
-	for b in get_tree().get_nodes_in_group("boss"):
+	for b in tree.get_nodes_in_group("boss"):
 		if not is_instance_valid(b) or (b as Node).is_queued_for_deletion():
 			continue
 		var hc = (b as Node).get_node_or_null("HealthComponent")
@@ -772,14 +817,17 @@ func _hide_boss_panel() -> void:
 ## Stabil nach instance_id sortiert, damit Zeilen nicht pro Frame springen. Behebt das
 ## Flackern (beide Bosse feuern boss_hp_changed an dieselbe Leiste) + den fehlenden 2. Boss.
 func _update_multi_boss() -> void:
-	if get_tree().get_node_count_in_group("boss") < 2:
+	var tree := get_tree()
+	if tree == null:
+		return
+	if tree.get_node_count_in_group("boss") < 2:
 		if not _extra_boss_rows.is_empty():
 			_clear_extra_rows()
 		# BUG-25: bleibt nach einem Multi-Boss-Tod genau EIN Boss uebrig, sendet der
 		# u.U. kein boss_hp_changed mehr (Reorg-Fragmente _gen>0) → Zeile 0 poll-basiert
 		# weiterfuehren. Nur bei HP-Aenderung rendern (R2-PERF-02-Stil, keine Allocs/Frame).
 		if boss_panel.visible:
-			for b in get_tree().get_nodes_in_group("boss"):
+			for b in tree.get_nodes_in_group("boss"):
 				if is_instance_valid(b):
 					var solo_hc = (b as Node).get_node_or_null("HealthComponent")
 					if solo_hc and (solo_hc.current_hp != _boss_hp or maxf(1.0, solo_hc.max_hp) != _boss_max_hp):
@@ -788,12 +836,13 @@ func _update_multi_boss() -> void:
 		return
 	var bosses: Array = []
 	var hp_sum := 0.0
-	for b in get_tree().get_nodes_in_group("boss"):
+	for b in tree.get_nodes_in_group("boss"):
 		if is_instance_valid(b):
 			var hc = (b as Node).get_node_or_null("HealthComponent")
 			if hc != null:
 				bosses.append(b)
-				hp_sum += hc.current_hp
+				if is_finite(hc.current_hp):
+					hp_sum += hc.current_hp
 	if bosses.size() < 2:
 		_clear_extra_rows()
 		return
@@ -824,21 +873,25 @@ func _update_multi_boss() -> void:
 		var row: Dictionary = _extra_boss_rows[i]
 		var hc = b.get_node_or_null("HealthComponent")
 		(row["name"] as Label).text = "▼ %s ▼" % String(_boss_names.get(b.get_instance_id(), "BOSS"))
-		if hc:
-			(row["bar"] as ProgressBar).max_value = maxf(1.0, hc.max_hp)
-			(row["bar"] as ProgressBar).value = hc.current_hp
-			(row["hp"] as Label).text = "%d / %d" % [int(ceil(hc.current_hp)), int(maxf(1.0, hc.max_hp))]
+		if hc and is_finite(hc.current_hp) and is_finite(hc.max_hp):
+			var rmax := maxf(1.0, hc.max_hp)
+			var rcur := clampf(hc.current_hp, 0.0, rmax)
+			(row["bar"] as ProgressBar).max_value = rmax
+			(row["bar"] as ProgressBar).value = rcur
+			(row["hp"] as Label).text = "%d / %d" % [int(ceil(rcur)), int(rmax)]
 
 
 ## Zeile 0 (statische Panel-Nodes) aus dem HealthComponent eines Bosses befuellen.
 func _update_primary_boss_row(boss: Node) -> void:
 	var hc = boss.get_node_or_null("HealthComponent")
-	if hc:
-		_boss_hp = hc.current_hp
-		_boss_max_hp = maxf(1.0, hc.max_hp)
+	if hc and is_finite(hc.current_hp) and is_finite(hc.max_hp):
+		var safe_max := maxf(1.0, hc.max_hp)
+		var safe_cur := clampf(hc.current_hp, 0.0, safe_max)
+		_boss_hp = safe_cur
+		_boss_max_hp = safe_max
 		boss_bar.max_value = _boss_max_hp
-		boss_bar.value = hc.current_hp
-		boss_hp_read.text = "%d / %d" % [int(ceil(hc.current_hp)), int(_boss_max_hp)]
+		boss_bar.value = safe_cur
+		boss_hp_read.text = "%d / %d" % [int(ceil(safe_cur)), int(_boss_max_hp)]
 	var nm := "▼ %s ▼" % String(_boss_names.get(boss.get_instance_id(), "BOSS"))
 	if boss_name.text != nm:
 		boss_name.text = nm

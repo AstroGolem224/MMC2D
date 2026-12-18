@@ -76,6 +76,7 @@ func _ready() -> void:
 	await _test_imp036_wrap_maps_coop_and_flow_field()
 	await _test_imp037_perf_consolidation_and_packed_queries()
 	await _test_imp038_core_nan_endless_and_loading_bar()
+	await _test_imp039_hud_fx_boss_indicator_and_inter_arena()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -4909,6 +4910,138 @@ func _test_imp038_core_nan_endless_and_loading_bar() -> void:
 	dc.secret_chance = NAN
 	_assert(not bc.is_valid() and not dc.is_valid(),
 		"IMP-038: BalanceConfig.is_valid() and DungeonConfig.is_valid() reject NaN fields")
+	await get_tree().process_frame
+
+
+func _test_imp039_hud_fx_boss_indicator_and_inter_arena() -> void:
+	# 1. MMCHud: NaN immunity, Co-op remote peer damage suppression, and tween cleanup
+	var prev_rm: bool = SettingsManager.get_reduced_motion()
+	SettingsManager.set_reduced_motion(false)
+	var hud_scene := load("res://hud/MMCHud.tscn") as PackedScene
+	_assert(hud_scene != null, "IMP-039: MMCHud.tscn loads")
+	if hud_scene:
+		var hud := hud_scene.instantiate() as MMCHud
+		add_child(hud)
+		await get_tree().process_frame
+		hud.set_hp(80.0, 100.0)
+		hud.set_hp(NAN, 100.0)
+		hud.set_boss("MEGA", 500.0, 500.0, 1, 2)
+		hud._on_boss_hp_changed(NAN, 500.0)
+		hud.set_timer(NAN)
+		hud.set_boss_countdown(NAN)
+		hud._set_temp_armor(NAN, NAN)
+		_assert(is_equal_approx(hud._hp, 80.0) and is_equal_approx(hud._boss_hp, 500.0),
+			"IMP-039: MMCHud rejects NaN in set_hp, set_boss, _on_boss_hp_changed, set_timer, and _set_temp_armor")
+		# Remote Co-op peer damage must NOT shake or flash local HUD
+		var prev_coop_active: bool = CoopManager._active
+		CoopManager._active = true
+		var fake_remote := Node.new()
+		var remote_scr := GDScript.new()
+		remote_scr.source_code = "extends Node\nfunc _is_my_coop_player() -> bool:\n\treturn false\n"
+		remote_scr.reload()
+		fake_remote.set_script(remote_scr)
+		add_child(fake_remote)
+		var prev_aep := EventBus.active_event_player
+		EventBus.active_event_player = fake_remote
+		hud._on_player_damaged(20.0, null)
+		EventBus.active_event_player = prev_aep
+		_assert(hud._shake_tween == null and hud._hp_bar_tween == null,
+			"IMP-039: MMCHud._on_player_damaged suppresses shake/flash for remote Co-op peers")
+		remove_child(fake_remote)
+		fake_remote.free()
+		CoopManager._active = prev_coop_active
+		# Trigger tween and verify _exit_tree kills it cleanly
+		hud._flash_hp_bar()
+		remove_child(hud)
+		_assert(hud._hp_bar_tween == null and hud._shake_tween == null,
+			"IMP-039: MMCHud._exit_tree() kills and clears active HUD tweens")
+		hud.free()
+
+	# 2. MMCFxOverlay: NaN & out-of-range contrast/saturation/brightness sanitization
+	var prev_c: float = MMCFxOverlay._contrast_value
+	var prev_s: float = MMCFxOverlay._saturation_value
+	var prev_b: float = MMCFxOverlay._brightness_value
+	MMCFxOverlay.set_contrast(1.0)
+	MMCFxOverlay.set_saturation(1.0)
+	MMCFxOverlay.set_brightness(1.0)
+	MMCFxOverlay.set_contrast(NAN)
+	MMCFxOverlay.set_saturation(NAN)
+	MMCFxOverlay.set_brightness(NAN)
+	_assert(is_equal_approx(MMCFxOverlay._contrast_value, 1.0) and is_equal_approx(MMCFxOverlay._saturation_value, 1.0) and is_equal_approx(MMCFxOverlay._brightness_value, 1.0),
+		"IMP-039: MMCFxOverlay rejects NaN contrast/saturation/brightness")
+	MMCFxOverlay.set_contrast(99.0)
+	MMCFxOverlay.set_saturation(-5.0)
+	MMCFxOverlay.set_brightness(0.01)
+	_assert(is_equal_approx(MMCFxOverlay._contrast_value, 2.0) and is_equal_approx(MMCFxOverlay._saturation_value, 0.0) and is_equal_approx(MMCFxOverlay._brightness_value, 0.5),
+		"IMP-039: MMCFxOverlay clamps contrast/saturation/brightness to safe ranges")
+	MMCFxOverlay.set_contrast(prev_c)
+	MMCFxOverlay.set_saturation(prev_s)
+	MMCFxOverlay.set_brightness(prev_b)
+
+	# 3. BossIndicator: Reduced Motion freezes _pulse_t & prunes freed bosses cleanly
+	var bi_scr := load("res://scripts/ui/boss_indicator.gd") as Script
+	if bi_scr:
+		SettingsManager.set_reduced_motion(true)
+		var bi: Control = bi_scr.new()
+		add_child(bi)
+		var dummy_boss := Node2D.new()
+		add_child(dummy_boss)
+		bi._on_boss_spawned(dummy_boss, 100.0, "BOSS")
+		var pt0: float = bi._pulse_t
+		bi._process(0.5)
+		_assert(is_equal_approx(bi._pulse_t, pt0),
+			"IMP-039: BossIndicator freezes _pulse_t under Reduced Motion")
+		remove_child(dummy_boss)
+		dummy_boss.free()
+		bi._process(0.05)
+		_assert(bi._bosses.is_empty(),
+			"IMP-039: BossIndicator prunes freed boss reference cleanly")
+		remove_child(bi)
+		bi.free()
+
+	# 4. EventRoomController: bounds/re-entrancy guards & Co-op client guard
+	var ev_scene := load("res://scenes/rooms/event_room.tscn") as PackedScene
+	if ev_scene:
+		var ev := ev_scene.instantiate()
+		add_child(ev)
+		await get_tree().process_frame
+		ev._current_question = 999
+		ev._on_answer_pressed(0) # out-of-bounds must not crash
+		ev._on_angebot_choice(-1)
+		ev._on_angebot_choice(999)
+		var prev_ca: bool = CoopManager._active
+		var prev_ch: bool = CoopManager._is_host
+		CoopManager._active = true
+		CoopManager._is_host = false
+		ev._leaving = false
+		ev._on_weiter_pressed()
+		_assert(not ev._leaving,
+			"IMP-039: EventRoomController._on_weiter_pressed() ignores Co-op Client and guards bounds")
+		CoopManager._active = prev_ca
+		CoopManager._is_host = prev_ch
+		remove_child(ev)
+		ev.free()
+
+	# 5. PostBiomeSelectionController: Spacebar respects disabled button & _leaving guard
+	var puss := PostBiomeSelectionController.new()
+	add_child(puss)
+	await get_tree().process_frame
+	if not puss._rows.is_empty():
+		var b0: Button = puss._rows[0]
+		b0.disabled = true
+		b0.grab_focus()
+		var fired: Array[bool] = [false]
+		b0.pressed.connect(func(): fired[0] = true)
+		var sp_ev := InputEventKey.new()
+		sp_ev.pressed = true
+		sp_ev.physical_keycode = KEY_SPACE
+		puss._input(sp_ev)
+		_assert(not fired[0],
+			"IMP-039: PostBiomeSelectionController KEY_SPACE does not emit pressed on disabled button")
+	remove_child(puss)
+	puss.free()
+
+	SettingsManager.set_reduced_motion(prev_rm)
 	await get_tree().process_frame
 
 

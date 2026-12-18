@@ -589,17 +589,26 @@ func _typewriter_tick() -> void:
 		_typewriter_timer.stop()
 
 
+var _answering: bool = false
+var _angebot_chosen: bool = false
+
+
 func _on_answer_pressed(answer_index: int) -> void:
+	if _answering or _leaving or _current_question < 0 or _current_question >= _active_questions.size():
+		return
+	_answering = true
 	_set_buttons_disabled(true)
 	if answer_index == _active_questions[_current_question]["correct"]:
 		_correct_count += 1
 
 	_current_question += 1
 	if not is_inside_tree():
+		_answering = false
 		return
 	await get_tree().create_timer(0.3).timeout
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
+	_answering = false
 	if _current_question >= _active_questions.size():
 		_show_result()
 	else:
@@ -609,6 +618,7 @@ func _on_answer_pressed(answer_index: int) -> void:
 ## ─── ANGEBOT EVENT ───────────────────────────────────────────────────────────
 
 func _start_angebot_event() -> void:
+	_angebot_chosen = false
 	_active_angebot = ANGEBOT_POOL[randi() % ANGEBOT_POOL.size()]
 	var choices: Array = _active_angebot["choices"]
 
@@ -629,8 +639,14 @@ func _start_angebot_event() -> void:
 
 
 func _on_angebot_choice(choice_index: int) -> void:
+	if _angebot_chosen or _leaving:
+		return
+	var choices: Array = _active_angebot.get("choices", [])
+	if choice_index < 0 or choice_index >= choices.size():
+		return
+	_angebot_chosen = true
 	_set_buttons_disabled(true)
-	var choice: Dictionary = _active_angebot["choices"][choice_index]
+	var choice: Dictionary = choices[choice_index]
 	if (choice.get("effects", []) as Array).is_empty():
 		if Achievements:
 			Achievements.notify_offer_declined()
@@ -651,8 +667,9 @@ func _apply_angebot_effects(effects: Array) -> void:
 					EventBus.scrap_gained.emit(int(fx["amount"]))
 			"hp_fraction":
 				if RunManager:
+					var base_frac: float = RunManager.hp_fraction_on_exit if is_finite(RunManager.hp_fraction_on_exit) else 1.0
 					RunManager.hp_fraction_on_exit = clampf(
-						RunManager.hp_fraction_on_exit + float(fx["amount"]), 0.05, 1.0
+						base_frac + float(fx["amount"]), 0.05, 1.0
 					)
 
 
@@ -683,9 +700,10 @@ func _show_result() -> void:
 
 
 func _apply_hp_heal(fraction: float) -> void:
-	if RunManager:
+	if RunManager and is_finite(fraction):
+		var base_frac: float = RunManager.hp_fraction_on_exit if is_finite(RunManager.hp_fraction_on_exit) else 1.0
 		RunManager.hp_fraction_on_exit = clampf(
-			RunManager.hp_fraction_on_exit + fraction, 0.05, 1.0
+			base_frac + fraction, 0.05, 1.0
 		)
 
 
@@ -703,6 +721,8 @@ func _set_buttons_disabled(disabled: bool) -> void:
 func _on_weiter_pressed() -> void:
 	if _leaving:
 		return
+	if CoopManager and CoopManager.is_coop() and not CoopManager.is_host():
+		return
 	_leaving = true
 	weiter_button.disabled = true
 	if EventBus:
@@ -712,6 +732,9 @@ func _on_weiter_pressed() -> void:
 		var arena_scene := RunManager.get_next_arena_scene()
 		if not arena_scene.is_empty():
 			next_scene = arena_scene
+	if CoopManager and CoopManager.is_coop() and CoopManager.is_host():
+		CoopManager.broadcast_load_scene(next_scene)
+		return
 	# LOAD-401: schwerer Wechsel ins nächste Arena/Biome → threaded.
 	if GameManager:
 		GameManager.transition_to_scene(next_scene)
@@ -720,6 +743,8 @@ func _on_weiter_pressed() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if OptionsMenu and OptionsMenu.visible:
+		return
 	if event.is_action_pressed(&"pause"):
 		if GameManager:
 			if GameManager.is_paused:

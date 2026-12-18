@@ -994,6 +994,10 @@ func _do_weiter() -> void:
 		var arena_scene := RunManager.get_next_arena_scene()
 		if not arena_scene.is_empty():
 			next_scene = arena_scene
+	if CoopManager and CoopManager.is_coop():
+		if CoopManager.is_host():
+			CoopManager.broadcast_load_scene(next_scene)
+		return
 	if GameManager:
 		GameManager.transition_to_scene(next_scene)
 	else:
@@ -1118,7 +1122,7 @@ func _restore_focus() -> void:
 # Tastatur- & Gamepad-Navigation
 # ---------------------------------------------------------------------------
 func _input(event: InputEvent) -> void:
-	if not event.is_pressed() or event.is_echo():
+	if _leaving or not event.is_pressed() or event.is_echo():
 		return
 	if is_instance_valid(_modal_overlay):
 		if event.is_action_pressed("ui_cancel"):
@@ -1138,8 +1142,9 @@ func _input(event: InputEvent) -> void:
 			if _is_key(event, KEY_SPACE):
 				var f := get_viewport().gui_get_focus_owner()
 				if f == ok_btn or f == cancel_btn:
-					(f as Button).pressed.emit()
-				else:
+					if not (f as Button).disabled:
+						(f as Button).pressed.emit()
+				elif not ok_btn.disabled:
 					ok_btn.pressed.emit()
 				get_viewport().set_input_as_handled()
 				return
@@ -1174,14 +1179,17 @@ func _input(event: InputEvent) -> void:
 		if _is_key(event, KEY_SPACE):
 			var focused := get_viewport().gui_get_focus_owner()
 			if focused is Button and _rows.has(focused):
-				(focused as Button).pressed.emit()
-			elif not _rows.is_empty():
+				if not (focused as Button).disabled:
+					(focused as Button).pressed.emit()
+			elif not _rows.is_empty() and not _rows[0].disabled:
 				_rows[0].pressed.emit()
 			get_viewport().set_input_as_handled()
 			return
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _leaving:
+		return
 	if event.is_action_pressed("ui_cancel") and not _modal_open():
 		_on_continue_requested()
 		get_viewport().set_input_as_handled()
