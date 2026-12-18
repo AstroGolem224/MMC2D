@@ -11,6 +11,8 @@ var state: State = null
 var _initialized: bool = false
 var _needs_process: bool = false
 var _needs_input: bool = false
+var external_physics_driver: bool = false
+var physics_paused: bool = false
 
 
 func _ready() -> void:
@@ -53,7 +55,16 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if external_physics_driver or physics_paused:
+		return
 	if CoopManager._active and owner != null and not owner.is_multiplayer_authority():
+		return
+	if state and _initialized:
+		state.physics_update(delta)
+
+
+func step_physics(delta: float) -> void:
+	if physics_paused:
 		return
 	if state and _initialized:
 		state.physics_update(delta)

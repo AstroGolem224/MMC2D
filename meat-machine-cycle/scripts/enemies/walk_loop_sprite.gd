@@ -43,6 +43,10 @@ func _physics_process(delta: float) -> void:
 		if not _enemy_parent.is_on_screen_cached():
 			return
 		step_dt = delta * 2.0
+	step_anim(step_dt)
+
+
+func step_anim(step_dt: float) -> void:
 	if _parent_body != null:
 		var vx: float = _parent_body.velocity.x
 		if absf(vx) > _FLIP_THRESHOLD:

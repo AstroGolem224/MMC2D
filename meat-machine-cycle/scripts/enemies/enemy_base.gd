@@ -196,14 +196,34 @@ func _sync_perf_flags() -> void:
 	_wants_sep_cached = _wants_separation_steering()
 	_auto_flip_sprite = sprite != null and ("flip_h" in sprite) and not ("default_flip_h" in sprite)
 	_perf_flags_synced = true
-	# Only disable _process and transform notifications on direct EnemyBase instances
-	# (subclasses/bosses may override _physics_process without super() and rely on NOTIFICATION_TRANSFORM_CHANGED).
+	# Only disable _process, transform notifications, and consolidate child _physics_process
+	# on direct EnemyBase instances (subclasses/bosses may override _physics_process without super()).
 	var scr: Script = get_script()
 	if scr != null and scr.get_base_script() == null:
 		if not _deco_passthrough_cached:
 			set_process(false)
 		_inline_z_sort = true
 		set_notify_transform(false)
+		var sm := get_node_or_null("StateMachine") as StateMachine
+		if sm != null and sm.is_physics_processing():
+			sm.external_physics_driver = true
+			sm.set_physics_process(false)
+			_driven_sm = sm
+			if not sm.tree_exiting.is_connected(_on_driven_sm_exiting):
+				sm.tree_exiting.connect(_on_driven_sm_exiting, CONNECT_ONE_SHOT)
+		if sprite != null and sprite.has_method(&"step_anim") and sprite.is_physics_processing():
+			sprite.set_physics_process(false)
+			_driven_sprite = sprite
+			if not sprite.tree_exiting.is_connected(_on_driven_sprite_exiting):
+				sprite.tree_exiting.connect(_on_driven_sprite_exiting, CONNECT_ONE_SHOT)
+
+
+func _on_driven_sm_exiting() -> void:
+	_driven_sm = null
+
+
+func _on_driven_sprite_exiting() -> void:
+	_driven_sprite = null
 
 
 ## Kontakt-Hitbox-Schaden zentral aus enemy_data (= CSV) speisen, statt ihn pro
@@ -342,6 +362,8 @@ var _auto_flip_sprite: bool = false
 var _deco_passthrough_cached: bool = false
 var _perf_flags_synced: bool = false
 var _inline_z_sort: bool = false
+var _driven_sm: StateMachine = null
+var _driven_sprite: Node = null
 var _stealth_probe_target_id: int = 0
 var _stealth_probe_stats: CharacterStats = null
 var _hit_flash_end_ms: int = 0
@@ -375,45 +397,57 @@ func _physics_process(delta: float) -> void:
 	if not is_finite(gpos.x) or not is_finite(gpos.y):
 		push_warning("EnemyBase: NaN position detected on %s, restoring to %s" % [name, _last_finite_position])
 		global_position = _last_finite_position
+		gpos = _last_finite_position
 		velocity = Vector2.ZERO
 		knockback_velocity = Vector2.ZERO
 	else:
 		_last_finite_position = gpos
-		if _inline_z_sort:
-			var new_z := clampi(int(gpos.y * 0.25), -4095, 4096)
-			if new_z != z_index:
-				z_index = new_z
 	if _hit_flash_end_ms > 0:
 		_tick_hit_flash()
 	# Koop-Remote: keine lokale Simulation (Knockback/Bewegung). Position/velocity kommen
 	# vom Synchronizer (host→client). Auf dem Host (is_multiplayer_authority==true) läuft alles.
-	# Der NaN-Guard oben läuft immer (harmlos). Im SP greift dieser Guard nie.
-	if CoopManager._active and not is_multiplayer_authority():
-		return
-	if knockback_velocity != Vector2.ZERO:
-		_apply_knockback(delta)
-	# R5-PHYS-01 bump von set_physics_process_priority(1) laesst dieses _physics_process
-	# jetzt NACH Sprite-Kindern mit eigenem default_flip_h-Flip laufen (hover_loop_sprite.gd
-	# etc.) statt davor — ohne "default_flip_h" in sprite wuerde dieser pauschale Fallback
-	# deren praezisere Berechnung jeden Tick ueberschreiben (Bug: Bit-Siphon flog rueckwaerts).
-	if _perf_flags_synced:
-		if _auto_flip_sprite and absf(velocity.x) > 10.0:
-			var next_flip := velocity.x < 0.0
-			if sprite.flip_h != next_flip:
-				sprite.flip_h = next_flip
-				if _pixel_shadow != null and is_instance_valid(_pixel_shadow):
-					_pixel_shadow.sync_flip(next_flip)
-	elif sprite and "flip_h" in sprite and not ("default_flip_h" in sprite) and absf(velocity.x) > 10.0:
-		var next_flip := velocity.x < 0.0
-		if sprite.flip_h != next_flip:
-			sprite.flip_h = next_flip
-			if _pixel_shadow != null and is_instance_valid(_pixel_shadow):
-				_pixel_shadow.sync_flip(next_flip)
-	# R5-PHYS-01: Separation-Steering LAEUFT NACH move_and_slide() dieses Tick (siehe
-	# process_physics_priority in _ready) — direkte Positions-Korrektur statt zweitem
-	# move_and_slide()-Aufruf (kein doppelter Broadphase-Pass). Naechster Tick reagiert
-	# normal auf Waende/Decorations via des Gegners eigenem move_and_slide().
-	_apply_separation_steering(delta)
+	# Der NaN-Guard oben + On-Screen-Visuals laufen immer (harmlos). Im SP greift dieser Guard nie.
+	var is_remote_client := CoopManager._active and not is_multiplayer_authority()
+	if not is_remote_client:
+		# Consolidated StateMachine step runs BEFORE knockback decay & separation steering
+		# (identical order to StateMachine priority 0 -> EnemyBase priority 1, minus 1 VM dispatch/tick).
+		if _driven_sm != null:
+			_driven_sm.step_physics(delta)
+		if knockback_velocity != Vector2.ZERO:
+			_apply_knockback(delta)
+		# R5-PHYS-01: Separation-Steering LAEUFT NACH move_and_slide() dieses Tick (siehe
+		# process_physics_priority in _ready) — direkte Positions-Korrektur statt zweitem
+		# move_and_slide()-Aufruf (kein doppelter Broadphase-Pass). Naechster Tick reagiert
+		# normal auf Waende/Decorations via des Gegners eigenem move_and_slide().
+		_apply_separation_steering(delta)
+	var on_screen := is_on_screen_cached()
+	if on_screen:
+		if _inline_z_sort:
+			var cur_y := global_position.y
+			var new_z := clampi(int(cur_y * 0.25), -4095, 4096)
+			if new_z != z_index:
+				z_index = new_z
+		if _driven_sprite != null:
+			if (int(Engine.get_physics_frames()) & 1) == (_sep_phase & 1):
+				_driven_sprite.step_anim(delta * 2.0)
+		elif not is_remote_client:
+			# R5-PHYS-01 bump von set_physics_process_priority(1) laesst dieses _physics_process
+			# jetzt NACH Sprite-Kindern mit eigenem default_flip_h-Flip laufen (hover_loop_sprite.gd
+			# etc.) statt davor — ohne "default_flip_h" in sprite wuerde dieser pauschale Fallback
+			# deren praezisere Berechnung jeden Tick ueberschreiben (Bug: Bit-Siphon flog rueckwaerts).
+			if _perf_flags_synced:
+				if _auto_flip_sprite and absf(velocity.x) > 10.0:
+					var next_flip := velocity.x < 0.0
+					if sprite.flip_h != next_flip:
+						sprite.flip_h = next_flip
+						if _pixel_shadow != null and is_instance_valid(_pixel_shadow):
+							_pixel_shadow.sync_flip(next_flip)
+			elif sprite and "flip_h" in sprite and not ("default_flip_h" in sprite) and absf(velocity.x) > 10.0:
+				var next_flip := velocity.x < 0.0
+				if sprite.flip_h != next_flip:
+					sprite.flip_h = next_flip
+					if _pixel_shadow != null and is_instance_valid(_pixel_shadow):
+						_pixel_shadow.sync_flip(next_flip)
 
 
 ## Decoration-Passthrough wird aus _process (Render-Frame) getrieben, NICHT aus
@@ -483,6 +517,39 @@ static var _cam_max_x: float = INF
 static var _cam_min_y: float = -INF
 static var _cam_max_y: float = INF
 
+static var _frame_player_tick: int = -1
+static var _frame_player: Node2D = null
+static var _frame_player_pos: Vector2 = Vector2.ZERO
+static var _frame_player_stats: CharacterStats = null
+
+
+static func _refresh_frame_player_cache(pf: int) -> void:
+	if pf == _frame_player_tick:
+		return
+	_frame_player_tick = pf
+	var p: Node2D = PlayerQueryCache.get_player() if PlayerQueryCache else null
+	if p != null and is_instance_valid(p):
+		_frame_player = p
+		_frame_player_pos = p.global_position
+		if p is CharacterController:
+			_frame_player_stats = (p as CharacterController).stats
+		else:
+			var raw_st = p.get("stats")
+			_frame_player_stats = raw_st as CharacterStats if raw_st is CharacterStats else null
+	else:
+		_frame_player = null
+		_frame_player_pos = Vector2.ZERO
+		_frame_player_stats = null
+
+
+func _get_target_pos_fast(t: Node2D) -> Vector2:
+	var pf := int(Engine.get_physics_frames())
+	if pf != _frame_player_tick:
+		_refresh_frame_player_cache(pf)
+	if t == _frame_player:
+		return _frame_player_pos
+	return t.global_position
+
 
 ## Shared O(1) camera frustum check refreshed once per physics tick across all enemies.
 ## Adapts automatically to any viewport aspect ratio (incl. 32:9 ultrawide) and Camera2D zoom;
@@ -537,49 +604,61 @@ func _apply_separation_steering(_delta: float) -> void:
 	if not EnemyQueryCache:
 		return
 	var enemies := EnemyQueryCache.get_enemy_nodes_2d()
-	var total := enemies.size()
+	var positions := EnemyQueryCache.get_enemy_positions()
+	var total := positions.size()
 	if total <= 1:
 		return
 	var my_pos := global_position
-	var push := Vector2.ZERO
+	var my_x := my_pos.x
+	var my_y := my_pos.y
+	var push_x := 0.0
+	var push_y := 0.0
 	var neighbors_used := 0
 	var limit := mini(total, _SEPARATION_MAX_SCAN)
 	# Rotierender Start-Offset: stellt sicher, dass alle Gegner (nicht nur Indices 0..23)
 	# Nachbarn aus dem gesamten Schwarm finden — bei identisch O(_SEPARATION_MAX_SCAN).
 	var idx := (get_instance_id() + cur_frame) % total
 	for _s in limit:
-		var other: Node2D = enemies[idx]
+		var opos := positions[idx]
+		var dx := my_x - opos.x
+		if dx <= _SEPARATION_RADIUS and dx >= -_SEPARATION_RADIUS:
+			var dy := my_y - opos.y
+			if dy <= _SEPARATION_RADIUS and dy >= -_SEPARATION_RADIUS:
+				var dsq := dx * dx + dy * dy
+				if dsq <= _SEPARATION_RADIUS_SQ:
+					if idx < enemies.size() and enemies[idx] == self:
+						idx += 1
+						if idx >= total:
+							idx = 0
+						continue
+					neighbors_used += 1
+					if dsq < 0.0001:
+						# Division-durch-0-Guard (Bug #42-Familie): identische Positionen liefern
+						# keine sinnvolle Richtung — deterministischer Ausweich-Vektor statt NaN.
+						var ang := float(get_instance_id() % 360)
+						dx = cos(ang)
+						dy = sin(ang)
+						dsq = 1.0
+					var dist := sqrt(dsq)
+					var sep_scale := (1.0 - (dist / _SEPARATION_RADIUS)) / dist
+					push_x += dx * sep_scale
+					push_y += dy * sep_scale
+					if neighbors_used >= _SEPARATION_MAX_NEIGHBORS:
+						break
 		idx += 1
 		if idx >= total:
 			idx = 0
-		if other == self or not is_instance_valid(other):
-			continue
-		var to_me := my_pos - other.global_position
-		var dsq := to_me.length_squared()
-		if dsq > _SEPARATION_RADIUS_SQ:
-			continue  # frueher Abbruch: weit genug weg, keine weitere Rechnung
-		neighbors_used += 1
-		if dsq < 0.0001:
-			# Division-durch-0-Guard (Bug #42-Familie): identische Positionen liefern
-			# keine sinnvolle Richtung — deterministischer Ausweich-Vektor statt NaN.
-			to_me = Vector2.RIGHT.rotated(float(get_instance_id() % 360))
-			dsq = 1.0
-		var dist := sqrt(dsq)
-		var overlap := 1.0 - (dist / _SEPARATION_RADIUS)  # 0..1, staerker bei mehr Ueberlappung
-		push += (to_me / dist) * overlap
-		if neighbors_used >= _SEPARATION_MAX_NEIGHBORS:
-			break
 	if neighbors_used == 0:
 		return
 	# _delta ist der Tick-delta, aber dieser Tick vertritt _SEPARATION_STAGGER_TICKS
 	# uebersprungene Ticks — mit deren Gesamtzeit multiplizieren statt nur _delta,
 	# sonst wirkt der Schub durchs Throttling zu schwach.
-	var effective_delta := _delta * float(_SEPARATION_STAGGER_TICKS)
-	var offset := push * _SEPARATION_STRENGTH * effective_delta
+	var factor := _SEPARATION_STRENGTH * _delta * float(_SEPARATION_STAGGER_TICKS)
+	var offset := Vector2(push_x * factor, push_y * factor)
 	if is_finite(offset.x) and is_finite(offset.y):
 		var deco_pass := _deco_passthrough_cached if _perf_flags_synced else _wants_decoration_passthrough()
 		if WrapFlowField.active == null or WrapFlowField.active.is_pos_clear(my_pos + offset, deco_pass):
-			global_position += offset
+			global_position = my_pos + offset
 
 
 func _find_player() -> void:
@@ -589,11 +668,16 @@ func _find_player() -> void:
 
 
 ## Returns true when the current player target has active stealth (Carmen/Kosta passives).
-## Typed CharacterController fast-path + cached target probe avoids Object.get("stats") per tick.
+## Per-physics-frame cached primary player CharacterStats fast-path (live within tick).
 func is_target_stealthed() -> bool:
 	var t := _get_target()
 	if t == null:
 		return false
+	var pf := int(Engine.get_physics_frames())
+	if pf != _frame_player_tick:
+		_refresh_frame_player_cache(pf)
+	if t == _frame_player:
+		return _frame_player_stats != null and _frame_player_stats.is_stealthed
 	if t is CharacterController:
 		var st := (t as CharacterController).stats
 		return st != null and st.is_stealthed
@@ -770,7 +854,10 @@ func stun(duration: float) -> void:
 	var sm := get_node_or_null("StateMachine")
 	if not sm:
 		return
-	sm.set_physics_process(false)
+	if sm is StateMachine and (sm as StateMachine).external_physics_driver:
+		(sm as StateMachine).physics_paused = true
+	else:
+		sm.set_physics_process(false)
 	sm.set_process(false)
 	velocity = Vector2.ZERO
 	if not _stun_timer:
@@ -779,10 +866,15 @@ func stun(duration: float) -> void:
 		_stun_timer.timeout.connect(func() -> void:
 			if not is_instance_valid(sm):
 				return
-			sm.set_physics_process(true)
 			if sm is StateMachine:
-				sm.set_process((sm as StateMachine)._needs_process)
+				var sm_typed := sm as StateMachine
+				if sm_typed.external_physics_driver:
+					sm_typed.physics_paused = false
+				else:
+					sm_typed.set_physics_process(true)
+				sm_typed.set_process(sm_typed._needs_process)
 			else:
+				sm.set_physics_process(true)
 				sm.set_process(true)
 		)
 		add_child(_stun_timer)
@@ -1015,9 +1107,14 @@ func _spawn_gems(scene: PackedScene, size: XPGem.GemSize, count: int) -> void:
 	var parent: Node = get_parent() if get_parent() else get_tree().current_scene
 	if parent:
 		(func() -> void:
+			var valid_parent := is_instance_valid(parent) and parent.is_inside_tree()
 			for g: XPGem in gems:
-				if is_instance_valid(g):
+				if not is_instance_valid(g):
+					continue
+				if valid_parent:
 					parent.add_child(g)
+				else:
+					g.release_to_pool()
 		).call_deferred()
 
 
@@ -1047,8 +1144,11 @@ func _drop_meatcoins() -> void:
 		if is_instance_valid(coin):
 			coins.append(coin)
 	(func() -> void:
+		var valid_parent := is_instance_valid(parent) and parent.is_inside_tree()
 		for c: MeatcoinPickup in coins:
-			if is_instance_valid(c):
+			if not is_instance_valid(c):
+				continue
+			if valid_parent:
 				parent.add_child(c)
 				if is_pinata and c.has_method("burst"):
 					c.burst(spawn_pos)
@@ -1056,6 +1156,8 @@ func _drop_meatcoins() -> void:
 					## Elite-Coin leicht streuen (konsistent mit xp_gem DROP_SPREAD~30),
 					## damit er nicht exakt auf der Leiche klebt.
 					c.global_position = spawn_pos + Vector2(randf_range(-20.0, 20.0), randf_range(-20.0, 20.0))
+			else:
+				c.release_to_pool()
 	).call_deferred()
 
 
@@ -1074,9 +1176,10 @@ func get_distance_to_player() -> float:
 
 func get_distance_squared_to_player() -> float:
 	var t := _get_target()
-	if t:
-		return global_position.distance_squared_to(t.global_position)
-	return INF
+	if t == null:
+		return INF
+	var tpos := _get_target_pos_fast(t)
+	return global_position.distance_squared_to(tpos)
 
 
 var _nav_slide_sign: float = 0.0
@@ -1093,25 +1196,25 @@ func get_direction_to_player() -> Vector2:
 	var t := _get_target()
 	if t:
 		## direction_to liefert Vector2.ZERO bei identischer Position — kein NaN wie bei .normalized().
-		return global_position.direction_to(t.global_position)
+		return global_position.direction_to(_get_target_pos_fast(t))
 	return Vector2.ZERO
 
 
 ## Walkable obstacle-avoiding pursuit direction (routes around walls, low props & Cloud chasms
 ## via WrapFlowField, plus local tangent slip around dynamic destructibles like water coolers).
 ## Keep get_direction_to_player() for direct projectile aim and locked line charges.
-func get_navigation_direction_to_player() -> Vector2:
+func get_navigation_direction_to_player(known_dist_sq: float = -1.0) -> Vector2:
 	var t := _get_target()
 	if not t:
 		return Vector2.ZERO
+	var tpos := _get_target_pos_fast(t)
 	var dir: Vector2
 	var ff := WrapFlowField.active
 	var wall_hit := is_on_wall() and get_slide_collision_count() > 0
-	if is_instance_valid(ff):
+	if ff != null and is_instance_valid(ff):
 		var cur_tick := int(Engine.get_physics_frames())
-		var tpos := t.global_position
 		var my_pos := global_position
-		var dsq := my_pos.distance_squared_to(tpos)
+		var dsq := known_dist_sq if known_dist_sq >= 0.0 else my_pos.distance_squared_to(tpos)
 		if wall_hit or dsq <= _NAV_CLOSE_RANGE_SQ or cur_tick >= _nav_cache_next_tick or _nav_cache_gen != ff.flow_gen:
 			var deco_pass := _deco_passthrough_cached if _perf_flags_synced else _wants_decoration_passthrough()
 			dir = ff.sample_direction(my_pos, tpos, deco_pass)
@@ -1124,7 +1227,7 @@ func get_navigation_direction_to_player() -> Vector2:
 		else:
 			dir = _nav_cached_dir
 	else:
-		dir = global_position.direction_to(t.global_position)
+		dir = global_position.direction_to(tpos)
 
 	if dir.length_squared() < 0.0001:
 		return Vector2.ZERO

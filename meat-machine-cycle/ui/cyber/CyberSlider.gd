@@ -45,12 +45,15 @@ func _ready() -> void:
 	resized.connect(queue_redraw)
 	mouse_entered.connect(func():
 		_is_hover = true
+		set_process(true)
 		queue_redraw()
 	)
 	mouse_exited.connect(func():
 		_is_hover = false
+		set_process(true)
 		queue_redraw()
 	)
+	set_process(false)
 
 
 func setup(min_v: float, max_v: float, step_v: float, val: float) -> void:
@@ -94,10 +97,12 @@ func _ensure_slider() -> void:
 	)
 	_slider.focus_entered.connect(func():
 		_is_focus = true
+		set_process(true)
 		queue_redraw()
 	)
 	_slider.focus_exited.connect(func():
 		_is_focus = false
+		set_process(true)
 		queue_redraw()
 	)
 
@@ -108,6 +113,10 @@ func _process(delta: float) -> void:
 	if absf(new_t - _hover_t) > 0.005:
 		_hover_t = new_t
 		queue_redraw()
+	else:
+		_hover_t = target
+		queue_redraw()
+		set_process(false)
 
 
 func _draw() -> void:

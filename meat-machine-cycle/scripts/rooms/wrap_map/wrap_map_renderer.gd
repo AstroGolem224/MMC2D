@@ -405,6 +405,7 @@ var _cull_cache_valid: bool = false
 var _last_cull_center: Vector2 = Vector2.ZERO
 var _last_cull_vp_size: Vector2 = Vector2.ZERO
 var _last_cull_zoom: Vector2 = Vector2.ZERO
+var _anim_time: float = 0.0
 
 
 func _update_frustum_culling() -> void:
@@ -426,7 +427,7 @@ func _update_frustum_culling() -> void:
 						(ps as Sprite2D).visible = true
 		for anim in _animators:
 			if is_instance_valid(anim):
-				anim.clear_view_cull()
+				anim.clear_view_cull(_anim_time)
 		return
 
 	var vp_size := vp.get_visible_rect().size
@@ -469,7 +470,7 @@ func _update_frustum_culling() -> void:
 
 	for anim in _animators:
 		if is_instance_valid(anim):
-			anim.set_view_cull_rect(view_rect, tile_size)
+			anim.set_view_cull_rect(view_rect, tile_size, _anim_time)
 
 
 func _refresh_door_enemy_proximity() -> void:
@@ -525,6 +526,7 @@ func _refresh_door_enemy_proximity() -> void:
 func _process(delta: float) -> void:
 	if map_data == null:
 		return
+	_anim_time += delta
 
 	# Always cull offscreen 3x3 / 3x1 wrap tiles, animators, and swaying plants first.
 	_update_frustum_culling()

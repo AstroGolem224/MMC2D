@@ -6,6 +6,8 @@
 extends "res://scripts/core/node_group_cache.gd"
 
 var _cache_2d: Array[Node2D] = []
+var _cache_pos: PackedVector2Array = PackedVector2Array()
+var _pos_dirty: bool = true
 
 ## R5-ALLOC-01 Dirty-Flag: invalidate() setzt nur noch dieses Flag statt den Cache
 ## sofort zu leeren — der Rescan passiert lazy im naechsten _refresh(). Kills ohne
@@ -39,6 +41,21 @@ func get_enemy_nodes_2d() -> Array[Node2D]:
 	return _cache_2d
 
 
+## Returns a per-physics-frame PackedVector2Array of global_positions aligned 1:1 with get_enemy_nodes_2d().
+## Built lazily once per physics frame on demand, avoiding O(N*scan) C++ global_position + is_instance_valid calls.
+func get_enemy_positions() -> PackedVector2Array:
+	_refresh()
+	if _pos_dirty:
+		_pos_dirty = false
+		var n := _cache_2d.size()
+		if _cache_pos.size() != n:
+			_cache_pos.resize(n)
+		for i in n:
+			var e: Node2D = _cache_2d[i]
+			_cache_pos[i] = e.global_position if is_instance_valid(e) else Vector2(1e9, 1e9)
+	return _cache_pos
+
+
 func invalidate() -> void:
 	# Bewusst KEIN super-Aufruf (wuerde _last_frame=-1 setzen und damit den
 	# per-Frame-Cap aushebeln) — nur Flag setzen, Rescan macht _refresh() lazy.
@@ -51,6 +68,7 @@ func _refresh() -> void:
 		return
 	_last_frame = frame
 	_dirty = false
+	_pos_dirty = true
 	_cached_nodes = get_tree().get_nodes_in_group(&"enemy")
 	_cache_2d.clear()
 	for e: Node in _cached_nodes:

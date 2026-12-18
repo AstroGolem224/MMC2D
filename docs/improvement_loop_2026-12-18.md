@@ -713,7 +713,35 @@
   - `spreadsheet_weapon` (**20/0**), `perf_stability_r5` (**179/0**), `test_result_screens` (**85/0**), `coop` (**50/0**)
   - Live 2-process ENet `run_disconnect_smoke.sh`: **PASS**
   - Full Python `pytest` (all 10 `.py` files): **100 passed, 0 failed** (0.78s)
+- **Commit:** `7362d4c`
+
+### Loop 27 — `IMP-027` Second-Pass Hot-Path Optimization: Consolidated Single-Dispatch Enemy Physics, `PackedVector2Array` Separation, Offscreen LOD/Culling & Event-Driven UI Widgets (`2026-12-18 18:37 CET`)
+- **Category:** Performance / Stability / Gameplay / Reduced-Motion (High)
+- **Discovery:**
+  1. **Live node-callback profiling (`arena_main.tscn`, 240 enemies) revealed 809 active `_physics_process` nodes & 36 active `_process` nodes:**
+     - Every trash enemy incurred **3 separate C++→GDScript `_physics_process` VM dispatches per tick** (`EnemyBase` + `StateMachine` + `office_drone_sprite`/`walk_loop_sprite`/`hover_loop_sprite`), plus redundant `global_position` / `is_on_screen_cached()` / `z_index` / target-resolution calls on every enemy.
+     - `EnemyBase._apply_separation_steering()` performed up to `2,880` `is_instance_valid()` + C++ `Node2D.global_position` reads per tick at `n=480`.
+     - `EnemyChase` and `EnemyIdle` ran stealth, target, and distance checks even on skipped offscreen stagger ticks; `EnemySupportHeal` (`clipboard_karen`) and `EnemyTankChase` (`firewall` + 8 Tank mobs) lacked offscreen 30 Hz LOD and stealth checks, while `EnemySupportHeal` bound its infinite aura Tween to `_enemy` instead of `_aura` (leaking a looping tween on state exit) and ignored Reduced Motion; `EnemyAttackMelee._pulse_hitbox()` lacked Co-op authority, `hurtbox.is_player`, and `.duplicate()` guards.
+     - `CorpoDroneTrail` allocated a fresh `Gradient` per drone, ran 60 Hz even offscreen, ignored `SettingsManager.vfx_disabled()`, and drew giant map-spanning blue streaks when enemies wrapped across the map seam (`>256px` jump).
+     - `CubicleDroneWobble` ignored `SettingsManager.get_reduced_motion()` and bound its looping Tween to the helper node instead of the Sprite2D.
+     - 8 of 9 offscreen `WrapMapAnimator` wrap tiles stayed in `_process()` every frame, and settled/hidden `CyberSlider` / `CyberToggle` widgets ran `_process()` continuously during active combat.
+     - `EnemyBase._spawn_gems()` / `_drop_meatcoins()` deferred callbacks did not check `is_instance_valid(parent) and parent.is_inside_tree()`, risking orphaned pickups on mid-death scene teardown.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/core/enemy_query_cache.gd`: Added lazy per-physics-frame `get_enemy_positions() -> PackedVector2Array` aligned 1:1 with `get_enemy_nodes_2d()`.
+  - `meat-machine-cycle/scripts/components/state_machine.gd` + `scripts/enemies/{office_drone_sprite,walk_loop_sprite,hover_loop_sprite}.gd` + `scripts/enemies/enemy_base.gd`: Consolidated direct `EnemyBase` trash `StateMachine` (`external_physics_driver` + `step_physics`, preserving `stun()` via `physics_paused`) and animated `Sprite2D` (`step_anim`, stepped on-screen at staggered 30 Hz) into `EnemyBase._physics_process()`; added static per-physics-frame primary-player position & live `CharacterStats` cache; upgraded separation steering to `PackedVector2Array` + scalar axis-reject; skipped offscreen `z_index`/`flip_h` updates; guarded deferred gem/coin spawns against torn-down parents.
+  - `meat-machine-cycle/scripts/enemies/states/{enemy_chase,enemy_idle,enemy_support_heal,enemy_tank_chase,enemy_attack_melee}.gd`: Moved offscreen stagger early-out before target/distance queries, reused `dist_sq` in flow-field navigation, bound `EnemySupportHeal` aura tween to `ring` + honored Reduced Motion + added stealth & 30 Hz offscreen LOD to `EnemySupportHeal`/`EnemyTankChase`, and hardened `EnemyAttackMelee._pulse_hitbox()`.
+  - `meat-machine-cycle/scripts/enemies/vfx/{corpo_drone_trail,cubicle_drone_wobble}.gd`: Shared one static `Gradient`, added 30 Hz stagger, offscreen culling, `vfx_disabled()` gate, and `>256px` wrap-teleport trail reset; honored Reduced Motion and bound wobble tween to `Sprite2D`.
+  - `meat-machine-cycle/scripts/rooms/wrap_map/{wrap_map_animator,wrap_map_renderer}.gd` & `ui/cyber/{CyberSlider,CyberToggle}.gd`: Disabled `_process()` on offscreen `WrapMapAnimator` wrap copies (with phase-locked `_anim_time` resync on re-entry) and made `CyberSlider`/`CyberToggle` `_process()` event-driven.
+  - Added 15 behavioral & contract assertions in `_test_imp027_hotpath_consolidation_and_culling()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification & Benchmarks (`PRE` vs `POST IMP-027`):**
+  - **Active per-tick callbacks (`arena_main`, 240 enemies):** `_physics_process` **`809` → `327` (-59.6%, 482 fewer VM callbacks/tick)**; `_process` **`36` → `24` (-33.3%)**.
+  - **`bench_gameplay.tscn` (`arena_main.tscn`, 240 enemies, Q-Route ON):** `phys` **`4.42ms (max=4.68)` → `4.08ms (max=4.21)` (-7.7% avg / -10.0% max)**; `1%low` **`89.4` → `91.9 FPS` (+2.8%)**; `min` `87.8` → `89.9 FPS`; `max frame_ms` `11.39ms` → `11.12ms`.
+  - **`bench_gameplay.tscn` (90 enemies):** `phys` **`2.33ms` → `2.27ms` (-2.6%)**, `proc` `2.62ms` → `0.75ms`.
+  - **`bench_entity_density.gd --fixed-fps 60` (`med` ms/frame):** `n=120` `0.555→0.540ms (-2.7%)`, `n=240` `1.158→1.112ms (-4.0%)`, `n=120 p=200` `0.665→0.631ms (-5.1%)`, `orphans=0`.
+  - `test_imp_regressions --verbose`: **438 passed, 0 failed**, **0 `SCRIPT ERROR`s**, 0 real leaks
+  - `perf_stability_r5` (**179/0**), `perf_stability_r3` (**14/0**), `test_wrap_maps` (**184/0**), `test_enemy_wayfinding` (**87/0**), `soak_transitions` (**49/0**), `pytest` (**100/0**)
 - **Commit:** *(pending commit)*
+
 
 
 

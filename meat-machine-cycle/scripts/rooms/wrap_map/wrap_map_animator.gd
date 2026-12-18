@@ -531,7 +531,7 @@ func _preparse_doors() -> void:
 
 ## Called by WrapMapRenderer each frame with the padded Camera2D world viewport rect.
 ## Offscreen wrap-tile copies stay hidden and skip all _draw() / GPU submissions.
-func set_view_cull_rect(world_view_rect: Rect2, tile_size: Vector2) -> void:
+func set_view_cull_rect(world_view_rect: Rect2, tile_size: Vector2, anim_time: float = -1.0) -> void:
 	var tile_rect := Rect2(position, tile_size)
 	var overlaps := world_view_rect.intersects(tile_rect)
 	if not overlaps:
@@ -539,6 +539,7 @@ func set_view_cull_rect(world_view_rect: Rect2, tile_size: Vector2) -> void:
 			_on_screen = false
 			visible = false
 			_doors_moving = false
+			set_process(false)
 		return
 
 	var local_rect := Rect2(world_view_rect.position - position, world_view_rect.size)
@@ -547,6 +548,9 @@ func set_view_cull_rect(world_view_rect: Rect2, tile_size: Vector2) -> void:
 	if not _on_screen:
 		_on_screen = true
 		visible = true
+		if anim_time >= 0.0:
+			_time = anim_time
+		set_process(true)
 		_last_drawn_view_pos = local_rect.position
 		_redraw_accum = 0.0
 		queue_redraw()
@@ -557,11 +561,14 @@ func set_view_cull_rect(world_view_rect: Rect2, tile_size: Vector2) -> void:
 		queue_redraw()
 
 
-func clear_view_cull() -> void:
+func clear_view_cull(anim_time: float = -1.0) -> void:
 	_cull_active = false
 	if not _on_screen:
 		_on_screen = true
 		visible = true
+		if anim_time >= 0.0:
+			_time = anim_time
+		set_process(true)
 		queue_redraw()
 
 

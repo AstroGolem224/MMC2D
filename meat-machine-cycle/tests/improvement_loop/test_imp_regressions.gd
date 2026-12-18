@@ -64,6 +64,7 @@ func _ready() -> void:
 	await _test_imp024_weapons_zones_projectiles_and_timers()
 	await _test_imp025_hitbox_audio_vfx_and_coop_attribution()
 	await _test_imp026_static_counters_pools_and_coop_exit()
+	await _test_imp027_hotpath_consolidation_and_culling()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -3109,6 +3110,108 @@ func _test_imp026_static_counters_pools_and_coop_exit() -> void:
 	_assert(true, "IMP-026: StatusEffectComponent._clear_confusion() survives freed original_target without SCRIPT ERROR")
 	conf_en.queue_free()
 	await get_tree().process_frame
+
+
+func _test_imp027_hotpath_consolidation_and_culling() -> void:
+	# 1. Direct EnemyBase trash consolidates StateMachine + animated Sprite into 1 _physics_process + stun stays consolidated
+	var od_scene := load("res://scenes/enemies/01_office/office_drone.tscn") as PackedScene
+	_assert(od_scene != null, "IMP-027: office_drone.tscn loads")
+	if od_scene:
+		var od := od_scene.instantiate() as EnemyBase
+		od.global_position = Vector2(120, 80)
+		add_child(od)
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		var sm := od.get_node_or_null("StateMachine") as StateMachine
+		_assert(sm != null and sm.external_physics_driver and not sm.is_physics_processing(),
+			"IMP-027: Direct EnemyBase consolidates StateMachine into single _physics_process driver")
+		_assert(od.sprite != null and not od.sprite.is_physics_processing(),
+			"IMP-027: Direct EnemyBase consolidates animated Sprite into single _physics_process driver")
+		od.stun(0.05)
+		_assert(sm != null and sm.physics_paused and not sm.is_physics_processing(),
+			"IMP-027: EnemyBase.stun() pauses consolidated StateMachine via physics_paused")
+		# 2. EnemyQueryCache.get_enemy_positions() aligns 1:1 with get_enemy_nodes_2d()
+		EnemyQueryCache.invalidate()
+		var nodes := EnemyQueryCache.get_enemy_nodes_2d()
+		var pos_arr := EnemyQueryCache.get_enemy_positions()
+		var idx := nodes.find(od)
+		_assert(nodes.size() == pos_arr.size() and idx >= 0 and pos_arr[idx].is_equal_approx(od.global_position),
+			"IMP-027: EnemyQueryCache.get_enemy_positions() matches get_enemy_nodes_2d() 1:1")
+		od.queue_free()
+		await get_tree().process_frame
+
+	# 3. CorpoDroneTrail shares static Gradient, resets on wrap jump (>256px), and respects vfx_disabled()
+	var cd_scene := load("res://scenes/enemies/01_office/corpo_drone.tscn") as PackedScene
+	if cd_scene:
+		var cd1 := cd_scene.instantiate() as EnemyBase
+		var cd2 := cd_scene.instantiate() as EnemyBase
+		add_child(cd1)
+		add_child(cd2)
+		await get_tree().process_frame
+		var t1: Node = null
+		var t2: Node = null
+		for c in cd1.get_children():
+			if c.get_script() and c.get_script().resource_path.ends_with("corpo_drone_trail.gd"):
+				t1 = c
+		for c in cd2.get_children():
+			if c.get_script() and c.get_script().resource_path.ends_with("corpo_drone_trail.gd"):
+				t2 = c
+		_assert(t1 != null and t2 != null and t1.get("_trail_gradient") == t2.get("_trail_gradient"),
+			"IMP-027: CorpoDroneTrail shares one static Gradient across instances")
+		if t1:
+			t1.set("_phase", int(Engine.get_physics_frames()) & 1)
+			cd1.global_position = Vector2(0, 0)
+			t1._physics_process(0.016)
+			cd1.global_position = Vector2(30, 0)
+			t1._physics_process(0.016)
+			cd1.global_position = Vector2(2400, 0)  # simulate wrap teleport jump
+			t1._physics_process(0.016)
+			var line := t1.get("_line") as Line2D
+			_assert(line != null and line.get_point_count() == 1,
+				"IMP-027: CorpoDroneTrail clears stale trail on wrap teleport jump (pts=%d)" % (line.get_point_count() if line else -1))
+		cd1.queue_free()
+		cd2.queue_free()
+		await get_tree().process_frame
+
+	# 4. WrapMapAnimator disables _process offscreen and resyncs anim_time on re-entry
+	var wma := WrapMapAnimator.new()
+	add_child(wma)
+	wma.set_view_cull_rect(Rect2(10000, 10000, 640, 360), Vector2(1000, 1000), 12.5)
+	_assert(not wma.is_processing() and not wma.visible,
+		"IMP-027: WrapMapAnimator disables _process and hides when culled offscreen")
+	wma.set_view_cull_rect(Rect2(0, 0, 640, 360), Vector2(1000, 1000), 42.25)
+	_assert(wma.is_processing() and wma.visible and is_equal_approx(float(wma.get("_time")), 42.25),
+		"IMP-027: WrapMapAnimator re-enables _process and resyncs anim_time on screen re-entry")
+	wma.queue_free()
+
+	# 5. CyberSlider & CyberToggle stay idle (is_processing() == false) when settled
+	var cs := CyberSlider.new()
+	var ct := CyberToggle.new()
+	add_child(cs)
+	add_child(ct)
+	await get_tree().process_frame
+	_assert(not cs.is_processing() and not ct.is_processing(),
+		"IMP-027: CyberSlider and CyberToggle disable _process when settled at rest")
+	ct.button_pressed = true
+	_assert(ct.is_processing(), "IMP-027: CyberToggle wakes _process when toggled")
+	cs.queue_free()
+	ct.queue_free()
+
+	# 6. EnemySupportHeal, EnemyTankChase, EnemyAttackMelee, CubicleDroneWobble contracts
+	var esh_src := FileAccess.get_file_as_string("res://scripts/enemies/states/enemy_support_heal.gd")
+	var etc_src := FileAccess.get_file_as_string("res://scripts/enemies/states/enemy_tank_chase.gd")
+	var eam_src := FileAccess.get_file_as_string("res://scripts/enemies/states/enemy_attack_melee.gd")
+	var cdw_src := FileAccess.get_file_as_string("res://scripts/enemies/vfx/cubicle_drone_wobble.gd")
+	_assert(esh_src.contains("ring.create_tween()") and esh_src.contains("get_reduced_motion()") and esh_src.contains("is_target_stealthed()"),
+		"IMP-027: EnemySupportHeal binds aura tween to ring, honors Reduced Motion, and checks stealth")
+	_assert(etc_src.contains("is_target_stealthed()") and etc_src.contains("is_on_screen_cached()"),
+		"IMP-027: EnemyTankChase respects stealth/silence and applies offscreen 30 Hz LOD")
+	_assert(eam_src.contains("CoopManager.should_simulate()") and eam_src.contains("not hurtbox.is_player"),
+		"IMP-027: EnemyAttackMelee._pulse_hitbox() guards Co-op authority and player-only Hurtbox")
+	_assert(cdw_src.contains("get_reduced_motion()") and cdw_src.contains("(spr as Node2D).create_tween()"),
+		"IMP-027: CubicleDroneWobble honors Reduced Motion and binds tween to Sprite2D")
+	await get_tree().process_frame
+
 
 
 

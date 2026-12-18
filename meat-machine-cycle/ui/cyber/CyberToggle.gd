@@ -36,14 +36,18 @@ func _ready() -> void:
 	_anim_t = 1.0 if button_pressed else 0.0
 	toggled.connect(func(_on):
 		_flicker_t = 0.08
+		set_process(true)
 		queue_redraw()
 	)
 	resized.connect(queue_redraw)
+	set_process(false)
 
 
 func set_on(v: bool) -> void:
 	button_pressed = v
 	_anim_t = 1.0 if v else 0.0
+	_flicker_t = 0.0
+	set_process(false)
 	queue_redraw()
 
 
@@ -61,6 +65,10 @@ func _process(delta: float) -> void:
 		changed = true
 	if changed:
 		queue_redraw()
+	else:
+		_anim_t = target
+		queue_redraw()
+		set_process(false)
 
 
 func _draw() -> void:

@@ -30,6 +30,10 @@ func enter(_previous_state_path: String, _data := {}) -> void:
 func physics_update(_delta: float) -> void:
 	if not _enemy:
 		return
+	var kb := _enemy.knockback_velocity
+	var offscreen_lod := (not _is_boss) and (not _enemy.is_on_screen_cached()) and kb == Vector2.ZERO
+	if offscreen_lod and (int(Engine.get_physics_frames()) & 1) != (_enemy._sep_phase & 1):
+		return
 	if _enemy.is_target_stealthed():
 		finished.emit("Idle", {})
 		return
@@ -42,11 +46,7 @@ func physics_update(_delta: float) -> void:
 		return
 	# Offscreen non-boss trash LOD: step move_and_slide at staggered 30 Hz (2x step velocity)
 	# when no knockback is active — identical average speed and collision accuracy, half the Physics2D work.
-	var kb := _enemy.knockback_velocity
-	var offscreen_lod := (not _is_boss) and (not _enemy.is_on_screen_cached()) and kb == Vector2.ZERO
-	if offscreen_lod and (int(Engine.get_physics_frames()) & 1) != (_enemy._sep_phase & 1):
-		return
-	var dir := _enemy.get_navigation_direction_to_player()
+	var dir := _enemy.get_navigation_direction_to_player(dist_sq)
 	var speed: float = _base_speed * _enemy.move_speed_multiplier * _enemy.phase_speed_multiplier * _enemy.decoration_speed_multiplier
 	var base_vel := dir * speed + kb
 	if offscreen_lod:
