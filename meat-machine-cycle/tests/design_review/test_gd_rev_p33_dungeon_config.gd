@@ -48,7 +48,7 @@ func _test_validation() -> void:
 	_ok(not c.is_valid(), "secret_chance>1 sollte ungültig sein")
 	c = DungeonConfig.new(); c.enemy_count_min = 20
 	_ok(not c.is_valid(), "min>max sollte ungültig sein")
-	c = DungeonConfig.new(); c.biome_hp_mult = []
+	c = DungeonConfig.new(); c.biome_hp_mult.clear()
 	_ok(not c.is_valid(), "leeres biome_hp_mult sollte ungültig sein")
 
 

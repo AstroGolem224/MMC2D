@@ -119,6 +119,7 @@ var _lbl_wpn_proj:   Label = null
 var _lbl_wpn_rate:   Label = null
 var _lbl_wpn_dmg:    Label = null
 var _lbl_wpn_status: Label = null
+var _leaving:        bool = false
 
 
 func _ready() -> void:
@@ -187,6 +188,8 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _leaving or (OptionsMenu and OptionsMenu.visible):
+		return
 	if _dbg_panel and _dbg_panel.visible:
 		if event.is_action_pressed("ui_cancel"):
 			_dbg_panel.visible = false
@@ -898,6 +901,8 @@ func _make_atlas(data: CharacterData, frame: int) -> Texture2D:
 
 func _frame_region(data: CharacterData, frame: int) -> Rect2:
 	var sheet: Texture2D = SPRITESHEETS.get(data.character_id)
+	if not sheet or data.sprite_hframes <= 0 or data.sprite_vframes <= 0:
+		return Rect2()
 	var fw := float(sheet.get_width())  / float(data.sprite_hframes)
 	var fh := float(sheet.get_height()) / float(data.sprite_vframes)
 	var col: int
@@ -907,7 +912,7 @@ func _frame_region(data: CharacterData, frame: int) -> Rect2:
 		row = 0
 	else:
 		var total := data.sprite_total_frames if data.sprite_total_frames > 0 else data.sprite_hframes
-		var f := frame % total
+		var f := frame % maxi(1, total)
 		col = f % data.sprite_hframes
 		@warning_ignore("integer_division")
 		row = f / data.sprite_hframes
@@ -916,6 +921,8 @@ func _frame_region(data: CharacterData, frame: int) -> Rect2:
 
 
 func _compute_content_bbox(sheet: Texture2D, data: CharacterData) -> Rect2i:
+	if not sheet or data.sprite_hframes <= 0 or data.sprite_vframes <= 0:
+		return Rect2i()
 	var img := sheet.get_image()
 	if not img:
 		return Rect2i(0, 0, sheet.get_width(), sheet.get_height())
@@ -976,22 +983,33 @@ func _get_unlock_progress(char_id: StringName) -> String:
 
 
 func _on_start() -> void:
-	if CHARACTERS.is_empty():
+	if _leaving or not is_inside_tree() or CHARACTERS.is_empty():
 		return
 	var data: CharacterData = CHARACTERS[_idx]
 	if not _is_unlocked(data):
 		if SFX: SFX.play("menu_select", -12.0)
 		return
+	_leaving = true
 	if SFX: SFX.play("menu_confirm", -6.0)
 	if GameManager:
 		GameManager.selected_character = data
 	if GameManager and GameManager.game_mode == "endless":
+		if RunManager:
+			RunManager.force_reset_run()
+			RunManager.start_run(StringName(data.character_id))
+			RunManager.arena_index = 0
+			RunManager.selected_biome_index = 0
+			RunManager.selected_biome_scene = "res://scenes/arenas/main.tscn"
+		GameManager.set_state(GameManager.GameState.RUN_ACTIVE)
 		GameManager.transition_to_scene("res://scenes/arenas/main.tscn")
 		return
 	get_tree().change_scene_to_file("res://scenes/ui/biome_select.tscn")
 
 
 func _go_back() -> void:
+	if _leaving or not is_inside_tree():
+		return
+	_leaving = true
 	if SFX: SFX.play("menu_select", -5.0)
 	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
 
@@ -1112,10 +1130,10 @@ func _build_debug_panel() -> void:
 
 
 func _on_debug_start() -> void:
-	if not RunManager:
+	if _leaving or not is_inside_tree() or not RunManager:
 		return
-	var char_idx: int = _dbg_char_dd.selected
-	if char_idx > 0:
+	var char_idx: int = _dbg_char_dd.selected if _dbg_char_dd else 0
+	if char_idx > 0 and char_idx - 1 < CHARACTERS.size():
 		var override_char: CharacterData = CHARACTERS[char_idx - 1]
 		if GameManager:
 			GameManager.selected_character = override_char
@@ -1128,7 +1146,7 @@ func _on_debug_start() -> void:
 	RunManager.debug_weapon_slots.clear()
 	for dd: OptionButton in _dbg_weapon_dds:
 		var sel: int = dd.selected
-		if sel > 0:
+		if sel > 0 and sel - 1 < ALL_WEAPON_IDS.size():
 			RunManager.debug_weapon_slots.append(ALL_WEAPON_IDS[sel - 1])
 
 	RunManager.debug_powerups.clear()
@@ -1156,6 +1174,7 @@ func _on_debug_start() -> void:
 			return
 		target_scene = RunManager.ARENA_SEQUENCE[0]
 
+	_leaving = true
 	RunManager.force_reset_run()
 	## SWARM-ARCH-05: character_id von der UI-Ebene injizieren.
 	if GameManager and GameManager.selected_character:
@@ -1166,6 +1185,7 @@ func _on_debug_start() -> void:
 	RunManager.selected_biome_index = arena_idx
 	RunManager.selected_biome_scene = target_scene
 	if GameManager:
+		GameManager.set_state(GameManager.GameState.RUN_ACTIVE)
 		GameManager.transition_to_scene(target_scene)
 	else:
 		get_tree().change_scene_to_file(target_scene)

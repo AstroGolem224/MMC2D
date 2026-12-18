@@ -77,6 +77,7 @@ func _ready() -> void:
 	await _test_imp037_perf_consolidation_and_packed_queries()
 	await _test_imp038_core_nan_endless_and_loading_bar()
 	await _test_imp039_hud_fx_boss_indicator_and_inter_arena()
+	await _test_imp040_milestone5_and_menu_result_flows()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -5043,6 +5044,167 @@ func _test_imp039_hud_fx_boss_indicator_and_inter_arena() -> void:
 
 	SettingsManager.set_reduced_motion(prev_rm)
 	await get_tree().process_frame
+
+
+func _test_imp040_milestone5_and_menu_result_flows() -> void:
+	var prev_rm: bool = SettingsManager.get_reduced_motion()
+	var prev_ca: bool = CoopManager._active
+	var prev_ch: bool = CoopManager._is_host
+
+	# 1. DeathScreenController: Co-op Client ignores retry; NaN stats handled safely
+	var death_ps := load("res://scenes/ui/death_screen.tscn") as PackedScene
+	if death_ps:
+		RunManager.arena_index = 0
+		RunManager.selected_biome_index = 0
+		RunManager.total_damage_dealt = NAN
+		RunManager.run_id += 1
+		var ds := death_ps.instantiate()
+		add_child(ds)
+		await get_tree().process_frame
+		CoopManager._active = true
+		CoopManager._is_host = false
+		ds._on_retry_pressed()
+		_assert(not ds._leaving,
+			"IMP-040: DeathScreenController ignores _on_retry_pressed on Co-op Client")
+		CoopManager._active = prev_ca
+		CoopManager._is_host = prev_ch
+		RunManager.total_damage_dealt = 0.0
+		remove_child(ds)
+		ds.free()
+
+	# 2. VictoryScreenController: Co-op Client ignores inter-arena continue; _show_credits blocks double-spawn
+	var vic_ps := load("res://scenes/ui/victory_screen.tscn") as PackedScene
+	if vic_ps:
+		RunManager.arena_index = 0
+		RunManager.selected_biome_index = 0
+		RunManager.run_id += 1
+		var vs := vic_ps.instantiate()
+		add_child(vs)
+		await get_tree().process_frame
+		CoopManager._active = true
+		CoopManager._is_host = false
+		var prev_arena: int = RunManager.arena_index
+		vs._on_continue_pressed()
+		_assert(not vs._leaving and RunManager.arena_index == prev_arena,
+			"IMP-040: VictoryScreenController ignores inter-arena continue on Co-op Client")
+		CoopManager._active = prev_ca
+		CoopManager._is_host = prev_ch
+
+		# Final credits confirm + double _show_credits guard + OptionsMenu modal guard
+		vs._show_credits_confirm()
+		await get_tree().process_frame
+		var prev_opt_vis: bool = OptionsMenu.visible
+		OptionsMenu.visible = true
+		var esc := InputEventAction.new()
+		esc.action = &"ui_cancel"
+		esc.pressed = true
+		vs._unhandled_input(esc)
+		_assert(vs.has_node("CreditsConfirm"),
+			"IMP-040: VictoryScreenController ignores ui_cancel while OptionsMenu is visible")
+		OptionsMenu.visible = prev_opt_vis
+
+		vs._show_credits()
+		vs._show_credits()
+		var credits_cnt: int = 0
+		for ch in vs.get_children():
+			if ch is CreditsScreen:
+				credits_cnt += 1
+		_assert(vs._leaving and credits_cnt == 1,
+			"IMP-040: VictoryScreenController _show_credits sets _leaving and prevents duplicate CreditsScreen (got %d)" % credits_cnt)
+		remove_child(vs)
+		vs.free()
+
+	# 3. CreditsScreen: Reduced Motion skips fade overlay and queues free cleanly
+	SettingsManager.set_reduced_motion(true)
+	var cs := CreditsScreen.new()
+	add_child(cs)
+	await get_tree().process_frame
+	cs._close(false)
+	_assert(cs.is_queued_for_deletion(),
+		"IMP-040: CreditsScreen._close(false) under Reduced Motion queues free immediately")
+	await get_tree().process_frame
+
+	# 4. MainMenuController: double SaveMgmt / Credits clicks never stack duplicate modals; Reduced Motion resets logo bob
+	var mm_ps := load("res://scenes/ui/main_menu.tscn") as PackedScene
+	if mm_ps:
+		var mm := mm_ps.instantiate()
+		add_child(mm)
+		await get_tree().process_frame
+		mm._on_save_mgmt_pressed()
+		mm._on_save_mgmt_pressed()
+		var root_node: Node = mm._ui_root if mm._ui_root != null else mm
+		var sm_cnt: int = 0
+		for ch in root_node.get_children():
+			if ch is SaveManagementPanel:
+				sm_cnt += 1
+		_assert(sm_cnt == 1,
+			"IMP-040: MainMenuController prevents duplicate stacked SaveManagementPanel (got %d)" % sm_cnt)
+		for ch in root_node.get_children():
+			if ch is SaveManagementPanel:
+				root_node.remove_child(ch)
+				ch.free()
+
+		mm._on_credits_pressed()
+		mm._on_credits_pressed()
+		var mm_cs_cnt: int = 0
+		for ch in root_node.get_children():
+			if ch is CreditsScreen:
+				mm_cs_cnt += 1
+		_assert(mm_cs_cnt == 1,
+			"IMP-040: MainMenuController prevents duplicate stacked CreditsScreen (got %d)" % mm_cs_cnt)
+		if is_instance_valid(mm._title_image):
+			mm._title_image.offset_top = mm._logo_base_offset_top + 9.0
+			mm._process(0.1)
+			_assert(is_equal_approx(mm._title_image.offset_top, mm._logo_base_offset_top),
+				"IMP-040: MainMenuController resets logo bob offset under Reduced Motion")
+		remove_child(mm)
+		mm.free()
+
+	# 5. BiomeSelectController: _exit_tree kills active _lock_flash_tween; _leaving blocks navigation
+	SettingsManager.set_reduced_motion(false)
+	var bs_ps := load("res://scenes/ui/biome_select.tscn") as PackedScene
+	if bs_ps:
+		var bs := bs_ps.instantiate()
+		add_child(bs)
+		await get_tree().process_frame
+		bs._flash_locked_label()
+		var tw: Tween = bs._lock_flash_tween
+		var start_idx: int = bs._idx
+		bs._leaving = true
+		var nav_ev := InputEventKey.new()
+		nav_ev.pressed = true
+		nav_ev.keycode = KEY_D
+		bs._unhandled_input(nav_ev)
+		_assert(bs._idx == start_idx,
+			"IMP-040: BiomeSelectController ignores navigation while _leaving")
+		remove_child(bs)
+		_assert(tw == null or not tw.is_valid(),
+			"IMP-040: BiomeSelectController._exit_tree kills active _lock_flash_tween")
+		bs.free()
+
+	# 6. CharacterSelectNewController: zero-frame guard & Endless RunManager reset
+	var cs_ps := load("res://scenes/ui/character_select_new.tscn") as PackedScene
+	if cs_ps:
+		var char_sel := cs_ps.instantiate()
+		add_child(char_sel)
+		await get_tree().process_frame
+		var bad_cd := CharacterData.new()
+		bad_cd.character_id = &"klaus"
+		bad_cd.sprite_hframes = 0
+		bad_cd.sprite_vframes = 0
+		var reg: Rect2 = char_sel._frame_region(bad_cd, 0)
+		var bb: Rect2i = char_sel._compute_content_bbox(null, bad_cd)
+		_assert(reg == Rect2() and bb == Rect2i(),
+			"IMP-040: CharacterSelectNewController guards zero sprite_hframes/vframes without div-by-zero")
+		var csel_src := FileAccess.get_file_as_string("res://scripts/ui/character_select_new_controller.gd")
+		_assert(csel_src.contains("GameManager.game_mode == \"endless\"") and csel_src.contains("RunManager.force_reset_run()"),
+			"IMP-040: CharacterSelectNewController resets RunManager cleanly before starting Endless mode")
+		remove_child(char_sel)
+		char_sel.free()
+
+	SettingsManager.set_reduced_motion(prev_rm)
+	await get_tree().process_frame
+
 
 
 

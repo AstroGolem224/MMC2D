@@ -21,7 +21,10 @@ func _ready() -> void:
 	# Beim Verlassen (_exit_tree) wieder an, sofern das User-Setting es erlaubt.
 	if MMCFxOverlay and MMCFxOverlay.has_method("set_menu_mode"):
 		MMCFxOverlay.set_menu_mode(true)
-	bg_video.finished.connect(func(): bg_video.play())
+	bg_video.finished.connect(func() -> void:
+		if is_instance_valid(bg_video) and bg_video.is_inside_tree():
+			bg_video.play()
+	)
 
 	if MusicManager:
 		MusicManager.menu_track = _MENU_TRACK
@@ -103,6 +106,8 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if OptionsMenu and OptionsMenu.visible:
+		return
 	var pressed := false
 	if event is InputEventKey and event.pressed and not event.echo:
 		pressed = true
@@ -113,10 +118,15 @@ func _input(event: InputEvent) -> void:
 	if not pressed:
 		return
 	if _accepting_input:
+		var vp := get_viewport()
+		if vp:
+			vp.set_input_as_handled()
 		_go_to_menu()
 
 
 func _go_to_menu() -> void:
+	if not _accepting_input or not is_inside_tree():
+		return
 	_accepting_input = false
 	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
 

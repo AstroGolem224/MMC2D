@@ -27,8 +27,10 @@ func _ready() -> void:
 
 	var stats := RunManager.get_run_stats() if RunManager else {}
 	var kills: int = stats.get("kills", 0)
-	var time_s: float = stats.get("time_seconds", 0.0)
-	var damage: float = stats.get("total_damage", 0.0)
+	var raw_time: float = float(stats.get("time_seconds", 0.0))
+	var time_s: float = maxf(0.0, raw_time) if is_finite(raw_time) else 0.0
+	var raw_damage: float = float(stats.get("total_damage", 0.0))
+	var damage: float = maxf(0.0, raw_damage) if is_finite(raw_damage) else 0.0
 	@warning_ignore("integer_division")
 	var minutes: int = int(time_s) / 60
 	@warning_ignore("integer_division")
@@ -73,7 +75,7 @@ func _exit_tree() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if OptionsMenu and OptionsMenu.visible:
+	if _leaving or (OptionsMenu and OptionsMenu.visible):
 		return
 	if event is InputEventKey and event.pressed and not (event as InputEventKey).echo:
 		var kc := (event as InputEventKey).keycode
@@ -452,7 +454,7 @@ func _unlock_display_name(e: Dictionary) -> String:
 func _is_unlock_owned(e: Dictionary) -> bool:
 	if e.has("tier_prop"):
 		var val = MetaProgression.get(e["tier_prop"])
-		return bool(val) if val is bool else int(val) > 0
+		return bool(val) if val is bool else int(val) >= int(e.get("max_tier", 1))
 	var id: StringName = StringName(e.get("id", &""))
 	match e.get("category", &""):
 		&"boni":
@@ -521,7 +523,7 @@ var _leaving: bool = false
 
 
 func _on_continue_pressed() -> void:
-	if _leaving:
+	if _leaving or not is_inside_tree():
 		return
 	_leaving = true
 	if SFX: SFX.play("menu_select", -5.0)
@@ -533,7 +535,9 @@ func _on_continue_pressed() -> void:
 
 
 func _on_retry_pressed() -> void:
-	if _leaving:
+	if _leaving or not is_inside_tree():
+		return
+	if CoopManager and CoopManager.is_coop() and not CoopManager.is_host():
 		return
 	_leaving = true
 	if SFX: SFX.play("menu_select", -5.0)
@@ -546,6 +550,10 @@ func _on_retry_pressed() -> void:
 		RunManager.prepare_retry(target_scene, target_index)
 	if GameManager:
 		GameManager.set_state(GameManager.GameState.RUN_ACTIVE)
+	if CoopManager and CoopManager.is_coop() and CoopManager.is_host():
+		CoopManager.broadcast_load_scene(target_scene)
+		return
+	if GameManager:
 		# LOAD-401: Retry laedt eine schwere Arena -> threaded mit Loading-Overlay.
 		GameManager.transition_to_scene(target_scene)
 	else:

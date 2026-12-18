@@ -44,7 +44,7 @@ func _test_validation() -> void:
 	_ok(not c.is_valid(), "xp_base_to_level=0 sollte ungültig sein")
 	c = BalanceConfig.new(); c.xp_scaling = 1.0
 	_ok(not c.is_valid(), "xp_scaling=1.0 (kein Wachstum) sollte ungültig sein")
-	c = BalanceConfig.new(); c.difficulty_mult = [1.0, 2.0]
+	c = BalanceConfig.new(); c.difficulty_mult.assign([1.0, 2.0])
 	_ok(not c.is_valid(), "difficulty_mult mit !=4 Einträgen sollte ungültig sein")
 	c = BalanceConfig.new(); c.enemy_threat_mult = 0.0
 	_ok(not c.is_valid(), "enemy_threat_mult=0 sollte ungültig sein")

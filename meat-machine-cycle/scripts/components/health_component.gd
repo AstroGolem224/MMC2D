@@ -42,8 +42,11 @@ func take_damage(amount: float, source: Node = null) -> float:
 	# Koop: HP ist host-autoritativ. Clients mutieren NIE lokal — current_hp/Tod kommen
 	# vom Host (RPC, Task 3). Im SP/auf dem Host läuft alles normal. Zentrale Schleuse →
 	# deckt ALLE Routen (Projektil, DoT, AOE-Zone, Body-Collision) in einem Gate ab.
-	if CoopManager.is_coop() and not CoopManager.is_host():
-		return 0.0
+	var ml := Engine.get_main_loop() as SceneTree
+	if ml != null and ml.root != null:
+		var cm := ml.root.get_node_or_null("CoopManager")
+		if cm != null and cm.is_coop() and not cm.is_host():
+			return 0.0
 	var valid_src: Node = source if is_instance_valid(source) else null
 	if valid_src != null:
 		last_damage_source = valid_src

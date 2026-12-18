@@ -23,6 +23,7 @@ var _save_mgmt_btn: Button = null
 var _nav_hint_label: Label = null
 var _logo_bob_time: float = 0.0
 var _logo_base_offset_top: float = 0.0
+var _leaving: bool = false
 
 
 func _ready() -> void:
@@ -63,6 +64,7 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(_title_image):
 		return
 	if SettingsManager and SettingsManager.has_method("get_reduced_motion") and SettingsManager.get_reduced_motion():
+		_title_image.offset_top = _logo_base_offset_top
 		return
 	_logo_bob_time += delta
 	_title_image.offset_top = _logo_base_offset_top + roundf(sin(_logo_bob_time * 1.6) * 3.0)
@@ -242,6 +244,8 @@ func _setup_save_mgmt_link() -> void:
 
 
 func _on_save_mgmt_pressed() -> void:
+	if _leaving or _has_modal_overlay():
+		return
 	if SFX: SFX.play("menu_select", -5.0)
 	var panel := SaveManagementPanel.new()
 	panel.closed.connect(_on_save_mgmt_closed)
@@ -287,33 +291,34 @@ func _on_language_changed(_lang: String) -> void:
 	_update_coins()
 	if is_instance_valid(_save_mgmt_btn):
 		_save_mgmt_btn.text = Loc.t("MENU_SAVE_MGMT") if Loc else "SAVE-VERWALTUNG"
-	for key: String in _best_run_labels:
-		var lbl: Label = _best_run_labels[key]
-		if not is_instance_valid(lbl):
-			continue
-		match key:
-			"header":        lbl.text = Loc.t("MENU_BEST_RUN")
-			"lt_header":     lbl.text = Loc.t("MENU_TOTAL")
-			"kills":
-				lbl.text = "%s  %d" % [Loc.t("MENU_BEST_KILLS"), MetaProgression.best_kills]
-			"level":
-				lbl.text = "%s  %02d" % [Loc.t("MENU_BEST_LEVEL"), MetaProgression.best_level]
-			"damage":
-				lbl.text = "%s  %d" % [Loc.t("MENU_BEST_DAMAGE"), int(MetaProgression.best_damage)]
-			"time":
-				var t := int(MetaProgression.best_run_time)
-				@warning_ignore("integer_division")
-				lbl.text = "%s  %d:%02d" % [Loc.t("MENU_BEST_CLEAR"), t / 60, t % 60]
-			"runs":
-				lbl.text = "%s  %d" % [Loc.t("MENU_RUNS"), MetaProgression.runs_completed]
-			"total_kills":
-				lbl.text = "%s  %d" % [Loc.t("MENU_TOTAL_KILLS"), MetaProgression.total_kills_all_time]
-			"playtime":
-				var ts := int(MetaProgression.total_playtime_seconds)
-				@warning_ignore("integer_division")
-				lbl.text = "%s  %dh %02dm" % [Loc.t("MENU_PLAYTIME"), ts / 3600, (ts % 3600) / 60]
-			"endless":
-				lbl.text = "%s  %d" % [Loc.t("MENU_BEST_ENDLESS"), MetaProgression.best_endless_waves]
+	if MetaProgression:
+		for key: String in _best_run_labels:
+			var lbl: Label = _best_run_labels[key]
+			if not is_instance_valid(lbl):
+				continue
+			match key:
+				"header":        lbl.text = Loc.t("MENU_BEST_RUN")
+				"lt_header":     lbl.text = Loc.t("MENU_TOTAL")
+				"kills":
+					lbl.text = "%s  %d" % [Loc.t("MENU_BEST_KILLS"), MetaProgression.best_kills]
+				"level":
+					lbl.text = "%s  %02d" % [Loc.t("MENU_BEST_LEVEL"), MetaProgression.best_level]
+				"damage":
+					lbl.text = "%s  %d" % [Loc.t("MENU_BEST_DAMAGE"), int(MetaProgression.best_damage)]
+				"time":
+					var t := int(MetaProgression.best_run_time)
+					@warning_ignore("integer_division")
+					lbl.text = "%s  %d:%02d" % [Loc.t("MENU_BEST_CLEAR"), t / 60, t % 60]
+				"runs":
+					lbl.text = "%s  %d" % [Loc.t("MENU_RUNS"), MetaProgression.runs_completed]
+				"total_kills":
+					lbl.text = "%s  %d" % [Loc.t("MENU_TOTAL_KILLS"), MetaProgression.total_kills_all_time]
+				"playtime":
+					var ts := int(MetaProgression.total_playtime_seconds)
+					@warning_ignore("integer_division")
+					lbl.text = "%s  %dh %02dm" % [Loc.t("MENU_PLAYTIME"), ts / 3600, (ts % 3600) / 60]
+				"endless":
+					lbl.text = "%s  %d" % [Loc.t("MENU_BEST_ENDLESS"), MetaProgression.best_endless_waves]
 	for path: String in _menu_buttons:
 		var entry: Dictionary = _menu_buttons[path]
 		var btn: Button = entry["btn"]
@@ -484,7 +489,7 @@ func _has_modal_overlay() -> bool:
 
 
 func _input(event: InputEvent) -> void:
-	if _has_modal_overlay() or _ordered_buttons.is_empty():
+	if _leaving or _has_modal_overlay() or _ordered_buttons.is_empty():
 		return
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
@@ -507,7 +512,7 @@ func _input(event: InputEvent) -> void:
 		return
 	elif key_event.keycode == KEY_SPACE or key_event.keycode == KEY_ENTER or key_event.keycode == KEY_KP_ENTER:
 		var focused := get_viewport().gui_get_focus_owner()
-		if focused is Button and (_ordered_buttons.has(focused) or focused == _save_mgmt_btn):
+		if focused is Button and not (focused as Button).disabled and (_ordered_buttons.has(focused) or focused == _save_mgmt_btn):
 			(focused as Button).emit_signal("pressed")
 			get_viewport().set_input_as_handled()
 		return
@@ -524,6 +529,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _on_random_pressed() -> void:
+	if _leaving or not is_inside_tree():
+		return
+	_leaving = true
 	if SFX: SFX.play("menu_select", -5.0)
 	if GameManager:
 		GameManager.game_mode = "random"
@@ -531,14 +539,17 @@ func _on_random_pressed() -> void:
 		if c.is_unlocked:
 			return true
 		return MetaProgression != null and MetaProgression.has_character_unlocked(c.character_id))
-	if unlocked.is_empty():
+	if unlocked.is_empty() and not CHARACTERS.is_empty():
 		unlocked = [CHARACTERS[0]]
-	if GameManager:
+	if GameManager and not unlocked.is_empty():
 		GameManager.selected_character = unlocked[randi() % unlocked.size()]
 	get_tree().change_scene_to_file("res://scenes/ui/biome_select.tscn")
 
 
 func _on_new_run_pressed() -> void:
+	if _leaving or not is_inside_tree():
+		return
+	_leaving = true
 	if SFX: SFX.play("menu_select", -5.0)
 	if GameManager:
 		GameManager.game_mode = "campaign"
@@ -546,11 +557,17 @@ func _on_new_run_pressed() -> void:
 
 
 func _on_koop_pressed() -> void:
+	if _leaving or not is_inside_tree():
+		return
+	_leaving = true
 	if SFX: SFX.play("menu_select", -5.0)
 	get_tree().change_scene_to_file("res://scenes/ui/coop_lobby.tscn")
 
 
 func _on_endless_pressed() -> void:
+	if _leaving or not is_inside_tree():
+		return
+	_leaving = true
 	if SFX: SFX.play("menu_select", -5.0)
 	if GameManager:
 		GameManager.game_mode = "endless"
@@ -558,17 +575,24 @@ func _on_endless_pressed() -> void:
 
 
 func _on_options_pressed() -> void:
+	if _leaving or _has_modal_overlay():
+		return
 	if SFX: SFX.play("menu_select", -5.0)
 	if OptionsMenu:
 		OptionsMenu.open()
 
 
 func _on_shop_pressed() -> void:
+	if _leaving or not is_inside_tree():
+		return
+	_leaving = true
 	if SFX: SFX.play("menu_select", -5.0)
 	get_tree().change_scene_to_file("res://scenes/ui/unlock_shop.tscn")
 
 
 func _on_credits_pressed() -> void:
+	if _leaving or _has_modal_overlay():
+		return
 	if SFX: SFX.play("menu_select", -5.0)
 	var credits := CreditsScreen.new()
 	credits.tree_exited.connect(_restore_menu_focus.bind(_get_menu_button("CreditsButton")), CONNECT_ONE_SHOT)
@@ -579,6 +603,9 @@ func _on_credits_pressed() -> void:
 
 
 func _on_quit_pressed() -> void:
+	if _leaving or not is_inside_tree():
+		return
+	_leaving = true
 	if SFX: SFX.play("menu_select", -5.0)
 	get_tree().quit()
 

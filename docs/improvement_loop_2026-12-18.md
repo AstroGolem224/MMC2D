@@ -1076,7 +1076,39 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **640 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `test_puss_shop.tscn` (**160/0**), `test_remaining_menus.tscn` (**66/0**), `test_pixel_menus.tscn` (**58/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/coop/run_tests.tscn` (**50/0**), `soak_transitions.tscn` (**49/0**, flat 224 nodes/0 orphans), `tests/perf_stability_r5/run_tests.gd` (**179/0**), full 10-file `pytest` (**100/0**, 0.79s)
+- **Commit:** `070076b`
+
+### Loop 40 — `IMP-040` Milestone #5 Full-Repo Sweep (41/41 Suites + 9/9 Biomes + 141/141 Pytest) & Menu/Result Screen Hardening (`2026-12-18 20:32 CET`)
+- **Category:** Milestone #5 Full Verification / Co-op Authority / Endless Reset / Menu & Result UX / Tool Tests (High)
+- **Discovery:**
+  1. **Milestone #5 Full-Repo Sweep Findings:**
+     - `tests/boss_spec_fixes/run_tests.gd` failed (`52/1`) because `EnemyBase._get_script_override_mask()` (Loop 37) contained the literal string `"func _process("` above `func _process(delta: float)`, tricking the static test's `src.find("func _process(")`.
+     - `tests/design_review/run_tests.gd` emitted 2 Godot 4.8 `SCRIPT ERROR`s (`Invalid assignment of property ... with value of type 'Array'`) in `test_gd_rev_p32_balance_config.gd` and `test_gd_rev_p33_dungeon_config.gd` when assigning untyped `Array` literals to typed `Array[float]` properties.
+     - `tests/test_killed_by.gd` (standalone `-s` `SceneTree` script without autoloads) failed to compile because `HealthComponent.take_damage()` referenced bare autoload identifier `CoopManager`.
+     - `tools/tests/test_export.py` had 2 stale portrait path assertions (`*_profile.png` instead of `*_portrait_v2.png` from commit `ef5e2af`).
+  2. **Result Screen Co-op Authority & Re-Entrancy (`death_screen_controller.gd`, `victory_screen_controller.gd`, `credits_screen.gd`):**
+     - `DeathScreenController._on_retry_pressed()` allowed Co-op Clients to retry locally without Host, and Host retries never called `CoopManager.broadcast_load_scene()` (leaving Clients stranded on DeathScreen). Also lacked `_leaving` input guard, `is_finite()` stat guards, and `max_tier` check in `_is_unlock_owned()`.
+     - `VictoryScreenController._on_continue_pressed()` allowed Co-op Clients to advance inter-arena locally and Host never broadcast `post_biome_selection.tscn`. Final `_show_credits()` did not set `_leaving = true` or reset `RunManager`, permitting duplicate stacked `CreditsScreen` instances; `_unhandled_input()` lacked `OptionsMenu.visible` guard.
+     - `CreditsScreen` `bg.gui_input` ignored `OptionsMenu.visible`, and `_close(go_to_title)` lacked `is_inside_tree()`, `RunManager.force_reset_run()`, and Reduced Motion fade skip.
+  3. **Main Menu, Biome Select, Character Select & Title Screen (`main_menu_controller.gd`, `biome_select_controller.gd`, `character_select_new_controller.gd`, `title_screen.gd`):**
+     - `CharacterSelectNewController._on_start()` for `"endless"` never called `RunManager.force_reset_run()` / `start_run()`, leaking stale `is_arena_transition` / `arena_index` / kills from prior runs into Endless Mode; `_frame_region()` / `_compute_content_bbox()` lacked `sprite_hframes > 0` / `sprite_vframes > 0` div-by-zero guards.
+     - `MainMenuController` lacked `_leaving` and `_has_modal_overlay()` guards on `_on_save_mgmt_pressed()`, `_on_credits_pressed()`, `_on_options_pressed()`, and scene transitions (double-click stacked duplicate modals), did not check `not btn.disabled` in `_input()`, and did not reset `_title_image.offset_top` under Reduced Motion.
+     - `BiomeSelectController` lacked `_leaving`, `OptionsMenu.visible`, `_lock_flash_tween` cleanup in `_exit_tree()`, and `GameManager.set_state(RUN_ACTIVE)`.
+     - `TitleScreen` lacked `OptionsMenu.visible` guard, `set_input_as_handled()`, and `is_inside_tree()` check in `bg_video.finished`.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/enemies/enemy_base.gd`: Sliced `"func "` prefix in `_get_script_override_mask()` before checking `_process(` / `_physics_process(` / `_notification(`.
+  - `meat-machine-cycle/scripts/components/health_component.gd`: Resolved `/root/CoopManager` dynamically via `Engine.get_main_loop() as SceneTree`.
+  - `meat-machine-cycle/tests/design_review/{test_gd_rev_p32_balance_config,test_gd_rev_p33_dungeon_config}.gd` & `tools/tests/test_export.py`: Used typed `Array[float]` `.assign()`/`.clear()` and updated portrait assertions to `*_portrait_v2.png`.
+  - `meat-machine-cycle/scripts/ui/{death_screen_controller,victory_screen_controller,credits_screen,main_menu_controller,biome_select_controller,character_select_new_controller,title_screen}.gd`: Applied Co-op Host/Client scene-transition authority, `_leaving`/modal deduplication, Endless `RunManager` reset, Reduced Motion polish, `is_finite()` / div-by-zero / teardown guards.
+  - Added 12 behavioral assertions in `_test_imp040_milestone5_and_menu_result_flows()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification (Milestone #5 Full-Repo Sweep):**
+  - `test_imp_regressions --verbose`: **652 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - Fixed suites: `boss_spec_fixes` (**53/0**), `design_review` (**1038/0**, 0 `SCRIPT ERROR`s), `test_killed_by.gd` (**PASS**, 0 `SCRIPT ERROR`s)
+  - All standalone Godot test suites: **41/41 PASS** (`0` failures, `0` `SCRIPT ERROR`s), including `test_result_screens` (**85/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `test_shop_char_biome_and_fixes` (**34/0**), `test_puss_shop` (**160/0**)
+  - All **9/9 true biome arena soaks** via `MMC_SOAK_SCENE` (`arena_main`, `main_server_room`, `main_ceo_arena`, `main_kantine`, `main_recycling`, `main_fleshtek`, `main_fleshtek_outpost`, `main_gym`, `main_cloud`): **9/9 PASS (72/72 checks, 0 `SCRIPT ERROR`s)**
+  - Full-repo `pytest` (10 game regression suites + `tools/tests/`): **141 passed, 0 failed** (0.84s)
 - **Commit:** *(pending commit)*
+
 
 
 

@@ -152,6 +152,7 @@ var _diff_bars:    Array = []
 var _lock_box:     PanelContainer = null
 var _lbl_lock:     Label = null
 var _start_btn:    Button = null
+var _leaving:      bool = false
 
 
 func _is_biome_locked(index: int) -> bool:
@@ -175,6 +176,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _lock_flash_tween and _lock_flash_tween.is_valid():
+		_lock_flash_tween.kill()
+	_lock_flash_tween = null
 	if SettingsManager:
 		SettingsManager.restore_user_fps()
 	if MMCFxOverlay and MMCFxOverlay.has_method("set_menu_mode"):
@@ -182,6 +186,8 @@ func _exit_tree() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _leaving or (OptionsMenu and OptionsMenu.visible):
+		return
 	if event.is_action_pressed("ui_left") or (event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_A):
 		_nav(-1)
 		get_viewport().set_input_as_handled()
@@ -816,6 +822,9 @@ func _lbl(text: String, font_size: int, color: Color, font: FontFile) -> Label:
 # ── Actions ────────────────────────────────────────────────────────────────────
 
 func _on_back_pressed() -> void:
+	if _leaving or not is_inside_tree():
+		return
+	_leaving = true
 	if SFX: SFX.play("menu_select", -5.0)
 	if GameManager and GameManager.game_mode == "random":
 		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
@@ -824,10 +833,13 @@ func _on_back_pressed() -> void:
 
 
 func _on_start_pressed() -> void:
+	if _leaving or not is_inside_tree():
+		return
 	if SFX: SFX.play("menu_select", -5.0)
 	if _is_biome_locked(_idx):
 		_flash_locked_label()
 		return
+	_leaving = true
 	if RunManager:
 		RunManager.force_reset_run()
 		RunManager.selected_biome_index = _idx
@@ -840,6 +852,7 @@ func _on_start_pressed() -> void:
 		RunManager.arena_index = _idx
 		RunManager.selected_biome_scene = BIOME_DATA[_idx]["scene"]
 	if GameManager:
+		GameManager.set_state(GameManager.GameState.RUN_ACTIVE)
 		GameManager.transition_to_scene(BIOME_DATA[_idx]["scene"])
 	else:
 		get_tree().change_scene_to_file(BIOME_DATA[_idx]["scene"])

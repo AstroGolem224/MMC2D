@@ -217,6 +217,8 @@ func _build_ui(vp: Vector2) -> void:
 	## STOP konsumiert Mausklicks als GUI-Input — _unhandled_input sieht sie nie.
 	## Klick-Skip daher direkt am bg abgreifen (STOP bleibt, damit nichts durchklickt).
 	bg.gui_input.connect(func(ev: InputEvent) -> void:
+		if OptionsMenu and OptionsMenu.visible:
+			return
 		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and not _closing:
 			_close(skip_to_title)
 	)
@@ -422,6 +424,15 @@ func _close(go_to_title: bool) -> void:
 		_music.stop()
 	if not go_to_title and MusicManager:
 		MusicManager.play_menu()
+	if go_to_title and RunManager:
+		RunManager.force_reset_run()
+	if SettingsManager and SettingsManager.has_method("get_reduced_motion") and SettingsManager.get_reduced_motion():
+		if go_to_title:
+			if is_inside_tree():
+				get_tree().change_scene_to_file("res://scenes/ui/title_screen.tscn")
+		else:
+			queue_free()
+		return
 	# CanvasLayer hat kein modulate — schwarze Overlay-Rect einblenden als Fade-Out
 	var overlay := ColorRect.new()
 	overlay.color = Color(0.02, 0.02, 0.03, 0.0)
@@ -432,7 +443,10 @@ func _close(go_to_title: bool) -> void:
 	var tw := create_tween()
 	tw.tween_property(overlay, "color:a", 1.0, 0.28)
 	if go_to_title:
-		tw.tween_callback(func(): get_tree().change_scene_to_file("res://scenes/ui/title_screen.tscn"))
+		tw.tween_callback(func() -> void:
+			if is_instance_valid(self) and is_inside_tree():
+				get_tree().change_scene_to_file("res://scenes/ui/title_screen.tscn")
+		)
 	else:
 		tw.tween_callback(queue_free)
 

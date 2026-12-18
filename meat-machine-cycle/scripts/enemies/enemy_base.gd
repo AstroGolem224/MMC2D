@@ -211,11 +211,12 @@ static func _get_script_override_mask(scr: Script) -> int:
 		for raw_line in src.split("\n"):
 			if not raw_line.begins_with("func "):
 				continue
-			if raw_line.begins_with("func _process("):
+			var fn_sig: String = raw_line.substr(5)
+			if fn_sig.begins_with("_process("):
 				mask |= 1
-			elif raw_line.begins_with("func _physics_process("):
+			elif fn_sig.begins_with("_physics_process("):
 				mask |= 2
-			elif raw_line.begins_with("func _notification("):
+			elif fn_sig.begins_with("_notification("):
 				mask |= 4
 		cur = cur.get_base_script()
 	_script_override_cache[scr] = mask

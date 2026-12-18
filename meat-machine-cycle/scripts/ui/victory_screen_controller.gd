@@ -37,8 +37,10 @@ func _ready() -> void:
 
 	var stats := RunManager.get_run_stats() if RunManager else {}
 	var kills: int = stats.get("kills", 0)
-	var time_s: float = stats.get("time_seconds", 0.0)
-	var damage: float = stats.get("total_damage", 0.0)
+	var raw_time: float = float(stats.get("time_seconds", 0.0))
+	var time_s: float = maxf(0.0, raw_time) if is_finite(raw_time) else 0.0
+	var raw_damage: float = float(stats.get("total_damage", 0.0))
+	var damage: float = maxf(0.0, raw_damage) if is_finite(raw_damage) else 0.0
 	var endless_waves: int = stats.get("endless_waves", 0)
 	@warning_ignore("integer_division")
 	var minutes: int = int(time_s) / 60
@@ -90,6 +92,8 @@ func _exit_tree() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _leaving or (OptionsMenu and OptionsMenu.visible):
+		return
 	if has_node("CreditsConfirm") and event.is_action_pressed(&"ui_cancel"):
 		var dlg := get_node_or_null("CreditsConfirm")
 		if is_instance_valid(dlg):
@@ -474,22 +478,29 @@ var _leaving: bool = false
 
 
 func _on_continue_pressed() -> void:
-	if _leaving:
+	if _leaving or not is_inside_tree():
 		return
-	if SFX: SFX.play("menu_select", -5.0)
 	if _is_final:
+		if SFX: SFX.play("menu_select", -5.0)
 		# Finale: Sicherheitsabfrage, dann Abspann. ESC im Abspann -> Menue (wie gehabt).
 		_show_credits_confirm()
 	else:
+		if CoopManager and CoopManager.is_coop() and not CoopManager.is_host():
+			return
 		_leaving = true
+		if SFX: SFX.play("menu_select", -5.0)
 		if RunManager:
 			RunManager.advance_arena()
-		get_tree().change_scene_to_file("res://scenes/ui/post_biome_selection.tscn")
+		var next_scene := "res://scenes/ui/post_biome_selection.tscn"
+		if CoopManager and CoopManager.is_coop() and CoopManager.is_host():
+			CoopManager.broadcast_load_scene(next_scene)
+		else:
+			get_tree().change_scene_to_file(next_scene)
 
 
 ## Sicherheitsabfrage vor dem Abspann (nur Finale). Modaler PixelMenuStyle-Overlay.
 func _show_credits_confirm() -> void:
-	if has_node("CreditsConfirm"):
+	if _leaving or has_node("CreditsConfirm"):
 		return
 	var overlay := ColorRect.new()
 	overlay.name = "CreditsConfirm"
@@ -532,6 +543,8 @@ func _show_credits_confirm() -> void:
 	yes.custom_minimum_size = Vector2(280.0, 56.0)
 	PixelMenuStyle.apply_pixel_button(yes, &"amber", 16, 56.0)
 	yes.pressed.connect(func() -> void:
+		if _leaving:
+			return
 		if SFX: SFX.play("menu_select", -5.0)
 		overlay.queue_free()
 		_show_credits())
@@ -557,8 +570,13 @@ func _show_credits_confirm() -> void:
 ## wechselt zum Titelbildschirm statt das Overlay zu schliessen (sonst landet man
 ## wieder auf dem verbrauchten Victory-Screen und der Abspann loopt).
 func _show_credits() -> void:
+	if _leaving:
+		return
+	_leaving = true
 	if CoopManager and CoopManager.is_coop():
 		CoopManager.leave()
+	if RunManager:
+		RunManager.force_reset_run()
 	var credits := CreditsScreen.new()
 	credits.skip_to_title = true
 	add_child(credits)

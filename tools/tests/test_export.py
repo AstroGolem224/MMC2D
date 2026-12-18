@@ -39,7 +39,7 @@ def test_parse_uid_absent_for_enemy():
 
 def test_parse_portrait_ext_resource():
     data = parse_tres(NULL_CHAR)
-    assert data["_ext_resources"].get("2_portrait") == "res://assets/characters/null/null_profile.png"
+    assert data["_ext_resources"].get("2_portrait") == "res://assets/characters/null/null_portrait_v2.png"
 
 
 def test_parse_projectile_ext_resource():
@@ -78,7 +78,7 @@ def test_tres_to_character_row_basic_fields():
     assert row["character_id"] == "dr_fleisch"
     assert row["character_name"] == "Dr. Fleisch"
     assert row["max_health"] == "110"
-    assert row["portrait_path"] == "res://assets/characters/dr_fleisch/dr_fleisch_profile.png"
+    assert row["portrait_path"] == "res://assets/characters/dr_fleisch/dr_fleisch_portrait_v2.png"
 
 
 def test_tres_to_character_row_flavor_text_stripped():
