@@ -26,6 +26,16 @@ var _internet_mode: bool = false
 var _net_toggle: CyberToggle
 var _net_state_lbl: Label = null
 var _mode_badge: Label = null
+var _sys_tag_lbl: Label = null
+var _beta_lbl: Label = null
+var _net_mode_lbl: Label = null
+var _hint_lbl: Label = null
+
+
+func _t(key: String, fallback: String) -> String:
+	if Loc:
+		return Loc.t(key)
+	return fallback
 
 
 func _ready() -> void:
@@ -45,12 +55,15 @@ func _ready() -> void:
 	CoopManager.connection_succeeded.connect(_on_connected)
 	CoopManager.connection_failed.connect(_on_failed)
 	CoopManager.session_ended.connect(_on_session_ended)
+	if Loc and not Loc.language_changed.is_connected(_on_language_changed):
+		Loc.language_changed.connect(_on_language_changed)
 
-	_status.text = "Bereit. Host starten oder per IP beitreten."
+	_status.text = _t("COOP_STATUS_INIT", "Bereit. Host starten oder per IP beitreten.")
 	_setup_beta_notice()
 	_setup_character_picker()
 	_setup_net_toggle()
 	_apply_pixelart_styling()
+	_apply_localized_texts()
 	_refresh()
 	_host_btn.grab_focus.call_deferred()
 
@@ -62,6 +75,8 @@ func _exit_tree() -> void:
 		SettingsManager.restore_user_fps()
 	if MMCFxOverlay and MMCFxOverlay.has_method("set_menu_mode"):
 		MMCFxOverlay.set_menu_mode(false)
+	if Loc and Loc.language_changed.is_connected(_on_language_changed):
+		Loc.language_changed.disconnect(_on_language_changed)
 	if CoopManager:
 		if CoopManager.lobby_changed.is_connected(_refresh):
 			CoopManager.lobby_changed.disconnect(_refresh)
@@ -71,6 +86,42 @@ func _exit_tree() -> void:
 			CoopManager.connection_failed.disconnect(_on_failed)
 		if CoopManager.session_ended.is_connected(_on_session_ended):
 			CoopManager.session_ended.disconnect(_on_session_ended)
+
+
+func _on_language_changed(_lang: String) -> void:
+	_apply_localized_texts()
+	_refresh()
+
+
+func _apply_localized_texts() -> void:
+	if is_instance_valid(_sys_tag_lbl):
+		_sys_tag_lbl.text = _t("COOP_SYS_TAG", "// MEAT CORP · NETZWERK-TERMINAL //")
+	if is_instance_valid(_title_lbl):
+		_title_lbl.text = _t("COOP_TITLE", "KOOP-LOBBY (BETA)")
+	if is_instance_valid(_beta_lbl):
+		_beta_lbl.text = "%s\n%s\n%s" % [Loc.t("COOP_BETA_NOTICE"), Loc.t("COOP_BETA_TURN"), Loc.t("COOP_BETA_HOST")]
+	if is_instance_valid(_net_mode_lbl):
+		_net_mode_lbl.text = _t("COOP_NET_TOGGLE", "UEBERS INTERNET (ROOM-CODE)")
+	if is_instance_valid(_net_state_lbl):
+		_net_state_lbl.text = _t("COOP_ON", "AN") if _internet_mode else _t("COOP_OFF", "AUS")
+	if is_instance_valid(_mode_badge):
+		_mode_badge.text = _t("COOP_MODE_INTERNET", "[INTERNET · WEBRTC]") if _internet_mode else _t("COOP_MODE_LAN", "[LAN · ENET]")
+	if is_instance_valid(_ip_label):
+		_ip_label.text = _t("COOP_LBL_ROOM_CODE", "ROOM-CODE:") if _internet_mode else _t("COOP_LBL_HOST_IP", "HOST-IP:")
+	if is_instance_valid(_ip_edit):
+		_ip_edit.placeholder_text = _t("COOP_PH_ROOM_CODE", "z.B. ABC234") if _internet_mode else "127.0.0.1"
+	if is_instance_valid(_host_btn):
+		_host_btn.text = _t("COOP_BTN_HOST", "HOST")
+	if is_instance_valid(_join_btn):
+		_join_btn.text = _t("COOP_BTN_JOIN", "BEITRETEN")
+	if is_instance_valid(_ready_btn):
+		_ready_btn.text = _t("COOP_BTN_READY_ON", "BEREIT ✓") if _is_ready else _t("COOP_BTN_READY", "BEREIT")
+	if is_instance_valid(_start_btn):
+		_start_btn.text = _t("COOP_BTN_START", "START")
+	if is_instance_valid(_back_btn):
+		_back_btn.text = _t("COOP_BTN_BACK", "ZURÜCK")
+	if is_instance_valid(_hint_lbl):
+		_hint_lbl.text = _t("COOP_HINT_BAR", "[TAB / PFEILE] NAVIGATION  ·  [SPACE / ENTER] AKTION  ·  [ESC] HAUPTMENUE")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -130,22 +181,22 @@ func _apply_pixelart_styling() -> void:
 	vbox.add_child(hdr_row)
 	vbox.move_child(hdr_row, 1)
 
-	var sys_tag := Label.new()
-	sys_tag.text = "// MEAT CORP · NETZWERK-TERMINAL //"
-	sys_tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sys_tag.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL)
-	sys_tag.add_theme_font_size_override("font_size", 14)
-	sys_tag.add_theme_color_override("font_color", PixelMenuStyle.COL_CYAN)
-	hdr_row.add_child(sys_tag)
+	_sys_tag_lbl = Label.new()
+	_sys_tag_lbl.text = _t("COOP_SYS_TAG", "// MEAT CORP · NETZWERK-TERMINAL //")
+	_sys_tag_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sys_tag_lbl.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL)
+	_sys_tag_lbl.add_theme_font_size_override("font_size", 14)
+	_sys_tag_lbl.add_theme_color_override("font_color", PixelMenuStyle.COL_CYAN)
+	hdr_row.add_child(_sys_tag_lbl)
 
 	_mode_badge = Label.new()
-	_mode_badge.text = "[LAN · ENET]"
+	_mode_badge.text = _t("COOP_MODE_LAN", "[LAN · ENET]")
 	_mode_badge.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL_BOLD)
 	_mode_badge.add_theme_font_size_override("font_size", 14)
 	_mode_badge.add_theme_color_override("font_color", PixelMenuStyle.COL_AMBER_BRIGHT)
 	hdr_row.add_child(_mode_badge)
 
-	_title_lbl.text = "KOOP-LOBBY (BETA)"
+	_title_lbl.text = _t("COOP_TITLE", "KOOP-LOBBY (BETA)")
 	_title_lbl.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL_BOLD)
 	_title_lbl.add_theme_font_size_override("font_size", 28)
 	_title_lbl.add_theme_color_override("font_color", PixelMenuStyle.COL_AMBER_BRIGHT)
@@ -184,13 +235,13 @@ func _apply_pixelart_styling() -> void:
 	for b: Button in [_host_btn, _join_btn, _ready_btn, _start_btn, _back_btn]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-	var hint := Label.new()
-	hint.text = "[TAB / PFEILE] NAVIGATION  ·  [SPACE / ENTER] AKTION  ·  [ESC] HAUPTMENUE"
-	hint.add_theme_font_override("font", PixelMenuStyle.FONT_MONO)
-	hint.add_theme_font_size_override("font_size", 12)
-	hint.add_theme_color_override("font_color", PixelMenuStyle.COL_STEEL_DIM)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(hint)
+	_hint_lbl = Label.new()
+	_hint_lbl.text = _t("COOP_HINT_BAR", "[TAB / PFEILE] NAVIGATION  ·  [SPACE / ENTER] AKTION  ·  [ESC] HAUPTMENUE")
+	_hint_lbl.add_theme_font_override("font", PixelMenuStyle.FONT_MONO)
+	_hint_lbl.add_theme_font_size_override("font_size", 12)
+	_hint_lbl.add_theme_color_override("font_color", PixelMenuStyle.COL_STEEL_DIM)
+	_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(_hint_lbl)
 
 
 ## Koop ist Beta: WebRTC laeuft STUN-only (kein TURN — scheitert systematisch hinter
@@ -209,13 +260,13 @@ func _setup_beta_notice() -> void:
 	sb.content_margin_top = 10.0; sb.content_margin_bottom = 10.0
 	box.add_theme_stylebox_override("panel", sb)
 
-	var lbl := Label.new()
-	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl.add_theme_font_override("font", PixelMenuStyle.FONT_MONO)
-	lbl.add_theme_font_size_override("font_size", 13)
-	lbl.add_theme_color_override("font_color", PixelMenuStyle.COL_AMBER_BRIGHT)
-	lbl.text = "%s\n%s\n%s" % [Loc.t("COOP_BETA_NOTICE"), Loc.t("COOP_BETA_TURN"), Loc.t("COOP_BETA_HOST")]
-	box.add_child(lbl)
+	_beta_lbl = Label.new()
+	_beta_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_beta_lbl.add_theme_font_override("font", PixelMenuStyle.FONT_MONO)
+	_beta_lbl.add_theme_font_size_override("font_size", 13)
+	_beta_lbl.add_theme_color_override("font_color", PixelMenuStyle.COL_AMBER_BRIGHT)
+	_beta_lbl.text = "%s\n%s\n%s" % [Loc.t("COOP_BETA_NOTICE"), Loc.t("COOP_BETA_TURN"), Loc.t("COOP_BETA_HOST")]
+	box.add_child(_beta_lbl)
 
 	var vbox := _status.get_parent()
 	vbox.add_child(box)
@@ -229,13 +280,13 @@ func _setup_net_toggle() -> void:
 	row.name = "NetModeRow"
 	row.add_theme_constant_override("separation", 14)
 
-	var lbl := Label.new()
-	lbl.text = "UEBERS INTERNET (ROOM-CODE)"
-	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lbl.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL_BOLD)
-	lbl.add_theme_font_size_override("font_size", 14)
-	lbl.add_theme_color_override("font_color", PixelMenuStyle.COL_PAPER)
-	row.add_child(lbl)
+	_net_mode_lbl = Label.new()
+	_net_mode_lbl.text = _t("COOP_NET_TOGGLE", "UEBERS INTERNET (ROOM-CODE)")
+	_net_mode_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_net_mode_lbl.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL_BOLD)
+	_net_mode_lbl.add_theme_font_size_override("font_size", 14)
+	_net_mode_lbl.add_theme_color_override("font_color", PixelMenuStyle.COL_PAPER)
+	row.add_child(_net_mode_lbl)
 
 	_net_toggle = CyberToggle.new()
 	_net_toggle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -243,7 +294,7 @@ func _setup_net_toggle() -> void:
 	row.add_child(_net_toggle)
 
 	_net_state_lbl = Label.new()
-	_net_state_lbl.text = "OFF"
+	_net_state_lbl.text = _t("COOP_OFF", "AUS")
 	_net_state_lbl.custom_minimum_size = Vector2(44.0, 0.0)
 	_net_state_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_net_state_lbl.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL_BOLD)
@@ -261,19 +312,19 @@ func _on_net_mode_toggled(on: bool) -> void:
 	_internet_mode = on
 	_ip_edit.text = ""
 	if _net_state_lbl:
-		_net_state_lbl.text = "ON" if on else "OFF"
+		_net_state_lbl.text = _t("COOP_ON", "AN") if on else _t("COOP_OFF", "AUS")
 		_net_state_lbl.add_theme_color_override("font_color", PixelMenuStyle.COL_GREEN if on else PixelMenuStyle.COL_STEEL_DIM)
 	if _mode_badge:
-		_mode_badge.text = "[INTERNET · WEBRTC]" if on else "[LAN · ENET]"
+		_mode_badge.text = _t("COOP_MODE_INTERNET", "[INTERNET · WEBRTC]") if on else _t("COOP_MODE_LAN", "[LAN · ENET]")
 		_mode_badge.add_theme_color_override("font_color", PixelMenuStyle.COL_CYAN if on else PixelMenuStyle.COL_AMBER_BRIGHT)
 	if on:
-		_ip_label.text = "ROOM-CODE:"
-		_ip_edit.placeholder_text = "z.B. ABC234"
-		_status.text = "Internet-Modus: HOST erzeugt einen Code, Mitspieler tippen ihn bei BEITRETEN."
+		_ip_label.text = _t("COOP_LBL_ROOM_CODE", "ROOM-CODE:")
+		_ip_edit.placeholder_text = _t("COOP_PH_ROOM_CODE", "z.B. ABC234")
+		_status.text = _t("COOP_STATUS_INET_HINT", "Internet-Modus: HOST erzeugt einen Code, Mitspieler tippen ihn bei BEITRETEN.")
 	else:
-		_ip_label.text = "HOST-IP:"
+		_ip_label.text = _t("COOP_LBL_HOST_IP", "HOST-IP:")
 		_ip_edit.placeholder_text = "127.0.0.1"
-		_status.text = "LAN-Modus: Host starten oder per IP beitreten."
+		_status.text = _t("COOP_STATUS_LAN_HINT", "LAN-Modus: Host starten oder per IP beitreten.")
 
 
 ## Phase 3.3: Charakter-Dropdown aus ArenaBootstrap.ALL_CHARACTER_DATA, ueber der Spielerliste.
@@ -307,14 +358,14 @@ func _on_host() -> void:
 		var code := CoopManager.generate_room_code()
 		if CoopManager.host_game_internet(code):
 			_ip_edit.text = code
-			_status.text = "Internet-Host laeuft. Room-Code: %s — an Mitspieler weitergeben." % code
+			_status.text = _t("COOP_STATUS_INET_HOST", "Internet-Host laeuft. Room-Code: %s — an Mitspieler weitergeben.") % code
 		else:
-			_status.text = "Internet-Host fehlgeschlagen (Supabase-Config fehlt?)."
+			_status.text = _t("COOP_STATUS_INET_HOST_FAIL", "Internet-Host fehlgeschlagen (Supabase-Config fehlt?).")
 	else:
 		if CoopManager.host_game():
-			_status.text = "Host laeuft. Deine LAN-IP: %s — an Mitspieler weitergeben." % _local_ip()
+			_status.text = _t("COOP_STATUS_LAN_HOST", "Host laeuft. Deine LAN-IP: %s — an Mitspieler weitergeben.") % _local_ip()
 		else:
-			_status.text = "Host-Start fehlgeschlagen."
+			_status.text = _t("COOP_STATUS_LAN_HOST_FAIL", "Host-Start fehlgeschlagen.")
 	_refresh()
 
 
@@ -323,36 +374,36 @@ func _on_join() -> void:
 	if _internet_mode:
 		var code := _ip_edit.text.strip_edges().to_upper()
 		if code.is_empty():
-			_status.text = "Room-Code eingeben."
+			_status.text = _t("COOP_STATUS_ENTER_CODE", "Room-Code eingeben.")
 			return
-		_status.text = "Verbinde via Internet (Code %s) …" % code
+		_status.text = _t("COOP_STATUS_JOINING_INET", "Verbinde via Internet (Code %s) …") % code
 		CoopManager.join_game_internet(code)
 	else:
 		var ip := _ip_edit.text.strip_edges()
 		if ip.is_empty():
 			ip = "127.0.0.1"
-		_status.text = "Verbinde zu %s …" % ip
+		_status.text = _t("COOP_STATUS_JOINING_LAN", "Verbinde zu %s …") % ip
 		CoopManager.join_game(ip)
 
 
 func _on_connected() -> void:
-	_status.text = "Verbunden. Auf Host warten."
+	_status.text = _t("COOP_STATUS_CONNECTED_WAIT", "Verbunden. Auf Host warten.")
 	_refresh()
 
 
 func _on_failed(reason: String) -> void:
 	_is_ready = false
 	if is_instance_valid(_ready_btn):
-		_ready_btn.text = "BEREIT"
-	_status.text = "Verbindung fehlgeschlagen: %s" % reason
+		_ready_btn.text = _t("COOP_BTN_READY", "BEREIT")
+	_status.text = _t("COOP_STATUS_FAILED", "Verbindung fehlgeschlagen: %s") % reason
 	_refresh()
 
 
 func _on_session_ended(reason: String) -> void:
 	_is_ready = false
 	if is_instance_valid(_ready_btn):
-		_ready_btn.text = "BEREIT"
-	_status.text = "Sitzung beendet: %s" % reason
+		_ready_btn.text = _t("COOP_BTN_READY", "BEREIT")
+	_status.text = _t("COOP_STATUS_ENDED", "Sitzung beendet: %s") % reason
 	_refresh()
 
 
@@ -361,7 +412,7 @@ func _on_ready() -> void:
 	# Phase 3.3: Ready-Toggle (Client) -> an Host gemeldet + an alle gespiegelt.
 	_is_ready = not _is_ready
 	CoopManager.set_local_ready(_is_ready)
-	_ready_btn.text = "BEREIT ✓" if _is_ready else "BEREIT"
+	_ready_btn.text = _t("COOP_BTN_READY_ON", "BEREIT ✓") if _is_ready else _t("COOP_BTN_READY", "BEREIT")
 
 
 func _on_start() -> void:
@@ -412,12 +463,15 @@ func _refresh() -> void:
 		child.queue_free()
 	if CoopManager._peers.is_empty():
 		var empty_lbl := Label.new()
-		empty_lbl.text = "// KEINE VERBUNDENEN MITARBEITER //"
+		empty_lbl.text = _t("COOP_EMPTY_PLAYERS", "// KEINE VERBUNDENEN MITARBEITER //")
 		empty_lbl.add_theme_font_override("font", PixelMenuStyle.FONT_MONO)
 		empty_lbl.add_theme_font_size_override("font_size", 14)
 		empty_lbl.add_theme_color_override("font_color", PixelMenuStyle.COL_STEEL_DIM)
 		_player_list.add_child(empty_lbl)
 		return
+	var def_player := _t("COOP_PLAYER_DEFAULT", "Spieler")
+	var host_tag := _t("COOP_TAG_HOST", "  (HOST)")
+	var ready_tag := _t("COOP_TAG_READY", "  ✓ BEREIT")
 	for pid in CoopManager._peers:
 		var entry: Dictionary = CoopManager._peers[pid]
 		var cid: String = entry.get("character_id", "klaus")
@@ -432,7 +486,7 @@ func _refresh() -> void:
 		rsb.content_margin_top = 7.0; rsb.content_margin_bottom = 7.0
 		row.add_theme_stylebox_override("panel", rsb)
 		var lbl := Label.new()
-		lbl.text = "▸ %s [%s]%s%s" % [entry.get("name", "Spieler"), cid.capitalize(), "  (HOST)" if pid == 1 else "", "  ✓ BEREIT" if rdy else ""]
+		lbl.text = "▸ %s [%s]%s%s" % [entry.get("name", def_player), cid.capitalize(), host_tag if pid == 1 else "", ready_tag if rdy else ""]
 		lbl.add_theme_font_override("font", PixelMenuStyle.FONT_MONO)
 		lbl.add_theme_font_size_override("font_size", 15)
 		lbl.add_theme_color_override("font_color", PixelMenuStyle.COL_GREEN_BRIGHT if rdy else PixelMenuStyle.COL_PAPER)

@@ -245,14 +245,25 @@ func _focused_button_index() -> int:
 	return -1
 
 
+func _localized_weapon_title(data: WeaponData) -> String:
+	if data == null:
+		return ""
+	var key := "WEAPON_%s_NAME" % str(data.weapon_id).to_upper()
+	if Loc:
+		var translated := Loc.t(key)
+		if translated != key:
+			return translated
+	return data.weapon_name
+
+
 func _try_show_next() -> void:
 	if not is_node_ready() or visible or _pending_offers.is_empty() or _other_modal_visible():
 		return
 	if get_tree().paused:
 		return
 	_active_offer = _pending_offers.pop_front()
-	_reward_label.text = _active_offer.weapon_name
 	var view := CardView.from_weapon(_active_offer)
+	_reward_label.text = _localized_weapon_title(_active_offer)
 	_reward_icon.texture = view.icon if view else null
 
 	for button in _buttons:
@@ -260,13 +271,13 @@ func _try_show_next() -> void:
 		button.queue_free()
 	_buttons.clear()
 
-	var manager := _player.get_node_or_null("WeaponManager")
+	var manager := _player.get_node_or_null("WeaponManager") if is_instance_valid(_player) else null
 	if manager:
 		var weapons: Array = manager.get("_weapons")
 		# Slot 0 = starter weapon (protected), only offer Slot 1+ for replacement.
 		for index in range(1, weapons.size()):
 			var data: WeaponData = weapons[index].weapon_data
-			var wname: String = data.weapon_name if data else ("Waffe %d" % (index + 1))
+			var wname: String = _localized_weapon_title(data) if data else ((Loc.t("SWAP_WEAPON_FALLBACK") if Loc else "Waffe %d") % (index + 1))
 			_add_option(Loc.t("SWAP_REPLACE") % wname, index, COLOR_CYAN)
 	_add_option(Loc.t("SWAP_DECLINE"), -1, COLOR_GOLD)
 
@@ -278,10 +289,13 @@ func _try_show_next() -> void:
 
 	_input_delay = INPUT_DELAY
 	show()
-	modulate.a = 0.0
-	var tw := create_tween()
-	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tw.tween_property(self, "modulate:a", 1.0, 0.16).set_ease(Tween.EASE_OUT)
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		modulate.a = 1.0
+	else:
+		modulate.a = 0.0
+		var tw := create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(self, "modulate:a", 1.0, 0.16).set_ease(Tween.EASE_OUT)
 	if CoopManager == null or not CoopManager.is_coop():
 		_owns_pause = true
 		get_tree().paused = true

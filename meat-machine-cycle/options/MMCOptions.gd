@@ -470,7 +470,7 @@ func close() -> void:
 		_is_closing = false
 		root_ctrl.modulate.a = 0.0
 		hide()
-		closed.emit()
+		call_deferred("_emit_closed_if_hidden")
 		return
 	_fade_tween = create_tween()
 	_fade_tween.tween_property(root_ctrl, "modulate:a", 0.0, 0.1)
@@ -479,6 +479,10 @@ func close() -> void:
 		hide()
 		closed.emit()
 	)
+
+func _emit_closed_if_hidden() -> void:
+	if not visible:
+		closed.emit()
 
 func set_tab(id: String) -> void:
 	_cancel_keybind_listening()

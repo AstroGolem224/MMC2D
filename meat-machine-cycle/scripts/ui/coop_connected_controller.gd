@@ -13,12 +13,30 @@ const _BG_SERVER := preload("res://assets/ui/pixel_menu/biome_results/biome_resu
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_back_btn.pressed.connect(_on_back)
-	if CoopManager.is_host():
-		_info.text = "Spieler: %d" % CoopManager.player_count()
-	else:
-		_info.text = "Verbunden mit Host"
+	if Loc and not Loc.language_changed.is_connected(_on_language_changed):
+		Loc.language_changed.connect(_on_language_changed)
 	_apply_pixelart_styling()
+	_refresh_texts()
 	_back_btn.grab_focus.call_deferred()
+
+
+func _exit_tree() -> void:
+	if Loc and Loc.language_changed.is_connected(_on_language_changed):
+		Loc.language_changed.disconnect(_on_language_changed)
+
+
+func _on_language_changed(_lang: String) -> void:
+	_refresh_texts()
+
+
+func _refresh_texts() -> void:
+	_title.text = Loc.t("COOP_CONNECTED_TITLE") if Loc else "KOOP VERBUNDEN"
+	_back_btn.text = Loc.t("COOP_BTN_BACK") if Loc else "ZURÜCK"
+	if CoopManager.is_host():
+		var fmt := Loc.t("COOP_CONNECTED_PLAYERS") if Loc else "Spieler: %d"
+		_info.text = fmt % CoopManager.player_count()
+	else:
+		_info.text = Loc.t("COOP_CONNECTED_HOST") if Loc else "Verbunden mit Host"
 
 
 func _apply_pixelart_styling() -> void:

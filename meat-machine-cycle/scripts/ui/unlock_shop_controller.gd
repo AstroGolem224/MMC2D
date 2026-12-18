@@ -615,6 +615,41 @@ func _item_price(item: Dictionary) -> int:
 	return MetaShopCatalog.price_of(StringName(item.get("catalog_id", item.id)))
 
 
+func _loc_or_fallback(key: String, fallback: String) -> String:
+	if Loc and not key.is_empty():
+		var translated := Loc.t(key)
+		if translated != key:
+			return translated
+	return fallback
+
+
+func _localized_item_label(item: Dictionary) -> String:
+	var id_up := str(item.id).to_upper()
+	match _current_tab:
+		1:
+			return _loc_or_fallback("WEAPON_%s_NAME" % id_up, str(item.label)).to_upper()
+		2:
+			return _loc_or_fallback("CHAR_NAME_%s" % id_up, str(item.label)).to_upper()
+		3:
+			return _loc_or_fallback("SHOP_ART_%s_NAME" % id_up, str(item.label)).to_upper()
+	return str(item.label)
+
+
+func _localized_item_desc(item: Dictionary) -> String:
+	var id_up := str(item.id).to_upper()
+	match _current_tab:
+		0:
+			return _loc_or_fallback("SHOP_BONI_%s_DESC" % id_up, str(item.desc))
+		3:
+			return _loc_or_fallback("SHOP_ART_%s_DESC" % id_up, str(item.desc))
+	return str(item.desc)
+
+
+func _localized_unlock_hint(item: Dictionary) -> String:
+	var id_up := str(item.id).to_upper()
+	return _loc_or_fallback("SHOP_UNLOCK_%s" % id_up, str(item.get("unlock_hint", "")))
+
+
 func _make_item_card(item: Dictionary) -> PanelContainer:
 	var tier      := _get_tier(item)
 	var max_tier  : int  = int(item.max_tier)
@@ -665,14 +700,14 @@ func _make_item_card(item: Dictionary) -> PanelContainer:
 	name_lbl.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL_BOLD)
 	name_lbl.add_theme_font_size_override("font_size", 16)
 	name_lbl.add_theme_color_override("font_color", PixelMenuStyle.COL_GREEN_BRIGHT if is_maxed else PixelMenuStyle.COL_PAPER)
-	name_lbl.text = str(item.label)
+	name_lbl.text = _localized_item_label(item)
 	lv.add_child(name_lbl)
 
 	var desc_lbl := Label.new()
 	desc_lbl.add_theme_font_override("font", PixelMenuStyle.FONT_MONO)
 	desc_lbl.add_theme_font_size_override("font_size", 14)
 	desc_lbl.add_theme_color_override("font_color", PixelMenuStyle.COL_STEEL_DIM)
-	desc_lbl.text = str(item.desc)
+	desc_lbl.text = _localized_item_desc(item)
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lv.add_child(desc_lbl)
 
@@ -693,11 +728,11 @@ func _make_item_card(item: Dictionary) -> PanelContainer:
 		if tier > 0:
 			hl.add_theme_font_size_override("font_size", 13)
 			hl.add_theme_color_override("font_color", PixelMenuStyle.COL_GREEN)
-			hl.text = "✓ OWNED"
+			hl.text = "✓ " + (Loc.t("SHOP_OWNED") if Loc else "OWNED")
 		else:
 			hl.add_theme_font_size_override("font_size", 12)
 			hl.add_theme_color_override("font_color", PixelMenuStyle.COL_AMBER_BRIGHT)
-			hl.text = str(item["unlock_hint"])
+			hl.text = _localized_unlock_hint(item)
 		sv.add_child(hl)
 	elif is_free:
 		var fl := Label.new()

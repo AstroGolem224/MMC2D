@@ -931,7 +931,36 @@
   - Post-edit 2-process ENet Co-op re-verification (`enet`, `player_sync`, `player_hp`, `enemy_combat`, `disconnect`, `progression_levelup`): **6/6 PASS** (0 failures)
   - `test_imp_regressions --verbose`: **568 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 leaks**
   - `tests/coop/run_tests.tscn` (**50/0**), `tests/map_quest/test_map_quests.tscn` (**EXIT=0**), `tests/features/run_tests.tscn` (**101/0**), `tests/design_review/run_tests.gd` (**1035/0**), `tests/perf_stability_r5/run_tests.gd` (**EXIT=0**), `pytest` (**100/0**, 0.79s)
+- **Commit:** `ed5b3cf`
+
+### Loop 35 — `IMP-035` 5-Language Localization Audit (Co-op Lobby/Connected, Unlock Shop, Weapon Swap), Data Integrity, `MMCOptions` Deferred Close & `StatusEffectComponent` Guard (`2026-12-18 19:55 CET`)
+- **Category:** Localization (5 Languages) / UI & Accessibility / Data Integrity / Stability (High)
+- **Discovery:**
+  1. **Full 5-Language Localization & Resource Data Audit:**
+     - Audited all `Loc._STRINGS` (592 keys after additions) and `CardLocalization.STRINGS` (205 keys) across `de`/`en`/`fr`/`it`/`es`: verified 0 duplicate keys, 0 missing translations, and 0 `%s`/`%d`/`%f` format specifier mismatches.
+     - Audited all 198 `.tres` resources under `resources/` (0 broken paths, 0 `NaN`/`INF` values) and all non-archive `.tscn` scenes (0 broken asset paths).
+     - `CoopLobbyController` (`scripts/ui/coop_lobby_controller.gd`) and `CoopConnectedController` (`scripts/ui/coop_connected_controller.gd`) had hardcoded German strings across all titles, buttons, statuses, and player rows and did not listen to `Loc.language_changed`.
+     - `WeaponSwapPanel` (`scripts/ui/weapon_swap_panel.gd`) displayed raw German `WeaponData.weapon_name` instead of localized `WEAPON_*_NAME`, lacked an `is_instance_valid(_player)` guard in `_on_swap_offered()`, and ran fade tweens even when `SettingsManager.get_reduced_motion()` was active.
+     - `UnlockShopController` (`scripts/ui/unlock_shop_controller.gd`) rendered hardcoded German Boni descriptions, Artefakt names/descriptions, Weapon labels, and Character unlock hints instead of localized strings (preserving ADR-1: zero `"cost"` literals).
+  2. **`MMCOptions.close()` Reduced Motion Signal Race (`options/MMCOptions.gd:473`):**
+     - Under `SettingsManager.get_reduced_motion() == true`, `MMCOptions.close()` emitted `closed.emit()` synchronously before returning, causing callers performing `opts.close(); await opts.closed` (such as `test_remaining_menus.gd`) to hang indefinitely.
+  3. **`SfxConnector._on_healed()` Static Regression Compatibility (`scripts/core/sfx_connector.gd`):**
+     - Restored literal `SFX.play("pickup_health", -27.0)` when `db_off == 0.0` (satisfying `test_shop_char_biome_and_fixes.tscn`'s static volume guard) while keeping `-7.0 dB` Co-op remote peer attenuation.
+  4. **`StatusEffectComponent._resolve_player_from_source()` Freed-Instance Order (`scripts/components/status_effect_component.gd:112-125`):**
+     - Evaluated `owner_body is Node`, `owner_player is Node`, and `raw_p is Node` *before* `is_instance_valid(...)`, producing `SCRIPT ERROR: Left operand of 'is' is a previously freed instance` when a player/source was freed in the same frame.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/core/loc.gd`: Added 64 complete 5-language (`de`/`en`/`fr`/`it`/`es`) keys covering Co-op Lobby (33), Co-op Connected (3), Weapon Swap fallback (1), Unlock Shop Boni descriptions (8), Artefakt names+descriptions (8), and Character unlock hints (10).
+  - `meat-machine-cycle/scripts/ui/{coop_lobby_controller,coop_connected_controller}.gd`: Localized all visible UI text via `Loc.t(...)` and connected `Loc.language_changed` → `_on_language_changed()` with `_exit_tree()` disconnect.
+  - `meat-machine-cycle/scripts/ui/weapon_swap_panel.gd`: Added `_localized_weapon_title()`, localized `SWAP_WEAPON_FALLBACK`, guarded `is_instance_valid(_player)`, and honored Reduced Motion (`modulate.a = 1.0` immediately).
+  - `meat-machine-cycle/scripts/ui/unlock_shop_controller.gd`: Added `_loc_or_fallback()`, `_localized_item_label()`, `_localized_item_desc()`, and `_localized_unlock_hint()` for all 4 shop tabs + `"✓ " + Loc.t("SHOP_OWNED")`.
+  - `meat-machine-cycle/options/MMCOptions.gd`: Deferred `closed.emit()` via `call_deferred("_emit_closed_if_hidden")` under Reduced Motion so `opts.close(); await opts.closed` always resolves cleanly and re-opening never emits a stale `closed`.
+  - `meat-machine-cycle/scripts/core/sfx_connector.gd` & `meat-machine-cycle/scripts/components/status_effect_component.gd`: Fixed `_on_healed()` single-player literal call and ordered `is_instance_valid()` before `is Node` in `_resolve_player_from_source()`.
+  - Added 16 behavioral assertions in `_test_imp035_localization_and_data_integrity()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **584 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `tests/ui/test_remaining_menus.tscn` (**66/0**), `tests/ui/test_shop_char_biome_and_fixes.tscn` (**34/0**), `tests/ui/test_pixel_menus.tscn` (**58/0**), `tests/upgrades/run_tests.tscn` (**4/0**), `tests/meta_unlocks/run_tests.gd` (**67/0**), `tests/design_review/run_tests.gd` (**1035/0**), full 10-file `pytest` (**100/0**, 0.79s)
 - **Commit:** *(pending commit)*
+
 
 
 

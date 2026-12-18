@@ -72,6 +72,7 @@ func _ready() -> void:
 	await _test_imp032_passives_upgrades_coop_scoping_and_13chars()
 	await _test_imp033_audio_gamepad_shaders_and_rebind()
 	await _test_imp034_coop_rpc_transport_and_security()
+	await _test_imp035_localization_and_data_integrity()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -4347,6 +4348,157 @@ func _test_imp034_coop_rpc_transport_and_security() -> void:
 	_assert(sc_src.contains("source_character_data") and cl_src.contains("OptionsMenu.visible") and cm_src.contains("func _exit_tree()"),
 		"IMP-034: SfxConnector checks source_character_data, CoopLobbyController guards OptionsMenu.visible, CoopManager cleans up in _exit_tree()")
 	await get_tree().process_frame
+
+
+func _test_imp035_localization_and_data_integrity() -> void:
+	var prev_lang: String = Loc.get_language()
+	var langs := ["de", "en", "fr", "it", "es"]
+
+	# 1. Exhaustive 5-language completeness & placeholder parity across ALL Loc._STRINGS + CardLocalization.STRINGS
+	var missing_lang_count := 0
+	var fmt_mismatch_count := 0
+	var fmt_re := RegEx.new()
+	fmt_re.compile("%(?:\\.\\d+)?[sdfxX]")
+	for table_idx in 2:
+		var tbl: Dictionary = Loc._STRINGS if table_idx == 0 else CardLocalization.STRINGS
+		for k in tbl:
+			var entry: Dictionary = tbl[k]
+			var base_fmts: Array[String] = []
+			for lg: String in langs:
+				if not entry.has(lg) or str(entry[lg]).is_empty():
+					missing_lang_count += 1
+				else:
+					var cur_fmts: Array[String] = []
+					for m in fmt_re.search_all(str(entry[lg])):
+						cur_fmts.append(m.get_string())
+					if lg == "de":
+						base_fmts = cur_fmts
+					elif cur_fmts != base_fmts:
+						fmt_mismatch_count += 1
+	_assert(missing_lang_count == 0,
+		"IMP-035: Every key in Loc._STRINGS and CardLocalization.STRINGS has non-empty de/en/fr/it/es translations (missing=%d)" % missing_lang_count)
+	_assert(fmt_mismatch_count == 0,
+		"IMP-035: Format specifiers (%%s/%%d/%%f) match identically across all 5 languages (mismatches=%d)" % fmt_mismatch_count)
+
+	# 2. CoopLobbyController: live 5-language updates + Loc.language_changed cleanup in _exit_tree
+	var cl_scene := load("res://scenes/ui/coop_lobby.tscn") as PackedScene
+	if cl_scene:
+		Loc.set_language("de")
+		var lobby := cl_scene.instantiate()
+		add_child(lobby)
+		await get_tree().process_frame
+		Loc.set_language("en")
+		_assert(lobby._title_lbl.text == "CO-OP LOBBY (BETA)" and lobby._join_btn.text == "JOIN" and lobby._back_btn.text == "BACK",
+			"IMP-035: CoopLobbyController updates live to English (title='%s', join='%s')" % [lobby._title_lbl.text, lobby._join_btn.text])
+		Loc.set_language("fr")
+		_assert(lobby._join_btn.text == "REJOINDRE" and lobby._back_btn.text == "RETOUR",
+			"IMP-035: CoopLobbyController updates live to French (join='%s')" % lobby._join_btn.text)
+		var cb := Callable(lobby, "_on_language_changed")
+		remove_child(lobby)
+		lobby.free()
+		_assert(not Loc.language_changed.is_connected(cb),
+			"IMP-035: CoopLobbyController._exit_tree() disconnects Loc.language_changed")
+
+	# 3. CoopConnectedController: live 5-language updates + _exit_tree disconnect
+	var cc_scene := load("res://scenes/ui/coop_connected.tscn") as PackedScene
+	if cc_scene:
+		Loc.set_language("en")
+		var cc := cc_scene.instantiate()
+		add_child(cc)
+		await get_tree().process_frame
+		_assert(cc._title.text == "CO-OP CONNECTED" and cc._back_btn.text == "BACK",
+			"IMP-035: CoopConnectedController renders localized English labels (title='%s')" % cc._title.text)
+		Loc.set_language("es")
+		_assert(cc._title.text == "COOP CONECTADO" and cc._back_btn.text == "ATRÁS",
+			"IMP-035: CoopConnectedController updates live to Spanish (title='%s')" % cc._title.text)
+		var cb2 := Callable(cc, "_on_language_changed")
+		remove_child(cc)
+		cc.free()
+		_assert(not Loc.language_changed.is_connected(cb2),
+			"IMP-035: CoopConnectedController._exit_tree() disconnects Loc.language_changed")
+
+	# 4. WeaponSwapPanel: freed-player safety, localized weapon title, and Reduced Motion instant show
+	var prev_rm: bool = SettingsManager.get_reduced_motion()
+	SettingsManager.set_reduced_motion(true)
+	Loc.set_language("en")
+	var wsp := WeaponSwapPanel.new()
+	add_child(wsp)
+	var dummy_p := Node.new()
+	add_child(dummy_p)
+	wsp.setup(dummy_p)
+	remove_child(dummy_p)
+	dummy_p.free()
+	var offer_w := load("res://resources/weapons/co2_feuerloescher_data.tres") as WeaponData
+	_assert(offer_w != null, "IMP-035: co2_feuerloescher_data.tres loads")
+	if offer_w:
+		# Freed player must safely no-op without opening or crashing
+		wsp._on_swap_offered(offer_w)
+		await get_tree().process_frame
+		_assert(not wsp.visible,
+			"IMP-035: WeaponSwapPanel safely ignores swap offer when player is freed")
+		# Live player must open immediately under Reduced Motion with localized EN weapon title
+		var live_p := Node.new()
+		add_child(live_p)
+		wsp.setup(live_p)
+		wsp._on_swap_offered(offer_w)
+		await get_tree().process_frame
+		_assert(wsp.visible and is_equal_approx(wsp.modulate.a, 1.0),
+			"IMP-035: WeaponSwapPanel opens immediately under Reduced Motion for live player")
+		var expected_title: String = Loc.t("WEAPON_CO2_FEUERLOESCHER_NAME")
+		_assert(wsp._reward_label.text == expected_title,
+			"IMP-035: WeaponSwapPanel displays localized weapon name in EN (got '%s', expected '%s')" % [wsp._reward_label.text, expected_title])
+		wsp.cancel_all()
+		remove_child(live_p)
+		live_p.free()
+	remove_child(wsp)
+	wsp.free()
+
+	# 4b. MMCOptions: close() under Reduced Motion defers `closed` so `close(); await closed` never hangs
+	var opt_scene := load("res://options/MMCOptions.tscn") as PackedScene
+	if opt_scene:
+		var opt := opt_scene.instantiate()
+		add_child(opt)
+		await get_tree().process_frame
+		opt.open()
+		var closed_flag: Array[bool] = [false]
+		opt.closed.connect(func(): closed_flag[0] = true)
+		opt.close()
+		_assert(not opt.visible and not closed_flag[0],
+			"IMP-035: MMCOptions.close() hides immediately under Reduced Motion and defers closed signal")
+		await opt.closed
+		_assert(closed_flag[0],
+			"IMP-035: awaiting MMCOptions.closed resolves cleanly under Reduced Motion")
+		await get_tree().process_frame
+		remove_child(opt)
+		opt.free()
+
+	SettingsManager.set_reduced_motion(prev_rm)
+
+	# 5. UnlockShopController: localizes Boni descriptions, Weapon names, Artefakt names/descs, and Unlock hints
+	var us_scene := load("res://scenes/ui/unlock_shop.tscn") as PackedScene
+	if us_scene:
+		Loc.set_language("en")
+		var shop := us_scene.instantiate() as UnlockShopController
+		add_child(shop)
+		await get_tree().process_frame
+		shop._current_tab = 0
+		var boni_desc: String = shop._localized_item_desc({"id": "damage", "desc": "+5% Schaden pro Stufe"})
+		shop._current_tab = 1
+		var weap_lbl: String = shop._localized_item_label({"id": "co2_feuerloescher", "label": "CO2-FEUERLOESCHER"})
+		shop._current_tab = 3
+		var art_lbl: String = shop._localized_item_label({"id": "notfallkoffer", "label": "NOTFALLKOFFER"})
+		var art_desc: String = shop._localized_item_desc({"id": "notfallkoffer", "desc": "de"})
+		var hint_en: String = shop._localized_unlock_hint({"id": "unit_404", "unlock_hint": "3 Bosse besiegen"})
+		_assert(boni_desc == "+5% damage per tier" and art_lbl == "EMERGENCY KIT" and art_desc.contains("Max HP on run start"),
+			"IMP-035: UnlockShopController localizes Boni & Artefakt cards in EN (boni='%s', art='%s')" % [boni_desc, art_lbl])
+		_assert(weap_lbl == Loc.t("WEAPON_CO2_FEUERLOESCHER_NAME").to_upper() and hint_en == "Defeat 3 bosses",
+			"IMP-035: UnlockShopController localizes Weapon titles & Character unlock hints in EN (weap='%s', hint='%s')" % [weap_lbl, hint_en])
+		remove_child(shop)
+		shop.free()
+
+	Loc.set_language(prev_lang)
+	await get_tree().process_frame
+
 
 
 

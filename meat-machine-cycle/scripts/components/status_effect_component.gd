@@ -109,10 +109,10 @@ func _resolve_player_from_source(source: Node) -> Node:
 		if source.is_in_group("player"):
 			return source
 		var owner_body = source.get("_owner_body")
-		if owner_body is Node and is_instance_valid(owner_body) and (owner_body as Node).is_in_group("player"):
+		if is_instance_valid(owner_body) and owner_body is Node and (owner_body as Node).is_in_group("player"):
 			return owner_body as Node
 		var owner_player = source.get("_owner_player")
-		if owner_player is Node and is_instance_valid(owner_player) and (owner_player as Node).is_in_group("player"):
+		if is_instance_valid(owner_player) and owner_player is Node and (owner_player as Node).is_in_group("player"):
 			return owner_player as Node
 		if source.is_in_group("enemy") or source.is_in_group("boss"):
 			return null
@@ -121,7 +121,7 @@ func _resolve_player_from_source(source: Node) -> Node:
 		var pqc := get_node_or_null("/root/PlayerQueryCache")
 		if pqc != null and pqc.has_method("get_player"):
 			var raw_p: Variant = pqc.get_player()
-			if raw_p is Node and is_instance_valid(raw_p):
+			if is_instance_valid(raw_p) and raw_p is Node:
 				return raw_p as Node
 			return null
 		var fallback_p := get_tree().get_first_node_in_group("player")

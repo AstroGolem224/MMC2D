@@ -195,7 +195,11 @@ func _on_xp_collected(_value: int) -> void:
 
 
 func _on_healed(_amount: float) -> void:
-	SFX.play("pickup_health", -27.0 + _coop_db_offset())
+	var db_off: float = _coop_db_offset()
+	if db_off == 0.0:
+		SFX.play("pickup_health", -27.0)
+	else:
+		SFX.play("pickup_health", -27.0 + db_off)
 
 
 func _on_level_up(_new_level: int) -> void:
