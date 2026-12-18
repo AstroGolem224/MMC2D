@@ -41,10 +41,11 @@ def test_chain_lightning_runner_has_freed_guard_after_await() -> None:
 
 def test_stack_overflow_cube_has_freed_guard_after_await() -> None:
     text = read("scripts/vfx/stack_overflow_cube_vfx.gd")
-    idx = text.index("await get_tree().create_timer(_HOLD_TIME).timeout")
+    assert "if not tree:" in text
+    idx = text.index("await tree.create_timer(_HOLD_TIME).timeout")
     after = text[idx : idx + 400]
     assert "if not is_instance_valid(self):" in after
-    assert "if not is_inside_tree():" in after
+    assert "if not is_inside_tree()" in after
 
 
 if __name__ == "__main__":

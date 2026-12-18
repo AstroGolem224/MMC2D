@@ -102,12 +102,12 @@ def test_board_member_divide_guard_against_overkill() -> None:
 def test_goldene_aktie_applied_after_spawn() -> None:
     text = read("scripts/enemies/die_ago_boss.gd")
     spawn_idx = text.index("EnemyBase.spawn_into_scene(get_tree(), sub)")
-    apply_idx = text.index("_apply_goldene_aktie(sub)")
+    apply_idx = text.index("sub.outgoing_damage_multiplier *= _inherit_dmg_mult")
     assert apply_idx > spawn_idx, (
         "Goldene Aktie muss NACH spawn_into_scene angewendet werden, "
         "sonst ueberschreibt EnemyBase._ready den Buff"
     )
-    assert "hc.set_max_hp(hc.max_hp * GOLDENE_AKTIE_HP_MULT, true)" in text
+    assert "hc.set_max_hp(new_max" in text and "GOLDENE_AKTIE_HP_MULT" in text
 
 
 # ── SWARM-BUG-38 ──────────────────────────────────────────────────────────────

@@ -78,7 +78,7 @@ def test_bug20_pause_menu_ignores_esc_while_options_open() -> None:
 
 def test_bug21_focused_index_reset_and_input_delay() -> None:
     text = read("scripts/ui/upgrade_selection_controller.gd")
-    assert text.count("_focused_index = -1  # Stale-Fokus") == 2
+    assert text.count("_set_focus(0)") >= 2
     entrance = text[text.index("func _entrance_done") :]
     block = entrance[: entrance.index("func ", 10)]
     assert "await get_tree().create_timer(0.15, true).timeout" in block
@@ -151,15 +151,16 @@ def test_ux04_puss_flow_is_localized() -> None:
     assert 'Loc.t("PUSS_PAGE")' in pager
     assert 'Loc.t("PUSS_PRICE")' in pager
     post = read("scripts/ui/post_biome_selection_controller.gd")
+    assert "return Loc.t(key)" in post
     for key in (
         "PUSS_BTN_CONTINUE",
         "PUSS_BTN_FORGET_WEAPON",
         "PUSS_BTN_SETTINGS",
         "PUSS_BTN_QUIT",
         "PUSS_CONFIRM_QUIT",
-        "PUSS_FORGET_HINT",
+        "PUSS_OFFER_HINT",
     ):
-        assert f'Loc.t("{key}")' in post, f"missing Loc key usage: {key}"
+        assert (f'Loc.t("{key}")' in post) or (f'_t("{key}")' in post), f"missing Loc key usage: {key}"
     bar = read("scripts/ui/run_stats_bar.gd")
     assert 'Loc.t("HUD_TIME")' in bar
     # Alle verwendeten PUSS_-Keys muessen in loc.gd existieren.

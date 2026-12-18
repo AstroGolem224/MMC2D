@@ -120,7 +120,7 @@ def test_bug37_kpi_monster_does_not_mutate_shared_resources() -> None:
     assert "enemy_data.move_speed = " not in text
     assert "health_component.max_hp = " not in text
     assert "_base_outgoing * q.damage_mult" in text
-    assert "health_component.set_max_hp(q.max_hp * hp_mult" in text
+    assert "health_component.set_max_hp(" in text and "* hp_mult" in text
     assert "_move_speed * move_speed_multiplier" in text
 
 

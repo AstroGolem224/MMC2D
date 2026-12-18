@@ -124,8 +124,11 @@ func _inherit_goldene_aktie() -> void:
 		var hc := aktionaer.health_component
 		if not hc or hc.current_hp <= 0.0:
 			continue
-		hc.max_hp *= GOLDENE_AKTIE_HP_MULT
-		hc.current_hp *= GOLDENE_AKTIE_HP_MULT
+		var old_hp := hc.current_hp
+		var new_max := hc.max_hp * GOLDENE_AKTIE_HP_MULT
+		hc.set_max_hp(new_max, false)
+		hc.current_hp = minf(hc.max_hp, old_hp * GOLDENE_AKTIE_HP_MULT)
+		hc.health_changed.emit(old_hp, hc.current_hp, hc.max_hp)
 		aktionaer.outgoing_damage_multiplier *= GOLDENE_AKTIE_DMG_MULT
 
 

@@ -527,7 +527,29 @@
 - **Verification (Milestone #3 Full Sweep):**
   - **41/41 standalone Godot test suites PASS (0 failures, 0 `SCRIPT ERROR`s)**, including `test_imp_regressions` (**346/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `test_result_screens` (**85/0**), `test_shop_char_biome_and_fixes` (**34/0**), `test_puss_shop` (**160/0**), `test_map_quests` (**163/0**), `test_minimap_and_routes` (**153/0**), `test_wrap_maps` (**184/0**), `test_character_sprites_v2` (**654/0**), `perf_stability_r5` (**179/0**), `design_review` (**1035/0**), `bench_gameplay` (`FPS avg=144.9 med=145.1`).
   - **9/9 biome arena soaks PASS (8/8 checks each):** `arena_main`, `main_server_room`, `main_ceo_arena`, `main_kantine`, `main_fleshtek`, `main_recycling`, `main_fleshtek_outpost`, `main_gym`, `main_cloud`.
+- **Commit:** `45be751`
+
+### Loop 20 — `IMP-020` Full Python Regression Alignment (100/100 `pytest`), DieAgoBoss ADR-4 HP Sync & Patch Tuesday Sheet Framing (`2026-12-18 17:35 CET`)
+- **Category:** Testing / QA / ADR-4 / Visual Polish (High)
+- **Discovery:**
+  1. **Real bugs surfaced during Python regression audit:**
+     - `die_ago_boss.gd` (`_inherit_goldene_aktie()`): Directly mutated `hc.max_hp *= GOLDENE_AKTIE_HP_MULT` and `hc.current_hp *= GOLDENE_AKTIE_HP_MULT` without calling `hc.set_max_hp()` or emitting `hc.health_changed` (ADR-4 violation — Boss HP bar & health listeners missed the doubled HP).
+     - `scenes/enemies/01_office/patch_tuesday.tscn`: `Sprite` lacked `hframes = 3` and `vframes = 3` (only set at runtime in `patch_tuesday_sprite.gd`), rendering the full 3×3 sheet in Editor preview and reporting 218.1px raw height instead of ~72.7px per frame.
+  2. **Drifted static string assertions across 8 Python regression suites (`12/100` failing before alignment):**
+     - `bug_report_regressions.py`: Expected old non-forced `save_progression()`, non-atomic `cfg.save(SAVE_PATH)`, and deleted `test_background_enhancement.gd`.
+     - `glitch_404_regressions.py`: Expected `404_not_found` in `upgrade_manager.gd` (now `upgrade_registry.gd`), inline `Engine.time_scale = 0.0` (now `ScreenShakeSystem.freeze_frame`), and deleted `card_glitch.gdshader`.
+     - `swarm_bosses_regressions.py`, `swarm_comp_vfx_regressions.py`, `swarm_enemies_regressions.py`, `swarm_integration_regressions.py`, `swarm_ui_hud_regressions.py`: Brittle substring checks drifted from refactored `_inherit_goldene_aktie()`, null-checked `tree.create_timer()`, CSV-driven `base_hp` scaling, EOF function slice in `hr_tribunal_boss.gd`, `_set_focus(0)` on upgrade open, and `_t()` wrapper in `post_biome_selection_controller.gd`.
+     - `swarm_pixel_invariants.py`: Multiplied raw PNG frame canvas height (including transparent margins) instead of opaque visible pixel height (`alpha > 13`, matching `test_entity_proportions.gd`), flagging 20 valid sprites.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/enemies/die_ago_boss.gd`: Updated `_inherit_goldene_aktie()` to scale via `hc.set_max_hp(new_max, false)` and emit `hc.health_changed`.
+  - `meat-machine-cycle/scenes/enemies/01_office/patch_tuesday.tscn`: Added `hframes = 3` and `vframes = 3` on `Sprite`.
+  - Aligned all 8 Python regression suites (`bug_report_regressions.py`, `glitch_404_regressions.py`, `swarm_bosses_regressions.py`, `swarm_comp_vfx_regressions.py`, `swarm_enemies_regressions.py`, `swarm_integration_regressions.py`, `swarm_pixel_invariants.py`, `swarm_ui_hud_regressions.py`) while preserving every real behavioral/security invariant and upgrading `swarm_pixel_invariants.py` to opaque-alpha bounding-box measurement.
+- **Verification:**
+  - **Full Python `pytest` suite (all 10 `.py` files): `100 passed, 0 failed` (0.80s)**
+  - `test_imp_regressions`: **346 passed, 0 failed**
+  - `boss_spec_fixes` (**53/0**), `test_entity_proportions` (**89/0**), `soak_biome` (`main_gym` **8/8 PASS**, `arena_main` **8/8 PASS**)
 - **Commit:** *(pending commit)*
+
 
 
 

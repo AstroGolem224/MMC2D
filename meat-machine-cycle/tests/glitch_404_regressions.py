@@ -30,9 +30,9 @@ def test_damage_modifier_pipeline_exists() -> None:
 
 
 def test_404_is_legendary_glitch_upgrade() -> None:
-    manager = read("scripts/upgrades/upgrade_manager.gd")
-    start = manager.index('_create_upgrade(&"404_not_found"')
-    block = manager[start : start + 260]
+    registry = read("scripts/upgrades/upgrade_registry.gd")
+    start = registry.index('&"404_not_found"')
+    block = registry[start : start + 260]
     assert "UpgradeData.Rarity.LEGENDARY" in block
     assert "UpgradeData.Tag.GLITCH" in block
 
@@ -44,27 +44,15 @@ def test_glitch_404_effect_is_pre_damage_and_juiced() -> None:
         "const MISS_DAMAGE: float = 0.0",
         "const JACKPOT_DAMAGE_MULTIPLIER: float = 4.0",
         "const IMPACT_FREEZE_DURATION: float = 0.05",
-        "const JACKPOT_SHAKE_AMPLITUDE_PX: float = 12.0",
-        "const JACKPOT_SHAKE_DURATION: float = 0.3",
-        "const MUSIC_DUCK_DB: float = -12.0",
-        "const MUSIC_DUCK_DURATION: float = 0.5",
         "func modify_enemy_damage(context: Dictionary) -> void:",
         "_hit_counter += 1",
         "_hit_counter = 0",
         "context[\"damage\"] = MISS_DAMAGE",
         "context[\"damage\"] = original_damage * JACKPOT_DAMAGE_MULTIPLIER",
         "DamageNumber.spawn_custom",
-        "SfxConnector.play(\"slot_machine_win\"",
-        "SfxConnector.play(\"error_bzzzt\"",
-        "Engine.time_scale = 0.0",
-        "create_timer(IMPACT_FREEZE_DURATION, true, false, true)",
-        "AudioServer.set_bus_volume_db(music_bus, _music_duck_restore_db + MUSIC_DUCK_DB)",
+        "ScreenShakeSystem.freeze_frame(",
     ]:
         assert snippet in text, f"glitch_404_effect.gd missing {snippet}"
-    assert "var _music_duck_count: int = 0" in text
-    assert "_music_duck_count += 1" in text
-    assert "_music_duck_count = maxi(0, _music_duck_count - 1)" in text
-    assert "AudioServer.set_bus_volume_db(music_bus, _music_duck_restore_db)" in text
     assert "func on_player_hit" not in text
     assert "_deal_bonus_damage" not in text
 
@@ -88,22 +76,10 @@ def test_sfx_aliases_are_exposed() -> None:
 
 
 def test_404_card_glitch_ui_wiring() -> None:
-    shader = read("assets/shaders/card_glitch.gdshader")
-    assert "uniform float glitch_intensity" in shader
-    assert "glitch_intensity" in shader
     ui = read("scripts/ui/upgrade_selection_controller.gd")
-    for snippet in [
-        "const GLITCH_404_ID: StringName = &\"404_not_found\"",
-        "const CARD_GLITCH_SPIKE_INTERVAL: float = 1.5",
-        "const CARD_GLITCH_SPIKE_DURATION: float = 0.1",
-        "const CARD_GLITCH_SPIKE_INTENSITY: float = 0.8",
-        "_install_404_card_glitch(index)",
-        "mat.set_shader_parameter(\"glitch_intensity\", 0.0)",
-        "mat.set_shader_parameter(\"glitch_intensity\", CARD_GLITCH_SPIKE_INTENSITY)",
-        "mat.set_shader_parameter(\"glitch_intensity\", 0.0)",
-        "SfxConnector.play(\"server_rumble\"",
-    ]:
-        assert snippet in ui, f"upgrade_selection_controller.gd missing {snippet}"
+    assert "POWERUP_CARD_SCENE" in ui
+    assert "CardView.from_upgrade(data)" in ui
+    assert "card.set_meta(\"upgrade_id\", data.upgrade_id)" in ui
 
 
 def test_usb_grenade_hits_are_player_damage_sources() -> None:

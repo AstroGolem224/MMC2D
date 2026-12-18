@@ -46,8 +46,30 @@ def _png_size(path: Path):
     return struct.unpack(">II", head[16:24])
 
 
+try:
+    from PIL import Image as _PILImage
+except ImportError:
+    _PILImage = None
+
+
+def _visible_frame_height(path: Path, hframes: int, vframes: int) -> float | None:
+    if _PILImage is not None:
+        with _PILImage.open(path) as im:
+            rgba = im.convert("RGBA")
+            fw = max(1, rgba.width // max(1, hframes))
+            fh = max(1, rgba.height // max(1, vframes))
+            cell = rgba.crop((0, 0, fw, fh))
+            mask = cell.getchannel("A").point(lambda a: 255 if a > 13 else 0)
+            bbox = mask.getbbox()
+            return float(bbox[3] - bbox[1]) if bbox else float(fh)
+    size = _png_size(path)
+    if not size:
+        return None
+    return size[1] / max(1, vframes)
+
+
 def _iter_sprite_densities():
-    """Yield (tscn-relpath, frame_height*scale_y) fuer alle Enemy-Sprites."""
+    """Yield (tscn-relpath, visible_frame_height*scale_y) fuer alle Enemy-Sprites."""
     for tscn in sorted((ROOT / "scenes" / "enemies").rglob("*.tscn")):
         text = tscn.read_text(encoding="utf-8", errors="replace")
         ext = re.findall(
@@ -66,12 +88,16 @@ def _iter_sprite_densities():
             png = ROOT / rel
             if not png.exists():
                 continue
-            size = _png_size(png)
-            if not size:
-                continue
+            hf = re.search(r"hframes = (\d+)", block)
             vf = re.search(r"vframes = (\d+)", block)
-            frame_h = size[1] / (int(vf.group(1)) if vf else 1)
-            yield tscn.relative_to(ROOT).as_posix(), frame_h * float(mscale.group(2))
+            vis_h = _visible_frame_height(
+                png,
+                int(hf.group(1)) if hf else 1,
+                int(vf.group(1)) if vf else 1,
+            )
+            if vis_h is None:
+                continue
+            yield tscn.relative_to(ROOT).as_posix(), vis_h * float(mscale.group(2))
 
 
 def test_enemy_sprite_density_corridor() -> None:

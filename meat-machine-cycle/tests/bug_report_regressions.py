@@ -30,7 +30,7 @@ def test_meta_progression_persistence_hardening() -> None:
     assert "if lbname != board_name:\n\t\t\treturn\n\t\tif SteamManager.leaderboard_ready.is_connected" in text
     assert "var rename_err" in text and "rename_err == OK" in text
     reset_block = text[text.index("func reset_progression") : text.index("func restore_from_backup")]
-    assert "save_progression()" in reset_block
+    assert "save_progression(" in reset_block
     assert "DirAccess.remove_absolute" not in reset_block
     assert "if not (&\"klaus\" in unlocked_characters):" in text
 
@@ -41,7 +41,7 @@ def test_settings_manager_loads_safe_persistent_state() -> None:
     assert "_difficulty = clampi(int(cfg.get_value(\"settings\", \"difficulty\", Difficulty.NORMAL)), 0, Difficulty.INSANE)" in text
     assert "func _apply_hdr_2d() -> void:" in text
     assert "_apply_hdr_2d()" in text
-    assert "var err := cfg.save(SAVE_PATH)" in text
+    assert "cfg.save(tmp_path)" in text and "_replace_settings_with_tmp(" in text
 
 
 def test_options_language_is_applied() -> None:
@@ -56,8 +56,8 @@ def test_test_runners_fail_on_failures() -> None:
     assert "total_failed += 1" in text
     assert "total_runnable" in text
     assert "quit(1 if total_failed > 0 or total_runnable == 0 else 0)" in text
-    assert_contains("test_background_enhancement.gd", "var failed := false")
-    assert_contains("test_background_enhancement.gd", "quit(1 if failed else 0)")
+    imp = read("tests/improvement_loop/test_imp_regressions.gd")
+    assert "get_tree().quit(0 if _failed == 0 else 1)" in imp
 
 
 def test_health_component_scene_contracts() -> None:

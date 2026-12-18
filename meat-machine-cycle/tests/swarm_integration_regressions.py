@@ -109,7 +109,8 @@ def test_bug05_phase_speed_consumed_by_movement_states() -> None:
 def test_bug05_tribunal_shield_writes_only_on_change() -> None:
     hr = read("scripts/enemies/hr_tribunal_boss.gd")
     idx = hr.index("func _update_compliance_shield(")
-    block = hr[idx : hr.index("\nfunc ", idx + 10)]
+    end = hr.find("\nfunc ", idx + 10)
+    block = hr[idx:] if end == -1 else hr[idx:end]
     assert "if shielded == _shield_was_active:" in block
     assert block.index("if shielded == _shield_was_active:") < block.index("for m in _members:"), \
         "Member-Write muss hinter dem Zustandswechsel-Guard liegen (kein Per-Frame-Overwrite)"
