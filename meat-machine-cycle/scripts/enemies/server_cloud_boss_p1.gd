@@ -44,10 +44,10 @@ func _ready() -> void:
 		enemy_data.move_speed = MOVE_SPEED_OVERRIDE
 	modulate = Color(1.0, 1.2, 1.4)
 
-	if not (SettingsManager and SettingsManager.get_reduced_motion()):
-		_pulse_tween = create_tween().set_loops()
-		_pulse_tween.tween_property(self, "modulate", Color(1.4, 1.6, 1.8), 1.0).set_ease(Tween.EASE_IN_OUT)
-		_pulse_tween.tween_property(self, "modulate", Color(1.0, 1.2, 1.4), 1.0).set_ease(Tween.EASE_IN_OUT)
+	if SettingsManager and SettingsManager.has_signal(&"reduced_motion_changed") \
+			and not SettingsManager.reduced_motion_changed.is_connected(_on_reduced_motion_changed):
+		SettingsManager.reduced_motion_changed.connect(_on_reduced_motion_changed)
+	_sync_pulse_tween()
 
 	await get_tree().process_frame
 	if not is_instance_valid(self) or not is_inside_tree():
@@ -58,10 +58,28 @@ func _ready() -> void:
 		EventBus.boss_spawned.emit(self, hc.max_hp, "DIE KORRUPTION")
 
 
+func _on_reduced_motion_changed(_enabled: bool) -> void:
+	_sync_pulse_tween()
+
+
+func _sync_pulse_tween() -> void:
+	if _pulse_tween and _pulse_tween.is_valid():
+		_pulse_tween.kill()
+		_pulse_tween = null
+	modulate = Color(1.0, 1.2, 1.4)
+	if _dying or (SettingsManager and SettingsManager.get_reduced_motion()):
+		return
+	_pulse_tween = create_tween().set_loops()
+	_pulse_tween.tween_property(self, "modulate", Color(1.4, 1.6, 1.8), 1.0).set_ease(Tween.EASE_IN_OUT)
+	_pulse_tween.tween_property(self, "modulate", Color(1.0, 1.2, 1.4), 1.0).set_ease(Tween.EASE_IN_OUT)
+
+
 ## PERF-08: _physics_process for deterministic timing (was _process).
 func _physics_process(delta: float) -> void:
 	if CoopManager._active and not is_multiplayer_authority():
 		super._physics_process(delta)
+		return
+	if _dying:
 		return
 	_stream_timer += delta
 	if _stream_timer >= 3.5:
@@ -442,6 +460,9 @@ func _on_health_changed(_old: float, new_val: float, max_hp: float) -> void:
 
 func _exit_tree() -> void:
 	_dying = true
+	if SettingsManager and SettingsManager.has_signal(&"reduced_motion_changed") \
+			and SettingsManager.reduced_motion_changed.is_connected(_on_reduced_motion_changed):
+		SettingsManager.reduced_motion_changed.disconnect(_on_reduced_motion_changed)
 	if _pulse_tween and _pulse_tween.is_valid():
 		_pulse_tween.kill()
 		_pulse_tween = null

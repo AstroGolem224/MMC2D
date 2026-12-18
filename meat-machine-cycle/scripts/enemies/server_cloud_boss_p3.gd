@@ -59,6 +59,9 @@ func _ready() -> void:
 		enemy_data.move_speed = MOVE_SPEED_BASE
 	modulate = Color(0.8, 0.05, 0.2, 1.0)
 
+	if SettingsManager and SettingsManager.has_signal(&"reduced_motion_changed") \
+			and not SettingsManager.reduced_motion_changed.is_connected(_on_reduced_motion_changed):
+		SettingsManager.reduced_motion_changed.connect(_on_reduced_motion_changed)
 	_start_pulse_tween(Color(0.8, 0.05, 0.2, 1.0), Color(0.2, 0.0, 0.05, 1.0))
 
 	await get_tree().process_frame
@@ -70,11 +73,32 @@ func _ready() -> void:
 		EventBus.boss_spawned.emit(self, hc.max_hp, "DAS VOID-PROTOKOLL")
 
 
+var _pulse_color_a: Color = Color(0.8, 0.05, 0.2, 1.0)
+var _pulse_color_b: Color = Color(0.2, 0.0, 0.05, 1.0)
+
+
+func _on_reduced_motion_changed(enabled: bool) -> void:
+	if enabled:
+		if _pulse_tween and _pulse_tween.is_valid():
+			_pulse_tween.kill()
+			_pulse_tween = null
+		if _squash_tween and _squash_tween.is_valid():
+			_squash_tween.kill()
+			_squash_tween = null
+		modulate = _pulse_color_a
+		if is_instance_valid(sprite):
+			sprite.scale = _sprite_base_scale
+	elif not _dying:
+		_start_pulse_tween(_pulse_color_a, _pulse_color_b)
+
+
 func _start_pulse_tween(color_a: Color, color_b: Color) -> void:
+	_pulse_color_a = color_a
+	_pulse_color_b = color_b
 	if _pulse_tween and _pulse_tween.is_valid():
 		_pulse_tween.kill()
 		_pulse_tween = null
-	if SettingsManager and SettingsManager.get_reduced_motion():
+	if _dying or (SettingsManager and SettingsManager.get_reduced_motion()):
 		modulate = color_a
 		return
 	_pulse_tween = create_tween().set_loops()
@@ -620,6 +644,9 @@ func _enter_phase_2(_max_hp: float) -> void:
 
 func _exit_tree() -> void:
 	_dying = true
+	if SettingsManager and SettingsManager.has_signal(&"reduced_motion_changed") \
+			and SettingsManager.reduced_motion_changed.is_connected(_on_reduced_motion_changed):
+		SettingsManager.reduced_motion_changed.disconnect(_on_reduced_motion_changed)
 	_cleanup_beams()
 	_cleanup_p3_effects()
 	super._exit_tree()
@@ -629,10 +656,15 @@ func _exit_tree() -> void:
 ## bleibt stats.move_speed permanent reduziert) und Tweens killen.
 func _cleanup_p3_effects() -> void:
 	_restore_all_collapse_slows()
+	if _pulse_tween and _pulse_tween.is_valid():
+		_pulse_tween.kill()
+	_pulse_tween = null
 	if _squash_tween and _squash_tween.is_valid():
 		_squash_tween.kill()
+	_squash_tween = null
 	if _core_charge_tween and _core_charge_tween.is_valid():
 		_core_charge_tween.kill()
+	_core_charge_tween = null
 	if is_instance_valid(_collapse_area):
 		_collapse_area.queue_free()
 		_collapse_area = null

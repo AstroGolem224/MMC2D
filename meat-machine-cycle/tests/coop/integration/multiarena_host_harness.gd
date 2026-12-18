@@ -9,11 +9,13 @@ const TIMEOUT := 60.0
 const PORT := 9093
 const ARENA_A := "res://scenes/arenas/arena_main.tscn"
 const PASS_DELAY := 4.0
+const READY_SETTLE := 0.35
 
 @export var _obs := false
 var _e := 0.0
 var _started := false
 var _scene_loaded := false
+var _ready_at := -1.0
 var _advanced := false
 var _advance_t := 0.0
 var _a_path := ""
@@ -54,14 +56,17 @@ func _process(d: float) -> void:
 			_scene_loaded = true
 			_a_path = get_tree().current_scene.scene_file_path
 			print("HOST_BIOME_A_LOADED path=%s t=%.2f" % [_a_path, _e])
-	# Nach Ready: Advance triggern.
+	# Nach Ready + kurzem Settle-Fenster (damit Client-Observer Biom A sicher sieht): Advance triggern.
 	if _scene_loaded and not _advanced and CoopManager.all_peers_arena_ready():
-		var arena := get_tree().current_scene
-		if arena and arena.has_method("_coop_advance_to_next_biome"):
-			arena.call("_coop_advance_to_next_biome")
-			_advanced = true
-			_advance_t = _e
-			print("HOST_ADVANCE_TRIGGERED carry_stored=%s t=%.2f" % [str(not CoopManager.get_player_carry(1).is_empty()), _e])
+		if _ready_at < 0.0:
+			_ready_at = _e
+		elif (_e - _ready_at) >= READY_SETTLE:
+			var arena := get_tree().current_scene
+			if arena and arena.has_method("_coop_advance_to_next_biome"):
+				arena.call("_coop_advance_to_next_biome")
+				_advanced = true
+				_advance_t = _e
+				print("HOST_ADVANCE_TRIGGERED carry_stored=%s t=%.2f" % [str(not CoopManager.get_player_carry(1).is_empty()), _e])
 	# Nach Propagation: nächstes Biom bestätigen.
 	if _advanced and (_e - _advance_t) > PASS_DELAY:
 		_done = true

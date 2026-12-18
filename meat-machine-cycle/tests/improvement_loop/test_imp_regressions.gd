@@ -101,6 +101,7 @@ func _ready() -> void:
 	await _test_imp061_hotpath_caches_monitorable_and_flowfield()
 	await _test_imp062_deferred_spawn_orphan_safety_and_ui_guards()
 	await _test_imp063_autoload_idle_options_close_and_shaders()
+	await _test_imp064_boss_dying_guards_adr3_tweens_and_coop_harness()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -9510,3 +9511,114 @@ func _test_imp063_autoload_idle_options_close_and_shaders() -> void:
 	_assert(cyber_ps != null and not cyber_tscn.contains("shader_parameter/overlay_opacity") and not cyber_tscn.contains("shader_parameter/tint") and cyber_tscn.contains("shader_parameter/base_opacity"),
 		"IMP-063: CyberScanlineOverlay.tscn removes nonexistent uniforms and uses valid base_opacity")
 	await get_tree().process_frame
+
+
+func _test_imp064_boss_dying_guards_adr3_tweens_and_coop_harness() -> void:
+	var orig_rm: bool = SettingsManager.get_reduced_motion() if SettingsManager else false
+	if SettingsManager:
+		SettingsManager.set_reduced_motion(false)
+
+	# 1. CeoMech._process must bail immediately when _dying == true
+	var ceo_ps := ResourceLoader.load("res://scenes/enemies/01_office/ceo_mech.tscn") as PackedScene
+	_assert(ceo_ps != null, "IMP-064: ceo_mech.tscn loads cleanly")
+	if ceo_ps != null:
+		var ceo := ceo_ps.instantiate()
+		add_child(ceo)
+		await get_tree().process_frame
+		ceo.set("_dying", true)
+		var prev_laser: float = float(ceo.get("_laser_timer"))
+		var prev_salvo: float = float(ceo.get("_salvo_timer"))
+		ceo._process(2.0)
+		_assert(is_equal_approx(float(ceo.get("_laser_timer")), prev_laser) and is_equal_approx(float(ceo.get("_salvo_timer")), prev_salvo),
+			"IMP-064: CeoMech._process does not tick attack timers when _dying == true")
+		ceo.queue_free()
+		await get_tree().process_frame
+
+	# 2. ServerCloudBossP1._physics_process bails on _dying and kills _pulse_tween on live Reduced Motion toggle
+	var p1_ps := ResourceLoader.load("res://scenes/enemies/09_cloud/server_cloud_boss_p1.tscn") as PackedScene
+	_assert(p1_ps != null, "IMP-064: server_cloud_boss_p1.tscn loads cleanly")
+	if p1_ps != null:
+		var p1 := p1_ps.instantiate()
+		add_child(p1)
+		await get_tree().process_frame
+		var tw_before: Variant = p1.get("_pulse_tween")
+		_assert(tw_before is Tween and (tw_before as Tween).is_valid(),
+			"IMP-064: ServerCloudBossP1 starts _pulse_tween when Reduced Motion is off")
+		if SettingsManager:
+			SettingsManager.set_reduced_motion(true)
+			_assert(p1.get("_pulse_tween") == null,
+				"IMP-064: ServerCloudBossP1 kills _pulse_tween on live Reduced Motion enable")
+			SettingsManager.set_reduced_motion(false)
+		p1.set("_dying", true)
+		var prev_stream: float = float(p1.get("_stream_timer"))
+		var prev_bomb: float = float(p1.get("_bomb_timer"))
+		p1._physics_process(2.0)
+		_assert(is_equal_approx(float(p1.get("_stream_timer")), prev_stream) and is_equal_approx(float(p1.get("_bomb_timer")), prev_bomb),
+			"IMP-064: ServerCloudBossP1._physics_process does not tick attack timers when _dying == true")
+		p1.queue_free()
+		await get_tree().process_frame
+
+	# 3. ServerCloudBossP3 live Reduced Motion toggle + _cleanup_p3_effects kills _pulse_tween
+	var p3_ps := ResourceLoader.load("res://scenes/enemies/09_cloud/server_cloud_boss_p3.tscn") as PackedScene
+	_assert(p3_ps != null, "IMP-064: server_cloud_boss_p3.tscn loads cleanly")
+	if p3_ps != null:
+		var p3 := p3_ps.instantiate()
+		add_child(p3)
+		await get_tree().process_frame
+		var p3_tw: Variant = p3.get("_pulse_tween")
+		_assert(p3_tw is Tween and (p3_tw as Tween).is_valid(),
+			"IMP-064: ServerCloudBossP3 starts _pulse_tween when Reduced Motion is off")
+		p3.call("_cleanup_p3_effects")
+		_assert(p3.get("_pulse_tween") == null,
+			"IMP-064: ServerCloudBossP3._cleanup_p3_effects kills and clears _pulse_tween")
+		p3.queue_free()
+		await get_tree().process_frame
+
+	# 4. DsKorrumpiert berserk flash tween stops immediately on live Reduced Motion toggle and uses finished signal
+	var ds_ps := ResourceLoader.load("res://scenes/enemies/09_cloud/ds_korrumpiert.tscn") as PackedScene
+	_assert(ds_ps != null, "IMP-064: ds_korrumpiert.tscn loads cleanly")
+	if ds_ps != null:
+		var ds := ds_ps.instantiate()
+		add_child(ds)
+		await get_tree().process_frame
+		ds.call("_activate_berserk")
+		var dtw: Variant = ds.get("_berserk_tween")
+		_assert(dtw is Tween and (dtw as Tween).is_valid(),
+			"IMP-064: DsKorrumpiert tracks _berserk_tween during berserk")
+		if SettingsManager:
+			SettingsManager.set_reduced_motion(true)
+			var spr := ds.get("sprite") as CanvasItem
+			_assert(ds.get("_berserk_tween") == null and (spr == null or spr.modulate.is_equal_approx(Color(0.6, 0.2, 1.0, 1.0))),
+				"IMP-064: DsKorrumpiert kills _berserk_tween and sets steady berserk tint on live Reduced Motion enable")
+			SettingsManager.set_reduced_motion(false)
+		ds.queue_free()
+		await get_tree().process_frame
+
+	# 5. ComplianceOfficer._ComplianceDome stops pulse when downed/inactive and honors live Reduced Motion
+	var co_script := ResourceLoader.load("res://scripts/enemies/compliance_officer.gd")
+	_assert(co_script != null, "IMP-064: compliance_officer.gd loads cleanly")
+	var dome: Node2D = co_script._ComplianceDome.new()
+	add_child(dome)
+	await get_tree().process_frame
+	var dome_tw: Variant = dome.get("_tw")
+	_assert(dome_tw is Tween and (dome_tw as Tween).is_valid(),
+		"IMP-064: ComplianceOfficer._ComplianceDome runs pulse tween when active and RM off")
+	dome.call("set_active", false)
+	_assert(not dome.visible and dome.get("_tw") == null and dome.scale.is_equal_approx(Vector2.ONE),
+		"IMP-064: ComplianceOfficer._ComplianceDome kills pulse tween and resets scale when downed/hidden")
+	dome.call("set_active", true)
+	if SettingsManager:
+		SettingsManager.set_reduced_motion(true)
+		_assert(dome.get("_tw") == null and dome.scale.is_equal_approx(Vector2.ONE),
+			"IMP-064: ComplianceOfficer._ComplianceDome kills pulse tween on live Reduced Motion enable")
+	dome.queue_free()
+
+	# 6. multiarena_host_harness.gd enforces post-ready settle window
+	var mh_src := FileAccess.get_file_as_string("res://tests/coop/integration/multiarena_host_harness.gd")
+	_assert(mh_src.contains("READY_SETTLE") and mh_src.contains("_ready_at"),
+		"IMP-064: multiarena_host_harness.gd waits READY_SETTLE after all_peers_arena_ready() to eliminate client-observer race")
+
+	if SettingsManager:
+		SettingsManager.set_reduced_motion(orig_rm)
+	await get_tree().process_frame
+

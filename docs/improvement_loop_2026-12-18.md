@@ -1712,6 +1712,27 @@
   - `test_remaining_menus` (**66/0**), `test_pixel_menus` (**58/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `perf_stability_r3` (**14/0**), `pytest` (**147/0**, 0.96s)
   - Full asset load audit (`audit_all_scenes.gd`): **427 `.gd` + 201 `.tres` + 334 `.tscn` = 962/962 PASS (0 bad, 0 `SCRIPT ERROR`s)**
   - ENet Co-op smoke: `run_multiarena_smoke.sh` **PASS** (1st run hit pre-existing harness load-order race; clean PASS on re-run)
+- **Commit:** `6a10ce2`
+
+### Loop 64 (`IMP-064`) — Boss `_dying` Attack-Loop Guards (`CeoMech` & `ServerCloudBossP1`), Live ADR-3 Tween Cleanup (`ServerCloudBossP1/P3`, `DsKorrumpiert`, `ComplianceOfficer`) & Multi-Arena Co-op Smoke Determinism
+- **Scope:** Eliminated post-death attack-timer ticks on two major bosses (`CeoMech` and `ServerCloudBossP1`), wired live `SettingsManager.reduced_motion_changed` cleanup and proper teardown for looping/flash tweens across `ServerCloudBossP1`, `ServerCloudBossP3`, `DsKorrumpiert`, and `ComplianceOfficer._ComplianceDome`, and fixed the 1-frame client-observer timing race in `multiarena_host_harness.gd`.
+- **Discovery:**
+  1. **P1 — `CeoMech._process()` & `ServerCloudBossP1._physics_process()` Missing `_dying` Guards:** If `CeoMech` was burst-killed from Phase 1 or Phase 2 directly to `0 HP` (skipping Phase 3), `_dying` became `true` while `current_phase` remained 1 or 2 — `_process()` had no `if _dying: return` guard and kept decrementing `_laser_timer`/`_salvo_timer`/`_slam_timer`/`_drone_respawn_timer` and triggering attacks during the boss's death explosion. Similarly, `ServerCloudBossP1._physics_process()` never checked `_dying`, allowing `_stream_timer`/`_firewall_timer`/`_bomb_timer`/`_minion_timer`/`_shield_timer` to continue ticking during death teardown.
+  2. **P2 — `ServerCloudBossP3._cleanup_p3_effects()` Missed `_pulse_tween` & Live Reduced-Motion Gaps:** `ServerCloudBossP3._cleanup_p3_effects()` killed `_squash_tween` and `_core_charge_tween` but left `_pulse_tween` alive until node destruction; neither `ServerCloudBossP1` nor `ServerCloudBossP3` listened to live `SettingsManager.reduced_motion_changed`.
+  3. **P2 — `DsKorrumpiert` Berserk Flash & `ComplianceOfficer` Dome Tween Lifecycle:** `DsKorrumpiert._activate_berserk()` placed its settle `tween_callback` *inside* `set_loops(20)` (executing 20×), did not track/kill `_berserk_tween` on exit, and kept flashing red/cyan if Reduced Motion was toggled mid-berserk. `ComplianceOfficer._ComplianceDome` ran an untracked `set_loops()` scale tween even while hidden in the downed state and ignored live Reduced Motion changes.
+  4. **P2 — `run_multiarena_smoke.sh` 1-Frame Harness Race:** `multiarena_host_harness.gd` called `_coop_advance_to_next_biome()` on the exact tick `all_peers_arena_ready()` became true (the instant Client ran `arena_main._ready()`), occasionally swapping Client into Biome B before `multiarena_client_harness.gd` observed Biome A in `_process()`.
+- **Implementation:**
+  - `scripts/enemies/ceo_mech.gd`: Early-returned at the start of `_process()` when `_dying == true`.
+  - `scripts/enemies/server_cloud_boss_p1.gd`: Early-returned in `_physics_process()` when `_dying == true`; added `_sync_pulse_tween()` and connected/disconnected `SettingsManager.reduced_motion_changed`.
+  - `scripts/enemies/server_cloud_boss_p3.gd`: Connected/disconnected `SettingsManager.reduced_motion_changed` (killing `_pulse_tween` & `_squash_tween` and restoring steady `modulate`/`scale` on enable), and killed/cleared `_pulse_tween` inside `_cleanup_p3_effects()`.
+  - `scripts/enemies/ds_korrumpiert.gd`: Tracked `_berserk_tween`, moved final tint settle to `_berserk_tween.finished`, killed in `_exit_tree()`, and stopped/settled immediately on `reduced_motion_changed`.
+  - `scripts/enemies/compliance_officer.gd`: Added `_ComplianceDome.set_active(active: bool)` + `_tw` tracking + `reduced_motion_changed` subscription so downed/hidden or Reduced Motion states immediately halt pulsing and reset `scale = Vector2.ONE`.
+  - `tests/coop/integration/multiarena_host_harness.gd`: Added `READY_SETTLE := 0.35` settle window after `all_peers_arena_ready()` before advancing to Biome B.
+  - Added 17 behavioral assertions in `_test_imp064_boss_dying_guards_adr3_tweens_and_coop_harness()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1110 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `ceo_boss` (**19/0**), `cloud_bosses` (**45/0**), `boss_spec_fixes` (**53/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.94s)
+  - `run_multiarena_smoke.sh`: **3/3 consecutive PASS** (deterministic `arena_main -> main_server_room` observation on both host & client)
 - **Commit:** *(pending commit)*
 
 

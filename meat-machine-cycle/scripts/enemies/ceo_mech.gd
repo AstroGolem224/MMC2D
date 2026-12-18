@@ -185,6 +185,8 @@ const _OFFSCREEN_PAUSE_DIST_SQ: float = 2400.0 * 2400.0
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	if _dying:
+		return
 	# Sprite animation: v4 4x4 Walk-Loop — gleiches Sheet in allen Phasen, nur FPS skaliert.
 	if _walk_sprite:
 		_frame_timer += delta
