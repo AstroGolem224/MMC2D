@@ -700,6 +700,8 @@ func _show_boss_announcement(wave_idx: int, _count: int) -> void:
 	else:
 		text = Loc.t("ARENA_BOSS_N") % (wave_idx + 1)
 	_show_label(text, 36, Color(1, 0.2, 0.1), true)
+	if CoopManager and CoopManager.is_coop() and CoopManager.is_host():
+		rpc("_rpc_office_label", text, 36, Color(1, 0.2, 0.1), true)
 
 
 func _show_label(text: String, font_size: int, color: Color, is_boss: bool) -> void:
@@ -755,11 +757,12 @@ func _cleanup_gems() -> void:
 func _get_spawn_position() -> Vector2:
 	if _wrap_map_data:
 		return _get_wrap_spawn_position()
-	if not is_instance_valid(player):
+	var anchor := _get_living_anchor_player()
+	if not is_instance_valid(anchor):
 		return Vector2.ZERO
 	var angle := randf() * TAU
 	var dist := randf_range(SPAWN_DISTANCE_MIN, SPAWN_DISTANCE_MAX)
-	return player.global_position + Vector2(cos(angle), sin(angle)) * dist
+	return anchor.global_position + Vector2(cos(angle), sin(angle)) * dist
 
 
 func _on_enemy_killed(_enemy: Node, _pos: Vector2) -> void:
@@ -871,9 +874,10 @@ func _on_boss_died() -> void:
 
 	# Alle Bosse dieser Welle besiegt
 	if _boss_wave_index >= BOSS_WAVE_TIMES.size():
-		for enemy: Node in EnemyQueryCache.get_enemies():
-			if not is_instance_valid(enemy):
+		for enemy_raw: Variant in EnemyQueryCache.get_enemies():
+			if not is_instance_valid(enemy_raw) or not (enemy_raw is Node):
 				continue
+			var enemy := enemy_raw as Node
 			# Lebende Bosse nie wegsweepen — falls der Zaehler je zu frueh 0 erreicht,
 			# darf der Trash-Sweep keinen Boss despawnen (Playtest 2026-06-12).
 			if enemy.is_in_group("boss") and not enemy.is_queued_for_deletion():
@@ -886,9 +890,12 @@ func _on_boss_died() -> void:
 			_on_victory()
 	else:
 		# Zwischenwelle: Arena-Musik + kurze Pause
-		MusicManager.play_arena()
+		_coop_sync_boss_music(false)
 		var next_time := int(BOSS_WAVE_TIMES[_boss_wave_index] / 60.0)
-		_show_label(Loc.t("ARENA_BOSS_DEFEATED") % next_time, 26, Color(0.4, 1.0, 0.5), false)
+		var defeated_txt := Loc.t("ARENA_BOSS_DEFEATED") % next_time
+		_show_label(defeated_txt, 26, Color(0.4, 1.0, 0.5), false)
+		if CoopManager and CoopManager.is_coop() and CoopManager.is_host():
+			rpc("_rpc_office_label", defeated_txt, 26, Color(0.4, 1.0, 0.5), false)
 
 
 func _on_player_died() -> void:
@@ -923,10 +930,12 @@ func _start_endless_mode() -> void:
 	_endless_wave = 0
 	_endless_wave_timer = 0.0
 	_endless_hp_multiplier = 1.0
-	MusicManager.play_arena()
+	_coop_sync_boss_music(false)
 	_show_label(Loc.t("ARENA_ENDLESS"), 36, Color(1.0, 0.5, 0.0), true)
 	if _office_hud:
 		_office_hud.set_endless_wave(0)
+	if CoopManager and CoopManager.is_coop() and CoopManager.is_host():
+		rpc("_rpc_sync_endless", 0)
 
 
 func _advance_endless_wave() -> void:
@@ -942,6 +951,38 @@ func _advance_endless_wave() -> void:
 	], 24, Color(1.0, 0.3, 0.2), false)
 	if _office_hud:
 		_office_hud.set_endless_wave(_endless_wave)
+	if CoopManager and CoopManager.is_coop() and CoopManager.is_host():
+		rpc("_rpc_sync_endless", _endless_wave)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_office_label(text: String, font_size: int, color: Color, pulse: bool) -> void:
+	if text.is_empty() or not is_inside_tree():
+		return
+	_show_label(text, clampi(font_size, 14, 48), color, pulse)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_endless(wave: int) -> void:
+	if wave < 0 or not is_inside_tree():
+		return
+	_endless_mode = true
+	_endless_wave = wave
+	if RunManager:
+		RunManager.endless_waves_survived = wave
+	if wave == 0:
+		if MusicManager:
+			MusicManager.play_arena()
+		_show_label(Loc.t("ARENA_ENDLESS"), 36, Color(1.0, 0.5, 0.0), true)
+	else:
+		var diff_pct := int(wave * ENDLESS_HP_SCALE_PER_WAVE * 100.0)
+		_show_label(Loc.t("ARENA_ENDLESS_WAVE") % [
+			wave,
+			diff_pct,
+			int(wave * ENDLESS_SPAWN_BOOST_PER_WAVE * 100.0)
+		], 24, Color(1.0, 0.3, 0.2), false)
+	if _office_hud:
+		_office_hud.set_endless_wave(wave)
 
 
 func _on_victory() -> void:
@@ -985,6 +1026,8 @@ func _on_victory() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	# inspect_freeze (P) wird in HoverNameProbe gehandhabt (PROCESS_MODE_ALWAYS),
 	# damit der Freeze auch im pausierten Zustand mit P wieder aufgehoben werden kann.
+	if OptionsMenu and OptionsMenu.visible:
+		return
 	if event.is_action_pressed(&"pause"):
 		if GameManager:
 			if GameManager.is_paused:

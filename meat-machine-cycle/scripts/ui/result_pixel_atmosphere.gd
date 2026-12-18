@@ -109,6 +109,9 @@ static func resolve_biome_index() -> int:
 		idx = RunManager.arena_index
 		if idx < 0 or idx >= BIOME_META.size():
 			idx = RunManager.selected_biome_index
+	if CoopManager and CoopManager.is_coop() and not CoopManager.is_host():
+		if CoopManager._run_state.has("arena_index"):
+			idx = int(CoopManager.run_state_value("arena_index", idx))
 	return clampi(idx, 0, BIOME_META.size() - 1)
 
 

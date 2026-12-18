@@ -205,7 +205,7 @@ func _on_boss_died() -> void:
 	match _boss_wave:
 		1:
 			_boss_wave = 2
-			MusicManager.play_arena()
+			_coop_sync_boss_music(false)
 			if not tree:
 				return
 			await tree.create_timer(2.5, true, false, true).timeout
@@ -214,7 +214,7 @@ func _on_boss_died() -> void:
 			_spawn_gewichtheber()
 		2:
 			_boss_wave = 3
-			MusicManager.play_arena()
+			_coop_sync_boss_music(false)
 			if not tree:
 				return
 			await tree.create_timer(2.5, true, false, true).timeout
@@ -342,6 +342,7 @@ func _exit_tree() -> void:
 
 
 func _show_boss_label(text: String) -> void:
+	_coop_broadcast_boss_banner(text)
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", 36)

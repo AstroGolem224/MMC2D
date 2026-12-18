@@ -234,7 +234,7 @@ func _victory_check() -> void:
 		_trigger_victory()
 	elif _boss_music_active:
 		_boss_music_active = false
-		MusicManager.play_arena()
+		_coop_sync_boss_music(false)
 
 
 func _trigger_victory() -> void:
@@ -276,6 +276,7 @@ func _trigger_victory() -> void:
 
 
 func _show_boss_label(text: String) -> void:
+	_coop_broadcast_boss_banner(text)
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", 36)

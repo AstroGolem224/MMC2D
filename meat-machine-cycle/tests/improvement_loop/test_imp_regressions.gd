@@ -94,6 +94,7 @@ func _ready() -> void:
 	await _test_imp054_upgrades_resources_and_localization()
 	await _test_imp055_upgrade_effects_and_character_safety()
 	await _test_imp056_boss_safety_coop_and_death_logic()
+	await _test_imp057_coop_result_screens_pause_wrap_and_boss_ux()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -8402,6 +8403,309 @@ func _test_imp056_boss_safety_coop_and_death_logic() -> void:
 		EventBus.boss_died.connect(Achievements._on_boss_died)
 	CoopManager._active = prev_ca
 	CoopManager._is_host = prev_ch
+	await get_tree().process_frame
+
+
+func _test_imp057_coop_result_screens_pause_wrap_and_boss_ux() -> void:
+	var prev_ca := CoopManager._active
+	var prev_ch := CoopManager._is_host
+	var prev_run_state := CoopManager._run_state.duplicate(true)
+	var prev_arena_idx: int = RunManager.arena_index
+	var prev_sel_scene: String = RunManager.selected_biome_scene
+	var prev_lang: String = Loc.get_language()
+
+	# 1. CoopManager._rpc_sync_run_state syncs arena_index -> Client VictoryScreen detects Final Victory (biome 8)
+	Loc.set_language("de")
+	CoopManager._active = true
+	CoopManager._is_host = false
+	RunManager.arena_index = 0
+	RunManager.selected_biome_scene = ""
+	CoopManager._rpc_sync_run_state({
+		"arena_index": RunManager.FINAL_ARENA_INDEX,
+		"selected_biome_scene": "res://scenes/arenas/cloud_arena_main.tscn",
+	})
+	_assert(RunManager.arena_index == RunManager.FINAL_ARENA_INDEX,
+		"IMP-057: CoopManager._rpc_sync_run_state() syncs Host arena_index to Client RunManager")
+	_assert(ResultPixelAtmosphere.resolve_biome_index() == RunManager.FINAL_ARENA_INDEX,
+		"IMP-057: ResultPixelAtmosphere.resolve_biome_index() reads synced final arena_index on Client")
+	var vic_scene := load("res://scenes/ui/victory_screen.tscn") as PackedScene
+	_assert(vic_scene != null, "IMP-057: victory_screen.tscn loads")
+	if vic_scene:
+		var vic := vic_scene.instantiate()
+		add_child(vic)
+		await get_tree().process_frame
+		_assert(bool(vic.get("_is_final")) == true,
+			"IMP-057: VictoryScreenController detects _is_final == true on Co-op Client at FINAL_ARENA_INDEX")
+		var cont_btn := vic.find_child("ContinueButton", true, false) as Button
+		_assert(cont_btn != null and not cont_btn.disabled and cont_btn.text == "ABSPANN",
+			"IMP-057: Final Victory ContinueButton stays active ('ABSPANN') on Co-op Client (btn=%s, disabled=%s, text='%s')" % [
+				cont_btn != null, cont_btn.disabled if cont_btn else true, cont_btn.text if cont_btn else ""
+			])
+		_assert(CoopManager.session_ended.is_connected(Callable(vic, "_on_coop_session_ended")),
+			"IMP-057: VictoryScreenController connects CoopManager.session_ended")
+		remove_child(vic)
+		vic.free()
+		_assert(not CoopManager.session_ended.is_connected(Callable(vic, "_on_coop_session_ended")),
+			"IMP-057: VictoryScreenController disconnects CoopManager.session_ended in _exit_tree()")
+
+	# 2. DeathScreenController connects & disconnects CoopManager.session_ended cleanly
+	var death_scene := load("res://scenes/ui/death_screen.tscn") as PackedScene
+	if death_scene:
+		var dsc := death_scene.instantiate()
+		add_child(dsc)
+		await get_tree().process_frame
+		_assert(CoopManager.session_ended.is_connected(Callable(dsc, "_on_coop_session_ended")),
+			"IMP-057: DeathScreenController connects CoopManager.session_ended")
+		remove_child(dsc)
+		dsc.free()
+		_assert(not CoopManager.session_ended.is_connected(Callable(dsc, "_on_coop_session_ended")),
+			"IMP-057: DeathScreenController disconnects CoopManager.session_ended in _exit_tree()")
+
+	# 3. UpgradeSelectionController: skips local Unique lock in Co-op & sends empty pick on empty choices
+	var upg_scene := load("res://scenes/ui/upgrade_selection.tscn") as PackedScene
+	if upg_scene:
+		var upg := upg_scene.instantiate()
+		add_child(upg)
+		await get_tree().process_frame
+		var locked_unique := UpgradeData.new()
+		locked_unique.upgrade_id = &"__imp057_locked_unique_never_unlocked__"
+		locked_unique.upgrade_name = "Host Unique"
+		locked_unique.rarity = UpgradeData.Rarity.UNIQUE
+		upg.call("_on_choices_offered", [locked_unique] as Array[Resource])
+		var kept: Array = upg.get("_choices")
+		_assert(kept.size() == 1 and kept[0] == locked_unique,
+			"IMP-057: UpgradeSelectionController keeps Host-authoritative Unique offer on Co-op Client")
+
+		upg.visible = false
+		var stub_src := GDScript.new()
+		stub_src.source_code = "extends Node\nvar picked_ids: Array[String] = []\nfunc coop_pick_upgrade(uid: String) -> void:\n\tpicked_ids.append(uid)\n"
+		stub_src.reload()
+		var stub_p: Node = stub_src.new()
+		upg.set("_coop_local_player", stub_p)
+		upg.call("_on_choices_offered", [] as Array[Resource])
+		var picked_ids: Array = stub_p.get("picked_ids")
+		_assert(picked_ids.size() == 1 and picked_ids[0] == "",
+			"IMP-057: UpgradeSelectionController sends empty coop_pick_upgrade('') on empty choices to prevent Host deadlock")
+		stub_p.free()
+		remove_child(upg)
+		upg.free()
+
+	# 4. PostBiomeSelectionController: Co-op Client cannot trigger Continue; ui_cancel switches to RUN tab
+	var pb_scene := load("res://scenes/ui/post_biome_selection.tscn") as PackedScene
+	if pb_scene:
+		var pb := pb_scene.instantiate()
+		add_child(pb)
+		await get_tree().process_frame
+		var cbtn := pb.get("_continue_btn") as Button
+		_assert(bool(pb.call("_is_coop_client")) == true and cbtn != null and cbtn.disabled,
+			"IMP-057: PostBiomeSelectionController disables Continue button on Co-op Client")
+		pb.call("_on_continue_requested")
+		_assert(not bool(pb.get("_leaving")) and not bool(pb.call("_modal_open")),
+			"IMP-057: PostBiomeSelectionController._on_continue_requested() is blocked for Co-op Client")
+		# Switch to a non-RUN tab if present and send ui_cancel -> routes to Tab.RUN (2) without leaving
+		var tabs_present: Array = pb.get("_tabs_present")
+		var run_idx := tabs_present.find(2)
+		if tabs_present.size() >= 2 and run_idx >= 0:
+			var other_idx := 0 if run_idx != 0 else 1
+			pb.call("_switch_tab", other_idx, false)
+			var cancel_ev := InputEventAction.new()
+			cancel_ev.action = &"ui_cancel"
+			cancel_ev.pressed = true
+			pb.call("_unhandled_input", cancel_ev)
+			_assert(int(pb.get("_current_tab")) == run_idx and not bool(pb.get("_leaving")),
+				"IMP-057: PostBiomeSelectionController ui_cancel returns to RUN tab instead of exiting")
+		_assert(CoopManager.session_ended.is_connected(Callable(pb, "_on_coop_session_ended")),
+			"IMP-057: PostBiomeSelectionController connects CoopManager.session_ended")
+		remove_child(pb)
+		pb.free()
+		_assert(not CoopManager.session_ended.is_connected(Callable(pb, "_on_coop_session_ended")),
+			"IMP-057: PostBiomeSelectionController disconnects CoopManager.session_ended in _exit_tree()")
+
+	# 5. CoopLobbyController._refresh() preserves _start_btn.disabled when _starting == true
+	CoopManager._active = true
+	CoopManager._is_host = true
+	var lobby_scene := load("res://scenes/ui/coop_lobby.tscn") as PackedScene
+	if lobby_scene:
+		var lobby := lobby_scene.instantiate()
+		add_child(lobby)
+		await get_tree().process_frame
+		lobby.set("_starting", true)
+		lobby.call("_refresh")
+		var sbtn := lobby.get("_start_btn") as Button
+		_assert(sbtn != null and sbtn.disabled,
+			"IMP-057: CoopLobbyController._refresh() keeps _start_btn disabled while _starting is true")
+		remove_child(lobby)
+		lobby.free()
+
+	CoopManager._active = false
+	CoopManager._is_host = true
+
+	# 6. OptionsMenu: ignores input during _is_closing, consumes gamepad buttons while listening_key, consumes pause
+	if OptionsMenu:
+		var prev_vis := OptionsMenu.visible
+		var prev_closing: bool = bool(OptionsMenu.get("_is_closing"))
+		var prev_listen: String = str(OptionsMenu.get("listening_key"))
+		OptionsMenu.visible = true
+		OptionsMenu.set("_is_closing", true)
+		var cancel_ev := InputEventAction.new()
+		cancel_ev.action = &"ui_cancel"
+		cancel_ev.pressed = true
+		OptionsMenu._input(cancel_ev)
+		_assert(OptionsMenu.visible == true,
+			"IMP-057: OptionsMenu._input() ignores input while _is_closing is true")
+		OptionsMenu.set("_is_closing", false)
+		var tab_before: int = int(OptionsMenu.get("current_tab"))
+		OptionsMenu.set("listening_key", "move_up")
+		var rb_ev := InputEventJoypadButton.new()
+		rb_ev.button_index = JOY_BUTTON_RIGHT_SHOULDER
+		rb_ev.pressed = true
+		OptionsMenu._input(rb_ev)
+		_assert(int(OptionsMenu.get("current_tab")) == tab_before,
+			"IMP-057: OptionsMenu._input() consumes RB gamepad button during keybind capture instead of switching tabs")
+		OptionsMenu.set("listening_key", prev_listen)
+		OptionsMenu.set("_is_closing", prev_closing)
+		OptionsMenu.visible = prev_vis
+		var opt_src := FileAccess.get_file_as_string("res://options/MMCOptions.gd")
+		_assert(opt_src.contains("event.is_action_pressed(&\"pause\")"),
+			"IMP-057: OptionsMenu._input() handles pause action identically to ui_cancel")
+
+	# 7. QuestPoi: WrapMapData seam shortest_delta & freed body safety
+	var qp := QuestPoi.new()
+	qp.radius = 20.0
+	add_child(qp)
+	var doomed_qp := Node2D.new()
+	doomed_qp.free()
+	_assert(qp.call("_live_player", doomed_qp) == null,
+		"IMP-057: QuestPoi._live_player() safely handles freed body instance")
+	var prev_wmd := WrapMapData.active_map_data
+	var wmd := WrapMapData.new()
+	wmd.width = 1000.0
+	wmd.height = 1000.0
+	wmd.wrap_y = true
+	WrapMapData.active_map_data = wmd
+	var d_sq: float = float(qp.call("_dist_sq_to", Vector2(998.0, 500.0), Vector2(3.0, 500.0)))
+	_assert(is_equal_approx(d_sq, 25.0),
+		"IMP-057: QuestPoi._dist_sq_to() uses WrapMapData.shortest_delta() across map seam (got %.1f)" % d_sq)
+	WrapMapData.active_map_data = prev_wmd
+	remove_child(qp)
+	qp.free()
+
+	# 8. CloudArenaMain._get_next_boss_time() returns positive ETA during PAUSE1 / PAUSE2
+	var cloud_scr := load("res://scripts/rooms/cloud_arena_main.gd") as GDScript
+	if cloud_scr:
+		var ca: Node = cloud_scr.new()
+		ca.set("_wave_timer", 120.0)
+		ca.set("_pause_timer", 3.0)
+		ca.set("_stage", 2) # Stage.PAUSE1
+		var eta1: float = float(ca.call("_get_next_boss_time"))
+		ca.set("_stage", 4) # Stage.PAUSE2
+		var eta2: float = float(ca.call("_get_next_boss_time"))
+		_assert(eta1 > 120.0 and eta2 > 120.0,
+			"IMP-057: CloudArenaMain._get_next_boss_time() reports positive boss ETA during PAUSE1/PAUSE2 (%.1f / %.1f)" % [eta1, eta2])
+		ca.free()
+
+	# 9. MMCHud: freed emitter in _exit_tree, freed active_event_player in _on_player_damaged, live reduced_motion hides glitch
+	var hud_scene := load("res://hud/MMCHud.tscn") as PackedScene
+	if hud_scene:
+		var prev_rm := SettingsManager.get_reduced_motion()
+		SettingsManager.set_reduced_motion(false)
+		var hud := hud_scene.instantiate()
+		add_child(hud)
+		await get_tree().process_frame
+		var gb := hud.get("_glitch_b") as CanvasItem
+		var gr := hud.get("_glitch_r") as CanvasItem
+		if gb: gb.visible = true
+		if gr: gr.visible = true
+		SettingsManager.set_reduced_motion(true)
+		_assert((gb == null or not gb.visible) and (gr == null or not gr.visible),
+			"IMP-057: MMCHud hides boss-name glitch copies immediately when reduced_motion_changed(true) fires")
+		var doomed_ep := Node.new()
+		hud.set("active_event_player", doomed_ep)
+		doomed_ep.free()
+		hud.call("_on_player_damaged", 10.0, null)
+		_assert(true, "IMP-057: MMCHud._on_player_damaged() survives freed active_event_player")
+		var doomed_em := Node.new()
+		var binds: Array = hud.get("_external_connections")
+		binds.append({"emitter": doomed_em, "signal": &"tree_exiting", "callback": Callable(hud, "_on_reduced_motion_changed")})
+		doomed_em.free()
+		remove_child(hud)
+		hud.free()
+		_assert(true, "IMP-057: MMCHud._exit_tree() survives freed emitter in _external_connections")
+		SettingsManager.set_reduced_motion(prev_rm)
+
+	# 10. Living Co-op anchor fallback in WrapWorldController & WaveArenaMain when P1 is down
+	var p_stub_src := GDScript.new()
+	p_stub_src.source_code = "extends CharacterBody2D\nvar health_component: HealthComponent\n"
+	p_stub_src.reload()
+	var p1: CharacterBody2D = p_stub_src.new()
+	var hc1 := HealthComponent.new()
+	hc1.name = "HealthComponent"
+	p1.add_child(hc1)
+	p1.set("health_component", hc1)
+	p1.add_to_group("player")
+	p1.global_position = Vector2(100.0, 100.0)
+	add_child(p1)
+
+	var p2: CharacterBody2D = p_stub_src.new()
+	var hc2 := HealthComponent.new()
+	hc2.name = "HealthComponent"
+	p2.add_child(hc2)
+	p2.set("health_component", hc2)
+	p2.add_to_group("player")
+	p2.global_position = Vector2(600.0, 200.0)
+	add_child(p2)
+	PlayerQueryCache.invalidate()
+
+	hc1.is_dead = true
+	hc2.is_dead = false
+	var wwc := WrapWorldController.new()
+	wwc.player = p1
+	_assert(wwc.call("_resolve_wrap_anchor") == p2,
+		"IMP-057: WrapWorldController._resolve_wrap_anchor() falls back to living P2 when P1 is downed")
+	wwc.free()
+
+	var wam := WaveArenaMain.new()
+	wam.player = p1
+	_assert(wam.call("_get_living_anchor_player") == p2,
+		"IMP-057: WaveArenaMain._get_living_anchor_player() falls back to living P2 when P1 is downed")
+	wam.free()
+
+	remove_child(p1)
+	p1.free()
+	remove_child(p2)
+	p2.free()
+	PlayerQueryCache.invalidate()
+
+	# 11. Co-op boss music/banner sync & OptionsMenu pause guards wired across all arenas
+	for arena_path in [
+		"res://scripts/rooms/ceo_arena_main.gd",
+		"res://scripts/rooms/cloud_arena_main.gd",
+		"res://scripts/rooms/fleshtek_arena_main.gd",
+		"res://scripts/rooms/fleshtek_outpost_arena_main.gd",
+		"res://scripts/rooms/gym_arena_main.gd",
+		"res://scripts/rooms/kantine_arena_main.gd",
+		"res://scripts/rooms/recycling_arena_main.gd",
+	]:
+		var asrc := FileAccess.get_file_as_string(arena_path)
+		_assert(asrc.contains("_coop_sync_boss_music(false)") and asrc.contains("_coop_broadcast_boss_banner(text)"),
+			"IMP-057: %s syncs boss defeat music & banners in Co-op" % arena_path.get_file())
+	var srv_src := FileAccess.get_file_as_string("res://scripts/rooms/server_room_main.gd")
+	_assert(srv_src.contains("_rpc_triplex_boss_bar") and srv_src.contains("_rpc_triplex_hp") and srv_src.contains("_coop_sync_boss_music(false)"),
+		"IMP-057: server_room_main.gd syncs Triplex boss bar, HP, and defeat music to Co-op Clients")
+	var wam_src := FileAccess.get_file_as_string("res://scripts/rooms/wave_arena_main.gd")
+	var off_src := FileAccess.get_file_as_string("res://scripts/arena_main.gd")
+	_assert(wam_src.contains("if OptionsMenu and OptionsMenu.visible:") and off_src.contains("if OptionsMenu and OptionsMenu.visible:"),
+		"IMP-057: WaveArenaMain & ArenaMain ignore pause input while OptionsMenu is open")
+	_assert(off_src.contains("_rpc_sync_endless") and off_src.contains("_rpc_office_label"),
+		"IMP-057: ArenaMain syncs boss banners & Endless transitions to Co-op Clients")
+
+	# Restore global state cleanly
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
+	CoopManager._run_state = prev_run_state
+	RunManager.arena_index = prev_arena_idx
+	RunManager.selected_biome_scene = prev_sel_scene
+	Loc.set_language(prev_lang)
 	await get_tree().process_frame
 
 

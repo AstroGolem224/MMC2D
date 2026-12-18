@@ -308,14 +308,19 @@ func _on_choices_offered(choices: Array[Resource]) -> void:
 	if _recycle_btn:
 		_recycle_btn.visible = false
 	_choices.clear()
+	var is_coop := CoopManager != null and CoopManager.is_coop()
 	for c: Resource in choices:
 		if c is UpgradeData:
 			var ud := c as UpgradeData
-			if ud.rarity == UpgradeData.Rarity.UNIQUE and MetaProgression and not MetaProgression.is_unique_unlocked(ud.upgrade_id):
+			# Im Koop sind Angebote host-autoritativ — lokale MetaProgression-Filterung
+			# duerfte keinen Host-Unique wegfiltern und die Offer-Queue blockieren.
+			if not is_coop and ud.rarity == UpgradeData.Rarity.UNIQUE and MetaProgression and not MetaProgression.is_unique_unlocked(ud.upgrade_id):
 				continue
 			_choices.append(ud)
 
 	if _choices.is_empty():
+		if is_coop and is_instance_valid(_coop_local_player) and _coop_local_player.has_method("coop_pick_upgrade"):
+			_coop_local_player.coop_pick_upgrade("")
 		_advance_room()
 		return
 

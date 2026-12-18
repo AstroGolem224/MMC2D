@@ -24,6 +24,8 @@ func _ready() -> void:
 	anchor_bottom = 1.0
 
 	_biome_idx = ResultPixelAtmosphere.resolve_biome_index()
+	if CoopManager and CoopManager.has_signal(&"session_ended") and not CoopManager.session_ended.is_connected(_on_coop_session_ended):
+		CoopManager.session_ended.connect(_on_coop_session_ended)
 
 	var stats := RunManager.get_run_stats() if RunManager else {}
 	var kills: int = stats.get("kills", 0)
@@ -70,6 +72,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if CoopManager and CoopManager.has_signal(&"session_ended") and CoopManager.session_ended.is_connected(_on_coop_session_ended):
+		CoopManager.session_ended.disconnect(_on_coop_session_ended)
 	if SettingsManager:
 		SettingsManager.restore_user_fps()
 	if MMCFxOverlay and MMCFxOverlay.has_method("set_menu_mode"):
@@ -530,6 +534,15 @@ func _lbl(text: String, font_size: int, col: Color, font_res: Font = null) -> La
 
 
 var _leaving: bool = false
+
+
+func _on_coop_session_ended(_reason: String = "") -> void:
+	if _leaving or not is_inside_tree():
+		return
+	_leaving = true
+	if RunManager:
+		RunManager.force_reset_run()
+	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
 
 
 func _on_continue_pressed() -> void:

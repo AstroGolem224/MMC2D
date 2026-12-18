@@ -210,10 +210,10 @@ func _on_boss_died() -> void:
 		return
 	match _boss_wave:
 		1:
-			MusicManager.play_arena()
+			_coop_sync_boss_music(false)
 			_next_boss_spawn_time = _wave_timer + BOSS_COOLDOWN
 		2:
-			MusicManager.play_arena()
+			_coop_sync_boss_music(false)
 			_next_boss_spawn_time = _wave_timer + BOSS_COOLDOWN
 		3:
 			_wave_active = false
@@ -335,6 +335,7 @@ func _exit_tree() -> void:
 
 
 func _show_boss_label(text: String) -> void:
+	_coop_broadcast_boss_banner(text)
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", 36)

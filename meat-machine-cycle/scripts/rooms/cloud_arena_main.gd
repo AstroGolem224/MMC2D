@@ -158,7 +158,12 @@ func _on_arena_ready() -> void:
 
 
 func _get_next_boss_time() -> float:
-	return WAVE_PHASE_DURATION if _stage == Stage.WAVE else -1.0
+	match _stage:
+		Stage.WAVE:
+			return WAVE_PHASE_DURATION
+		Stage.PAUSE1, Stage.PAUSE2:
+			return _wave_timer + maxf(0.0, BOSS_PAUSE - _pause_timer)
+	return -1.0
 
 
 func _process(delta: float) -> void:
@@ -301,7 +306,7 @@ func _on_boss_down(n: int) -> void:
 	if n < 3:
 		_stage = Stage.PAUSE1 if n == 1 else Stage.PAUSE2
 		_pause_timer = 0.0
-		MusicManager.play_arena()
+		_coop_sync_boss_music(false)
 		_show_boss_label("SYSTEM REGROUPING …")
 		return
 	_finish_victory()
@@ -348,6 +353,7 @@ func _finish_victory() -> void:
 
 
 func _show_boss_label(text: String) -> void:
+	_coop_broadcast_boss_banner(text)
 	var font: FontFile = _ARENA_FONT
 	var label := Label.new()
 	label.text = text

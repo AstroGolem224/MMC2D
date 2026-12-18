@@ -461,8 +461,8 @@ func _refresh() -> void:
 	_host_btn.disabled = coop
 	_join_btn.disabled = coop
 	_start_btn.visible = host
-	# Phase 3.3: Start erst freigegeben, wenn alle Peers ready sind.
-	_start_btn.disabled = host and not CoopManager.all_peers_ready()
+	# Phase 3.3: Start erst freigegeben, wenn alle Peers ready sind (und kein Start bereits laeuft).
+	_start_btn.disabled = _starting or (host and not CoopManager.all_peers_ready())
 	_ready_btn.visible = coop and not host
 	_ready_btn.disabled = not coop
 	if _char_dd:

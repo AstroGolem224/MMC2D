@@ -1558,7 +1558,31 @@
   - `test_imp_regressions --verbose`: **968 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `ceo_boss` (**19/0**), `server_boss` (**30/0**), `cloud_bosses` (**45/0**), `boss_spec_fixes` (**53/0**), `test_boss_kill_counter` (**0 failures**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `pytest` (**147/0**, 0.95s)
   - **4/4 ENet 2-process Co-op Boss smokes PASS:** `run_ceo_boss_smoke.sh`, `run_fleshtek_boss_smoke.sh`, `run_mitosis_smoke.sh`, `run_office_boss_smoke.sh`
+- **Commit:** `da2fdc8`
+
+### Loop 57 (`IMP-057`) — Co-op Result/Shop/Upgrade Softlock Fixes, Pause/Options Guards, Wrap-Map Anchor & Boss Music/Banner Sync
+- **Scope:** Eliminated Co-op Client final-victory/disconnect softlocks (`CoopManager`, `ResultPixelAtmosphere`, `VictoryScreenController`, `DeathScreenController`, `PostBiomeSelectionController`), Host-authoritative Unique offer queue deadlock (`UpgradeSelectionController`), lobby start double-click race (`CoopLobbyController`), OptionsMenu close/keybind/pause input leaks (`MMCOptions`, `WaveArenaMain`, `ArenaMain`), Co-op Wrap-Map P1-downed world-shift/spawn/spectator-collider anchor freeze (`WrapWorldController`, `WaveArenaMain`, `ArenaMain`, `KantineArenaMain`), QuestPoi tiled wrap-copy seam mismatch (`QuestPoi`), CloudArena boss ETA timer (`CloudArenaMain`), HUD freed-emitter/spectate-arrow/live-Reduced-Motion glitch bugs (`MMCHud`), and Co-op Client boss bar/HP/music/banner & Office Endless desyncs across all 9 arenas.
+- **Discovery:**
+  1. **P0 — Co-op Result Screen, Upgrade Queue & Post-Biome Softlocks:**
+     - `CoopManager._rpc_sync_run_state()` never mirrored Host `arena_index` or `selected_biome_scene` into Client `RunManager`, and `ResultPixelAtmosphere.resolve_biome_index()` ignored `CoopManager.run_state_value("arena_index")`, causing Co-op Clients winning Biome 8 (`cloud_arena_main`) to see an inter-arena Victory screen with a permanently disabled Continue button instead of the Final Victory `"ABSPANN"` flow; disconnecting Hosts on `VictoryScreenController`, `DeathScreenController`, or `PostBiomeSelectionController` left Clients stranded with no way out.
+     - `UpgradeSelectionController._on_choices_offered()` filtered Host-offered `UNIQUE` upgrades through the Client's local `MetaProgression.is_unique_unlocked()` and returned without calling `coop_pick_upgrade("")` when `_choices` emptied, deadlocking the Host's Co-op offer queue.
+     - `PostBiomeSelectionController` allowed Co-op Clients to press Continue/ESC (opening a dead confirm dialog or unexpectedly leaving on `ui_cancel`), while `CoopLobbyController._refresh()` cleared `_start_btn.disabled` even while `_starting == true`.
+  2. **P1 — Pause/Options Input Races & Wrap-Map / QuestPoi / HUD Edge Cases:**
+     - `MMCOptions._input()` lacked an `_is_closing` guard, let gamepad LB/RB switch tabs during `listening_key` capture, and ignored `&"pause"` while `WaveArenaMain._unhandled_input()` & `ArenaMain._unhandled_input()` did not guard `OptionsMenu.visible` — causing Gamepad Start / rebound pause keys to toggle arena pause behind OptionsMenu.
+     - `WrapWorldController`, `WaveArenaMain`, `ArenaMain`, and `KantineArenaMain` anchored world-shifts, enemy/boss spawns, and Client colliders solely on Host P1 (`player`), freezing wrap-shifts and spawning mobs on P1's corpse when P1 was downed while P2 fought on; `QuestPoi` used raw Euclidean distance instead of `WrapMapData.active_map_data.shortest_delta()` and typed `body: Node` without `Variant` freed-object safety.
+     - `CloudArenaMain._get_next_boss_time()` returned `-1.0` during `PAUSE1`/`PAUSE2` (hiding HUD boss ETA); `MMCHud` crashed on freed emitters in `_exit_tree()` or freed `active_event_player` in `_on_player_damaged()`, anchored `_DirectionIndicators` on P1 instead of camera center, skipped `is_instance_valid` after the 40 ms glitch `await`, and failed to hide `_glitch_b`/`_glitch_r` on live `reduced_motion_changed(true)`.
+  3. **P1 — Co-op Client Boss Music/Banner/Triplex Bar & Office Endless Desyncs:**
+     - Host-only `_on_boss_died()` / `_show_boss_label()` across the 7 biome arenas, `ServerRoomMain` (Triplex boss bar/HP/music), and `ArenaMain` (boss announcement & Endless transition/waves) left Co-op Clients stuck on boss music forever, missing boss banners, missing the Triplex HUD bar, and missing Office Endless state.
+- **Implementation:**
+  - Updated 22 scripts: `coop_manager.gd`, `result_pixel_atmosphere.gd`, `victory_screen_controller.gd`, `death_screen_controller.gd`, `upgrade_selection_controller.gd`, `coop_lobby_controller.gd`, `post_biome_selection_controller.gd`, `options/MMCOptions.gd`, `hud/MMCHud.gd`, `quest_poi.gd`, `wrap_world_controller.gd`, `wave_arena_main.gd`, `arena_main.gd`, `server_room_main.gd`, `ceo_arena_main.gd`, `cloud_arena_main.gd`, `fleshtek_arena_main.gd`, `fleshtek_outpost_arena_main.gd`, `gym_arena_main.gd`, `kantine_arena_main.gd`, `recycling_arena_main.gd`, and `tests/improvement_loop/test_imp_regressions.gd`.
+  - Added 38 behavioral/contract assertions in `_test_imp057_coop_result_screens_pause_wrap_and_boss_ux()` (crossing 1,000 total regression assertions!).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1006 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `test_result_screens` (**85/0**), `test_puss_shop` (**160/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `test_shop_char_biome_and_fixes` (**34/0**), `test_map_quests` (**163/0**), `test_wrap_maps` (**184/0**), `test_selection_unlocks_and_merge` (**79/0**)
+  - `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `server_boss` (**30/0**), `cloud_bosses` (**45/0**), `pytest` (**147/0**, 0.95s)
+  - **5/5 ENet 2-process Co-op integration smokes PASS:** `run_downstate_smoke.sh`, `run_multiarena_smoke.sh`, `run_arena_transition_smoke.sh`, `run_runstate_sync_smoke.sh`, `run_disconnect_smoke.sh`
 - **Commit:** *(pending commit)*
+
 
 
 

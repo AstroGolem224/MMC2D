@@ -269,9 +269,10 @@ func _spawn_boss_coop() -> void:
 func _coop_boss_position() -> Vector2:
 	if _wrap_map_data != null:
 		return _get_boss_spawn_position(Vector2(0.0, -320.0), 52.0)
-	if not is_instance_valid(player):
+	var anchor := _get_living_anchor_player()
+	if not is_instance_valid(anchor):
 		return Vector2.ZERO
-	var bpos := player.global_position + Vector2(0.0, -320.0)
+	var bpos := anchor.global_position + Vector2(0.0, -320.0)
 	return Vector2(bpos.x, _clamp_spawn_y(bpos.y))
 
 
@@ -280,11 +281,12 @@ func _on_boss_died() -> void:
 		return
 	if CoopManager.is_coop() and not CoopManager.is_host():
 		return
-	MusicManager.play_arena()
+	_coop_sync_boss_music(false)
 	_wave_timer = maxf(_wave_timer, WAVE_DURATION - 3.0)
 
 
 func _show_boss_label(text: String) -> void:
+	_coop_broadcast_boss_banner(text)
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", 36)

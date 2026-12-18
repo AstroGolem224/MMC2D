@@ -737,6 +737,16 @@ func _rpc_set_roster(roster: Array) -> void:
 @rpc("authority", "call_local", "reliable")
 func _rpc_sync_run_state(state: Dictionary) -> void:
 	_run_state = state
+	# Keep Client RunManager floor index synced with Host so Death/Victory/PUSS screens
+	# render the true biome backdrop and detect FINAL_ARENA_INDEX accurately.
+	if not _is_host and RunManager != null:
+		if _run_state.has("arena_index"):
+			var raw_idx: int = int(_run_state.get("arena_index", RunManager.arena_index))
+			RunManager.arena_index = clampi(raw_idx, 0, RunManager.FINAL_ARENA_INDEX)
+		if _run_state.has("selected_biome_scene"):
+			var raw_scene: String = String(_run_state.get("selected_biome_scene", ""))
+			if not raw_scene.is_empty():
+				RunManager.selected_biome_scene = raw_scene
 	# Zeit-Scaling rückwirkend auf gespiegelte Gegner anwenden (Host hat lokal in
 	# _advance_time_scaling bereits skaliert; Clients ziehen hier nach). apply_target
 	# ist idempotent → mehrfache/Re-Broadcasts sind harmlos. Reset (t<=1.0, neues Biom)

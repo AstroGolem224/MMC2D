@@ -33,7 +33,9 @@ func _ready() -> void:
 	_biome_idx = ResultPixelAtmosphere.resolve_biome_index()
 	_is_final = true
 	if RunManager:
-		_is_final = RunManager.is_final_arena()
+		_is_final = _biome_idx >= RunManager.FINAL_ARENA_INDEX
+	if CoopManager and CoopManager.has_signal(&"session_ended") and not CoopManager.session_ended.is_connected(_on_coop_session_ended):
+		CoopManager.session_ended.connect(_on_coop_session_ended)
 
 	var stats := RunManager.get_run_stats() if RunManager else {}
 	var kills: int = stats.get("kills", 0)
@@ -59,7 +61,7 @@ func _ready() -> void:
 		"biomes": stats.get("biomes_completed", 0) if _is_final else 0,
 		"time_s": time_s,
 		"streak": MetaProgression.boss_kill_streak if MetaProgression else 0,
-		"arena_index": RunManager.arena_index if RunManager else 0,
+		"arena_index": _biome_idx,
 	})
 	# Delta-Modell: angezeigt wird, was DIESER Screen tatsaechlich auszahlt
 	# (Zuwachs gegenueber bereits gebuchten Biomen), nicht die kumulative Formel.
@@ -85,6 +87,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if CoopManager and CoopManager.has_signal(&"session_ended") and CoopManager.session_ended.is_connected(_on_coop_session_ended):
+		CoopManager.session_ended.disconnect(_on_coop_session_ended)
 	if SettingsManager:
 		SettingsManager.restore_user_fps()
 	if MMCFxOverlay and MMCFxOverlay.has_method("set_menu_mode"):
@@ -473,12 +477,22 @@ func _lbl(text: String, font_size: int, col: Color, font_res: Font = null) -> La
 	return l
 
 
+func _on_coop_session_ended(_reason: String = "") -> void:
+	if _leaving or not is_inside_tree():
+		return
+	if _is_final:
+		return  # Final screen already has active ABSPANN button
+	# Host disconnected while Client was waiting on disabled inter-arena Continue button -> return cleanly to main menu
+	_leaving = true
+	if RunManager:
+		RunManager.force_reset_run()
+	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+
+
 func _get_next_arena_name() -> String:
-	if not RunManager:
-		return "unknown zone"
-	var next_idx := RunManager.arena_index + 1
-	if next_idx < RunManager.ARENA_NAMES.size():
-		return RunManager.ARENA_NAMES[next_idx]
+	var next_idx := _biome_idx + 1
+	if RunManager and next_idx < RunManager.ARENA_NAMES.size():
+		return ResultPixelAtmosphere.get_biome_display_name(next_idx)
 	return "unknown zone"
 
 

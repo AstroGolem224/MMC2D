@@ -107,6 +107,8 @@ func _ready() -> void:
 
 	if Loc and Loc.has_signal(&"language_changed"):
 		Loc.language_changed.connect(_on_language_changed)
+	if CoopManager and CoopManager.has_signal(&"session_ended") and not CoopManager.session_ended.is_connected(_on_coop_session_ended):
+		CoopManager.session_ended.connect(_on_coop_session_ended)
 
 
 func _exit_tree() -> void:
@@ -115,8 +117,23 @@ func _exit_tree() -> void:
 		_count_tween = null
 	if Loc and Loc.has_signal(&"language_changed") and Loc.language_changed.is_connected(_on_language_changed):
 		Loc.language_changed.disconnect(_on_language_changed)
+	if CoopManager and CoopManager.has_signal(&"session_ended") and CoopManager.session_ended.is_connected(_on_coop_session_ended):
+		CoopManager.session_ended.disconnect(_on_coop_session_ended)
 	if OptionsMenu and OptionsMenu.has_signal(&"closed") and OptionsMenu.closed.is_connected(_restore_focus):
 		OptionsMenu.closed.disconnect(_restore_focus)
+
+
+func _is_coop_client() -> bool:
+	return CoopManager != null and CoopManager.is_coop() and not CoopManager.is_host()
+
+
+func _on_coop_session_ended(_reason: String = "") -> void:
+	if _leaving or not is_inside_tree():
+		return
+	_leaving = true
+	if RunManager:
+		RunManager.force_reset_run()
+	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
 
 
 func _t(key: String) -> String:
@@ -393,7 +410,9 @@ func _refresh_header_texts() -> void:
 
 func _refresh_footer_texts() -> void:
 	if is_instance_valid(_continue_btn):
-		_continue_btn.text = _t("PUSS_BTN_CONTINUE")
+		var client_wait := _is_coop_client()
+		_continue_btn.disabled = client_wait
+		_continue_btn.text = _t("COOP_STATUS_CONNECTED_WAIT") if client_wait else _t("PUSS_BTN_CONTINUE")
 	if is_instance_valid(_hint_lbl):
 		_hint_lbl.text = _t("PUSS_HINT_KEYS")
 	if is_instance_valid(_stats_summary_lbl):
@@ -553,6 +572,8 @@ func _make_row(entry: Dictionary, index: int) -> Button:
 	row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	row.set_meta("entry", entry)
 	row.set_meta("index", index)
+	if entry.has("act") and StringName(entry["act"]) == &"continue" and _is_coop_client():
+		row.disabled = true
 	row.pressed.connect(_on_row_pressed.bind(row))
 	row.focus_entered.connect(_on_row_focused.bind(row))
 	row.focus_exited.connect(_on_row_unfocused.bind(row))
@@ -932,7 +953,7 @@ func _deny_row(row: Button) -> void:
 # Weiter (direkt ins nächste Biom — Formular 27B/6 entfällt!) / Optionen / Quit
 # ---------------------------------------------------------------------------
 func _on_continue_requested() -> void:
-	if _leaving or _modal_open():
+	if _leaving or _modal_open() or _is_coop_client():
 		return
 	if SFX:
 		SFX.play("menu_select", -5.0)
@@ -1202,7 +1223,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _leaving:
 		return
 	if event.is_action_pressed("ui_cancel") and not _modal_open():
-		_on_continue_requested()
+		var run_idx := _tabs_present.find(Tab.RUN)
+		if run_idx >= 0 and _current_tab != run_idx:
+			_switch_tab(run_idx, true)
 		get_viewport().set_input_as_handled()
 
 

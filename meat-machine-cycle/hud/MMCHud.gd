@@ -202,6 +202,8 @@ func _ready() -> void:
 	_connect_event_bus_signal(&"boss_hp_changed", _on_boss_hp_changed)
 	_connect_event_bus_signal(&"boss_died", _on_boss_died)
 	_connect_external_signal(Loc, &"language_changed", _on_language_changed)
+	if SettingsManager and SettingsManager.has_signal(&"reduced_motion_changed"):
+		_connect_external_signal(SettingsManager, &"reduced_motion_changed", _on_reduced_motion_changed)
 	_setup_hover_ui()
 
 
@@ -216,11 +218,11 @@ func _exit_tree() -> void:
 		_level_flash_tween.kill()
 	_level_flash_tween = null
 	for entry: Dictionary in _external_connections:
-		var emitter: Object = entry.get("emitter")
+		var emitter: Variant = entry.get("emitter")
 		var signal_name: StringName = entry.get("signal", &"")
 		var callback: Callable = entry.get("callback", Callable())
-		if is_instance_valid(emitter) and emitter.is_connected(signal_name, callback):
-			emitter.disconnect(signal_name, callback)
+		if is_instance_valid(emitter) and emitter is Object and (emitter as Object).is_connected(signal_name, callback):
+			(emitter as Object).disconnect(signal_name, callback)
 	_external_connections.clear()
 
 
@@ -574,8 +576,8 @@ func _on_player_damaged(amount: float, _source: Node) -> void:
 		return
 	# Koop: Remote-Peer-Hits auf dem Host duerfen nicht den lokalen HUD schuetteln/flashen.
 	if CoopManager and CoopManager.is_coop() and EventBus:
-		var ep: Node = EventBus.active_event_player
-		if is_instance_valid(ep) and ep.has_method("_is_my_coop_player") and not ep.call("_is_my_coop_player"):
+		var ep: Variant = EventBus.active_event_player
+		if is_instance_valid(ep) and ep is Node and (ep as Node).has_method("_is_my_coop_player") and not (ep as Node).call("_is_my_coop_player"):
 			return
 	_spawn_floater("-%d" % int(ceil(amount)), C_DANGER)
 	_shake()
@@ -1104,11 +1106,7 @@ class _DirectionIndicators extends Control:
 		var view_half := vp_size * 0.5 / cam.zoom
 		var view_rect := Rect2(cam_center - view_half, view_half * 2.0)
 
-		var player := PlayerQueryCache.get_player()
-		if not player:
-			return
-
-		_draw_enemy_arrows(player.global_position, view_rect, vp_size)
+		_draw_enemy_arrows(cam_center, view_rect, vp_size)
 
 	func _draw_enemy_arrows(player_pos: Vector2, view_rect: Rect2, vp_size: Vector2) -> void:
 		var enemies := EnemyQueryCache.get_enemy_nodes_2d()
@@ -1266,9 +1264,27 @@ func _apply_glitch_to_boss_name() -> void:
 	_glitch_r = _make_glitch_clone(boss_name, C_PRIMARY,   Vector2( 2, 0))
 	boss_name.add_child(_glitch_b)
 	boss_name.add_child(_glitch_r)
+	var reduced := SettingsManager != null and SettingsManager.get_reduced_motion()
+	_glitch_b.visible = not reduced
+	_glitch_r.visible = not reduced
 	## Original-BossName mit moderatem Danger-Multiplikator (war 2.5, zu hell).
 	boss_name.modulate = Color.WHITE * 1.6
 	boss_name.add_theme_color_override("font_color", C_DANGER)
+
+
+func _on_reduced_motion_changed(enabled: bool) -> void:
+	if is_instance_valid(_glitch_b):
+		_glitch_b.visible = not enabled
+		_glitch_b.position = Vector2(-2, 0)
+		_glitch_b.visible_ratio = 1.0
+	if is_instance_valid(_glitch_r):
+		_glitch_r.visible = not enabled
+		_glitch_r.position = Vector2(2, 0)
+		_glitch_r.visible_ratio = 1.0
+	if enabled:
+		_glitch_loop_active = false
+	elif is_instance_valid(boss_panel) and boss_panel.visible and not _glitch_loop_active:
+		_glitch_burst_loop()
 
 
 func _make_glitch_clone(orig: Label, tint: Color, pos_offset: Vector2) -> Label:
@@ -1314,13 +1330,18 @@ func _glitch_burst_loop() -> void:
 			_glitch_b.visible_ratio = randf_range(0.3, 1.0)
 			_glitch_r.visible_ratio = randf_range(0.3, 1.0)
 			await get_tree().create_timer(0.04).timeout
+			if not is_instance_valid(self) or not is_inside_tree():
+				return
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
 		if is_instance_valid(_glitch_b):
 			_glitch_b.position = Vector2(-2, 0)
 			_glitch_b.visible_ratio = 1.0
 		if is_instance_valid(_glitch_r):
 			_glitch_r.position = Vector2( 2, 0)
 			_glitch_r.visible_ratio = 1.0
-	_glitch_loop_active = false
+	if is_instance_valid(self):
+		_glitch_loop_active = false
 
 
 ## Corner-Bracket Custom-Drawer: 4 L-Striche an den Ecken eines Panels.

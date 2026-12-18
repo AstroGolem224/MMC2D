@@ -355,7 +355,7 @@ func _on_boss_died() -> void:
 		_wave_active = false
 		_trigger_victory()
 	else:
-		MusicManager.play_arena()
+		_coop_sync_boss_music(false)
 		var rem_min := maxi(1, int(ceilf(maxf(0.0, BOSS_WAVE_TIMES[_boss_wave_index] - _wave_timer) / 60.0)))
 		_show_boss_label("CHEF BESIEGT! NAECHSTE WELLE IN %d MIN" % rem_min)
 
@@ -397,6 +397,7 @@ func _trigger_victory() -> void:
 
 
 func _show_boss_label(text: String) -> void:
+	_coop_broadcast_boss_banner(text)
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", 36)

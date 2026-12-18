@@ -462,29 +462,41 @@ func _setup_wrap_map(biome_id: String) -> bool:
 	return true
 
 
+## Returns a living player anchor for trash/boss spawns (falls back to P2 when Host P1 is down in Co-op).
+func _get_living_anchor_player() -> Node2D:
+	if EnemyBase.is_live_player(player):
+		return player
+	var live := EnemyBase.get_live_players()
+	if not live.is_empty():
+		return live[0]
+	return player if is_instance_valid(player) else null
+
+
 func _get_wrap_spawn_position() -> Vector2:
-	if not _wrap_map_data or not is_instance_valid(player):
+	var anchor := _get_living_anchor_player()
+	if not _wrap_map_data or not is_instance_valid(anchor):
 		return Vector2.ZERO
-	var cam := player.get_node_or_null("Camera2D") as Camera2D
+	var cam := anchor.get_node_or_null("Camera2D") as Camera2D
 	var vp := get_viewport().get_visible_rect().size
 	var zoom_x := cam.zoom.x if cam else 2.2
 	var zoom_y := cam.zoom.y if cam else 2.2
 	var half_w := (vp.x / maxf(0.1, zoom_x)) * 0.5
 	var half_h := (vp.y / maxf(0.1, zoom_y)) * 0.5
-	return _wrap_map_data.find_safe_spawn_position(player.global_position, half_w, half_h)
+	return _wrap_map_data.find_safe_spawn_position(anchor.global_position, half_w, half_h)
 
 
-## Returns a guaranteed walkable boss spawn position near `player + preferred_offset`
-## on wrap-maps (falling back to a safe ring around the player if blocked by walls/voids).
+## Returns a guaranteed walkable boss spawn position near `anchor + preferred_offset`
+## on wrap-maps (falling back to a safe ring around the living player if blocked by walls/voids).
 func _get_boss_spawn_position(preferred_offset: Vector2 = Vector2(0.0, -300.0), margin: float = 48.0) -> Vector2:
-	if not is_instance_valid(player):
+	var anchor := _get_living_anchor_player()
+	if not is_instance_valid(anchor):
 		return _wrap_map_data.player_spawn if _wrap_map_data else Vector2.ZERO
-	var desired := player.global_position + preferred_offset
+	var desired := anchor.global_position + preferred_offset
 	if _wrap_map_data != null:
 		if _wrap_map_data.is_point_walkable(desired, margin):
 			return desired
 		var pref_dist := clampf(preferred_offset.length(), 220.0, 420.0)
-		return _wrap_map_data.find_safe_near_position(player.global_position, maxf(180.0, pref_dist * 0.7), pref_dist + 140.0, margin)
+		return _wrap_map_data.find_safe_near_position(anchor.global_position, maxf(180.0, pref_dist * 0.7), pref_dist + 140.0, margin)
 	return desired
 
 
@@ -742,7 +754,51 @@ func _coop_spawn_boss(type_name: String, pos: Vector2, scale_val: float, hp_mult
 ## via Sync) und OHNE died-/Victory-Connect (Client zählt keine Bosse, host-autoritativ).
 @rpc("authority", "call_remote", "reliable")
 func _rpc_spawn_boss(type_name: String, pos: Vector2, seq: int, scale_val: float) -> void:
-	_instantiate_synced_boss(type_name, pos, seq, scale_val)
+	var boss := _instantiate_synced_boss(type_name, pos, seq, scale_val)
+	if boss != null and MusicManager:
+		MusicManager.play_boss()
+
+
+## Synchronisiert Boss-/Arena-Musik von Host auf alle Clients (SP: lokal wie gehabt).
+func _coop_sync_boss_music(is_boss: bool) -> void:
+	if MusicManager:
+		if is_boss:
+			MusicManager.play_boss()
+		else:
+			MusicManager.play_arena()
+	if CoopManager and CoopManager.is_coop() and CoopManager.is_host():
+		rpc("_rpc_set_boss_music", is_boss)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_set_boss_music(is_boss: bool) -> void:
+	if not is_inside_tree() or not MusicManager:
+		return
+	if is_boss:
+		MusicManager.play_boss()
+	else:
+		MusicManager.play_arena()
+
+
+var _in_remote_banner: bool = false
+
+
+## Broadcastet Boss-Ankuendigungs-/Defeat-Banner von Host an Clients.
+func _coop_broadcast_boss_banner(text: String) -> void:
+	if _in_remote_banner or text.is_empty():
+		return
+	if CoopManager and CoopManager.is_coop() and CoopManager.is_host():
+		rpc("_rpc_show_boss_banner", text)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_show_boss_banner(text: String) -> void:
+	if text.is_empty() or not is_inside_tree():
+		return
+	if has_method("_show_boss_label"):
+		_in_remote_banner = true
+		call("_show_boss_label", text)
+		_in_remote_banner = false
 
 
 ## Baut einen Boss auf JEDEM Peer identisch (Name Enemy_<seq>, Synchronizer, Scale), haengt
@@ -938,15 +994,16 @@ func _rpc_sync_boss_countdown(next_boss_t: float) -> void:
 func _get_spawn_position() -> Vector2:
 	if _wrap_map_data:
 		return _get_wrap_spawn_position()
-	if not is_instance_valid(player):
+	var anchor := _get_living_anchor_player()
+	if not is_instance_valid(anchor):
 		return Vector2.ZERO
-	var cam := player.get_node_or_null("Camera2D") as Camera2D
+	var cam := anchor.get_node_or_null("Camera2D") as Camera2D
 	var half_w := 500.0
 	var vp := get_viewport()
 	if cam and vp:
 		half_w = (vp.get_visible_rect().size.x / maxf(0.1, cam.zoom.x)) * 0.5 + 80.0
 	var side := 1 if randi() % 2 == 0 else -1
-	var spawn_x := player.global_position.x + side * randf_range(half_w, half_w + 120.0)
+	var spawn_x := anchor.global_position.x + side * randf_range(half_w, half_w + 120.0)
 	var spawn_y := randf_range(_get_wall_top_y() + 20.0, _get_wall_bottom_y() - 20.0)
 	return Vector2(spawn_x, spawn_y)
 
@@ -1237,6 +1294,8 @@ func _show_arena_intro(title: String, subtitle: String, accent: Color) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if OptionsMenu and OptionsMenu.visible:
+		return
 	if event.is_action_pressed(&"pause"):
 		if GameManager:
 			if GameManager.is_paused:
@@ -1316,9 +1375,9 @@ func _setup_map_quests() -> void:
 		panel.setup(local_player)
 
 	if _wrap_router != null:
-		for bind in get_tree().get_nodes_in_group("boss_indicator"):
-			if bind.has_method("setup_navigation"):
-				bind.call("setup_navigation", _wrap_router, _wrap_minimap)
+		for bind_raw: Variant in get_tree().get_nodes_in_group("boss_indicator"):
+			if is_instance_valid(bind_raw) and (bind_raw as Object).has_method("setup_navigation"):
+				(bind_raw as Object).call("setup_navigation", _wrap_router, _wrap_minimap)
 
 	_quest_spawner = MapQuestSpawner.new()
 	_quest_spawner.name = "MapQuestSpawner"

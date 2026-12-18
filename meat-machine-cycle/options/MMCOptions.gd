@@ -267,7 +267,7 @@ func _switch_tab_relative(step: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not visible:
+	if not visible or _is_closing:
 		return
 	if listening_key != "":
 		if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
@@ -294,8 +294,12 @@ func _input(event: InputEvent) -> void:
 			_cancel_keybind_listening()
 			get_viewport().set_input_as_handled()
 			return
-	## ESC/B schliesst das Options-Menue (oder gibt erst Fokus aus einem Textfeld frei).
-	if event.is_action_pressed("ui_cancel"):
+		if event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed:
+			get_viewport().set_input_as_handled()
+			return
+	## ESC/B oder Gamepad-Start (&"pause") schliesst das Options-Menue (oder gibt erst Textfeld-Fokus frei),
+	## damit &"pause" niemals durchfaellt und die Arena hinter dem offenen Options-Menue entpausiert.
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed(&"pause"):
 		var focus_owner := get_viewport().gui_get_focus_owner()
 		if focus_owner is LineEdit or focus_owner is TextEdit:
 			focus_owner.release_focus()

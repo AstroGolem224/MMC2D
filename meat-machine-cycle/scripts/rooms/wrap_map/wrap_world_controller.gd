@@ -174,6 +174,15 @@ func _load_tex(res_path: String) -> Texture2D:
 	return null
 
 
+func _resolve_wrap_anchor() -> Node2D:
+	if EnemyBase.is_live_player(player):
+		return player
+	var live := EnemyBase.get_live_players()
+	if not live.is_empty():
+		return live[0]
+	return player if is_instance_valid(player) else null
+
+
 func _physics_process(_delta: float) -> void:
 	if not map_data or not is_instance_valid(room):
 		return
@@ -181,8 +190,8 @@ func _physics_process(_delta: float) -> void:
 	if tree == null:
 		return
 	if not is_instance_valid(player):
-		var p_node: Node2D = PlayerQueryCache.get_player() if PlayerQueryCache else null
-		if p_node is CharacterBody2D:
+		var p_node: Variant = PlayerQueryCache.get_player() if PlayerQueryCache else null
+		if is_instance_valid(p_node) and p_node is CharacterBody2D:
 			player = p_node as CharacterBody2D
 			_configure_camera(player)
 		else:
@@ -198,19 +207,29 @@ func _physics_process(_delta: float) -> void:
 	if w <= 0.0 or h <= 0.0:
 		return
 	var wrap_y := map_data.wrap_y
-	var ppos := player.global_position
+	var anchor := _resolve_wrap_anchor()
+	if not is_instance_valid(anchor):
+		return
+	var ppos := anchor.global_position
 	if not is_finite(ppos.x) or not is_finite(ppos.y):
 		return
 
 	# On Co-op Clients, Host owns all replicated entity coordinates (via MultiplayerSynchronizer).
-	# Update local active colliders and wrap local destructibles around local player — never shift Host-owned entities!
+	# Update local active colliders and wrap local destructibles around local player (or spectated camera when downed) — never shift Host-owned entities!
 	if CoopManager and CoopManager.is_coop() and not CoopManager.is_host():
+		if not EnemyBase.is_live_player(player):
+			var vp := get_viewport()
+			var cam := vp.get_camera_2d() if vp else null
+			if is_instance_valid(cam):
+				var cc := cam.get_screen_center_position()
+				if is_finite(cc.x) and is_finite(cc.y):
+					ppos = cc
 		if is_instance_valid(renderer):
 			renderer.update_active_colliders(ppos)
 		_wrap_destructibles_around(ppos, w, h, wrap_y)
 		return
 
-	# 1) Atomic World-Shift when local player crosses canonical [0, W) x [0, H) seam (always 60 Hz)
+	# 1) Atomic World-Shift when active living anchor crosses canonical [0, W) x [0, H) seam (always 60 Hz)
 	var shift_x := 0.0
 	var shift_y := 0.0
 	if ppos.x < 0.0:
@@ -227,14 +246,14 @@ func _physics_process(_delta: float) -> void:
 	var shifted := (shift_x != 0.0 or shift_y != 0.0)
 	if shifted:
 		_apply_world_shift(Vector2(shift_x, shift_y))
-		ppos = player.global_position
+		ppos = anchor.global_position
 		if not is_finite(ppos.x) or not is_finite(ppos.y):
 			return
 
 	if is_instance_valid(renderer):
 		renderer.update_active_colliders(ppos)
 
-	# 2) Offscreen relative entity wrapping so enemies & pickups stay within [-W/2, +W/2) of player.
+	# 2) Offscreen relative entity wrapping so enemies & pickups stay within [-W/2, +W/2) of active living anchor.
 	# Staggered cadence: QuestPOIs (at most 1 node) every tick; enemies @ 30 Hz (2-tick max);
 	# pickups (single deduplicated "pickup" group) + destructibles @ 15 Hz (4-tick max) or on shift.
 	var tick := _wrap_tick

@@ -280,10 +280,11 @@ func _spawn_rack_triplex() -> void:
 		_aura = BossLinkAura.new()
 		room.add_child(_aura)
 		_aura.setup(_rack_refs)
-	# M5-Politur: Clients ihre eigene visual-only Aura aus den lokalen Rack-Nodes bauen lassen.
+	# M5-Politur: Clients ihre eigene visual-only Aura + Triplex Boss-Bar + Musik/Banner senden.
 	# Reliable + nach den Rack-RPCs gesendet → die Racks liegen client-seitig schon vor.
 	if CoopManager.is_coop():
 		rpc("_rpc_setup_aura")
+		rpc("_rpc_triplex_boss_bar", _triplex_max_hp_total)
 
 
 ## Instanziiert ein Rack lokal (Host oder Client — gemeinsamer Pfad).
@@ -351,6 +352,29 @@ func _rpc_setup_aura() -> void:
 	_aura.setup(racks)
 
 
+@rpc("authority", "call_remote", "reliable")
+func _rpc_triplex_boss_bar(max_hp_total: float) -> void:
+	if not is_inside_tree() or not is_finite(max_hp_total) or max_hp_total <= 0.0:
+		return
+	_triplex_max_hp_total = max_hp_total
+	if is_instance_valid(room):
+		var primary := room.get_node_or_null("Rack_1")
+		if primary == null:
+			primary = room.get_node_or_null("Rack_0")
+		if primary != null and EventBus:
+			EventBus.boss_spawned.emit(primary, max_hp_total, "MAINFRAME-CLUSTER")
+	MusicManager.play_boss()
+	_show_boss_label("MAINFRAME-CLUSTER — ONLINE")
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_triplex_hp(alive_hp: float, max_hp_total: float) -> void:
+	if not is_inside_tree() or not is_finite(alive_hp) or not is_finite(max_hp_total) or max_hp_total <= 0.0:
+		return
+	if EventBus:
+		EventBus.boss_hp_changed.emit(clampf(alive_hp, 0.0, max_hp_total), max_hp_total)
+
+
 ## M5-Politur: Client-Aura nach einem Rack-Tod neu aufbauen (tote Racks fallen via _alive raus).
 @rpc("authority", "call_remote", "reliable")
 func _rpc_aura_refresh() -> void:
@@ -385,6 +409,8 @@ func _on_triplex_hp_changed(_old: float, _new: float, _max: float) -> void:
 		if hc:
 			alive_hp += hc.current_hp
 	EventBus.boss_hp_changed.emit(alive_hp, _triplex_max_hp_total)
+	if CoopManager.is_coop() and CoopManager.is_host():
+		rpc("_rpc_triplex_hp", alive_hp, _triplex_max_hp_total)
 
 
 func _on_rack_died(dead: Node) -> void:
@@ -400,7 +426,9 @@ func _on_rack_died(dead: Node) -> void:
 		if is_instance_valid(r) and not r.is_queued_for_deletion() and r != dead and r.has_method("enrage"):
 			r.call("enrage")
 	if _racks_alive <= 0:
-		MusicManager.play_arena()
+		_coop_sync_boss_music(false)
+		if CoopManager.is_coop() and CoopManager.is_host() and _triplex_max_hp_total > 0.0:
+			rpc("_rpc_triplex_hp", 0.0, _triplex_max_hp_total)
 		# SWARM-Followup: bosses_killed zaehlt zentral RunManager._on_boss_died via boss_died-Emit.
 		if EventBus:
 			EventBus.boss_died.emit()
