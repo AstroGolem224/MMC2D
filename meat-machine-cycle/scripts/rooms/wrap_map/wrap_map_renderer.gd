@@ -49,6 +49,27 @@ var _plant_rustle_dir: PackedFloat32Array = PackedFloat32Array()
 ## Used by Kantine slippery-floor checks + door/plant proximity checks.
 var _player: Node2D = null
 var _slippery_blend: float = 0.0
+var _slippery_blends: Dictionary = {} # int(instance_id) -> float
+var _player_wrapped_pos_scratch: PackedVector2Array = PackedVector2Array()
+
+
+func _exit_tree() -> void:
+	if SettingsManager and SettingsManager.has_signal("reduced_motion_changed"):
+		if SettingsManager.reduced_motion_changed.is_connected(_on_reduced_motion_changed):
+			SettingsManager.reduced_motion_changed.disconnect(_on_reduced_motion_changed)
+
+
+func _on_reduced_motion_changed(enabled: bool) -> void:
+	if _plant_shared_mat:
+		_plant_shared_mat.set_shader_parameter(&"motion_scale", 0.0 if enabled else 1.0)
+	if enabled:
+		for i in _plant_rustle.size():
+			if _plant_rustle[i] > 0.0:
+				_plant_rustle[i] = 0.0
+				if i < _plant_sprites_by_idx.size():
+					for ps in _plant_sprites_by_idx[i]:
+						if is_instance_valid(ps):
+							(ps as Sprite2D).set_instance_shader_parameter(&"rustle_params", Vector2.ZERO)
 
 
 func setup_from_data(data: WrapMapData) -> void:
@@ -72,6 +93,9 @@ func setup_from_data(data: WrapMapData) -> void:
 	_init_door_state()
 	_init_plant_materials()
 	_init_shared_shapes()
+	if SettingsManager and SettingsManager.has_signal("reduced_motion_changed"):
+		if not SettingsManager.reduced_motion_changed.is_connected(_on_reduced_motion_changed):
+			SettingsManager.reduced_motion_changed.connect(_on_reduced_motion_changed)
 
 	var y_offsets: Array[int] = []
 	if map_data.wrap_y:
@@ -150,6 +174,8 @@ func _init_plant_materials() -> void:
 	if _plant_shader:
 		_plant_shared_mat = ShaderMaterial.new()
 		_plant_shared_mat.shader = _plant_shader
+		var rm: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
+		_plant_shared_mat.set_shader_parameter(&"motion_scale", 0.0 if rm else 1.0)
 	for i in n:
 		var p: Dictionary = map_data.swaying_plants[i]
 		_plant_sway_params.append(Vector4(
@@ -327,23 +353,38 @@ func update_active_colliders(player_pos: Vector2) -> void:
 	var w := map_data.width
 	var h := map_data.height
 	var wrap_y := map_data.wrap_y
-	var px := player_pos.x
-	var py := player_pos.y
 	var on_x := w * 0.5 - 8.0
 	var off_x := w * 0.5 - 1.0
 	var on_y := h * 0.5 - 8.0
 	var off_y := h * 0.5 - 1.0
 
+	# Collect extra peer positions in Co-op so separated remote peers never lose colliders on Host.
+	var extra_positions: Array[Vector2] = []
+	var players: Array = _get_active_players()
+	if players.size() > 1:
+		for p in players:
+			if is_instance_valid(p) and p is Node2D:
+				var gp := (p as Node2D).global_position
+				if is_finite(gp.x) and is_finite(gp.y) and gp.distance_squared_to(player_pos) > 16.0:
+					extra_positions.append(gp)
+
+	var px := player_pos.x
+	var py := player_pos.y
 	for i in _tile_origins.size():
 		var orig := _tile_origins[i]
+		var was_active := _tile_collider_active[i] != 0
+		var lim_x := off_x if was_active else on_x
+		var lim_y := off_y if was_active else on_y
 		var dx := maxf(0.0, maxf(orig.x - px, px - (orig.x + w)))
 		var dy := maxf(0.0, maxf(orig.y - py, py - (orig.y + h))) if wrap_y else 0.0
-		var was_active := _tile_collider_active[i] != 0
-		var want_active: bool
-		if was_active:
-			want_active = (dx < off_x) and (not wrap_y or dy < off_y)
-		else:
-			want_active = (dx < on_x) and (not wrap_y or dy < on_y)
+		var want_active: bool = (dx < lim_x) and (not wrap_y or dy < lim_y)
+		if not want_active and not extra_positions.is_empty():
+			for ep in extra_positions:
+				var edx := maxf(0.0, maxf(orig.x - ep.x, ep.x - (orig.x + w)))
+				var edy := maxf(0.0, maxf(orig.y - ep.y, ep.y - (orig.y + h))) if wrap_y else 0.0
+				if (edx < lim_x) and (not wrap_y or edy < lim_y):
+					want_active = true
+					break
 		if want_active == was_active:
 			continue
 		_tile_collider_active[i] = 1 if want_active else 0
@@ -394,11 +435,29 @@ func _ensure_player() -> bool:
 		if is_instance_valid(cached):
 			_player = cached
 			return true
-	var players := get_tree().get_nodes_in_group("player")
-	if players.size() > 0 and players[0] is Node2D:
+	var tree := get_tree()
+	if tree == null:
+		return false
+	var players := tree.get_nodes_in_group("player")
+	if players.size() > 0 and is_instance_valid(players[0]) and players[0] is Node2D:
 		_player = players[0] as Node2D
 		return true
 	return false
+
+
+func _get_active_players() -> Array:
+	if PlayerQueryCache:
+		var cached: Array = PlayerQueryCache.get_players()
+		if not cached.is_empty():
+			return cached
+	var tree := get_tree()
+	if tree != null:
+		var grp := tree.get_nodes_in_group("player")
+		if not grp.is_empty():
+			return grp
+	if is_instance_valid(_player):
+		return [_player]
+	return []
 
 
 var _cull_cache_valid: bool = false
@@ -477,7 +536,8 @@ func _refresh_door_enemy_proximity() -> void:
 	var n_doors := _door_centers.size()
 	for i in n_doors:
 		_door_enemy_near[i] = 0
-	var enemies: Array = EnemyQueryCache.get_enemy_nodes_2d() if EnemyQueryCache else get_tree().get_nodes_in_group("enemy")
+	var tree := get_tree()
+	var enemies: Array = EnemyQueryCache.get_enemy_nodes_2d() if EnemyQueryCache else (tree.get_nodes_in_group("enemy") if tree != null else [])
 	if enemies.is_empty():
 		return
 
@@ -492,6 +552,8 @@ func _refresh_door_enemy_proximity() -> void:
 		if not is_instance_valid(e) or not (e is Node2D):
 			continue
 		var ep := (e as Node2D).global_position
+		if not is_finite(ep.x) or not is_finite(ep.y):
+			continue
 		var ex := ep.x
 		if ex < 0.0 or ex >= w:
 			ex = fposmod(ex, w)
@@ -526,7 +588,9 @@ func _refresh_door_enemy_proximity() -> void:
 func _process(delta: float) -> void:
 	if map_data == null:
 		return
-	_anim_time += delta
+	var reduced_motion: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
+	if not reduced_motion:
+		_anim_time += delta
 
 	# Always cull offscreen 3x3 / 3x1 wrap tiles, animators, and swaying plants first.
 	_update_frustum_culling()
@@ -536,21 +600,27 @@ func _process(delta: float) -> void:
 	if not has_doors and not has_plants:
 		return
 
-	var has_player := _ensure_player()
 	var w := map_data.width
 	var h := map_data.height
 	var hw := w * 0.5
 	var hh := h * 0.5
 	var wrap_y := map_data.wrap_y
 
-	var px := -99999.0
-	var py := -99999.0
-	if has_player:
-		var ppos := _player.global_position
-		px = fposmod(ppos.x, w) if (ppos.x < 0.0 or ppos.x >= w) else ppos.x
-		py = (fposmod(ppos.y, h) if (ppos.y < 0.0 or ppos.y >= h) else ppos.y) if wrap_y else ppos.y
+	# Collect wrapped canonical positions of all active players (supports Co-op peers opening doors & rustling plants).
+	_player_wrapped_pos_scratch.clear()
+	var players: Array = _get_active_players()
+	for p in players:
+		if not is_instance_valid(p) or not (p is Node2D):
+			continue
+		var ppos := (p as Node2D).global_position
+		if not is_finite(ppos.x) or not is_finite(ppos.y):
+			continue
+		var wx := fposmod(ppos.x, w) if (ppos.x < 0.0 or ppos.x >= w) else ppos.x
+		var wy := (fposmod(ppos.y, h) if (ppos.y < 0.0 or ppos.y >= h) else ppos.y) if wrap_y else ppos.y
+		_player_wrapped_pos_scratch.append(Vector2(wx, wy))
+	var n_players := _player_wrapped_pos_scratch.size()
 
-	# 1) Update automatic proximity sliding doors (player checked every frame; enemies throttled to 15 Hz)
+	# 1) Update automatic proximity sliding doors (all players checked every frame; enemies throttled to 15 Hz)
 	if has_doors:
 		_door_enemy_accum += delta
 		if _door_enemy_accum >= _DOOR_ENEMY_INTERVAL:
@@ -563,22 +633,26 @@ func _process(delta: float) -> void:
 			var trig_r: float = _door_radii[i]
 			var cur: float = _door_open[i]
 			var eff_r: float = trig_r + (28.0 if cur > 0.25 else 0.0)
+			var eff_r_sq := eff_r * eff_r
 			var want_open := (_door_enemy_near[i] != 0)
-			if not want_open and has_player:
-				var dx := c.x - px
-				if dx > hw:
-					dx -= w
-				elif dx < -hw:
-					dx += w
-				if absf(dx) <= eff_r:
-					var dy := c.y - py
-					if wrap_y:
-						if dy > hh:
-							dy -= h
-						elif dy < -hh:
-							dy += h
-					if absf(dy) <= eff_r and (dx * dx + dy * dy <= eff_r * eff_r):
-						want_open = true
+			if not want_open and n_players > 0:
+				for pi in n_players:
+					var pp: Vector2 = _player_wrapped_pos_scratch[pi]
+					var dx := c.x - pp.x
+					if dx > hw:
+						dx -= w
+					elif dx < -hw:
+						dx += w
+					if absf(dx) <= eff_r:
+						var dy := c.y - pp.y
+						if wrap_y:
+							if dy > hh:
+								dy -= h
+							elif dy < -hh:
+								dy += h
+						if absf(dy) <= eff_r and (dx * dx + dy * dy <= eff_r_sq):
+							want_open = true
+							break
 
 			var target := 1.0 if want_open else 0.0
 			var spd := 6.8 if want_open else 3.4
@@ -595,34 +669,37 @@ func _process(delta: float) -> void:
 				if is_instance_valid(anim):
 					anim.update_door_states(_door_open, any_moving, _door_moving)
 
-	# 2) Subtle interactive plant rustle when player brushes past a planter
-	if has_plants and has_player:
+	# 2) Subtle interactive plant rustle when any player brushes past a planter (skipped under Reduced Motion)
+	if has_plants and n_players > 0 and not reduced_motion:
 		const RUSTLE_RADIUS := 92.0
 		const RUSTLE_RADIUS_SQ := RUSTLE_RADIUS * RUSTLE_RADIUS
 		for i in _plant_centers.size():
 			var c: Vector2 = _plant_centers[i]
-			var dx := c.x - px
-			if dx > hw:
-				dx -= w
-			elif dx < -hw:
-				dx += w
 			var r_prev := _plant_rustle[i]
 			var r_cur := r_prev
 			var near := false
-			if absf(dx) <= RUSTLE_RADIUS:
-				var dy := c.y - py
-				if wrap_y:
-					if dy > hh:
-						dy -= h
-					elif dy < -hh:
-						dy += h
-				if absf(dy) <= RUSTLE_RADIUS:
-					var d_sq := dx * dx + dy * dy
-					if d_sq <= RUSTLE_RADIUS_SQ:
-						near = true
-						var strength := clampf(1.0 - sqrt(d_sq) / RUSTLE_RADIUS, 0.2, 1.0)
-						r_cur = maxf(r_cur, strength)
-						_plant_rustle_dir[i] = 1.0 if dx >= 0.0 else -1.0
+			for pi in n_players:
+				var pp: Vector2 = _player_wrapped_pos_scratch[pi]
+				var dx := c.x - pp.x
+				if dx > hw:
+					dx -= w
+				elif dx < -hw:
+					dx += w
+				if absf(dx) <= RUSTLE_RADIUS:
+					var dy := c.y - pp.y
+					if wrap_y:
+						if dy > hh:
+							dy -= h
+						elif dy < -hh:
+							dy += h
+					if absf(dy) <= RUSTLE_RADIUS:
+						var d_sq := dx * dx + dy * dy
+						if d_sq <= RUSTLE_RADIUS_SQ:
+							near = true
+							var strength := clampf(1.0 - sqrt(d_sq) / RUSTLE_RADIUS, 0.2, 1.0)
+							if strength >= r_cur:
+								r_cur = strength
+								_plant_rustle_dir[i] = 1.0 if dx >= 0.0 else -1.0
 			if not near:
 				if r_cur <= 0.0:
 					continue
@@ -639,9 +716,26 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if map_data == null or map_data.slippery_rects.is_empty():
 		return
-	if not _ensure_player():
+	var players: Array = _get_active_players()
+	if players.is_empty():
 		return
-	var slip_target := 1.0 if is_slippery_world_pos(_player.global_position) else 0.0
-	_slippery_blend = lerpf(_slippery_blend, slip_target, minf(1.0, delta * 8.0))
-	if "slip_factor" in _player:
-		_player.set("slip_factor", _slippery_blend)
+	var step := minf(1.0, delta * 8.0)
+	var seen_ids: Dictionary = {}
+	for p in players:
+		if not is_instance_valid(p) or not (p is Node2D):
+			continue
+		var p2 := p as Node2D
+		var pid := p2.get_instance_id()
+		seen_ids[pid] = true
+		var prev_blend: float = float(_slippery_blends.get(pid, 0.0))
+		var slip_target := 1.0 if is_slippery_world_pos(p2.global_position) else 0.0
+		var next_blend := lerpf(prev_blend, slip_target, step)
+		_slippery_blends[pid] = next_blend
+		if "slip_factor" in p2:
+			p2.set("slip_factor", next_blend)
+		if p2 == _player or players.size() == 1:
+			_slippery_blend = next_blend
+	if _slippery_blends.size() > seen_ids.size():
+		for k in _slippery_blends.keys():
+			if not seen_ids.has(k):
+				_slippery_blends.erase(k)

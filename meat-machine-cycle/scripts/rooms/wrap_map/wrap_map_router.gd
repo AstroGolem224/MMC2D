@@ -272,6 +272,8 @@ func is_cell_walkable(cx: int, cy: int) -> bool:
 
 
 func world_to_cell(pos: Vector2) -> Vector2i:
+	if grid_w <= 0 or grid_h <= 0 or not is_finite(pos.x) or not is_finite(pos.y):
+		return Vector2i.ZERO
 	var px := pos.x
 	if px < 0.0 or px >= _map_w:
 		px = fposmod(px, _map_w)
@@ -292,6 +294,8 @@ func cell_to_world(cell: Vector2i) -> Vector2:
 
 
 func _is_point_walkable_fast(p: Vector2, margin: float) -> bool:
+	if grid_w <= 0 or grid_h <= 0 or not is_finite(p.x) or not is_finite(p.y) or not is_finite(margin):
+		return false
 	var px := p.x
 	if px < 0.0 or px >= _map_w:
 		px = fposmod(px, _map_w)
@@ -340,6 +344,8 @@ func _is_point_walkable_fast(p: Vector2, margin: float) -> bool:
 func is_segment_walkable(a: Vector2, b: Vector2, margin: float = OBSTACLE_MARGIN) -> bool:
 	if map_data == null:
 		return true
+	if not is_finite(a.x) or not is_finite(a.y) or not is_finite(b.x) or not is_finite(b.y) or not is_finite(margin):
+		return false
 	var delta := b - a
 	var dist_sq := delta.x * delta.x + delta.y * delta.y
 	if dist_sq <= 1.0:
@@ -361,6 +367,8 @@ func is_segment_walkable(a: Vector2, b: Vector2, margin: float = OBSTACLE_MARGIN
 
 ## Returns a cached unwrapped path (waypoints starting after `from_pos`, ending at `to_pos`).
 func cached_path(from_pos: Vector2, target: Node2D, to_pos: Vector2) -> PackedVector2Array:
+	if not is_finite(from_pos.x) or not is_finite(from_pos.y) or not is_finite(to_pos.x) or not is_finite(to_pos.y):
+		return PackedVector2Array()
 	if not is_instance_valid(target):
 		return find_path(from_pos, to_pos)
 	var key := target.get_instance_id()
@@ -388,6 +396,8 @@ func cached_path(from_pos: Vector2, target: Node2D, to_pos: Vector2) -> PackedVe
 
 ## Normalized 2D heading from `from_pos` toward the first walkable waypoint on the route to `target`.
 func heading_for(from_pos: Vector2, target: Node2D, to_pos: Vector2) -> Vector2:
+	if not is_finite(from_pos.x) or not is_finite(from_pos.y) or not is_finite(to_pos.x) or not is_finite(to_pos.y):
+		return Vector2.RIGHT
 	var pts := cached_path(from_pos, target, to_pos)
 	if not pts.is_empty():
 		for wp in pts:
@@ -404,6 +414,8 @@ func heading_for(from_pos: Vector2, target: Node2D, to_pos: Vector2) -> Vector2:
 ## Computes an unwrapped walkable route starting after `from_pos` and ending at the nearest
 ## periodic copy of `to_pos`. Returns empty array only if the map is uninitialized or unreachable.
 func find_path(from_pos: Vector2, to_pos: Vector2) -> PackedVector2Array:
+	if not is_finite(from_pos.x) or not is_finite(from_pos.y) or not is_finite(to_pos.x) or not is_finite(to_pos.y):
+		return PackedVector2Array()
 	if map_data == null or grid_w <= 0 or grid_h <= 0:
 		return PackedVector2Array([to_pos])
 

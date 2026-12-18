@@ -608,8 +608,17 @@ func set_corruption(level: float) -> void:
 
 
 func _process(delta: float) -> void:
-	_time += delta
+	var reduced_motion: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
+	if not reduced_motion:
+		_time += delta
 	if not _on_screen:
+		return
+	if reduced_motion:
+		if _doors_moving:
+			_redraw_accum = 0.0
+			if _cull_active:
+				_last_drawn_view_pos = _local_view_rect.position
+			queue_redraw()
 		return
 	_redraw_accum += delta
 	if _doors_moving or _redraw_accum >= REDRAW_INTERVAL:

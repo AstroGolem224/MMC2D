@@ -102,14 +102,17 @@ func _load_tex(res_path: String) -> Texture2D:
 func _physics_process(_delta: float) -> void:
 	if not map_data or not is_instance_valid(room):
 		return
+	var tree := get_tree()
+	if tree == null:
+		return
 	if not is_instance_valid(player):
 		var p_node: Node2D = PlayerQueryCache.get_player() if PlayerQueryCache else null
 		if p_node is CharacterBody2D:
 			player = p_node as CharacterBody2D
 			_configure_camera(player)
 		else:
-			var players := get_tree().get_nodes_in_group("player")
-			if players.size() > 0 and players[0] is CharacterBody2D:
+			var players := tree.get_nodes_in_group("player")
+			if players.size() > 0 and is_instance_valid(players[0]) and players[0] is CharacterBody2D:
 				player = players[0] as CharacterBody2D
 				_configure_camera(player)
 			else:
@@ -117,9 +120,18 @@ func _physics_process(_delta: float) -> void:
 
 	var w := map_data.width
 	var h := map_data.height
+	if w <= 0.0 or h <= 0.0:
+		return
 	var wrap_y := map_data.wrap_y
 	var ppos := player.global_position
 	if not is_finite(ppos.x) or not is_finite(ppos.y):
+		return
+
+	# On Co-op Clients, Host owns all replicated entity coordinates (via MultiplayerSynchronizer).
+	# Update local active colliders only — never locally shift or wrap Host-owned entities!
+	if CoopManager and CoopManager.is_coop() and not CoopManager.is_host():
+		if is_instance_valid(renderer):
+			renderer.update_active_colliders(ppos)
 		return
 
 	# 1) Atomic World-Shift when local player crosses canonical [0, W) x [0, H) seam (always 60 Hz)
@@ -155,7 +167,6 @@ func _physics_process(_delta: float) -> void:
 	var half_h := h * 0.5
 	var px := ppos.x
 	var py := ppos.y
-	var tree := get_tree()
 
 	if shifted or (tick & 1) == 0:
 		var wrapped_any_enemy := false
@@ -187,17 +198,13 @@ func _physics_process(_delta: float) -> void:
 				continue
 			var adj_x := 0.0
 			var rx := ex - px
-			if rx > half_w:
-				adj_x = -w
-			elif rx < -half_w:
-				adj_x = w
+			if rx > half_w or rx < -half_w:
+				adj_x = -w * floorf((rx + half_w) / w)
 			var adj_y := 0.0
 			if wrap_y:
 				var ry := ey - py
-				if ry > half_h:
-					adj_y = -h
-				elif ry < -half_h:
-					adj_y = h
+				if ry > half_h or ry < -half_h:
+					adj_y = -h * floorf((ry + half_h) / h)
 			if adj_x != 0.0 or adj_y != 0.0:
 				target_node.global_position = Vector2(ex + adj_x, ey + adj_y)
 				wrapped_any_enemy = true
@@ -218,17 +225,13 @@ func _physics_process(_delta: float) -> void:
 					continue
 				var adj_x := 0.0
 				var rx := ap.x - px
-				if rx > half_w:
-					adj_x = -w
-				elif rx < -half_w:
-					adj_x = w
+				if rx > half_w or rx < -half_w:
+					adj_x = -w * floorf((rx + half_w) / w)
 				var adj_y := 0.0
 				if wrap_y:
 					var ry := ap.y - py
-					if ry > half_h:
-						adj_y = -h
-					elif ry < -half_h:
-						adj_y = h
+					if ry > half_h or ry < -half_h:
+						adj_y = -h * floorf((ry + half_h) / h)
 				if adj_x != 0.0 or adj_y != 0.0:
 					a2.global_position = Vector2(ap.x + adj_x, ap.y + adj_y)
 
@@ -243,17 +246,13 @@ func _physics_process(_delta: float) -> void:
 				continue
 			var adj_x := 0.0
 			var rx := np.x - px
-			if rx > half_w:
-				adj_x = -w
-			elif rx < -half_w:
-				adj_x = w
+			if rx > half_w or rx < -half_w:
+				adj_x = -w * floorf((rx + half_w) / w)
 			var adj_y := 0.0
 			if wrap_y:
 				var ry := np.y - py
-				if ry > half_h:
-					adj_y = -h
-				elif ry < -half_h:
-					adj_y = h
+				if ry > half_h or ry < -half_h:
+					adj_y = -h * floorf((ry + half_h) / h)
 			if adj_x != 0.0 or adj_y != 0.0:
 				n2.global_position = Vector2(np.x + adj_x, np.y + adj_y)
 
@@ -269,17 +268,13 @@ func _physics_process(_delta: float) -> void:
 					continue
 				var adj_x := 0.0
 				var rx := np.x - px
-				if rx > half_w:
-					adj_x = -w
-				elif rx < -half_w:
-					adj_x = w
+				if rx > half_w or rx < -half_w:
+					adj_x = -w * floorf((rx + half_w) / w)
 				var adj_y := 0.0
 				if wrap_y:
 					var ry := np.y - py
-					if ry > half_h:
-						adj_y = -h
-					elif ry < -half_h:
-						adj_y = h
+					if ry > half_h or ry < -half_h:
+						adj_y = -h * floorf((ry + half_h) / h)
 				if adj_x != 0.0 or adj_y != 0.0:
 					n2.global_position = Vector2(np.x + adj_x, np.y + adj_y)
 
@@ -293,17 +288,13 @@ func _physics_process(_delta: float) -> void:
 				if is_finite(dp.x) and is_finite(dp.y):
 					var adj_x := 0.0
 					var rx := dp.x - px
-					if rx > half_w:
-						adj_x = -w
-					elif rx < -half_w:
-						adj_x = w
+					if rx > half_w or rx < -half_w:
+						adj_x = -w * floorf((rx + half_w) / w)
 					var adj_y := 0.0
 					if wrap_y:
 						var ry := dp.y - py
-						if ry > half_h:
-							adj_y = -h
-						elif ry < -half_h:
-							adj_y = h
+						if ry > half_h or ry < -half_h:
+							adj_y = -h * floorf((ry + half_h) / h)
 					if adj_x != 0.0 or adj_y != 0.0:
 						dest.global_position = Vector2(dp.x + adj_x, dp.y + adj_y)
 			idx -= 1
@@ -311,19 +302,20 @@ func _physics_process(_delta: float) -> void:
 
 func _wrap_delta_into_window(rel: Vector2, w: float, h: float, half_w: float, half_h: float) -> Vector2:
 	var adj := Vector2.ZERO
-	if rel.x > half_w:
-		adj.x = -w
-	elif rel.x < -half_w:
-		adj.x = w
-	if map_data.wrap_y:
-		if rel.y > half_h:
-			adj.y = -h
-		elif rel.y < -half_h:
-			adj.y = h
+	if not is_finite(rel.x) or not is_finite(rel.y) or w <= 0.0 or h <= 0.0:
+		return adj
+	if rel.x > half_w or rel.x < -half_w:
+		adj.x = -w * floorf((rel.x + half_w) / w)
+	if map_data and map_data.wrap_y:
+		if rel.y > half_h or rel.y < -half_h:
+			adj.y = -h * floorf((rel.y + half_h) / h)
 	return adj
 
 
 func _apply_world_shift(shift: Vector2) -> void:
+	if not is_finite(shift.x) or not is_finite(shift.y):
+		return
+	var tree := get_tree()
 	# Shift all dynamic Node2D children of room (leaving static WrapMapRenderer anchored at 0,0)
 	var shifted_ids: Dictionary = {}
 	for child in room.get_children():
@@ -337,26 +329,27 @@ func _apply_world_shift(shift: Vector2) -> void:
 		shifted_ids[child.get_instance_id()] = true
 
 	# Also shift any dynamic scene-root projectiles/VFX/enemies that might be parented outside $Room
-	var scene := get_tree().current_scene
-	if is_instance_valid(scene):
-		for child in scene.get_children():
-			if child == room or not is_instance_valid(child) or not (child is Node2D):
-				continue
-			if child.is_in_group("wrap_map_renderer") or child.is_in_group("arena_floor") or child.is_in_group("wrap_map_container"):
-				continue
-			var cid := child.get_instance_id()
-			if not shifted_ids.has(cid):
-				(child as Node2D).global_position += shift
-				shifted_ids[cid] = true
+	if tree != null:
+		var scene := tree.current_scene
+		if is_instance_valid(scene):
+			for child in scene.get_children():
+				if child == room or not is_instance_valid(child) or not (child is Node2D):
+					continue
+				if child.is_in_group("wrap_map_renderer") or child.is_in_group("arena_floor") or child.is_in_group("wrap_map_container"):
+					continue
+				var cid := child.get_instance_id()
+				if not shifted_ids.has(cid):
+					(child as Node2D).global_position += shift
+					shifted_ids[cid] = true
 
-	# Shift active QuestPOIs directly (their parent MapQuestSpawner stays anchored at 0,0)
-	for poi in get_tree().get_nodes_in_group("quest_poi"):
-		if not is_instance_valid(poi) or not (poi is Node2D):
-			continue
-		var pid := poi.get_instance_id()
-		if not shifted_ids.has(pid):
-			(poi as Node2D).global_position += shift
-			shifted_ids[pid] = true
+		# Shift active QuestPOIs directly (their parent MapQuestSpawner stays anchored at 0,0)
+		for poi in tree.get_nodes_in_group("quest_poi"):
+			if not is_instance_valid(poi) or not (poi is Node2D):
+				continue
+			var pid := poi.get_instance_id()
+			if not shifted_ids.has(pid):
+				(poi as Node2D).global_position += shift
+				shifted_ids[pid] = true
 
 	# Keep camera locked instantaneously without smoothing lag
 	if is_instance_valid(player):
@@ -365,7 +358,6 @@ func _apply_world_shift(shift: Vector2) -> void:
 			cam.reset_smoothing()
 
 	# Notify overlays, top_level trails, and delayed telegraphs about the atomic world shift.
-	var tree := get_tree()
 	if tree != null:
 		tree.call_group(&"wrap_shift_listener", &"on_wrap_world_shift", shift)
 	world_shifted.emit(shift)

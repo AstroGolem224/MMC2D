@@ -369,6 +369,8 @@ func _classify_point(p: Vector2) -> int:
 func _physics_process(delta: float) -> void:
 	if map_data == null or grid_w <= 0:
 		return
+	if CoopManager and CoopManager.is_coop() and not CoopManager.is_host():
+		return
 	if not is_instance_valid(_player):
 		_player = _find_target_player()
 		if not is_instance_valid(_player):
@@ -387,7 +389,10 @@ func _physics_process(delta: float) -> void:
 		_step_incremental_sweep(SWEEP_CELL_BUDGET)
 		return
 
-	var pcell := world_to_cell(_player.global_position)
+	var ppos := _player.global_position
+	if not is_finite(ppos.x) or not is_finite(ppos.y):
+		return
+	var pcell := world_to_cell(ppos)
 	if _dirty:
 		_last_player_cell = pcell
 		_update_accum = 0.0
@@ -419,8 +424,11 @@ func _find_target_player() -> Node2D:
 		var p := PlayerQueryCache.get_player()
 		if is_instance_valid(p):
 			return p
-	var players := get_tree().get_nodes_in_group("player")
-	if not players.is_empty() and players[0] is Node2D:
+	var tree := get_tree()
+	if tree == null:
+		return null
+	var players := tree.get_nodes_in_group("player")
+	if not players.is_empty() and is_instance_valid(players[0]) and players[0] is Node2D:
 		return players[0] as Node2D
 	return null
 
@@ -428,6 +436,8 @@ func _find_target_player() -> Node2D:
 ## Synchronous full rebuild of both normal & boss distance fields (used by setup() and unit tests).
 func rebuild_for_world_pos(target_world_pos: Vector2) -> void:
 	if map_data == null or grid_w <= 0 or grid_h <= 0:
+		return
+	if not is_finite(target_world_pos.x) or not is_finite(target_world_pos.y):
 		return
 	_sweep_mode = 0
 	var raw_cell := world_to_cell(target_world_pos)
@@ -569,6 +579,8 @@ func _step_incremental_sweep(budget: int) -> void:
 
 
 func world_to_cell(pos: Vector2) -> Vector2i:
+	if grid_w <= 0 or grid_h <= 0 or not is_finite(pos.x) or not is_finite(pos.y):
+		return Vector2i.ZERO
 	var px := pos.x
 	if px < 0.0 or px >= _map_w:
 		px = fposmod(px, _map_w)
@@ -598,6 +610,8 @@ func cell_to_world(cx: int, cy: int) -> Vector2:
 
 
 func _inline_shortest_delta(from_pos: Vector2, to_pos: Vector2) -> Vector2:
+	if not is_finite(from_pos.x) or not is_finite(from_pos.y) or not is_finite(to_pos.x) or not is_finite(to_pos.y):
+		return Vector2.ZERO
 	var dx := to_pos.x - from_pos.x
 	if dx > _half_w:
 		dx -= _map_w
@@ -625,6 +639,8 @@ func _inline_shortest_delta(from_pos: Vector2, to_pos: Vector2) -> Vector2:
 func is_pos_clear(world_pos: Vector2, is_boss: bool = false) -> bool:
 	if map_data == null or grid_w <= 0:
 		return true
+	if not is_finite(world_pos.x) or not is_finite(world_pos.y):
+		return false
 	var px := world_pos.x
 	if px < 0.0 or px >= _map_w:
 		px = fposmod(px, _map_w)
@@ -650,6 +666,8 @@ func is_pos_clear(world_pos: Vector2, is_boss: bool = false) -> bool:
 func has_grid_los(from_pos: Vector2, to_pos: Vector2, max_type: int = CELL_FREE) -> bool:
 	if map_data == null or grid_w <= 0:
 		return true
+	if not is_finite(from_pos.x) or not is_finite(from_pos.y) or not is_finite(to_pos.x) or not is_finite(to_pos.y):
+		return false
 	var delta := _inline_shortest_delta(from_pos, to_pos)
 	var dist_sq := delta.x * delta.x + delta.y * delta.y
 	if dist_sq <= 256.0: # <= CELL_SIZE * 0.5
@@ -727,6 +745,8 @@ func has_grid_los(from_pos: Vector2, to_pos: Vector2, max_type: int = CELL_FREE)
 func has_wall_los(from_pos: Vector2, to_pos: Vector2) -> bool:
 	if map_data == null or map_data.wall_rects.is_empty():
 		return true
+	if not is_finite(from_pos.x) or not is_finite(from_pos.y) or not is_finite(to_pos.x) or not is_finite(to_pos.y):
+		return false
 	var delta := _inline_shortest_delta(from_pos, to_pos)
 	var dist_sq := delta.x * delta.x + delta.y * delta.y
 	if dist_sq <= 144.0:
@@ -784,6 +804,8 @@ func has_wall_los(from_pos: Vector2, to_pos: Vector2) -> bool:
 
 ## O(1) steering direction from `from_pos` toward `to_pos`, routing smoothly around walls & props.
 func sample_direction(from_pos: Vector2, to_pos: Vector2, is_boss: bool = false) -> Vector2:
+	if not is_finite(from_pos.x) or not is_finite(from_pos.y) or not is_finite(to_pos.x) or not is_finite(to_pos.y):
+		return Vector2.ZERO
 	if map_data == null or grid_w <= 0:
 		return from_pos.direction_to(to_pos)
 

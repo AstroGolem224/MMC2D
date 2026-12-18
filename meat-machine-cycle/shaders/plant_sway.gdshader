@@ -9,6 +9,8 @@ shader_type canvas_item;
 instance uniform vec4 sway_params = vec4(0.64, 0.0, 1.45, 4.2);
 // rustle_params = (rustle_strength, rustle_dir)
 instance uniform vec2 rustle_params = vec2(0.0, 0.0);
+// Reduced Motion accessibility toggle (1.0 normal, 0.0 static)
+uniform float motion_scale : hint_range(0.0, 1.0) = 1.0;
 
 varying float v_rustle_sheen;
 
@@ -21,7 +23,7 @@ void vertex() {
 	float rustle_dir = rustle_params.y;
 
 	float norm_h = clamp((anchor_y - UV.y) / max(0.05, anchor_y), 0.0, 1.0);
-	float flex = pow(norm_h, 1.55);
+	float flex = pow(norm_h, 1.55) * motion_scale;
 	// Wrap phase periodically so long runs never lose float precision inside sin/cos.
 	float t = mod(TIME * sway_speed + phase_offset, 62.831853);
 	float rt = mod(TIME * 11.5 + phase_offset * 3.1, 62.831853);

@@ -73,6 +73,7 @@ func _ready() -> void:
 	await _test_imp033_audio_gamepad_shaders_and_rebind()
 	await _test_imp034_coop_rpc_transport_and_security()
 	await _test_imp035_localization_and_data_integrity()
+	await _test_imp036_wrap_maps_coop_and_flow_field()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -4497,6 +4498,184 @@ func _test_imp035_localization_and_data_integrity() -> void:
 		shop.free()
 
 	Loc.set_language(prev_lang)
+	await get_tree().process_frame
+
+
+func _test_imp036_wrap_maps_coop_and_flow_field() -> void:
+	# 1. WrapMapData NaN/INF guards
+	var buero := WrapMapData.load_for_biome("01_buero")
+	_assert(buero != null and buero.width >= 256.0 and buero.height >= 256.0,
+		"IMP-036: 01_buero WrapMapData loads with valid dimensions")
+	if buero != null:
+		var nan_v := Vector2(NAN, NAN)
+		var inf_v := Vector2(INF, -INF)
+		_assert(not buero.is_point_walkable(nan_v) and not buero.is_point_walkable(inf_v),
+			"IMP-036: WrapMapData.is_point_walkable rejects NaN and INF coordinates")
+		_assert(not buero.is_slippery(nan_v),
+			"IMP-036: WrapMapData.is_slippery rejects NaN coordinates")
+		_assert(buero.wrap_point(nan_v) == buero.player_spawn,
+			"IMP-036: WrapMapData.wrap_point falls back to player_spawn on NaN")
+		_assert(buero.shortest_delta(nan_v, Vector2.ZERO) == Vector2.ZERO,
+			"IMP-036: WrapMapData.shortest_delta returns ZERO on NaN")
+		var safe_pt := buero.find_safe_near_position(nan_v, NAN, NAN, NAN)
+		_assert(is_finite(safe_pt.x) and is_finite(safe_pt.y) and buero.is_point_walkable(safe_pt, 12.0),
+			"IMP-036: WrapMapData.find_safe_near_position returns finite walkable fallback on NaN inputs")
+
+		# 2. WrapFlowField & WrapMapRouter NaN/INF immunity
+		var ff := WrapFlowField.new()
+		ff.setup(null, buero)
+		ff.rebuild_for_world_pos(nan_v)
+		_assert(ff.world_to_cell(nan_v) == Vector2i.ZERO,
+			"IMP-036: WrapFlowField.world_to_cell handles NaN cleanly")
+		_assert(not ff.is_pos_clear(nan_v) and not ff.has_grid_los(nan_v, buero.player_spawn) and not ff.has_wall_los(buero.player_spawn, inf_v),
+			"IMP-036: WrapFlowField spatial LOS/clear queries reject NaN/INF cleanly")
+		var sd := ff.sample_direction(nan_v, buero.player_spawn)
+		_assert(sd == Vector2.ZERO,
+			"IMP-036: WrapFlowField.sample_direction returns ZERO on NaN")
+		ff.free()
+
+		var router := WrapMapRouter.new(buero)
+		_assert(router.world_to_cell(nan_v) == Vector2i.ZERO and not router.is_segment_walkable(nan_v, buero.player_spawn),
+			"IMP-036: WrapMapRouter world_to_cell/is_segment_walkable guard NaN")
+		_assert(router.find_path(nan_v, buero.player_spawn).is_empty(),
+			"IMP-036: WrapMapRouter.find_path returns empty array on NaN")
+		var hd := router.heading_for(nan_v, null, buero.player_spawn)
+		_assert(is_finite(hd.x) and is_finite(hd.y),
+			"IMP-036: WrapMapRouter.heading_for returns finite vector on NaN")
+
+		# 3. WrapWorldController multi-wrap overshoot snapping & Co-op client guard
+		var room := Node2D.new()
+		add_child(room)
+		var p1 := CharacterBody2D.new()
+		p1.add_to_group("player")
+		room.add_child(p1)
+		var wwc := WrapWorldController.new()
+		room.add_child(wwc)
+		wwc.setup(room, p1, buero, null)
+		var delta_snap := wwc._wrap_delta_into_window(Vector2(5000.0, -5000.0), buero.width, buero.height, buero.width * 0.5, buero.height * 0.5)
+		var snapped := Vector2(5000.0, -5000.0) + delta_snap
+		_assert(absf(snapped.x) <= buero.width * 0.5 and absf(snapped.y) <= buero.height * 0.5,
+			"IMP-036: WrapWorldController._wrap_delta_into_window snaps multi-wrap >1.5W overshoot in 1 step (snapped=%s)" % str(snapped))
+
+		# Live enemy displaced >2.4W wraps cleanly within half-map in 1 tick on Host/SP
+		var far_enemy := Node2D.new()
+		far_enemy.add_to_group("enemy")
+		room.add_child(far_enemy)
+		p1.global_position = Vector2(1536.0, 1536.0)
+		far_enemy.global_position = Vector2(1536.0 + buero.width * 2.4, 1536.0 - buero.height * 2.3)
+		wwc._wrap_tick = 0
+		if EnemyQueryCache:
+			EnemyQueryCache.invalidate()
+		wwc._physics_process(0.016)
+		var rel_e := far_enemy.global_position - p1.global_position
+		_assert(absf(rel_e.x) <= buero.width * 0.5 + 0.01 and absf(rel_e.y) <= buero.height * 0.5 + 0.01,
+			"IMP-036: WrapWorldController wraps >2.4W displaced enemy inside [-W/2, W/2] in 1 tick (rel=%s)" % str(rel_e))
+
+		# Co-op Client must NOT locally shift world or wrap Host-owned entities
+		var prev_coop_active: bool = CoopManager._active
+		var prev_coop_host: bool = CoopManager._is_host
+		CoopManager._active = true
+		CoopManager._is_host = false
+		var shift_fired: Array[bool] = [false]
+		wwc.world_shifted.connect(func(_s): shift_fired[0] = true)
+		p1.global_position = Vector2(-120.0, 1536.0)
+		wwc._physics_process(0.016)
+		_assert(not shift_fired[0] and is_equal_approx(p1.global_position.x, -120.0),
+			"IMP-036: WrapWorldController does not locally world-shift on Co-op Client")
+		CoopManager._active = prev_coop_active
+		CoopManager._is_host = prev_coop_host
+
+		remove_child(room)
+		room.free()
+		if EnemyQueryCache:
+			EnemyQueryCache.invalidate()
+
+		# 4. WrapMapRenderer Co-op multi-player sliding doors, colliders, and Reduced Motion
+		var prev_rm: bool = SettingsManager.get_reduced_motion()
+		SettingsManager.set_reduced_motion(false)
+		var r_host := Node2D.new()
+		add_child(r_host)
+		var rend := WrapMapRenderer.new()
+		r_host.add_child(rend)
+		rend.setup_from_data(buero)
+		var cp1 := Node2D.new()
+		cp1.add_to_group("player")
+		r_host.add_child(cp1)
+		var cp2 := Node2D.new()
+		cp2.add_to_group("player")
+		r_host.add_child(cp2)
+		if PlayerQueryCache:
+			PlayerQueryCache.invalidate()
+
+		# Remote P2 near door 0 while P1 is far away -> door 0 opens!
+		if not rend._door_centers.is_empty():
+			var d0: Vector2 = rend._door_centers[0]
+			cp1.global_position = Vector2(fposmod(d0.x + buero.width * 0.5, buero.width), fposmod(d0.y + buero.height * 0.5, buero.height))
+			cp2.global_position = d0
+			rend._process(0.1)
+			_assert(rend.get_door_open_amount(0) > 0.1,
+				"IMP-036: WrapMapRenderer sliding door opens for remote Co-op peer (open=%.2f)" % rend.get_door_open_amount(0))
+
+		# Multi-player update_active_colliders keeps outer tile active for separated P2
+		cp1.global_position = Vector2(200.0, 200.0)
+		cp2.global_position = Vector2(buero.width + 600.0, 200.0)
+		rend.update_active_colliders(cp1.global_position)
+		var right_tile_active := false
+		for ti in rend._tile_origins.size():
+			if is_equal_approx(rend._tile_origins[ti].x, buero.width) and is_equal_approx(rend._tile_origins[ti].y, 0.0):
+				right_tile_active = (rend._tile_collider_active[ti] != 0)
+		_assert(right_tile_active,
+			"IMP-036: WrapMapRenderer.update_active_colliders keeps remote Co-op peer's tile colliders active")
+
+		# Reduced Motion freezes _anim_time & sets plant_sway shader motion_scale = 0.0
+		SettingsManager.set_reduced_motion(true)
+		var t_before := rend._anim_time
+		rend._process(0.25)
+		var mat_scale := float(rend._plant_shared_mat.get_shader_parameter(&"motion_scale")) if rend._plant_shared_mat else 0.0
+		_assert(is_equal_approx(rend._anim_time, t_before) and is_equal_approx(mat_scale, 0.0),
+			"IMP-036: WrapMapRenderer freezes _anim_time and plant_sway motion_scale under Reduced Motion")
+		var rm_cb := Callable(rend, "_on_reduced_motion_changed")
+		remove_child(r_host)
+		r_host.free()
+		_assert(not SettingsManager.reduced_motion_changed.is_connected(rm_cb),
+			"IMP-036: WrapMapRenderer._exit_tree() disconnects SettingsManager.reduced_motion_changed")
+		SettingsManager.set_reduced_motion(prev_rm)
+
+	# 5. Kantine Co-op per-player slippery floor update
+	var kantine := WrapMapData.load_for_biome("04_kantine")
+	if kantine != null and not kantine.slippery_rects.is_empty():
+		var khost := Node2D.new()
+		add_child(khost)
+		var krend := WrapMapRenderer.new()
+		khost.add_child(krend)
+		krend.setup_from_data(kantine)
+		var kp_script := GDScript.new()
+		kp_script.source_code = "extends Node2D\nvar slip_factor: float = 0.0\n"
+		kp_script.reload()
+		var kp1 := Node2D.new()
+		kp1.set_script(kp_script)
+		kp1.add_to_group("player")
+		khost.add_child(kp1)
+		var kp2 := Node2D.new()
+		kp2.set_script(kp_script)
+		kp2.add_to_group("player")
+		khost.add_child(kp2)
+		if PlayerQueryCache:
+			PlayerQueryCache.invalidate()
+		var dry_pos := kantine.player_spawn + Vector2(300.0, 0.0)
+		while kantine.is_slippery(dry_pos):
+			dry_pos.x += 150.0
+		kp1.global_position = dry_pos
+		kp2.global_position = kantine.slippery_rects[0].get_center()
+		krend._physics_process(0.1)
+		var s1: float = float(kp1.get("slip_factor"))
+		var s2: float = float(kp2.get("slip_factor"))
+		_assert(s2 > 0.5 and s1 < 0.05,
+			"IMP-036: Kantine slippery floor updates remote Co-op peer independently (p1=%.2f, p2=%.2f)" % [s1, s2])
+		remove_child(khost)
+		khost.free()
+	if PlayerQueryCache:
+		PlayerQueryCache.invalidate()
 	await get_tree().process_frame
 
 

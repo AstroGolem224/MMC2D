@@ -959,6 +959,34 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **584 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `tests/ui/test_remaining_menus.tscn` (**66/0**), `tests/ui/test_shop_char_biome_and_fixes.tscn` (**34/0**), `tests/ui/test_pixel_menus.tscn` (**58/0**), `tests/upgrades/run_tests.tscn` (**4/0**), `tests/meta_unlocks/run_tests.gd` (**67/0**), `tests/design_review/run_tests.gd` (**1035/0**), full 10-file `pytest` (**100/0**, 0.79s)
+- **Commit:** `c6f12f5`
+
+### Loop 36 — `IMP-036` Wrap-Map Geometry, Co-op Multi-Player Colliders/Doors/Slip/Client Guard, Multi-Wrap Snapping & Flow-Field/Router NaN Immunity (`2026-12-18 20:02 CET`)
+- **Category:** Wrap-Maps / Co-op Physics & Visuals / Wayfinding & Routing / Reduced Motion (ADR-3) / Stability (High)
+- **Discovery:**
+  1. **`WrapMapRenderer` Co-op Multi-Player Blind Spots (`scripts/rooms/wrap_map/wrap_map_renderer.gd`):**
+     - `update_active_colliders(player_pos)` culled Physics2D wall/prop/void colliders relative to ONLY the single Host player — in Co-op, if a remote peer separated >`W/2` into an adjacent wrap tile copy, Host deactivated that tile's colliders and the remote peer walked through walls!
+     - `_physics_process()` tracked a single scalar `_slippery_blend` for a single `_player`, so remote Co-op peers simulated on Host NEVER slipped on Kantine (`04_kantine`) grease puddles.
+     - `_process()` checked proximity sliding doors and interactive plant rustle only against `_player`, so remote Co-op peers walking up to sliding doors never opened them.
+     - Under `SettingsManager.get_reduced_motion()`, `_anim_time`, `WrapMapAnimator._process()` ambient flicker redraws, and `plant_sway.gdshader` vertex leaf motion kept running.
+  2. **`WrapWorldController` Co-op Client Fight & Multi-Wrap Overshoot (`scripts/rooms/wrap_map/wrap_world_controller.gd`):**
+     - On Co-op **Clients**, `_physics_process()` locally triggered `_apply_world_shift()` and offscreen enemy/pickup wrapping, fighting Host `MultiplayerSynchronizer` updates every tick!
+     - All 5 entity-wrap loops (enemies, allies/turrets, quest POIs, pickups, destructibles) and `_wrap_delta_into_window()` applied only a single `±W`/`±H` step, failing to bring entities displaced `> 1.5*W` back inside `[-W/2, +W/2)` in one tick.
+     - `_physics_process()` and `_apply_world_shift()` called `get_tree()` without null guards.
+  3. **`WrapMapData`, `WrapFlowField` & `WrapMapRouter` `NaN`/`INF` Vulnerability (`scripts/rooms/wrap_map/{wrap_map_data,wrap_flow_field,wrap_map_router}.gd`):**
+     - `WrapMapData.is_point_walkable(Vector2(NAN, NAN))` returned **`true`** (because `Rect2.has_point(NAN)` is `false` for all walls!), and `load_for_biome()` did not clamp dimensions `>= 256.0` (risking `fposmod(x, 0.0) -> NAN`).
+     - `WrapFlowField` (`world_to_cell`, `is_pos_clear`, `has_grid_los`, `has_wall_los`, `sample_direction`, `rebuild_for_world_pos`) and `WrapMapRouter` (`world_to_cell`, `_is_point_walkable_fast`, `is_segment_walkable`, `find_path`, `cached_path`, `heading_for`) did not guard non-finite coordinates; `WrapFlowField._physics_process()` also ran unnecessary Dial sweeps on Co-op Clients.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/rooms/wrap_map/wrap_map_data.gd`: Sanitized `width`/`height` (`>= 256.0`) and `player_spawn` in `load_for_biome()`; added `is_finite()` guards across `wrap_point()`, `shortest_delta()`, `is_point_walkable()`, `is_slippery()`, `find_safe_spawn_position()`, and `find_safe_near_position()`.
+  - `meat-machine-cycle/scripts/rooms/wrap_map/wrap_map_renderer.gd`, `wrap_map_animator.gd`, `meat-machine-cycle/shaders/plant_sway.gdshader`: Added multi-player Co-op collider retention in `update_active_colliders()`, per-player `_slippery_blends` map in `_physics_process()`, all-player proximity checks for doors & planters in `_process()`, Reduced Motion support (freeze `_anim_time`, `motion_scale` shader uniform synced with `SettingsManager.reduced_motion_changed` + `_exit_tree()` disconnect, skip ambient `WrapMapAnimator` flicker redraws while keeping doors smooth), and null-tree guards.
+  - `meat-machine-cycle/scripts/rooms/wrap_map/wrap_world_controller.gd`: Gated Co-op Clients to local collider updates only (no local shifts/wrapping fighting `MultiplayerSynchronizer`), replaced single-step `±W`/`±H` wrapping with exact `-w * floorf((rx + half_w) / w)` multi-wrap snapping across all 5 entity loops and `_wrap_delta_into_window()`, and added null-tree guards.
+  - `meat-machine-cycle/scripts/rooms/wrap_map/{wrap_flow_field,wrap_map_router}.gd`: Added `is_finite()` guards across all spatial queries/pathfinding, skipped client-side Dial sweeps on Co-op Clients, and guarded null `get_tree()`.
+  - Added 20 behavioral assertions in `_test_imp036_wrap_maps_coop_and_flow_field()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **604 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `tests/wrap_map/test_wrap_maps.tscn` (**184/0**), `tests/wayfinding/test_enemy_wayfinding.tscn` (**87/0**), `tests/map_quest/test_map_quests.tscn` (**163/0**), `tests/minimap_route/test_minimap_and_routes.tscn` (**153/0**), `tests/pickups/test_pickup_stability_and_magnet.tscn` (**39/0**)
+  - 2-process Co-op ENet smokes: `run_player_sync_smoke.sh` (**PASS**), `run_enemy_sync_smoke.sh` (**PASS**)
+  - Full 10-file `pytest`: **100 passed, 0 failed** (0.79s)
 - **Commit:** *(pending commit)*
 
 
