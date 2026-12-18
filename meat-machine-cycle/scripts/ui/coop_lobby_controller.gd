@@ -506,8 +506,11 @@ func _refresh() -> void:
 		rsb.content_margin_left = 12.0; rsb.content_margin_right = 12.0
 		rsb.content_margin_top = 7.0; rsb.content_margin_bottom = 7.0
 		row.add_theme_stylebox_override("panel", rsb)
+		var char_key := "CHAR_NAME_%s" % cid.to_upper()
+		var char_tr := Loc.t(char_key) if Loc else char_key
+		var char_disp := cid.replace("_", " ").to_upper() if char_tr == char_key else char_tr
 		var lbl := Label.new()
-		lbl.text = "▸ %s [%s]%s%s" % [entry.get("name", def_player), cid.capitalize(), host_tag if pid == 1 else "", ready_tag if rdy else ""]
+		lbl.text = "▸ %s [%s]%s%s" % [entry.get("name", def_player), char_disp, host_tag if pid == 1 else "", ready_tag if rdy else ""]
 		lbl.add_theme_font_override("font", PixelMenuStyle.FONT_MONO)
 		lbl.add_theme_font_size_override("font_size", 15)
 		lbl.add_theme_color_override("font_color", PixelMenuStyle.COL_GREEN_BRIGHT if rdy else PixelMenuStyle.COL_PAPER)

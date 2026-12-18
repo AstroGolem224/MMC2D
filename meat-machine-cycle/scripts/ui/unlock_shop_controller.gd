@@ -309,7 +309,7 @@ func _build_ui() -> void:
 	title_col.add_child(_title_label)
 
 	var sub_lbl := Label.new()
-	sub_lbl.text = "● MEAT CORP META-KATALOG  ·  FREISCHALTEN & REFUND"
+	sub_lbl.text = Loc.t("SHOP_META_SUB") if Loc else "● MEAT CORP META-KATALOG  ·  FREISCHALTEN & REFUND"
 	sub_lbl.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL)
 	sub_lbl.add_theme_font_size_override("font_size", 12)
 	sub_lbl.add_theme_color_override("font_color", PixelMenuStyle.COL_CYAN)
@@ -811,7 +811,7 @@ func _make_item_card(item: Dictionary) -> PanelContainer:
 		tl.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL)
 		tl.add_theme_font_size_override("font_size", 12)
 		tl.add_theme_color_override("font_color", PixelMenuStyle.COL_CYAN)
-		tl.text = "TIER %d / %d" % [tier, max_tier]
+		tl.text = (Loc.t("SHOP_TIER_FMT") if Loc else "TIER %d / %d") % [tier, max_tier]
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		sv.add_child(tl)
 		_add_pip_bar(sv, tier, max_tier)

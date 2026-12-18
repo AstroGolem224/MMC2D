@@ -186,7 +186,7 @@ func _spawn_rnd_prototyp() -> bool:
 	room.add_child(boss)
 	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
-	_show_boss_label("R&D-PROTOTYP — ÜBERTAKTUNG AKTIV")
+	_show_boss_label(Loc.t("BOSS_BANNER_OUTPOST_RND") if Loc else "R&D-PROTOTYP — ÜBERTAKTUNG AKTIV")
 	return true
 
 
@@ -201,7 +201,7 @@ func _spawn_rnd_prototyp_coop() -> bool:
 	_boss_wave = 1
 	MusicManager.play_boss()
 	_connect_boss_died()
-	_show_boss_label("R&D-PROTOTYP — ÜBERTAKTUNG AKTIV")
+	_show_boss_label(Loc.t("BOSS_BANNER_OUTPOST_RND") if Loc else "R&D-PROTOTYP — ÜBERTAKTUNG AKTIV")
 	return true
 
 
@@ -238,7 +238,7 @@ func _spawn_chef_biologin() -> bool:
 	room.add_child(boss)
 	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
-	_show_boss_label("CHEF-BIOLOGIN — TENTAKEL-PROTOKOLL")
+	_show_boss_label(Loc.t("BOSS_BANNER_OUTPOST_BIO") if Loc else "CHEF-BIOLOGIN — TENTAKEL-PROTOKOLL")
 	return true
 
 
@@ -251,7 +251,7 @@ func _spawn_chef_biologin_coop() -> bool:
 	_boss_wave = 2
 	MusicManager.play_boss()
 	_connect_boss_died()
-	_show_boss_label("CHEF-BIOLOGIN — TENTAKEL-PROTOKOLL")
+	_show_boss_label(Loc.t("BOSS_BANNER_OUTPOST_BIO") if Loc else "CHEF-BIOLOGIN — TENTAKEL-PROTOKOLL")
 	return true
 
 
@@ -273,7 +273,7 @@ func _spawn_inkubator() -> bool:
 	room.add_child(boss)
 	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
-	_show_boss_label("DER INKUBATOR — BRUTSEQUENZ GESTARTET")
+	_show_boss_label(Loc.t("BOSS_BANNER_OUTPOST_INC") if Loc else "DER INKUBATOR — BRUTSEQUENZ GESTARTET")
 	return true
 
 
@@ -286,7 +286,7 @@ func _spawn_inkubator_coop() -> bool:
 	_boss_wave = 3
 	MusicManager.play_boss()
 	_connect_boss_died()
-	_show_boss_label("DER INKUBATOR — BRUTSEQUENZ GESTARTET")
+	_show_boss_label(Loc.t("BOSS_BANNER_OUTPOST_INC") if Loc else "DER INKUBATOR — BRUTSEQUENZ GESTARTET")
 	return true
 
 

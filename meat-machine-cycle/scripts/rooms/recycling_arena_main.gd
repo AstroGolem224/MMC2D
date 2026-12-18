@@ -7,10 +7,10 @@ extends WaveArenaMain
 const WAVE_DURATION: float = 9999.0
 const BOSS_WAVE_TIMES:     Array[float]  = [120.0, 240.0, 360.0]
 const BOSS_WAVE_TYPES:     Array[String] = ["fleischwolf_ki", "pl_schrottgolem", "pl_aktenvernichter"]
-const BOSS_ANNOUNCE_TEXTS: Array[String] = [
-	"DIE FLEISCHWOLF-KI ERWACHT",
-	"DER SCHROTTGOLEM ERHEBT SICH",
-	"DER AKTENVERNICHTER — AKTIV",
+const BOSS_ANNOUNCE_KEYS: Array[String] = [
+	"BOSS_BANNER_RECYC_0",
+	"BOSS_BANNER_RECYC_1",
+	"BOSS_BANNER_RECYC_2",
 ]
 
 const ENEMY_SCENES: Dictionary = {
@@ -171,7 +171,7 @@ func _spawn_boss_wave(idx: int) -> bool:
 	## Sicherheitsnetz unabhängig vom died-Signal: fängt auch jeden Abgang ohne
 	## sauberen Tod (free/despawn) — sonst hängt das Biom auf ewig im Boss-Wait.
 	boss.tree_exiting.connect(_schedule_victory_check)
-	_show_boss_label(BOSS_ANNOUNCE_TEXTS[idx])
+	_show_boss_label(Loc.t(BOSS_ANNOUNCE_KEYS[idx]) if Loc else BOSS_ANNOUNCE_KEYS[idx])
 	return true
 
 
@@ -193,7 +193,7 @@ func _spawn_boss_wave_coop(idx: int) -> bool:
 			hc.died.connect(_on_boss_died)
 	## Sicherheitsnetz analog SP: fängt host-seitig jeden Abgang ohne sauberen Tod.
 	boss.tree_exiting.connect(_schedule_victory_check)
-	_show_boss_label(BOSS_ANNOUNCE_TEXTS[idx])
+	_show_boss_label(Loc.t(BOSS_ANNOUNCE_KEYS[idx]) if Loc else BOSS_ANNOUNCE_KEYS[idx])
 	return true
 
 

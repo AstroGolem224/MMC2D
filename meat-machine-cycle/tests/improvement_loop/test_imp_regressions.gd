@@ -96,6 +96,7 @@ func _ready() -> void:
 	await _test_imp056_boss_safety_coop_and_death_logic()
 	await _test_imp057_coop_result_screens_pause_wrap_and_boss_ux()
 	await _test_imp058_boss_adr3_authority_screenfx_and_live_ui()
+	await _test_imp059_five_language_ui_and_boss_banner_loc()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -8936,6 +8937,158 @@ func _test_imp058_boss_adr3_authority_screenfx_and_live_ui() -> void:
 	SettingsManager.set_vfx_alpha(prev_vfx)
 	Loc.set_language(prev_lang)
 	await get_tree().process_frame
+
+
+func _test_imp059_five_language_ui_and_boss_banner_loc() -> void:
+	var prev_lang: String = Loc.get_language()
+	var prev_arena_idx: int = RunManager.arena_index
+	var prev_ca: bool = CoopManager._active
+	var prev_peers: Dictionary = CoopManager._peers.duplicate(true)
+
+	# 1. Verify all IMP-059 keys exist with non-empty values & matching format specs in all 5 languages
+	var imp059_keys: Array[String] = [
+		"VICTORY_GRADE_LABEL", "VICTORY_BTN_CREDITS", "VICTORY_SECTOR_PROTOCOL",
+		"VICTORY_COMPLIANCE_STATUS", "VICTORY_NAV_HINT", "VICTORY_CREDITS_TITLE",
+		"VICTORY_CREDITS_MSG", "VICTORY_CREDITS_YES", "VICTORY_CREDITS_NO",
+		"VICTORY_CLEAR_FINAL", "VICTORY_CLEAR_FLOOR", "VICTORY_ELEV_FINAL", "VICTORY_ELEV_NEXT",
+		"DEATH_FLOOR_FMT", "DEATH_PERSONNEL_DOWN", "DEATH_BIOTELEMETRY", "DEATH_NAV_HINT",
+		"BIOME_FLOOR_COUNTER", "BIOME_BRIEFING_HDR", "BIOME_DIFF_TAG_FMT", "BIOME_SHIFT_PROTOCOL",
+		"BIOME_ASSIGNED_EMP", "BIOME_LAYOUT_CORRIDOR", "BIOME_LAYOUT_WRAP",
+		"BIOME_STATUS_LOCKED", "BIOME_STATUS_UNLOCKED", "BIOME_STAT_TYPE", "BIOME_STAT_ACCESS",
+		"BIOME_PROTO_1", "BIOME_PROTO_2", "BIOME_PROTO_3",
+		"BIOME_DIFF_1", "BIOME_DIFF_2", "BIOME_DIFF_3", "BIOME_DIFF_4", "BIOME_DIFF_5",
+		"CHAR_FILE_TAG", "CHAR_HR_CLEARANCE", "CHAR_BASE_PARAMS", "CHAR_STD_WEAPON",
+		"CHAR_WPN_TYPE", "CHAR_WPN_RATE", "CHAR_WPN_DMG", "CHAR_WPN_STATUS",
+		"CHAR_STAFF_NOTE", "CHAR_STATUS_READY",
+		"SHOP_META_SUB", "SHOP_TIER_FMT",
+		"SAVE_ARCHIVE_TAG", "SAVE_STATUS_READY", "SAVE_NAV_HINT",
+		"EPILEPSY_TAG", "PAUSE_SYSTEM_HALTED",
+		"HUD_INSPECT_HINT", "HUD_NEXT_BOSS", "HUD_BOSS_INCOMING", "HUD_ENDLESS_CHIP", "HUD_OVERTIME_SUB",
+		"BOSS_BANNER_SERVER_CLUSTER", "BOSS_BANNER_CEO_0", "BOSS_BANNER_CEO_1", "BOSS_BANNER_CEO_2",
+		"BOSS_BANNER_CEO_DEFEATED", "BOSS_BANNER_KANTINE",
+		"BOSS_BANNER_FT_BETRIEBSRAT", "BOSS_BANNER_FT_CWO", "BOSS_BANNER_FT_AGILE",
+		"BOSS_BANNER_RECYC_0", "BOSS_BANNER_RECYC_1", "BOSS_BANNER_RECYC_2",
+		"BOSS_BANNER_OUTPOST_RND", "BOSS_BANNER_OUTPOST_BIO", "BOSS_BANNER_OUTPOST_INC",
+		"BOSS_BANNER_GYM_FIT", "BOSS_BANNER_GYM_WEIGHT", "BOSS_BANNER_GYM_AGO",
+		"BOSS_BANNER_CLOUD_1", "BOSS_BANNER_CLOUD_2", "BOSS_BANNER_CLOUD_3", "BOSS_BANNER_CLOUD_REGROUP",
+	]
+	var bad_keys: Array[String] = []
+	for key in imp059_keys:
+		var entry: Dictionary = Loc._STRINGS.get(key, {})
+		var de_val: String = str(entry.get("de", ""))
+		var de_pct := de_val.count("%")
+		for lang in ["de", "en", "fr", "it", "es"]:
+			var val: String = str(entry.get(lang, ""))
+			if val.is_empty() or val.count("%") != de_pct:
+				bad_keys.append("%s:%s" % [key, lang])
+	_assert(bad_keys.is_empty(),
+		"IMP-059: all %d new Loc keys exist in de/en/fr/it/es with matching format specs (bad=%s)" % [imp059_keys.size(), str(bad_keys)])
+
+	# 2. VictoryScreenController preserves ABSPANN in DE and localizes to CREDITS in EN
+	RunManager.arena_index = RunManager.FINAL_ARENA_INDEX
+	CoopManager._active = false
+	var vic_scene := load("res://scenes/ui/victory_screen.tscn") as PackedScene
+	if vic_scene:
+		Loc.set_language("de")
+		var v_de := vic_scene.instantiate()
+		add_child(v_de)
+		await get_tree().process_frame
+		var btn_de := v_de.find_child("ContinueButton", true, false) as Button
+		_assert(btn_de != null and btn_de.text == "ABSPANN",
+			"IMP-059: VictoryScreenController keeps 'ABSPANN' in DE (got '%s')" % (btn_de.text if btn_de else ""))
+		remove_child(v_de)
+		v_de.free()
+
+		Loc.set_language("en")
+		var v_en := vic_scene.instantiate()
+		add_child(v_en)
+		await get_tree().process_frame
+		var btn_en := v_en.find_child("ContinueButton", true, false) as Button
+		_assert(btn_en != null and btn_en.text == "CREDITS",
+			"IMP-059: VictoryScreenController localizes Final ContinueButton to 'CREDITS' in EN (got '%s')" % (btn_en.text if btn_en else ""))
+		remove_child(v_en)
+		v_en.free()
+
+	# 3. MMCHud updates inspect hint & NextBoss/Endless chips live on language change
+	var hud_scene := load("res://hud/MMCHud.tscn") as PackedScene
+	if hud_scene:
+		Loc.set_language("de")
+		var hud := hud_scene.instantiate()
+		add_child(hud)
+		await get_tree().process_frame
+		hud.call("set_next_boss_ms", 30000)
+		var nb_l := hud.get("nextboss_chip").get_node("VB/L") as Label
+		var insp := hud.get("_inspect_label") as Label
+		var nb_de := nb_l.text
+		var insp_de := insp.text
+		Loc.set_language("en")
+		_assert(nb_de == "NAECHSTER BOSS" and nb_l.text == "NEXT BOSS" and insp_de == "[P] PRUEFEN" and insp.text == "[P] INSPECT",
+			"IMP-059: MMCHud refreshes NEXT BOSS & INSPECT labels live ('%s'->'%s', '%s'->'%s')" % [nb_de, nb_l.text, insp_de, insp.text])
+		remove_child(hud)
+		hud.free()
+
+	# 4. CoopLobbyController formats character names via CHAR_NAME_* (UNIT-404, DR. FLEISCH)
+	Loc.set_language("en")
+	var lobby_scene := load("res://scenes/ui/coop_lobby.tscn") as PackedScene
+	if lobby_scene:
+		CoopManager._active = true
+		CoopManager._peers = {
+			1: {"name": "Host", "character_id": "unit_404", "ready": true},
+			2: {"name": "P2", "character_id": "dr_fleisch", "ready": true},
+		}
+		var lobby := lobby_scene.instantiate()
+		add_child(lobby)
+		await get_tree().process_frame
+		var plist := lobby.get("_player_list") as Control
+		var joined := ""
+		if plist:
+			for ch in plist.find_children("*", "Label", true, false):
+				joined += (ch as Label).text + " | "
+		_assert(joined.contains("[UNIT-404]") and joined.contains("[DR. FLEISCH]"),
+			"IMP-059: CoopLobbyController uses CHAR_NAME_* display names instead of raw capitalize() (got '%s')" % joined)
+		remove_child(lobby)
+		lobby.free()
+	CoopManager._active = prev_ca
+	CoopManager._peers = prev_peers
+
+	# 5. EpilepsyWarningScreen updates SafetyTag live on language change
+	var epi_scene := load("res://scenes/ui/epilepsy_warning_screen.tscn") as PackedScene
+	if epi_scene:
+		Loc.set_language("de")
+		var epi := epi_scene.instantiate()
+		add_child(epi)
+		await get_tree().process_frame
+		var tag := epi.find_child("SafetyTag", true, false) as Label
+		var tag_de := tag.text if tag else ""
+		Loc.set_language("en")
+		var tag_en := tag.text if tag else ""
+		_assert(tag_de.contains("SICHERHEITSHINWEIS") and tag_en.contains("SAFETY NOTICE"),
+			"IMP-059: EpilepsyWarningScreen updates SafetyTag live ('%s' -> '%s')" % [tag_de, tag_en])
+		remove_child(epi)
+		epi.free()
+
+	# 6. All 8 biome arena scripts route boss banners through Loc.t()
+	for arena_path in [
+		"res://scripts/rooms/server_room_main.gd",
+		"res://scripts/rooms/ceo_arena_main.gd",
+		"res://scripts/rooms/kantine_arena_main.gd",
+		"res://scripts/rooms/fleshtek_arena_main.gd",
+		"res://scripts/rooms/recycling_arena_main.gd",
+		"res://scripts/rooms/fleshtek_outpost_arena_main.gd",
+		"res://scripts/rooms/gym_arena_main.gd",
+		"res://scripts/rooms/cloud_arena_main.gd",
+	]:
+		var asrc := FileAccess.get_file_as_string(arena_path)
+		_assert(asrc.contains("BOSS_BANNER_"),
+			"IMP-059: %s routes boss banners through Loc.t(BOSS_BANNER_*)" % arena_path.get_file())
+
+	# Restore state cleanly
+	RunManager.arena_index = prev_arena_idx
+	CoopManager._active = prev_ca
+	CoopManager._peers = prev_peers
+	Loc.set_language(prev_lang)
+	await get_tree().process_frame
+
 
 
 

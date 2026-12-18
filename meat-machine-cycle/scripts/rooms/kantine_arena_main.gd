@@ -246,7 +246,7 @@ func _spawn_boss() -> void:
 	room.add_child(boss)
 	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
-	_show_boss_label("SUPPENTOPF-UNGETÜM — TAGESMENÜ")
+	_show_boss_label(Loc.t("BOSS_BANNER_KANTINE") if Loc else "SUPPENTOPF-UNGETÜM — TAGESMENÜ")
 
 
 ## Phase 2: Koop-Variante von _spawn_boss. Laeuft NUR host-seitig (Boss-Gate in _process).
@@ -262,7 +262,7 @@ func _spawn_boss_coop() -> void:
 	_boss_spawned = true
 	MusicManager.play_boss()
 	_connect_boss_died()
-	_show_boss_label("SUPPENTOPF-UNGETÜM — TAGESMENÜ")
+	_show_boss_label(Loc.t("BOSS_BANNER_KANTINE") if Loc else "SUPPENTOPF-UNGETÜM — TAGESMENÜ")
 
 
 ## Boss-Spawn-Position wie SP (bevorzugt ueber dem Spieler, auf Wrap-Maps garantiert begehbar).

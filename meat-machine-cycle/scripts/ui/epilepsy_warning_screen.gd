@@ -47,7 +47,8 @@ func _apply_pixelart_styling() -> void:
 		vbox.move_child(hz, 0)
 
 		var tag := Label.new()
-		tag.text = "// MEAT CORP · SICHERHEITSHINWEIS //"
+		tag.name = "SafetyTag"
+		tag.text = Loc.t("EPILEPSY_TAG") if Loc else "// MEAT CORP · SICHERHEITSHINWEIS //"
 		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tag.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL)
 		tag.add_theme_font_size_override("font_size", 14)
@@ -82,6 +83,9 @@ func _on_language_changed(_new_lang: String) -> void:
 
 func _apply_loc() -> void:
 	if Loc:
+		var tag := find_child("SafetyTag", true, false) as Label
+		if is_instance_valid(tag):
+			tag.text = Loc.t("EPILEPSY_TAG")
 		_title_lbl.text = Loc.t("EPILEPSY_TITLE")
 		_body_lbl.text = Loc.t("EPILEPSY_BODY")
 		_continue_lbl.text = Loc.t("EPILEPSY_CONTINUE")

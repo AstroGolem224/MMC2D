@@ -480,10 +480,10 @@ func _build_right_dossier() -> void:
 
 	var tag_row := HBoxContainer.new()
 	rv.add_child(tag_row)
-	var tag_lbl := _lbl("// MITARBEITER-AKTE //", 13, PixelMenuStyle.COL_CYAN, PixelMenuStyle.FONT_PIXEL_BOLD)
+	var tag_lbl := _lbl(Loc.t("CHAR_FILE_TAG") if Loc else "// MITARBEITER-AKTE //", 13, PixelMenuStyle.COL_CYAN, PixelMenuStyle.FONT_PIXEL_BOLD)
 	tag_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tag_row.add_child(tag_lbl)
-	var status_lbl := _lbl("HR-FREIGABE", 12, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_PIXEL)
+	var status_lbl := _lbl(Loc.t("CHAR_HR_CLEARANCE") if Loc else "HR-FREIGABE", 12, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_PIXEL)
 	tag_row.add_child(status_lbl)
 
 	_lbl_name = _lbl("", 30, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD)
@@ -507,7 +507,7 @@ func _build_right_dossier() -> void:
 	pv.add_child(_lbl_passive_desc)
 
 	# Symmetrisches 2x3 Charakter-Stats-Grid (6 Werte)
-	var stats_hdr := _lbl("// BASIS-PARAMETER //", 13, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_PIXEL_BOLD)
+	var stats_hdr := _lbl(Loc.t("CHAR_BASE_PARAMS") if Loc else "// BASIS-PARAMETER //", 13, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_PIXEL_BOLD)
 	rv.add_child(stats_hdr)
 
 	var stats_grid := GridContainer.new()
@@ -526,7 +526,7 @@ func _build_right_dossier() -> void:
 	rv.add_child(PixelMenuStyle.make_pixel_divider(Color(1.0, 0.549, 0.0, 0.44)))
 
 	# Starter-Waffe-Box
-	var wpn_hdr := _lbl("// STANDARD-WAFFE //", 13, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD)
+	var wpn_hdr := _lbl(Loc.t("CHAR_STD_WEAPON") if Loc else "// STANDARD-WAFFE //", 13, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD)
 	rv.add_child(wpn_hdr)
 
 	var wpn_panel := PanelContainer.new()
@@ -563,10 +563,10 @@ func _build_right_dossier() -> void:
 
 	_lbl_wpn_name = _lbl("", 17, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD)
 	wpn_vbox.add_child(_lbl_wpn_name)
-	_lbl_wpn_proj   = _add_weapon_stat_row(wpn_vbox, "TYP")
-	_lbl_wpn_rate   = _add_weapon_stat_row(wpn_vbox, "FEUERRATE")
-	_lbl_wpn_dmg    = _add_weapon_stat_row(wpn_vbox, "SCHADEN")
-	_lbl_wpn_status = _add_weapon_stat_row(wpn_vbox, "STATUS")
+	_lbl_wpn_proj   = _add_weapon_stat_row(wpn_vbox, Loc.t("CHAR_WPN_TYPE") if Loc else "TYP")
+	_lbl_wpn_rate   = _add_weapon_stat_row(wpn_vbox, Loc.t("CHAR_WPN_RATE") if Loc else "FEUERRATE")
+	_lbl_wpn_dmg    = _add_weapon_stat_row(wpn_vbox, Loc.t("CHAR_WPN_DMG") if Loc else "SCHADEN")
+	_lbl_wpn_status = _add_weapon_stat_row(wpn_vbox, Loc.t("CHAR_WPN_STATUS") if Loc else "STATUS")
 
 	# Eingerahmtes Mitarbeiter-Zitat
 	_flavor_box = PanelContainer.new()
@@ -585,7 +585,7 @@ func _build_right_dossier() -> void:
 	var fv := VBoxContainer.new()
 	fv.add_theme_constant_override("separation", 4)
 	_flavor_box.add_child(fv)
-	fv.add_child(_lbl("// PERSONALNOTIZ //", 11, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL))
+	fv.add_child(_lbl(Loc.t("CHAR_STAFF_NOTE") if Loc else "// PERSONALNOTIZ //", 11, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL))
 	_lbl_flavor = _lbl("", 14, PixelMenuStyle.COL_PAPER, PixelMenuStyle.FONT_MONO)
 	_lbl_flavor.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	fv.add_child(_lbl_flavor)
@@ -605,7 +605,7 @@ func _build_right_dossier() -> void:
 	_status_box.add_theme_stylebox_override("panel", ssb)
 	rv.add_child(_status_box)
 
-	_lbl_status_bar = _lbl("● HR-FREIGABE ERTEILT — BEREIT FÜR SCHICHTBEGINN", 13, PixelMenuStyle.COL_GREEN, PixelMenuStyle.FONT_PIXEL_BOLD)
+	_lbl_status_bar = _lbl(Loc.t("CHAR_STATUS_READY") if Loc else "● HR-FREIGABE ERTEILT — BEREIT FÜR SCHICHTBEGINN", 13, PixelMenuStyle.COL_GREEN, PixelMenuStyle.FONT_PIXEL_BOLD)
 	_lbl_status_bar.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_box.add_child(_lbl_status_bar)
 

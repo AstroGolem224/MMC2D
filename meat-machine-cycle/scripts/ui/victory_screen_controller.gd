@@ -237,7 +237,7 @@ func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, endl
 	grade_row.add_theme_constant_override("separation", 10)
 	grade_box.add_child(grade_row)
 
-	var grade_tag := _lbl("BEWERTUNG:", 15, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO)
+	var grade_tag := _lbl(Loc.t("VICTORY_GRADE_LABEL") if Loc else "BEWERTUNG:", 15, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO)
 	grade_tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	grade_row.add_child(grade_tag)
 
@@ -325,7 +325,7 @@ func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, endl
 	_continue_btn = Button.new()
 	_continue_btn.name = "ContinueButton"
 	if _is_final:
-		_continue_btn.text = "ABSPANN"
+		_continue_btn.text = Loc.t("VICTORY_BTN_CREDITS") if Loc else "ABSPANN"
 	elif is_coop_client:
 		_continue_btn.text = Loc.t("COOP_STATUS_CONNECTED_WAIT") if Loc else "Auf Host warten..."
 		_continue_btn.disabled = true
@@ -377,11 +377,11 @@ func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, endl
 	pcol.add_theme_constant_override("separation", 5)
 	prow.add_child(pcol)
 
-	var clear_tag := "// KAMPAGNE ABGESCHLOSSEN //" if _is_final else "// ETAGE GESAEUBERT //"
+	var clear_tag := (Loc.t("VICTORY_CLEAR_FINAL") if _is_final else Loc.t("VICTORY_CLEAR_FLOOR")) if Loc else ("// KAMPAGNE ABGESCHLOSSEN //" if _is_final else "// ETAGE GESAEUBERT //")
 	var clear_col := PixelMenuStyle.COL_AMBER_BRIGHT if _is_final else PixelMenuStyle.COL_GREEN_BRIGHT
 	pcol.add_child(_lbl(clear_tag, 14, clear_col, PixelMenuStyle.FONT_PIXEL_BOLD))
 	pcol.add_child(_lbl(String(char_info.get("name", "KLAUS")), 22, PixelMenuStyle.COL_PAPER, PixelMenuStyle.FONT_PIXEL_BOLD))
-	var sec_line := "ETAGE %s · %s" % [biome_floor, biome_name]
+	var sec_line := (Loc.t("DEATH_FLOOR_FMT") if Loc else "ETAGE %s · %s") % [biome_floor, biome_name]
 	if not biome_sub.is_empty():
 		sec_line += " — " + biome_sub
 	var sec_lbl := _lbl(sec_line, 13, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO)
@@ -401,9 +401,9 @@ func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, endl
 	tlv.alignment = BoxContainer.ALIGNMENT_CENTER
 	telem.add_child(tlv)
 
-	tlv.add_child(_lbl("// SEKTOR-PROTOKOLL //", 14, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD))
-	var elev_txt := "AUFZUG: DACHGESCHOSS ERREICHT" if _is_final else "AUFZUG: FREIGEGEBEN → PUSS-SHOP"
-	tlv.add_child(_lbl("● COMPLIANCE: 100%  ·  QUOTA: ERFUELLT", 14, PixelMenuStyle.COL_GREEN_BRIGHT, PixelMenuStyle.FONT_MONO))
+	tlv.add_child(_lbl(Loc.t("VICTORY_SECTOR_PROTOCOL") if Loc else "// SEKTOR-PROTOKOLL //", 14, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD))
+	var elev_txt := (Loc.t("VICTORY_ELEV_FINAL") if _is_final else Loc.t("VICTORY_ELEV_NEXT")) if Loc else ("AUFZUG: DACHGESCHOSS ERREICHT" if _is_final else "AUFZUG: FREIGEGEBEN → PUSS-SHOP")
+	tlv.add_child(_lbl(Loc.t("VICTORY_COMPLIANCE_STATUS") if Loc else "● COMPLIANCE: 100%  ·  QUOTA: ERFUELLT", 14, PixelMenuStyle.COL_GREEN_BRIGHT, PixelMenuStyle.FONT_MONO))
 	tlv.add_child(_lbl("▸ %s" % elev_txt, 14, PixelMenuStyle.COL_CYAN_BRIGHT, PixelMenuStyle.FONT_MONO))
 
 	# ── Fusszeile ──
@@ -429,7 +429,7 @@ func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, endl
 	ft_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	frow.add_child(ft_lbl)
 
-	var nav_hint := _lbl("[SPACE / ENTER] WEITER", 13, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO)
+	var nav_hint := _lbl(Loc.t("VICTORY_NAV_HINT") if Loc else "[SPACE / ENTER] WEITER", 13, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO)
 	nav_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	frow.add_child(nav_hint)
 
@@ -546,11 +546,11 @@ func _show_credits_confirm() -> void:
 
 	vb.add_child(PixelMenuStyle.make_hazard_bar(12.0))
 
-	var title := _lbl("ZYKLUS ABGESCHLOSSEN", 24, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD)
+	var title := _lbl(Loc.t("VICTORY_CREDITS_TITLE") if Loc else "ZYKLUS ABGESCHLOSSEN", 24, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(title)
 
-	var msg := _lbl("Abspann ansehen? Danach geht es ueber ESC zurueck ins Hauptmenue.", 16, PixelMenuStyle.COL_PAPER, PixelMenuStyle.FONT_MONO)
+	var msg := _lbl(Loc.t("VICTORY_CREDITS_MSG") if Loc else "Abspann ansehen? Danach geht es ueber ESC zurueck ins Hauptmenue.", 16, PixelMenuStyle.COL_PAPER, PixelMenuStyle.FONT_MONO)
 	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(msg)
@@ -561,7 +561,7 @@ func _show_credits_confirm() -> void:
 	vb.add_child(row)
 
 	var yes := Button.new()
-	yes.text = "ABSPANN ANSEHEN"
+	yes.text = Loc.t("VICTORY_CREDITS_YES") if Loc else "ABSPANN ANSEHEN"
 	yes.custom_minimum_size = Vector2(280.0, 56.0)
 	PixelMenuStyle.apply_pixel_button(yes, &"amber", 16, 56.0)
 	yes.pressed.connect(func() -> void:
@@ -573,7 +573,7 @@ func _show_credits_confirm() -> void:
 	row.add_child(yes)
 
 	var no := Button.new()
-	no.text = "ZURUECK"
+	no.text = Loc.t("VICTORY_CREDITS_NO") if Loc else "ZURUECK"
 	no.custom_minimum_size = Vector2(190.0, 56.0)
 	PixelMenuStyle.apply_pixel_button(no, &"cyan", 16, 56.0)
 	no.pressed.connect(func() -> void:

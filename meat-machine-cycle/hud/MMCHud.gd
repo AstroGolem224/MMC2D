@@ -241,7 +241,7 @@ func _setup_hover_ui() -> void:
 	_inspect_label.name = "InspectIndicator"
 	_inspect_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_inspect_label.visible = false
-	_inspect_label.text = "[P] INSPECT"
+	_inspect_label.text = Loc.t("HUD_INSPECT_HINT") if Loc else "[P] INSPECT"
 	_inspect_label.add_theme_color_override("font_color", C_PRIMARY)
 	_inspect_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_inspect_label.add_theme_constant_override("outline_size", 6)
@@ -306,6 +306,19 @@ func _apply_selected_character_portrait() -> void:
 
 func _on_language_changed(_new_lang: String) -> void:
 	_apply_selected_character_portrait()
+	if is_instance_valid(_inspect_label):
+		_inspect_label.text = Loc.t("HUD_INSPECT_HINT") if Loc else "[P] INSPECT"
+	if is_instance_valid(nextboss_chip) and nextboss_chip.visible:
+		if _endless_wave > 0 and _last_boss_sec == -2:
+			var l_end := nextboss_chip.get_node_or_null("VB/L") as Label
+			if l_end: l_end.text = Loc.t("HUD_ENDLESS_CHIP") if Loc else "ENDLESS"
+			var s_end := nextboss_chip.get_node_or_null("VB/S") as Label
+			if s_end: s_end.text = Loc.t("HUD_OVERTIME_SUB") if Loc else "OVERTIME"
+		elif _next_boss_ms >= 0:
+			var l_nb := nextboss_chip.get_node_or_null("VB/L") as Label
+			if l_nb: l_nb.text = Loc.t("HUD_NEXT_BOSS") if Loc else "NEXT BOSS"
+			if is_instance_valid(_nextboss_s_label):
+				_nextboss_s_label.text = (Loc.t("HUD_BOSS_INCOMING") if Loc else "!! INCOMING") if _last_boss_warn == 1 else "ETA"
 
 
 func _process(delta: float) -> void:
@@ -434,8 +447,9 @@ func set_next_boss_ms(ms: int) -> void:
 	if not nextboss_chip.visible:
 		nextboss_chip.visible = true
 		var l_lbl := nextboss_chip.get_node_or_null("VB/L") as Label
-		if l_lbl and l_lbl.text != "NEXT BOSS":
-			l_lbl.text = "NEXT BOSS"
+		var nb_txt := Loc.t("HUD_NEXT_BOSS") if Loc else "NEXT BOSS"
+		if l_lbl and l_lbl.text != nb_txt:
+			l_lbl.text = nb_txt
 
 	# R2-PERF-02: _fmt_time-String nur bei Sekundenwechsel rerendern (mm:ss-Auflösung).
 	var sec: int = int(ms / 1000.0)
@@ -454,7 +468,7 @@ func set_next_boss_ms(ms: int) -> void:
 		if _nextboss_s_label == null or not is_instance_valid(_nextboss_s_label):
 			_nextboss_s_label = nextboss_chip.get_node_or_null("VB/S") as Label
 		if _nextboss_s_label:
-			_nextboss_s_label.text = "!! INCOMING" if warn == 1 else "ETA"
+			_nextboss_s_label.text = (Loc.t("HUD_BOSS_INCOMING") if Loc else "!! INCOMING") if warn == 1 else "ETA"
 
 
 ## Legacy-Shim: Boss-Countdown ausblenden (z.B. nach Boss-Tod).
@@ -471,9 +485,9 @@ func set_endless_wave(wave: int) -> void:
 		return
 	_endless_wave = wave
 	nextboss_chip.visible = true
-	(nextboss_chip.get_node("VB/L") as Label).text = "ENDLESS"
+	(nextboss_chip.get_node("VB/L") as Label).text = Loc.t("HUD_ENDLESS_CHIP") if Loc else "ENDLESS"
 	(nextboss_chip.get_node("VB/V") as Label).text = "W%02d" % wave
-	(nextboss_chip.get_node("VB/S") as Label).text = "OVERTIME"
+	(nextboss_chip.get_node("VB/S") as Label).text = Loc.t("HUD_OVERTIME_SUB") if Loc else "OVERTIME"
 	# R2-PERF-02: Endless überschreibt V/S direkt → Boss-Gates invalidieren, damit
 	# ein späterer set_next_boss_ms den korrekten Timer/Warn-Text garantiert neu setzt.
 	_last_boss_sec = -2

@@ -1601,7 +1601,27 @@
   - `test_imp_regressions --verbose`: **1029 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `test_result_screens` (**85/0**), `test_puss_shop` (**160/0**), `test_remaining_menus` (**66/0**), `test_boss_kill_counter` (**0 failures**), `coop` (**50/0**), `features` (**101/0**), `ceo_boss` (**19/0**), `server_boss` (**30/0**), `cloud_bosses` (**45/0**), `boss_spec_fixes` (**53/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `pytest` (**147/0**, 0.95s)
   - **2/2 ENet 2-process Co-op Boss smokes PASS:** `run_ceo_boss_smoke.sh`, `run_fleshtek_boss_smoke.sh`
+- **Commit:** `a8369c7`
+
+### Loop 59 (`IMP-059`) — 5-Language (`de`/`en`/`fr`/`it`/`es`) UI, HUD & All-Biome Boss Banner Localization Sweep
+- **Scope:** Eliminated the remaining hardcoded German/English player-visible strings across 9 UI/HUD screens (`VictoryScreenController`, `DeathScreenController`, `BiomeSelectController`, `CharacterSelectNewController`, `UnlockShopController`, `SaveManagementController`, `EpilepsyWarningScreen`, `PauseMenuController`, `CoopLobbyController`, `MMCHud`) and all 8 biome arena boss announcement/defeat/regroup banners (`ServerRoomMain`, `CEOArenaMain`, `KantineArenaMain`, `FleshtekArenaMain`, `RecyclingArenaMain`, `FleshtekOutpostArenaMain`, `GymArenaMain`, `CloudArenaMain`) across all 5 supported languages (`de`, `en`, `fr`, `it`, `es`), preserving `"ABSPANN"` in `"de"` and live `Loc.language_changed` refresh on HUD chips & Epilepsy tag.
+- **Discovery:**
+  1. **P2 — Hardcoded Single-Language UI Chrome & Dialogs:**
+     - `VictoryScreenController` hardcoded `"BEWERTUNG:"`, `"ABSPANN"`, `"// KAMPAGNE ABGESCHLOSSEN //"`, `"// ETAGE GESAEUBERT //"`, `"// SEKTOR-PROTOKOLL //"`, `"● COMPLIANCE: 100% · QUOTA: ERFUELLT"`, elevator status, nav hint, and the entire final Credits confirmation modal; `DeathScreenController` hardcoded `"ETAGE %s · %s"`, `"// PERSONAL-STATUS: AUSFALL //"`, `"BIO-TELEMETRIE"`, and nav hint.
+     - `BiomeSelectController` hardcoded floor counter, briefing headers, `"SEKTOR-TYP"`, `"ZUGANG"`, `"KORRIDOR"`/`"WRAP-ARENA"`, `"GESPERRT"`/`"FREIGEGEBEN"`, all 5 difficulty tier names, and the 3 shift protocol lines; `CharacterSelectNewController` hardcoded dossier tags, weapon stat labels (`TYP`/`FEUERRATE`/`SCHADEN`/`STATUS`), staff note header, and HR-clearance status bar.
+     - `UnlockShopController` (`META-KATALOG`, `TIER %d / %d`), `SaveManagementController` (archive tag, ready status, nav hint), `EpilepsyWarningScreen` (`SICHERHEITSHINWEIS` tag), `PauseMenuController` (`SYSTEM HALTED` & unlocalized arena name), `CoopLobbyController` (`cid.capitalize()` producing `"Unit_404"`/`"Dr_fleisch"` instead of `CHAR_NAME_*`), and `MMCHud` (`[P] INSPECT`, `NEXT BOSS`, `!! INCOMING`, `ENDLESS`, `OVERTIME`, never updated in `_on_language_changed`).
+  2. **P2 — Hardcoded German Boss Banners Across 8 Biome Arenas:**
+     - All 22 boss spawn, defeat, and regroup banners across Biomes 02–09 bypassed `Loc.t()`, showing German banners regardless of player language.
+- **Implementation:**
+  - Added 79 complete 5-language (`de`/`en`/`fr`/`it`/`es`) entries to `meat-machine-cycle/scripts/core/loc.gd`.
+  - Updated 18 UI, HUD, and biome arena scripts (`victory_screen_controller.gd`, `death_screen_controller.gd`, `biome_select_controller.gd`, `character_select_new_controller.gd`, `unlock_shop_controller.gd`, `save_management_controller.gd`, `epilepsy_warning_screen.gd`, `pause_menu_controller.gd`, `coop_lobby_controller.gd`, `hud/MMCHud.gd`, `server_room_main.gd`, `ceo_arena_main.gd`, `kantine_arena_main.gd`, `fleshtek_arena_main.gd`, `recycling_arena_main.gd`, `fleshtek_outpost_arena_main.gd`, `gym_arena_main.gd`, `cloud_arena_main.gd`).
+  - Added 14 assertions in `_test_imp059_five_language_ui_and_boss_banner_loc()` verifying all 79 keys across all 5 languages (including format-specifier parity), live HUD/Epilepsy language switches, `CoopLobby` `CHAR_NAME_*` formatting, and all 8 biome arena scripts.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1043 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `test_result_screens` (**85/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `test_shop_char_biome_and_fixes` (**34/0**), `test_puss_shop` (**160/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `pytest` (**147/0**, 0.97s)
+  - 19-screen × 4-aspect UI layout audit (`audit_ui_resolutions.gd`): **0 clipping, 0 tiny, 0 overlap** across all 18 static screens × 4 aspects (only intentional offscreen scroll queue in `credits_screen.gd`)
 - **Commit:** *(pending commit)*
+
 
 
 

@@ -404,16 +404,17 @@ func _update_context_and_weapons() -> void:
 	elif GameManager and GameManager.selected_character != null:
 		char_name = GameManager.selected_character.character_name.to_upper()
 	var biome_name := ""
-	if RunManager and RunManager.has_method("get_current_arena_name"):
-		biome_name = RunManager.get_current_arena_name().to_upper()
+	if RunManager:
+		biome_name = ResultPixelAtmosphere.get_biome_display_name(ResultPixelAtmosphere.resolve_biome_index()).to_upper()
 
+	var halted_txt := Loc.t("PAUSE_SYSTEM_HALTED") if Loc else "SYSTEM HALTED"
 	if _char_tag_lbl:
 		_char_tag_lbl.text = "ID: %s" % char_name
 	if _context_lbl:
 		if not biome_name.is_empty():
-			_context_lbl.text = "● SYSTEM HALTED  ·  %s  ·  %s" % [char_name, biome_name]
+			_context_lbl.text = "● %s  ·  %s  ·  %s" % [halted_txt, char_name, biome_name]
 		else:
-			_context_lbl.text = "● SYSTEM HALTED  ·  %s" % char_name
+			_context_lbl.text = "● %s  ·  %s" % [halted_txt, char_name]
 
 	if not _weapons_row:
 		return

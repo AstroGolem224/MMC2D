@@ -8,10 +8,10 @@ const BOSS_WAVE_TIMES:     Array[float]  = [180.0, 360.0, 540.0]
 const BOSS_WAVE_TYPES:     Array[String] = ["merger_megalith_boss", "board_member_construct_boss", "reorg_committee_boss"]
 const BOSS_WAVE_HP_MULT:   Array[float]  = [1.0, 1.0, 1.0]
 const BOSS_WAVE_SCALE:     Array[float]  = [1.0, 1.0, 1.0]
-const BOSS_ANNOUNCE_TEXTS: Array[String] = [
-	"MERGER-MEGALITH — ABSORPTION AKTIV",
-	"BOARD-MEMBER CONSTRUCT — DIVIDIERT",
-	"REORG-COMMITTEE — NEUAUSRICHTUNG",
+const BOSS_ANNOUNCE_KEYS: Array[String] = [
+	"BOSS_BANNER_CEO_0",
+	"BOSS_BANNER_CEO_1",
+	"BOSS_BANNER_CEO_2",
 ]
 
 const ENEMY_SCENES: Dictionary = {
@@ -292,7 +292,7 @@ func _spawn_boss_wave(idx: int) -> bool:
 	# hc.died → sonst Doppel-Decrement, was mit aufteilenden Bossen (Reorg-Mitose) bricht.
 	boss.tree_exiting.connect(_on_boss_died)
 	_apply_boss_glow(boss)
-	_show_boss_label(BOSS_ANNOUNCE_TEXTS[idx])
+	_show_boss_label(Loc.t(BOSS_ANNOUNCE_KEYS[idx]) if Loc else BOSS_ANNOUNCE_KEYS[idx])
 	return true
 
 
@@ -308,7 +308,7 @@ func _spawn_boss_wave_coop(idx: int) -> bool:
 	MusicManager.play_boss()
 	boss.tree_exiting.connect(_on_boss_died)
 	_apply_boss_glow(boss)
-	_show_boss_label(BOSS_ANNOUNCE_TEXTS[idx])
+	_show_boss_label(Loc.t(BOSS_ANNOUNCE_KEYS[idx]) if Loc else BOSS_ANNOUNCE_KEYS[idx])
 	return true
 
 
@@ -357,7 +357,7 @@ func _on_boss_died() -> void:
 	else:
 		_coop_sync_boss_music(false)
 		var rem_min := maxi(1, int(ceilf(maxf(0.0, BOSS_WAVE_TIMES[_boss_wave_index] - _wave_timer) / 60.0)))
-		_show_boss_label("CHEF BESIEGT! NAECHSTE WELLE IN %d MIN" % rem_min)
+		_show_boss_label((Loc.t("BOSS_BANNER_CEO_DEFEATED") if Loc else "CHEF BESIEGT! NAECHSTE WELLE IN %d MIN") % rem_min)
 
 
 func _trigger_victory() -> void:

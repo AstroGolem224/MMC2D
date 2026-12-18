@@ -162,7 +162,7 @@ func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, ncpf
 	top_brand.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	top_row.add_child(top_brand)
 
-	var top_sector := _lbl("ETAGE %s · %s" % [biome_floor, biome_name], 16, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL)
+	var top_sector := _lbl((Loc.t("DEATH_FLOOR_FMT") if Loc else "ETAGE %s · %s") % [biome_floor, biome_name], 16, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL)
 	top_sector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_sector.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	top_row.add_child(top_sector)
@@ -344,9 +344,9 @@ func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, ncpf
 	pcol.add_theme_constant_override("separation", 5)
 	prow.add_child(pcol)
 
-	pcol.add_child(_lbl("// PERSONAL-STATUS: AUSFALL //", 14, PixelMenuStyle.COL_DANGER, PixelMenuStyle.FONT_PIXEL_BOLD))
+	pcol.add_child(_lbl(Loc.t("DEATH_PERSONNEL_DOWN") if Loc else "// PERSONAL-STATUS: AUSFALL //", 14, PixelMenuStyle.COL_DANGER, PixelMenuStyle.FONT_PIXEL_BOLD))
 	pcol.add_child(_lbl(String(char_info.get("name", "KLAUS")), 22, PixelMenuStyle.COL_PAPER, PixelMenuStyle.FONT_PIXEL_BOLD))
-	var sec_line := "ETAGE %s · %s" % [biome_floor, biome_name]
+	var sec_line := (Loc.t("DEATH_FLOOR_FMT") if Loc else "ETAGE %s · %s") % [biome_floor, biome_name]
 	if not biome_sub.is_empty():
 		sec_line += " — " + biome_sub
 	var sec_lbl := _lbl(sec_line, 13, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO)
@@ -367,7 +367,7 @@ func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, ncpf
 
 	var eh := HBoxContainer.new()
 	ev.add_child(eh)
-	var e_title := _lbl("BIO-TELEMETRIE", 14, PixelMenuStyle.COL_DANGER, PixelMenuStyle.FONT_PIXEL_BOLD)
+	var e_title := _lbl(Loc.t("DEATH_BIOTELEMETRY") if Loc else "BIO-TELEMETRIE", 14, PixelMenuStyle.COL_DANGER, PixelMenuStyle.FONT_PIXEL_BOLD)
 	e_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	eh.add_child(e_title)
 	eh.add_child(_lbl("PULSE: FLATLINE", 14, PixelMenuStyle.COL_DANGER_SOFT, PixelMenuStyle.FONT_MONO))
@@ -411,7 +411,7 @@ func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, ncpf
 	ticker.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	frow.add_child(ticker)
 
-	var nav_hint := _lbl("[W/S] AUSWAHL  ·  [SPACE / ENTER] BESTAETIGEN", 13, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO)
+	var nav_hint := _lbl(Loc.t("DEATH_NAV_HINT") if Loc else "[W/S] AUSWAHL  ·  [SPACE / ENTER] BESTAETIGEN", 13, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO)
 	nav_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	frow.add_child(nav_hint)
 

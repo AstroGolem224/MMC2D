@@ -275,7 +275,7 @@ func _spawn_rack_triplex() -> void:
 	_primary_rack = _rack_refs[1] if _rack_refs.size() > 1 else (_rack_refs[0] if not _rack_refs.is_empty() else null)
 	if EventBus and _primary_rack:
 		EventBus.boss_spawned.emit(_primary_rack, _triplex_max_hp_total, "MAINFRAME-CLUSTER")
-	_show_boss_label("MAINFRAME-CLUSTER — ONLINE")
+	_show_boss_label(Loc.t("BOSS_BANNER_SERVER_CLUSTER") if Loc else "MAINFRAME-CLUSTER — ONLINE")
 	if is_instance_valid(room):
 		_aura = BossLinkAura.new()
 		room.add_child(_aura)
@@ -364,7 +364,7 @@ func _rpc_triplex_boss_bar(max_hp_total: float) -> void:
 		if primary != null and EventBus:
 			EventBus.boss_spawned.emit(primary, max_hp_total, "MAINFRAME-CLUSTER")
 	MusicManager.play_boss()
-	_show_boss_label("MAINFRAME-CLUSTER — ONLINE")
+	_show_boss_label(Loc.t("BOSS_BANNER_SERVER_CLUSTER") if Loc else "MAINFRAME-CLUSTER — ONLINE")
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")

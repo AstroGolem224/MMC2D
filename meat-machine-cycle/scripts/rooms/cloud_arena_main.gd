@@ -212,7 +212,7 @@ func _spawn_boss(n: int) -> void:
 				(b1 as Node2D).global_position = spawn_pos
 			if is_instance_valid(b1) and b1.has_signal("phase_transition_ready"):
 				b1.phase_transition_ready.connect(_on_boss_down.bind(1), CONNECT_ONE_SHOT)
-			_show_boss_label("BOSS 1: DIE KORRUPTION")
+			_show_boss_label(Loc.t("BOSS_BANNER_CLOUD_1") if Loc else "BOSS 1: DIE KORRUPTION")
 		2:
 			if not _BOSS_P3_SCENE:
 				return
@@ -227,7 +227,7 @@ func _spawn_boss(n: int) -> void:
 			if is_instance_valid(b2) and b2 is Node2D:
 				(b2 as Node2D).global_position = spawn_pos
 			_connect_boss_died(2)
-			_show_boss_label("BOSS 2: DAS VOID-PROTOKOLL")
+			_show_boss_label(Loc.t("BOSS_BANNER_CLOUD_2") if Loc else "BOSS 2: DAS VOID-PROTOKOLL")
 		3:
 			if not _BOSS_SERVER_SCENE:
 				return
@@ -247,7 +247,7 @@ func _spawn_boss(n: int) -> void:
 			if is_instance_valid(b3) and b3 is Node2D:
 				(b3 as Node2D).global_position = spawn_pos
 			_connect_boss_died(3)
-			_show_boss_label("BOSS 3: DER SERVER")
+			_show_boss_label(Loc.t("BOSS_BANNER_CLOUD_3") if Loc else "BOSS 3: DER SERVER")
 
 
 ## Phase 2: Koop-Variante von _spawn_boss. Laeuft NUR host-seitig (Boss-Gate in _process).
@@ -268,7 +268,7 @@ func _spawn_boss_coop(n: int) -> void:
 			# → host-seitig am Boss-Node verbinden (Client zaehlt keine Bosse).
 			if is_instance_valid(b1) and b1.has_signal("phase_transition_ready"):
 				b1.phase_transition_ready.connect(_on_boss_down.bind(1), CONNECT_ONE_SHOT)
-			_show_boss_label("BOSS 1: DIE KORRUPTION")
+			_show_boss_label(Loc.t("BOSS_BANNER_CLOUD_1") if Loc else "BOSS 1: DIE KORRUPTION")
 		2:
 			var b2 := _coop_spawn_boss("server_cloud_boss_p3", spawn_pos, 1.0, 1.0)
 			if not b2:
@@ -276,7 +276,7 @@ func _spawn_boss_coop(n: int) -> void:
 			_stage = Stage.BOSS2
 			MusicManager.play_boss()
 			_connect_boss_died(2)
-			_show_boss_label("BOSS 2: DAS VOID-PROTOKOLL")
+			_show_boss_label(Loc.t("BOSS_BANNER_CLOUD_2") if Loc else "BOSS 2: DAS VOID-PROTOKOLL")
 		3:
 			var b3 := _coop_spawn_boss("der_server_boss", spawn_pos, 1.0, 1.0)
 			if not b3:
@@ -288,7 +288,7 @@ func _spawn_boss_coop(n: int) -> void:
 				(b3 as DerServerBoss).arena_top_y = -100000.0
 				(b3 as DerServerBoss).arena_bottom_y = 100000.0
 			_connect_boss_died(3)
-			_show_boss_label("BOSS 3: DER SERVER")
+			_show_boss_label(Loc.t("BOSS_BANNER_CLOUD_3") if Loc else "BOSS 3: DER SERVER")
 
 
 ## Ein Boss wurde besiegt. Boss 1+2 -> 2-min-Welle (PAUSE), dann naechster Boss.
@@ -307,7 +307,7 @@ func _on_boss_down(n: int) -> void:
 		_stage = Stage.PAUSE1 if n == 1 else Stage.PAUSE2
 		_pause_timer = 0.0
 		_coop_sync_boss_music(false)
-		_show_boss_label("SYSTEM REGROUPING …")
+		_show_boss_label(Loc.t("BOSS_BANNER_CLOUD_REGROUP") if Loc else "SYSTEM REGROUPING …")
 		return
 	_finish_victory()
 

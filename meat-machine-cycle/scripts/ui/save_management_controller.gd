@@ -71,7 +71,7 @@ func _build_ui() -> void:
 	vbox.add_child(PixelMenuStyle.make_hazard_bar(12.0))
 
 	var tag := Label.new()
-	tag.text = "// MEAT CORP · DATENARCHIV //"
+	tag.text = _t("SAVE_ARCHIVE_TAG")
 	tag.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL)
 	tag.add_theme_font_size_override("font_size", 14)
 	tag.add_theme_color_override("font_color", PixelMenuStyle.COL_CYAN)
@@ -108,7 +108,7 @@ func _build_ui() -> void:
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.custom_minimum_size = Vector2(480.0, 26.0)
-	_status.text = "// BEREIT · FORMAT: .MMCSAVE //"
+	_status.text = _t("SAVE_STATUS_READY")
 	status_box.add_child(_status)
 
 	vbox.add_child(PixelMenuStyle.make_pixel_divider(Color(PixelMenuStyle.COL_CYAN.r, PixelMenuStyle.COL_CYAN.g, PixelMenuStyle.COL_CYAN.b, 0.24)))
@@ -117,7 +117,7 @@ func _build_ui() -> void:
 	vbox.add_child(back)
 
 	var hint := Label.new()
-	hint.text = "[W/S] AUSWAHL  ·  [SPACE / ENTER] BESTAETIGEN  ·  [ESC] ZURUECK"
+	hint.text = _t("SAVE_NAV_HINT")
 	hint.add_theme_font_override("font", PixelMenuStyle.FONT_MONO)
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", PixelMenuStyle.COL_STEEL_DIM)

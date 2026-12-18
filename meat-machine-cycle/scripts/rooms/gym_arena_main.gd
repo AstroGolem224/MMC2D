@@ -179,7 +179,7 @@ func _spawn_fitnessinstruktor() -> void:
 	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
 	_connect_boss_died()
-	_show_boss_label("DER FITNESSINSTRUKTOR — KURS BEGINNT")
+	_show_boss_label(Loc.t("BOSS_BANNER_GYM_FIT") if Loc else "DER FITNESSINSTRUKTOR — KURS BEGINNT")
 
 
 ## Phase 2: Koop-Variante von _spawn_fitnessinstruktor. Laeuft NUR host-seitig (Boss-Gate in
@@ -195,7 +195,7 @@ func _spawn_fitnessinstruktor_coop() -> void:
 	# gym meldet Boss-Tod ueber das globale EventBus.boss_died (nicht ueber den Boss-Node) —
 	# host-seitig identisch zum SP-Pfad verbinden (Client zaehlt keine Bosse, host-autoritativ).
 	_connect_boss_died()
-	_show_boss_label("DER FITNESSINSTRUKTOR — KURS BEGINNT")
+	_show_boss_label(Loc.t("BOSS_BANNER_GYM_FIT") if Loc else "DER FITNESSINSTRUKTOR — KURS BEGINNT")
 
 
 func _on_boss_died() -> void:
@@ -244,7 +244,7 @@ func _spawn_gewichtheber() -> void:
 	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
 	_connect_boss_died()
-	_show_boss_label("DER GEWICHTHEBER — KETTLEBELL-PROTOKOLL")
+	_show_boss_label(Loc.t("BOSS_BANNER_GYM_WEIGHT") if Loc else "DER GEWICHTHEBER — KETTLEBELL-PROTOKOLL")
 
 
 ## Phase 2: Koop-Variante von _spawn_gewichtheber. Wird host-seitig aus _on_boss_died (nach dem
@@ -257,7 +257,7 @@ func _spawn_gewichtheber_coop() -> void:
 		return
 	MusicManager.play_boss()
 	_connect_boss_died()
-	_show_boss_label("DER GEWICHTHEBER — KETTLEBELL-PROTOKOLL")
+	_show_boss_label(Loc.t("BOSS_BANNER_GYM_WEIGHT") if Loc else "DER GEWICHTHEBER — KETTLEBELL-PROTOKOLL")
 
 
 func _spawn_ago() -> void:
@@ -278,7 +278,7 @@ func _spawn_ago() -> void:
 	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
 	_connect_boss_died()
-	_show_boss_label("DIE A.G.O. — DIE AKTIONÄRE TAGEN")
+	_show_boss_label(Loc.t("BOSS_BANNER_GYM_AGO") if Loc else "DIE A.G.O. — DIE AKTIONÄRE TAGEN")
 
 
 ## Phase 2: Koop-Variante von _spawn_ago. Wird host-seitig aus _on_boss_died (nach Gewichtheber-Tod)
@@ -294,7 +294,7 @@ func _spawn_ago_coop() -> void:
 		return
 	MusicManager.play_boss()
 	_connect_boss_died()
-	_show_boss_label("DIE A.G.O. — DIE AKTIONÄRE TAGEN")
+	_show_boss_label(Loc.t("BOSS_BANNER_GYM_AGO") if Loc else "DIE A.G.O. — DIE AKTIONÄRE TAGEN")
 
 
 func _trigger_victory() -> void:

@@ -187,7 +187,7 @@ func _spawn_betriebsrat() -> bool:
 	room.add_child(boss)
 	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
-	_show_boss_label("DER BETRIEBSRAT — TAGESORDNUNG")
+	_show_boss_label(Loc.t("BOSS_BANNER_FT_BETRIEBSRAT") if Loc else "DER BETRIEBSRAT — TAGESORDNUNG")
 	return true
 
 
@@ -203,7 +203,7 @@ func _spawn_betriebsrat_coop() -> bool:
 	_boss_wave = 1
 	MusicManager.play_boss()
 	_connect_boss_died()
-	_show_boss_label("DER BETRIEBSRAT — TAGESORDNUNG")
+	_show_boss_label(Loc.t("BOSS_BANNER_FT_BETRIEBSRAT") if Loc else "DER BETRIEBSRAT — TAGESORDNUNG")
 	return true
 
 
@@ -240,7 +240,7 @@ func _spawn_cwo() -> bool:
 	room.add_child(boss)
 	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
-	_show_boss_label("CHIEF WELLBEING OFFICER — HEILPROTOKOLL")
+	_show_boss_label(Loc.t("BOSS_BANNER_FT_CWO") if Loc else "CHIEF WELLBEING OFFICER — HEILPROTOKOLL")
 	return true
 
 
@@ -253,7 +253,7 @@ func _spawn_cwo_coop() -> bool:
 	_boss_wave = 2
 	MusicManager.play_boss()
 	_connect_boss_died()
-	_show_boss_label("CHIEF WELLBEING OFFICER — HEILPROTOKOLL")
+	_show_boss_label(Loc.t("BOSS_BANNER_FT_CWO") if Loc else "CHIEF WELLBEING OFFICER — HEILPROTOKOLL")
 	return true
 
 
@@ -275,7 +275,7 @@ func _spawn_agile_transformation() -> bool:
 	room.add_child(boss)
 	if is_instance_valid(boss) and boss is Node2D:
 		(boss as Node2D).global_position = spawn_pos
-	_show_boss_label("AGILE TRANSFORMATION — SPRINT GESTARTET")
+	_show_boss_label(Loc.t("BOSS_BANNER_FT_AGILE") if Loc else "AGILE TRANSFORMATION — SPRINT GESTARTET")
 	return true
 
 
@@ -289,7 +289,7 @@ func _spawn_agile_transformation_coop() -> bool:
 	_boss_wave = 3
 	MusicManager.play_boss()
 	_connect_boss_died()
-	_show_boss_label("AGILE TRANSFORMATION — SPRINT GESTARTET")
+	_show_boss_label(Loc.t("BOSS_BANNER_FT_AGILE") if Loc else "AGILE TRANSFORMATION — SPRINT GESTARTET")
 	return true
 
 

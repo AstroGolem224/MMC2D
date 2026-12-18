@@ -261,7 +261,7 @@ func _build_ui() -> void:
 	title_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top_row.add_child(title_lbl)
 
-	_lbl_counter = _lbl("ETAGE 01 / 09", 14, PixelMenuStyle.COL_CYAN, PixelMenuStyle.FONT_PIXEL_BOLD)
+	_lbl_counter = _lbl((Loc.t("BIOME_FLOOR_COUNTER") if Loc else "ETAGE %02d / %02d") % [1, BIOME_DATA.size()], 14, PixelMenuStyle.COL_CYAN, PixelMenuStyle.FONT_PIXEL_BOLD)
 	_lbl_counter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top_row.add_child(_lbl_counter)
 
@@ -508,7 +508,7 @@ func _build_right_briefing() -> void:
 	# Header + gewaehlter Mitarbeiter-Chip
 	var hdr_row := HBoxContainer.new()
 	rv.add_child(hdr_row)
-	var hdr := _lbl("// ETAGEN-BRIEFING //", 13, PixelMenuStyle.COL_CYAN, PixelMenuStyle.FONT_PIXEL_BOLD)
+	var hdr := _lbl(Loc.t("BIOME_BRIEFING_HDR") if Loc else "// ETAGEN-BRIEFING //", 13, PixelMenuStyle.COL_CYAN, PixelMenuStyle.FONT_PIXEL_BOLD)
 	hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr_row.add_child(hdr)
 
@@ -552,8 +552,8 @@ func _build_right_briefing() -> void:
 
 	_lbl_duration = _add_stat_card(stat_grid, Loc.t("BIOME_STAT_DURATION") if Loc else "DAUER")
 	_lbl_enemies  = _add_stat_card(stat_grid, Loc.t("BIOME_STAT_ENEMIES") if Loc else "GEGNER")
-	_lbl_layout   = _add_stat_card(stat_grid, "SEKTOR-TYP")
-	_lbl_status   = _add_stat_card(stat_grid, "ZUGANG")
+	_lbl_layout   = _add_stat_card(stat_grid, Loc.t("BIOME_STAT_TYPE") if Loc else "SEKTOR-TYP")
+	_lbl_status   = _add_stat_card(stat_grid, Loc.t("BIOME_STAT_ACCESS") if Loc else "ZUGANG")
 
 	# 5-Segment Gefahrenstufe mit Klassifizierung
 	var diff_hdr := HBoxContainer.new()
@@ -561,7 +561,7 @@ func _build_right_briefing() -> void:
 	var diff_lbl := _lbl(Loc.t("BIOME_DIFFICULTY") if Loc else "SCHWIERIGKEIT", 13, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_PIXEL_BOLD)
 	diff_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	diff_hdr.add_child(diff_lbl)
-	_lbl_diff_tag = _lbl("STUFE 1/5 · ROUTINE", 13, PixelMenuStyle.COL_CYAN, PixelMenuStyle.FONT_PIXEL_BOLD)
+	_lbl_diff_tag = _lbl((Loc.t("BIOME_DIFF_TAG_FMT") if Loc else "STUFE %d/5 · %s") % [1, Loc.t("BIOME_DIFF_1") if Loc else "ROUTINE"], 13, PixelMenuStyle.COL_CYAN, PixelMenuStyle.FONT_PIXEL_BOLD)
 	diff_hdr.add_child(_lbl_diff_tag)
 
 	var diff_row := HBoxContainer.new()
@@ -585,13 +585,9 @@ func _build_right_briefing() -> void:
 	var pv := VBoxContainer.new()
 	pv.add_theme_constant_override("separation", 6)
 	proto_box.add_child(pv)
-	pv.add_child(_lbl("// SCHICHT-PROTOKOLL //", 13, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD))
-	for line_txt: String in [
-		"▸ MAP-QUESTS: Zonen, Truhen & Elite-Ziele aktiv",
-		"▸ NAVIGATION: [TAB] Vollkarte · [Q] Routen-Chevrons an/aus",
-		"▸ ABSCHLUSS: Boss besiegen → PUSS-Shop → nächste Etage",
-	]:
-		var pl := _lbl(line_txt, 13, PixelMenuStyle.COL_PAPER, PixelMenuStyle.FONT_MONO)
+	pv.add_child(_lbl(Loc.t("BIOME_SHIFT_PROTOCOL") if Loc else "// SCHICHT-PROTOKOLL //", 13, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD))
+	for proto_key: String in ["BIOME_PROTO_1", "BIOME_PROTO_2", "BIOME_PROTO_3"]:
+		var pl := _lbl(Loc.t(proto_key) if Loc else proto_key, 13, PixelMenuStyle.COL_PAPER, PixelMenuStyle.FONT_MONO)
 		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		pv.add_child(pl)
 
@@ -642,7 +638,7 @@ func _build_right_briefing() -> void:
 	emp_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	emp_col.add_theme_constant_override("separation", 3)
 	emp_row.add_child(emp_col)
-	emp_col.add_child(_lbl("// EINGETEILTER MITARBEITER //", 11, PixelMenuStyle.COL_CYAN, PixelMenuStyle.FONT_PIXEL))
+	emp_col.add_child(_lbl(Loc.t("BIOME_ASSIGNED_EMP") if Loc else "// EINGETEILTER MITARBEITER //", 11, PixelMenuStyle.COL_CYAN, PixelMenuStyle.FONT_PIXEL))
 	emp_col.add_child(_lbl("%s  ·  %s" % [char_name, char_weapon], 14, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD))
 
 	# Sperr-Hinweis-Banner (nur bei gesperrtem Biom sichtbar)
@@ -669,7 +665,7 @@ func _refresh() -> void:
 	var indices := [(_idx - 1 + n) % n, _idx, (_idx + 1) % n]
 
 	if _lbl_counter:
-		_lbl_counter.text = "ETAGE %02d / %02d" % [_idx + 1, n]
+		_lbl_counter.text = (Loc.t("BIOME_FLOOR_COUNTER") if Loc else "ETAGE %02d / %02d") % [_idx + 1, n]
 
 	for i: int in range(3):
 		var b_idx: int = indices[i]
@@ -730,18 +726,19 @@ func _refresh() -> void:
 
 	if _lbl_layout:
 		var is_tube: bool = (_idx == 1 or _idx == 3)
-		_lbl_layout.text = "KORRIDOR" if is_tube else "WRAP-ARENA"
+		_lbl_layout.text = (Loc.t("BIOME_LAYOUT_CORRIDOR") if is_tube else Loc.t("BIOME_LAYOUT_WRAP")) if Loc else ("KORRIDOR" if is_tube else "WRAP-ARENA")
 		_lbl_layout.add_theme_color_override("font_color", PixelMenuStyle.COL_AMBER_BRIGHT if is_tube else PixelMenuStyle.COL_CYAN)
 	if _lbl_status:
-		_lbl_status.text = "GESPERRT" if locked_cur else "FREIGEGEBEN"
+		_lbl_status.text = (Loc.t("BIOME_STATUS_LOCKED") if locked_cur else Loc.t("BIOME_STATUS_UNLOCKED")) if Loc else ("GESPERRT" if locked_cur else "FREIGEGEBEN")
 		_lbl_status.add_theme_color_override("font_color", PixelMenuStyle.COL_DANGER if locked_cur else PixelMenuStyle.COL_GREEN)
 
 	var diff: int = int(d["difficulty"])
-	var diff_names := ["ROUTINE", "ERHÖHT", "KRITISCH", "EXTREM", "TOTALAUSFALL"]
+	var diff_keys := ["BIOME_DIFF_1", "BIOME_DIFF_2", "BIOME_DIFF_3", "BIOME_DIFF_4", "BIOME_DIFF_5"]
 	var diff_col := PixelMenuStyle.COL_DANGER if diff >= 5 else (PixelMenuStyle.COL_AMBER_BRIGHT if diff >= 3 else accent_cur)
 	if _lbl_diff_tag:
-		var dn: String = diff_names[clampi(diff - 1, 0, diff_names.size() - 1)]
-		_lbl_diff_tag.text = "STUFE %d/5 · %s" % [diff, dn]
+		var dk: String = diff_keys[clampi(diff - 1, 0, diff_keys.size() - 1)]
+		var dn: String = Loc.t(dk) if Loc else dk
+		_lbl_diff_tag.text = (Loc.t("BIOME_DIFF_TAG_FMT") if Loc else "STUFE %d/5 · %s") % [diff, dn]
 		_lbl_diff_tag.add_theme_color_override("font_color", diff_col)
 	for i: int in range(_diff_bars.size()):
 		var bar: ColorRect = _diff_bars[i]
