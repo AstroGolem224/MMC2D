@@ -12,7 +12,11 @@ signal gamepad_disconnected(device_id: int)
 signal input_mode_changed(is_gamepad: bool)
 
 ## Aktueller Geraete-Index (−1 = kein Gamepad aktiv)
-var active_device: int = -1
+var active_device: int = -1:
+	set(value):
+		active_device = value
+		if is_inside_tree():
+			set_process(active_device >= 0)
 var is_gamepad_active: bool = false
 
 ## Letzter bekannter Aim-Vektor vom rechten Stick
@@ -31,6 +35,7 @@ func _ready() -> void:
 		if Input.get_joy_name(i) != "":
 			_activate_gamepad(i)
 			break
+	set_process(active_device >= 0)
 
 
 static func _sanitize_deadzone(val: float) -> float:

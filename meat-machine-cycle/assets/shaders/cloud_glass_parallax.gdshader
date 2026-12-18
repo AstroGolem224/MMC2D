@@ -25,7 +25,7 @@ void fragment() {
 	vec4 under = texture(TEXTURE, uv2);
 	float lum = max(under.r, max(under.g, under.b));
 	float glow = smoothstep(glow_threshold, 0.92, lum);
-	float pulse = 1.0 + glow_pulse * sin(TIME * 1.7);
+	float pulse = 1.0 + glow_pulse * sin(mod(TIME * 1.7, 6.2831853));
 	vec3 col = mix(surf.rgb, under.rgb * pulse, glow * depth_strength);
 	COLOR = vec4(col, surf.a) * v_modulate;
 }

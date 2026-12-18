@@ -23,11 +23,11 @@ void fragment() {
 	float scan_alpha = scan * scanline_strength;
 
 	// Feines Pixel-Noise (kleine Alpha-Modulation).
-	float n = rand(vec2(uv.x * 640.0, uv.y * 360.0 + TIME * 24.0));
+	float n = rand(vec2(uv.x * 640.0, uv.y * 360.0 + mod(TIME * 24.0, 1000.0)));
 	float noise_alpha = (n - 0.5) * noise_strength;
 
 	// Subtiler zeitbasierter Flicker.
-	float flicker_alpha = abs(sin(TIME * 31.0)) * flicker_strength;
+	float flicker_alpha = abs(sin(mod(TIME * 31.0, 6.2831853))) * flicker_strength;
 
 	// Weiche Vignette — dunkelt die Ecken.
 	float d = distance(uv, vec2(0.5));

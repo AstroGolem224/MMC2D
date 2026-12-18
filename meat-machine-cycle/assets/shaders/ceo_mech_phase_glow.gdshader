@@ -16,7 +16,7 @@ void vertex() {
 
 void fragment() {
 	vec4 tex = texture(TEXTURE, UV);
-	float t = sin(TIME * pulse_speed) * 0.5 + 0.5;
+	float t = sin(mod(TIME * pulse_speed, 6.2831853)) * 0.5 + 0.5;
 	float pulse = mix(pulse_min, 1.0, t);
 	// Glow nur dort wo das Sprite sichtbar ist (tex.a > 0). Premultiplied gegen
 	// alpha damit der Glow nicht ueber transparente Bereiche schwappt.

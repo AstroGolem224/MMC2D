@@ -17,7 +17,7 @@ void fragment() {
 	float scanline = (scanline_y < 2.0) ? (1.0 - scanline_opacity) : 1.0;
 
 	// Film Grain: zeitbasiertes Rauschen
-	float grain = rand(UV + vec2(TIME * time_scale * 0.1, 0.0));
+	float grain = rand(UV + vec2(mod(TIME * time_scale * 0.1, 100.0), 0.0));
 	float grain_contribution = (grain - 0.5) * grain_opacity;
 
 	COLOR = vec4(vec3(scanline + grain_contribution), scanline_opacity * 0.5);

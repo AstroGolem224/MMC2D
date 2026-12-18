@@ -100,6 +100,7 @@ func _ready() -> void:
 	await _test_imp060_preload_cycle_modal_input_and_hud_guards()
 	await _test_imp061_hotpath_caches_monitorable_and_flowfield()
 	await _test_imp062_deferred_spawn_orphan_safety_and_ui_guards()
+	await _test_imp063_autoload_idle_options_close_and_shaders()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -9423,33 +9424,89 @@ func _test_imp062_deferred_spawn_orphan_safety_and_ui_guards() -> void:
 	await get_tree().process_frame
 
 
+func _test_imp063_autoload_idle_options_close_and_shaders() -> void:
+	# 1. MMCOptions: _RecDot must NOT process when hidden; open() wakes it; close_immediate() stops it & cancels keybind capture
+	_assert(OptionsMenu != null and OptionsMenu.has_method("close_immediate"),
+		"IMP-063: OptionsMenu exposes close_immediate()")
+	if OptionsMenu != null:
+		OptionsMenu.close_immediate(false)
+		var rec_dot := OptionsMenu.get("_rec_dot") as Control
+		_assert(rec_dot != null and not rec_dot.is_processing(),
+			"IMP-063: Hidden MMCOptions._RecDot does not waste per-frame _process/queue_redraw")
+		var closed_hits := [0]
+		var cb := func() -> void:
+			closed_hits[0] += 1
+		OptionsMenu.closed.connect(cb)
+		OptionsMenu.open()
+		_assert(OptionsMenu.visible and rec_dot != null and rec_dot.is_processing(),
+			"IMP-063: Visible MMCOptions wakes _RecDot processing")
+		OptionsMenu.set("listening_key", "fire")
+		OptionsMenu.close_immediate(false)
+		_assert(not OptionsMenu.visible and str(OptionsMenu.get("listening_key")) == "" and closed_hits[0] == 0 and (rec_dot == null or not rec_dot.is_processing()),
+			"IMP-063: close_immediate(false) hides OptionsMenu, clears keybind capture, stops _RecDot, suppresses closed signal")
+		OptionsMenu.open()
+		OptionsMenu.set("listening_key", "dash")
+		OptionsMenu.close_immediate(true)
+		_assert(not OptionsMenu.visible and str(OptionsMenu.get("listening_key")) == "" and closed_hits[0] == 1,
+			"IMP-063: close_immediate(true) emits closed exactly once and resets listening_key")
+		if OptionsMenu.closed.is_connected(cb):
+			OptionsMenu.closed.disconnect(cb)
+		var tree := get_tree()
+		_assert(tree != null and tree.has_signal(&"scene_changed") and tree.scene_changed.is_connected(Callable(OptionsMenu, "_on_scene_changed")),
+			"IMP-063: MMCOptions connects to SceneTree.scene_changed for cross-scene auto-close")
 
+	# 2. GameManager & CoopManager close OptionsMenu before forced scene switches
+	var gm_src := FileAccess.get_file_as_string("res://scripts/core/game_manager.gd")
+	var cm_src := FileAccess.get_file_as_string("res://scripts/coop/coop_manager.gd")
+	_assert(gm_src.count("OptionsMenu.close_immediate(false)") >= 3 and cm_src.contains("OptionsMenu.close_immediate(false)"),
+		"IMP-063: GameManager transitions and CoopManager._rpc_load_scene close OptionsMenu immediately")
 
+	# 3. DebugLogger idle _process gating
+	if DebugLogger != null:
+		DebugLogger.call("_flush")
+		_assert(not DebugLogger.is_processing(),
+			"IMP-063: DebugLogger disables _process when no buffered logs are pending")
+		if DebugLogger.get("_file") != null:
+			DebugLogger.info("IMP063", "idle process wake verification")
+			_assert(DebugLogger.is_processing(),
+				"IMP-063: DebugLogger wakes _process when buffered writes are pending")
+			DebugLogger.call("_flush")
+			_assert(not DebugLogger.is_processing(),
+				"IMP-063: DebugLogger returns to idle after _flush()")
 
+	# 4. GamepadManager idle _process gating via active_device setter
+	if GamepadManager != null:
+		var orig_dev: int = int(GamepadManager.active_device)
+		GamepadManager.active_device = -1
+		_assert(not GamepadManager.is_processing(),
+			"IMP-063: GamepadManager disables _process when no gamepad is connected")
+		GamepadManager.active_device = 0
+		_assert(GamepadManager.is_processing(),
+			"IMP-063: GamepadManager enables _process when active_device >= 0")
+		GamepadManager.active_device = orig_dev
 
+	# 5. All TIME-dependent shaders wrap TIME via mod() and CyberScanlineOverlay has no stale shader uniforms
+	var wrapped_shaders: Array[String] = [
+		"res://assets/shaders/aoe_ring_pulse.gdshader",
+		"res://assets/shaders/ceo_mech_phase_glow.gdshader",
+		"res://assets/shaders/cloud_glass_parallax.gdshader",
+		"res://assets/shaders/crt_overlay.gdshader",
+		"res://assets/shaders/enemy_glitch.gdshader",
+		"res://assets/shaders/logo_glitch.gdshader",
+		"res://assets/shaders/title_glitch.gdshader",
+		"res://ui/cyber/shaders/crt_scanlines.gdshader",
+	]
+	var unwrapped: Array[String] = []
+	for spath: String in wrapped_shaders:
+		var sh := ResourceLoader.load(spath) as Shader
+		var ssrc := FileAccess.get_file_as_string(spath)
+		if sh == null or not ssrc.contains("mod(TIME"):
+			unwrapped.append(spath.get_file())
+	_assert(unwrapped.is_empty(),
+		"IMP-063: All 8 TIME-dependent shaders load cleanly and wrap TIME via mod() (bad=%s)" % str(unwrapped))
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+	var cyber_tscn := FileAccess.get_file_as_string("res://ui/cyber/CyberScanlineOverlay.tscn")
+	var cyber_ps := ResourceLoader.load("res://ui/cyber/CyberScanlineOverlay.tscn") as PackedScene
+	_assert(cyber_ps != null and not cyber_tscn.contains("shader_parameter/overlay_opacity") and not cyber_tscn.contains("shader_parameter/tint") and cyber_tscn.contains("shader_parameter/base_opacity"),
+		"IMP-063: CyberScanlineOverlay.tscn removes nonexistent uniforms and uses valid base_opacity")
+	await get_tree().process_frame

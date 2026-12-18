@@ -14,7 +14,7 @@ float rand(vec2 co) {
 
 // ── Fragment ──────────────────────────────────────────────────────────────────
 void fragment() {
-	float t = TIME * glitch_rate;
+	float t = mod(TIME * glitch_rate, 600.0);
 
 	// Glitch-Impuls: feuert ca. 6-8% der Zeit in kurzen Bursts; bei glitch_rate == 0 garantiert aus.
 	float g1 = step(0.935, rand(vec2(floor(t * 1.1), 0.0)));

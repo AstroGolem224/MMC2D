@@ -77,6 +77,7 @@ var _is_closing: bool = false
 var _fade_tween: Tween = null
 var _toast_tween: Tween = null
 var _nav_buttons: Array[Button] = []
+var _rec_dot: _RecDot = null
 
 ## Mapping MMCOptions-Key-IDs → InputMap-Actions (Keybind-Persistenz via SettingsManager).
 const _KEY_TO_ACTION: Dictionary = {
@@ -109,10 +110,16 @@ func _ready() -> void:
 	settings_changed.connect(_on_internal_settings_changed)
 	if Loc and not Loc.language_changed.is_connected(_on_language_changed):
 		Loc.language_changed.connect(_on_language_changed)
+	if not visibility_changed.is_connected(_sync_rec_dot_process):
+		visibility_changed.connect(_sync_rec_dot_process)
+	var tree := get_tree()
+	if tree and tree.has_signal(&"scene_changed") and not tree.scene_changed.is_connected(_on_scene_changed):
+		tree.scene_changed.connect(_on_scene_changed)
 	_setup_rec_dot()
 	_refresh_static_labels()
 	hide()
 	root_ctrl.modulate.a = 0.0
+	_sync_rec_dot_process()
 
 
 func _exit_tree() -> void:
@@ -122,6 +129,11 @@ func _exit_tree() -> void:
 	if is_instance_valid(_toast_tween):
 		_toast_tween.kill()
 		_toast_tween = null
+	if visibility_changed.is_connected(_sync_rec_dot_process):
+		visibility_changed.disconnect(_sync_rec_dot_process)
+	var tree := get_tree()
+	if tree and tree.has_signal(&"scene_changed") and tree.scene_changed.is_connected(_on_scene_changed):
+		tree.scene_changed.disconnect(_on_scene_changed)
 	if Loc and Loc.language_changed.is_connected(_on_language_changed):
 		Loc.language_changed.disconnect(_on_language_changed)
 	var uploader := get_node_or_null("/root/BugUploader")
@@ -214,17 +226,31 @@ func _setup_rec_dot() -> void:
 	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	parent.add_child(dot)
 	parent.move_child(dot, rec_lbl.get_index())
+	_rec_dot = dot
+
+
+func _sync_rec_dot_process() -> void:
+	if is_instance_valid(_rec_dot):
+		_rec_dot.set_process(visible)
+
+
+func _on_scene_changed() -> void:
+	if visible or _is_closing:
+		close_immediate(false)
 
 
 class _RecDot extends Control:
 	const DOT_COLOR := Color(1.0, 0.168, 0.352, 1.0)
 	var _t: float = 0.0
 	func _ready() -> void:
-		set_process(true)
+		set_process(false)
 	func _process(delta: float) -> void:
+		if not is_visible_in_tree():
+			set_process(false)
+			return
 		if SettingsManager and SettingsManager.has_method("get_reduced_motion") and SettingsManager.get_reduced_motion():
 			return
-		_t += delta
+		_t = fmod(_t + delta, TAU / 1.8)
 		queue_redraw()
 	func _draw() -> void:
 		var pulse: float = 0.55 + 0.45 * abs(sin(_t * 1.8))
@@ -498,6 +524,23 @@ func close() -> void:
 
 func _emit_closed_if_hidden() -> void:
 	if not visible:
+		closed.emit()
+
+
+## Sofortiges Schliessen ohne Fade-Tween (z.B. bei Szenenwechsel, Tod/Sieg, Koop-Transition):
+## bricht laufende Keybind-Erfassung und Fade-Tweens ab und stoppt den _RecDot-Prozess.
+func close_immediate(emit_closed: bool = false) -> void:
+	var was_open := visible or _is_closing
+	_is_closing = false
+	_cancel_keybind_listening()
+	if _fade_tween and _fade_tween.is_valid():
+		_fade_tween.kill()
+	_fade_tween = null
+	if root_ctrl and is_instance_valid(root_ctrl):
+		root_ctrl.modulate.a = 0.0
+	hide()
+	_sync_rec_dot_process()
+	if emit_closed and was_open:
 		closed.emit()
 
 func set_tab(id: String) -> void:

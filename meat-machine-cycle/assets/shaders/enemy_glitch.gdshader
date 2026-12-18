@@ -18,7 +18,7 @@ void vertex() {
 }
 
 void fragment() {
-	float t = TIME * glitch_rate;
+	float t = mod(TIME * glitch_rate, 600.0);
 	// Glitch-Impuls: feuert in kurzen Bursts (staerkere Aberration); bei glitch_rate == 0 aus (Reduced Motion).
 	float g = step(0.88, rand(vec2(floor(t * 1.7), 0.0))) * step(0.001, glitch_rate);
 	float ca = ca_base + 0.006 * g;

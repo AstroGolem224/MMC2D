@@ -8,7 +8,7 @@ float rand(vec2 co) {
 }
 
 void fragment() {
-	float t = TIME;
+	float t = mod(TIME, 600.0);
 
 	// ── Horizontaler Slice-Shift ───────────────────────────────────────────────
 	float row_fine    = floor(UV.y * 96.0);

@@ -1690,6 +1690,28 @@
   - `test_imp_regressions --verbose`: **1079 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `test_shop_char_biome_and_fixes` (**34/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `perf_stability_r3` (**14/0**), `boss_spec_fixes` (**53/0**), `cloud_bosses` (**45/0**), `pytest` (**147/0**, 0.93s)
   - **13/13 Playable Character Soaks PASS**, **25/25 Local ENet 2-Process Co-op Smokes PASS** (`run_fleshtek_boss_smoke.sh` & `run_mitosis_smoke.sh` re-verified post-edit)
+- **Commit:** `dfd0690`
+
+### Loop 63 (`IMP-063`) — Autoload Idle-Tick Elimination, Cross-Scene `OptionsMenu` Auto-Close & Shader `TIME` Precision + Uniform Hardening
+- **Scope:** Eliminated unconditional per-frame idle `_process()`/`queue_redraw()` waste across 3 `PROCESS_MODE_ALWAYS` autoloads (`MMCOptions._RecDot`, `DebugLogger`, `GamepadManager`), prevented the `layer = 20` `OptionsMenu` autoload from remaining stuck open across forced scene changes (Death/Victory/Co-op host transitions/`quit_to_main_menu`), fixed 2 nonexistent shader uniform overrides in `CyberScanlineOverlay.tscn`, and wrapped `TIME` via `mod(...)` in all 8 remaining time-driven `.gdshader` files to prevent mediump float precision drift during long sessions.
+- **Discovery:**
+  1. **P1 — Hidden `MMCOptions._RecDot` Redrawing Every Frame During Gameplay:** `MMCOptions` is a `PROCESS_MODE_ALWAYS` autoload (`layer = 20`) that stays hidden throughout combat, yet its child `_RecDot` called `set_process(true)` unconditionally in `_ready()` and executed `_t += delta; queue_redraw()` on every single frame (60–144 Hz) even while invisible.
+  2. **P1 — `OptionsMenu` Stuck Open Across Forced Scene Transitions:** Because `OptionsMenu` is an autoload `CanvasLayer`, opening it during Death/Victory transition timers or while a Co-op host triggers `_rpc_load_scene` / `GameManager.transition_to_scene` / `quit_to_main_menu` left the overlay visible (and any active `listening_key` capture armed) on top of the new scene.
+  3. **P2 — Idle Autoload `_process()` Loops:** `DebugLogger._process()` ticked every frame even when `_dirty == false`, and `GamepadManager._process()` ticked every frame even when `active_device < 0` (no gamepad connected).
+  4. **P2 — Stale Shader Uniforms & Unwrapped Shader `TIME`:** `ui/cyber/CyberScanlineOverlay.tscn` set nonexistent uniforms `shader_parameter/overlay_opacity` and `shader_parameter/tint` against `crt_scanlines.gdshader` (which defines `base_opacity`), and 8 `.gdshader` files (`aoe_ring_pulse`, `ceo_mech_phase_glow`, `cloud_glass_parallax`, `crt_overlay`, `enemy_glitch`, `logo_glitch`, `title_glitch`, `crt_scanlines`) fed unbounded `TIME` directly into `sin()`/`rand()`.
+- **Implementation:**
+  - `options/MMCOptions.gd`: Stored `_rec_dot`, started `_RecDot` with `set_process(false)`, gated `_RecDot._process()` on `is_visible_in_tree()` with `fmod(_t + delta, TAU / 1.8)`, synced `_rec_dot` via `visibility_changed`, added `close_immediate(emit_closed: bool = false)` (kills `_fade_tween`, cancels `listening_key`, hides cleanly), and connected/disconnected `SceneTree.scene_changed -> _on_scene_changed`.
+  - `scripts/core/game_manager.gd` & `scripts/coop/coop_manager.gd`: Explicitly called `OptionsMenu.close_immediate(false)` in `quit_to_main_menu()`, `_finish_transition_packed()`, `_finish_transition_fallback()`, and `_rpc_load_scene()`.
+  - `scripts/core/debug_logger.gd`: Disabled `_process` at boot and after `_flush()`, waking only while `_dirty == true`.
+  - `scripts/core/gamepad_manager.gd`: Added `active_device` setter toggling `set_process(active_device >= 0)` and initialized `set_process(active_device >= 0)` in `_ready()`.
+  - `ui/cyber/CyberScanlineOverlay.tscn`: Replaced nonexistent `overlay_opacity`/`tint` overrides with valid `shader_parameter/base_opacity = 0.06`.
+  - Wrapped `TIME` via `mod(...)` in `assets/shaders/{aoe_ring_pulse,ceo_mech_phase_glow,cloud_glass_parallax,crt_overlay,enemy_glitch,logo_glitch,title_glitch}.gdshader` and `ui/cyber/shaders/crt_scanlines.gdshader`.
+  - Added 14 behavioral and asset assertions in `_test_imp063_autoload_idle_options_close_and_shaders()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1093 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `test_remaining_menus` (**66/0**), `test_pixel_menus` (**58/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `perf_stability_r3` (**14/0**), `pytest` (**147/0**, 0.96s)
+  - Full asset load audit (`audit_all_scenes.gd`): **427 `.gd` + 201 `.tres` + 334 `.tscn` = 962/962 PASS (0 bad, 0 `SCRIPT ERROR`s)**
+  - ENet Co-op smoke: `run_multiarena_smoke.sh` **PASS** (1st run hit pre-existing harness load-order race; clean PASS on re-run)
 - **Commit:** *(pending commit)*
 
 

@@ -14,7 +14,7 @@ void fragment() {
 	vec2 c = UV - vec2(0.5);
 	float d = length(c);
 
-	float pulse = sin(TIME * pulse_speed) * 0.5 + 0.5;
+	float pulse = sin(mod(TIME * pulse_speed, 6.2831853)) * 0.5 + 0.5;
 	float r = ring_radius + pulse * 0.02;
 
 	// Scharfer Ring (gaussian um r)

@@ -118,6 +118,8 @@ func resume_game() -> void:
 		EventBus.pause_toggled.emit(false)
 
 func quit_to_main_menu() -> void:
+	if OptionsMenu and OptionsMenu.has_method("close_immediate") and (OptionsMenu.visible or bool(OptionsMenu.get("_is_closing"))):
+		OptionsMenu.close_immediate(false)
 	current_state = GameState.MAIN_MENU
 	is_paused = false
 	get_tree().paused = false
@@ -205,6 +207,8 @@ func _run_threaded_transition(path: String) -> void:
 
 ## Wechselt zur fertig geladenen PackedScene und räumt den Transition-State auf.
 func _finish_transition_packed(packed: PackedScene) -> void:
+	if OptionsMenu and OptionsMenu.has_method("close_immediate") and (OptionsMenu.visible or bool(OptionsMenu.get("_is_closing"))):
+		OptionsMenu.close_immediate(false)
 	var tree := get_tree()
 	if tree:
 		tree.paused = false
@@ -216,6 +220,8 @@ func _finish_transition_packed(packed: PackedScene) -> void:
 
 ## Synchroner Fallback wenn das threaded Laden scheitert — niemals im Loading hängen bleiben.
 func _finish_transition_fallback(path: String) -> void:
+	if OptionsMenu and OptionsMenu.has_method("close_immediate") and (OptionsMenu.visible or bool(OptionsMenu.get("_is_closing"))):
+		OptionsMenu.close_immediate(false)
 	var tree := get_tree()
 	if tree:
 		tree.paused = false

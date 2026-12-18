@@ -34,10 +34,12 @@ func _ready() -> void:
 	_file.store_string("**Version:** %s  \n\n" % ProjectSettings.get_setting("application/config/version", "?"))
 	_file.store_string("---\n\n")
 	_file.flush()
+	set_process(false)
 
 
 func _process(delta: float) -> void:
 	if not _dirty:
+		set_process(false)
 		return
 	_flush_timer -= delta
 	if _flush_timer <= 0.0:
@@ -74,14 +76,17 @@ func _write(level: String, context: String, msg: String, immediate: bool = false
 		_file.flush()
 		_dirty = false
 		_flush_timer = FLUSH_INTERVAL
+		set_process(false)
 	else:
 		_dirty = true
+		set_process(true)
 
 
 func _flush() -> void:
 	if _file and _dirty:
 		_file.flush()
 		_dirty = false
+	set_process(false)
 
 
 func _exit_tree() -> void:

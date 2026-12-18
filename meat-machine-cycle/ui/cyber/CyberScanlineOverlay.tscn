@@ -9,8 +9,7 @@ shader_parameter/scanline_count = 720.0
 shader_parameter/noise_strength = 0.03
 shader_parameter/vignette_strength = 0.45
 shader_parameter/flicker_strength = 0.012
-shader_parameter/overlay_opacity = 0.9
-shader_parameter/tint = Vector3(0.02, 0.05, 0.07)
+shader_parameter/base_opacity = 0.06
 
 [node name="CyberScanlineOverlay" type="CanvasLayer"]
 layer = 99

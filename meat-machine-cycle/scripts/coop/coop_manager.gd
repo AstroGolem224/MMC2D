@@ -767,6 +767,8 @@ func _rpc_load_scene(scene_path: String) -> void:
 	if scene_path.is_empty() or not scene_path.begins_with("res://") or scene_path.contains("..") or not ResourceLoader.exists(scene_path):
 		push_warning("[CoopManager] _rpc_load_scene rejected invalid path: '%s'" % scene_path)
 		return
+	if OptionsMenu and OptionsMenu.has_method("close_immediate") and (OptionsMenu.visible or bool(OptionsMenu.get("_is_closing"))):
+		OptionsMenu.close_immediate(false)
 	var tree := get_tree()
 	if tree:
 		tree.paused = false
