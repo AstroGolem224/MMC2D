@@ -44,7 +44,7 @@ func _exit_tree() -> void:
 	if _inspect_active:
 		_inspect_active = false
 		var tree := get_tree()
-		if tree and not (GameManager and GameManager.is_paused):
+		if tree and not (GameManager and (GameManager.is_paused or GameManager.has_blocking_modal())):
 			tree.paused = false
 	_cached_target = null
 	_hud = null
@@ -123,6 +123,9 @@ func _process(_dt: float) -> void:
 		return
 
 	var world_pos := get_global_mouse_position()
+	if not is_finite(world_pos.x) or not is_finite(world_pos.y):
+		_hide_hud_once()
+		return
 	# Drossel: nur bei Mausbewegung neu auflösen. Cache-Invalidierung auch, wenn das
 	# zuletzt aufgelöste Ziel inzwischen freigegeben wurde (Entity zerstört, Cursor still).
 	# Godot 4.8: freed_obj != null ist false, aber typeof == TYPE_OBJECT && !is_instance_valid!
@@ -228,7 +231,7 @@ func exit_inspect() -> void:
 		return
 	_inspect_active = false
 	var tree := get_tree()
-	if tree:
+	if tree and not (GameManager and (GameManager.is_paused or GameManager.has_blocking_modal())):
 		tree.paused = false
 	if is_instance_valid(_hud):
 		_hud.set_inspect_active(false)

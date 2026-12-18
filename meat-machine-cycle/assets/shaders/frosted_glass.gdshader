@@ -28,5 +28,5 @@ void fragment() {
 		+ texture(SCREEN_TEXTURE, uv + vec2( off.x,  off.y)) * 1.0;
 	blurred /= 16.0;
 
-	COLOR = vec4(mix(blurred.rgb, tint.rgb, tint.a), 1.0) * COLOR.a;
+	COLOR = vec4(mix(blurred.rgb, tint.rgb, tint.a), COLOR.a);
 }

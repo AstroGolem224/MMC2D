@@ -13,6 +13,7 @@ const SAVE_PATH: String = "user://settings.cfg"
 const BACKUP_PATH: String = "user://settings.cfg.bak"
 const _COLORBLIND_SHADER := preload("res://assets/shaders/colorblind.gdshader")
 const _ENEMY_GLITCH_MAT_PATH: String = "res://assets/shaders/enemy_glitch_mat.tres"
+const _XP_GEM_PULSE_MAT_PATH: String = "res://shaders/xp_gem_pulse.tres"
 
 enum Difficulty { EASY, NORMAL, HARD, INSANE }
 ## RENDER-306: Quality-Presets bündeln die einzelnen Render-Schalter
@@ -824,6 +825,10 @@ func _apply_reduced_motion_shaders() -> void:
 		if mat:
 			mat.set_shader_parameter("glitch_rate", 0.0 if _reduced_motion else 1.0)
 			mat.set_shader_parameter("ca_base", 0.0 if _reduced_motion else 0.003)
+	if ResourceLoader.exists(_XP_GEM_PULSE_MAT_PATH):
+		var xp_mat := ResourceLoader.load(_XP_GEM_PULSE_MAT_PATH) as ShaderMaterial
+		if xp_mat:
+			xp_mat.set_shader_parameter("motion_scale", 0.0 if _reduced_motion else 1.0)
 
 
 func _apply_colorblind() -> void:

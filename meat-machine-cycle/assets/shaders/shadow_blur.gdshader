@@ -36,9 +36,10 @@ uniform float radial_outer: hint_range(0.1, 1.0) = 0.55; // Rand: voll transpare
 
 void fragment() {
 	// ── 1) Radialer Gradient zuerst — transparente Ecken überspringen alle 9 Texture-Lookups ──
-	vec2 local = fract(UV / frame_uv);
+	vec2 safe_fuv = max(frame_uv, vec2(0.0001));
+	vec2 local = fract(UV / safe_fuv);
 	float r = length(local - vec2(0.5));
-	float radial = 1.0 - smoothstep(radial_inner, radial_outer, r);
+	float radial = 1.0 - smoothstep(radial_inner, max(radial_outer, radial_inner + 0.001), r);
 	if (radial <= 0.001) {
 		COLOR = vec4(0.0);
 	} else {

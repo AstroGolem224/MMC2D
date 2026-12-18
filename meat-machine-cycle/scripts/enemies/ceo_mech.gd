@@ -101,7 +101,8 @@ func _apply_phase_glow(color: Color, pulse_speed: float) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = _PHASE_GLOW_SHADER
 	mat.set_shader_parameter("glow_color", color)
-	mat.set_shader_parameter("pulse_speed", pulse_speed)
+	var eff_pulse: float = 0.0 if (SettingsManager and SettingsManager.get_reduced_motion()) else pulse_speed
+	mat.set_shader_parameter("pulse_speed", eff_pulse)
 	_walk_sprite.material = mat
 
 

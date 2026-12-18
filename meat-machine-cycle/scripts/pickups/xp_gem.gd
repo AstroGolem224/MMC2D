@@ -78,8 +78,8 @@ var _anim_t: float = 0.0
 static func acquire(size: GemSize, scene: PackedScene) -> XPGem:
 	var gem: XPGem = null
 	while gem == null and not _pool.is_empty():
-		var candidate: Object = _pool.pop_back()
-		if candidate is XPGem and is_instance_valid(candidate):
+		var candidate: Variant = _pool.pop_back()
+		if is_instance_valid(candidate) and candidate is XPGem:
 			gem = candidate as XPGem
 	if gem == null:
 		gem = scene.instantiate() as XPGem
@@ -128,8 +128,8 @@ static func clear_pool() -> void:
 	## und Einträge überspringen.
 	var snapshot: Array = _pool.duplicate()
 	_pool.clear()
-	for candidate: Object in snapshot:
-		if candidate is Node and is_instance_valid(candidate):
+	for candidate: Variant in snapshot:
+		if is_instance_valid(candidate) and candidate is Node:
 			(candidate as Node).free()
 
 

@@ -94,6 +94,7 @@ func setup(p_radius: float, p_duration: float = 3.0) -> void:
 
 func _on_vfx_alpha_changed(v: float) -> void:
 	_vfx_alpha = v
+	queue_redraw()
 
 
 ## STAB-101: SettingsManager (Autoload) ueberlebt dieses VFX — Connection beim Freigeben trennen.
@@ -140,6 +141,8 @@ func _process(delta: float) -> void:
 		var drift_progress := clampf(t / total, 0.0, 1.0)
 		_p_pos[i] = _p_pos[i] + _p_drift[i] * delta * drift_progress
 
+	if _vfx_alpha <= 0.01:
+		return
 	_redraw_accum += delta
 	if _redraw_accum >= _REDRAW_INTERVAL:
 		_redraw_accum = 0.0
@@ -164,7 +167,7 @@ func _push_disc(vbase: int, ibase: int, pos: Vector2, r: float, col: Color) -> v
 
 
 func _draw() -> void:
-	if _p_alpha.size() < _PARTICLE_COUNT:
+	if _vfx_alpha <= 0.01 or _p_alpha.size() < _PARTICLE_COUNT:
 		return
 	var vc := 0
 	var ic := 0
@@ -186,9 +189,12 @@ func _draw() -> void:
 		vc += _SEGS + 1
 		ic += _SEGS * 3
 	if ic > 0:
-		RenderingServer.canvas_item_add_triangle_array(
-			get_canvas_item(),
-			_idx.slice(0, ic),
-			_pts.slice(0, vc),
-			_cols.slice(0, vc)
-		)
+		if ic == _idx.size() and vc == _pts.size():
+			RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _idx, _pts, _cols)
+		else:
+			RenderingServer.canvas_item_add_triangle_array(
+				get_canvas_item(),
+				_idx.slice(0, ic),
+				_pts.slice(0, vc),
+				_cols.slice(0, vc)
+			)

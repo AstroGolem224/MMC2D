@@ -13,6 +13,10 @@ var _frame_timer: float = 0.0
 
 
 func _ready() -> void:
+	if SettingsManager and SettingsManager.vfx_disabled():
+		queue_free()
+		return
+	modulate.a *= SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
 	hframes = COLS
 	vframes = ROWS
 	frame = 0

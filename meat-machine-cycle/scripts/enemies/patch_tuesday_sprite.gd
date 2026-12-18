@@ -78,7 +78,7 @@ func _on_parent_exiting() -> void:
 	var death_pos := global_position
 	if CoopManager.should_simulate():
 		_apply_death_aoe(tree, death_pos)
-	if not _EXPLOSION_SCENE:
+	if not _EXPLOSION_SCENE or (SettingsManager and SettingsManager.vfx_disabled()):
 		return
 	var vfx := _EXPLOSION_SCENE.instantiate() as Node2D
 	if not vfx:
@@ -86,7 +86,14 @@ func _on_parent_exiting() -> void:
 	vfx.global_position = death_pos
 	if overload_texture and "texture" in vfx:
 		vfx.texture = overload_texture
-	scene_root.call_deferred("add_child", vfx)
+	(func() -> void:
+		if not is_instance_valid(vfx):
+			return
+		if is_instance_valid(scene_root) and scene_root.is_inside_tree():
+			scene_root.add_child(vfx)
+		else:
+			vfx.queue_free()
+	).call_deferred()
 
 
 ## Bug #16: Death-AoE — Spieler (voll) + andere Enemies (halb) in DEATH_AOE_RADIUS.
@@ -100,8 +107,8 @@ func _apply_death_aoe(tree: SceneTree, center: Vector2) -> void:
 		if is_instance_valid(p) and p.global_position.distance_squared_to(center) <= r_sq and p.has_method("take_damage"):
 			p.take_damage(DEATH_AOE_DAMAGE_PLAYER, get_parent())
 	else:
-		for player: Node in tree.get_nodes_in_group("player"):
-			if not (player is Node2D):
+		for player: Variant in tree.get_nodes_in_group("player"):
+			if not is_instance_valid(player) or not (player is Node2D):
 				continue
 			var p := player as Node2D
 			if p.global_position.distance_squared_to(center) > r_sq:

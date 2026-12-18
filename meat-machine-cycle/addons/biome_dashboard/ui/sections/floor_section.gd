@@ -9,8 +9,9 @@ const ScriptAssetScraper := preload("res://addons/biome_dashboard/data/script_as
 ## Fallback floor-script candidate paths when the default <id>_floor.gd is missing.
 ## First successful lookup wins.
 const FALLBACK_FLOORS: Dictionary = {
-	&"buero": ["res://scripts/rooms/buero_floor.gd", "res://scripts/rooms/office_floor.gd", "res://scripts/rooms/infinite_floor.gd"],
-	&"fleshtek_outpost": ["res://scripts/rooms/fleshtek_lab_floor.gd"],
+	&"buero": ["res://scripts/rooms/office_buero_floor.gd", "res://scripts/rooms/infinite_floor.gd"],
+	&"fleshtek": ["res://scripts/rooms/fleshtek_lab_floor.gd"],
+	&"fleshtek_outpost": ["res://scripts/rooms/outpost_floor.gd", "res://scripts/rooms/fleshtek_lab_floor.gd"],
 }
 
 var _vbox: VBoxContainer
@@ -42,8 +43,11 @@ func _rebuild() -> void:
 	var link := LinkButton.new()
 	link.text = "Script: %s ↗" % floor_script.get_file()
 	link.pressed.connect(func():
-		EditorInterface.edit_script(load(floor_script))
-		EditorInterface.set_main_screen_editor("Script"))
+		if ResourceLoader.exists(floor_script):
+			var scr := load(floor_script)
+			if scr != null:
+				EditorInterface.edit_script(scr)
+				EditorInterface.set_main_screen_editor("Script"))
 	_vbox.add_child(link)
 
 	var preloads := ScriptAssetScraper.scrape_preloads(floor_script)
@@ -76,7 +80,10 @@ func _rebuild() -> void:
 			var ts_link := LinkButton.new()
 			ts_link.text = "  " + ts_path.get_file() + "  ↗"
 			ts_link.pressed.connect(func():
-				EditorInterface.edit_resource(load(ts_path)))
+				if ResourceLoader.exists(ts_path):
+					var res := load(ts_path)
+					if res != null:
+						EditorInterface.edit_resource(res))
 			_vbox.add_child(ts_link)
 
 

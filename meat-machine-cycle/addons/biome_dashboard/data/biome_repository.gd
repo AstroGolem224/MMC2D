@@ -113,6 +113,8 @@ func _build_biome_view(id: StringName, script_path: String) -> Dictionary:
 	var scraped: Dictionary = ArenaMainScraper.scrape(script_path)
 	var sidecar_path := SIDECAR_ROOT + "biomes/%s.tres" % id
 	var bd: BiomeData = SidecarLoader.ensure(sidecar_path, BiomeData) as BiomeData
+	if bd == null:
+		bd = BiomeData.new()
 	if String(bd.id) == "":
 		bd.id = id
 		bd.display_name = String(id).capitalize() + " Arena"
@@ -217,6 +219,8 @@ func _harvest_decorations(dir_path: String, biome_hint: String) -> void:
 	while entry != "":
 		if entry.ends_with(".png"):
 			var id := entry.replace(".png", "")
+			if decoration_catalog.has(id):
+				id = "%s__%s" % [biome_hint, id]
 			decoration_catalog[id] = _ensure_object_metadata(id, dir_path + entry, 0, biome_hint)
 		entry = da.get_next()
 	da.list_dir_end()
@@ -304,6 +308,8 @@ func _is_enemy_script(path: String) -> bool:
 func _ensure_enemy_metadata(key: String, script_path: String) -> Dictionary:
 	var tres_path := SIDECAR_ROOT + "enemies/%s.tres" % key
 	var md: EnemyMetadata = SidecarLoader.ensure(tres_path, EnemyMetadata) as EnemyMetadata
+	if md == null:
+		md = EnemyMetadata.new()
 	if String(md.script_path) == "":
 		md.class_name_ref = StringName(key)
 		md.script_path = script_path
@@ -315,6 +321,8 @@ func _ensure_enemy_metadata(key: String, script_path: String) -> Dictionary:
 func _ensure_boss_metadata(key: String, script_path: String) -> Dictionary:
 	var tres_path := SIDECAR_ROOT + "bosses/%s.tres" % key
 	var md: BossMetadata = SidecarLoader.ensure(tres_path, BossMetadata) as BossMetadata
+	if md == null:
+		md = BossMetadata.new()
 	if String(md.script_path) == "":
 		md.class_name_ref = StringName(key)
 		md.script_path = script_path
@@ -327,6 +335,8 @@ func _ensure_boss_metadata(key: String, script_path: String) -> Dictionary:
 func _ensure_object_metadata(id: String, asset_path: String, kind: int, biome_hint: String) -> Dictionary:
 	var tres_path := SIDECAR_ROOT + "objects/%s.tres" % id
 	var md: ObjectMetadata = SidecarLoader.ensure(tres_path, ObjectMetadata) as ObjectMetadata
+	if md == null:
+		md = ObjectMetadata.new()
 	if String(md.asset_path) == "":
 		md.id = StringName(id)
 		md.asset_path = asset_path

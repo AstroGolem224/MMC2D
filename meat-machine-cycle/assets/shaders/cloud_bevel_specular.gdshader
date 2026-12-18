@@ -35,7 +35,9 @@ void fragment() {
 	vec2 grad = vec2(d1 + d2 - 2.0 * c, d1 - d2);   // zeigt zur helleren (erhabenen) Kante
 	float gl = length(grad);
 	vec2 n = gl > 0.001 ? grad / gl : vec2(0.0);
-	float facing = max(dot(n, normalize(light_dir)), 0.0);
+	float ldl = length(light_dir);
+	vec2 ld = ldl > 0.0001 ? light_dir / ldl : vec2(0.0, -1.0);
+	float facing = max(dot(n, ld), 0.0);
 	float spec = pow(facing, sharpness) * gl * intensity * flash;
 	COLOR = vec4(base.rgb + edge_color.rgb * spec, base.a) * v_modulate;
 }

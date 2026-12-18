@@ -130,12 +130,14 @@ static func _acquire() -> DamageNumber:
 	if is_instance_valid(_active_overlay) and not _active_overlay.is_queued_for_deletion():
 		_active_overlay.visible = true
 		return _active_overlay
-	if not _pool.is_empty():
-		var n: DamageNumber = _pool.pop_back() as DamageNumber
-		if is_instance_valid(n) and not n.is_queued_for_deletion():
-			n.visible = true
-			_active_overlay = n
-			return n
+	while not _pool.is_empty():
+		var raw: Variant = _pool.pop_back()
+		if is_instance_valid(raw) and raw is DamageNumber:
+			var n := raw as DamageNumber
+			if not n.is_queued_for_deletion():
+				n.visible = true
+				_active_overlay = n
+				return n
 	var ov := DamageNumber.new()
 	_active_overlay = ov
 	return ov
@@ -310,7 +312,7 @@ static func clear_pool() -> void:
 		if _active_overlay.get_parent() == null:
 			_active_overlay.free()
 		_active_overlay = null
-	for candidate: Object in _pool:
-		if candidate is Node and is_instance_valid(candidate):
+	for candidate: Variant in _pool:
+		if is_instance_valid(candidate) and candidate is Node:
 			(candidate as Node).free()
 	_pool.clear()

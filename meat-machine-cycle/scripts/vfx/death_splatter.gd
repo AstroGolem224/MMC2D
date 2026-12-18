@@ -9,7 +9,7 @@ const TOTAL_FRAMES := 36
 const FPS          := 36.0
 const FADE_DUR     := 3.0
 
-@onready var _sprite: Sprite2D = $Sprite
+@onready var _sprite: Sprite2D = get_node_or_null("Sprite") as Sprite2D
 
 var _frame            := 0
 var _timer            := 0.0
@@ -17,12 +17,18 @@ var _dt               := 1.0 / FPS
 var _playing          := true
 var _fade_elapsed     := 0.0
 var _boss_scale_factor: float = 1.0
+var _base_alpha: float = 1.0
 
 
 func _ready() -> void:
+	if (SettingsManager and SettingsManager.vfx_disabled()) or _sprite == null:
+		queue_free()
+		return
+	_base_alpha = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
 	if spritesheet:
 		_sprite.texture = spritesheet
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_sprite.modulate.a = _base_alpha
 	# Zufaellige Rotation und Scale-Variation
 	rotation = randf_range(-PI / 12.0, PI / 12.0)
 	_sprite.scale *= randf_range(0.8, 1.25)
@@ -36,12 +42,15 @@ func set_boss_scale(factor: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _sprite == null:
+		queue_free()
+		return
 	if not _playing:
 		_fade_elapsed += delta
 		if _fade_elapsed >= FADE_DUR:
 			queue_free()
 			return
-		_sprite.modulate.a = 1.0 - (_fade_elapsed / FADE_DUR)
+		_sprite.modulate.a = (1.0 - (_fade_elapsed / FADE_DUR)) * _base_alpha
 		return
 	_timer += delta
 	if _timer < _dt:

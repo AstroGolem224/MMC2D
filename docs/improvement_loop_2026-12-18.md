@@ -1257,6 +1257,32 @@
   - `test_imp_regressions --verbose`: **766 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `tests/wrap_map/test_wrap_maps.tscn` (**184/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/server_boss/run_tests.gd` (**30/0**), `tests/vfx/test_pixel_shadows.tscn` (**133/0**), `tests/design_review/run_tests.gd` (**1038/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), `soak_transitions.tscn` (**49/0**, flat 226 nodes/0 orphans), full-repo `pytest` (**141/0**, 0.82s)
   - 4 live 2-process ENet Co-op smokes (`arena_load`, `multiarena`, `player_sync`, `ceo_boss`): **4/4 PASS**
+- **Commit:** `16412b9`
+
+### Loop 46 — `IMP-046` VFX Pools & Capping, Shaders, Reduced Motion, `HoverNameResolver`/`Probe` & `BiomeDashboard` (`2026-12-18 21:44 CET`)
+- **Category:** Stability (Freed-Instance Order & Orphan Leaks) / Performance (Zero-Slice Triangle Arrays) / Shaders & Reduced Motion (ADR-3) / Editor Tooling (High)
+- **Discovery:**
+  1. **Godot 4.8 Freed-Instance Type-Check Order & Null-to-String Bugs (`impact_vfx.gd`, `damage_number.gd`, `xp_gem.gd`, `enemy_health_bar_overlay.gd`, `hover_name_resolver.gd`, `hover_name_probe.gd`):**
+     - Pool `acquire()`/`clear_pool()` methods in `ImpactVFX`, `DamageNumber`, and `XPGem` popped into typed `Object`/`DamageNumber` or checked `candidate is Type` *before* `is_instance_valid(candidate)`; `EnemyHealthBarOverlay._tracked` used a typed `Array[EnemyBase]` vulnerable to freed entries.
+     - `HoverNameResolver.pick_best()` did not verify `n is Node`, `resolve_display_name()` checked `ed is Object` before `is_instance_valid(ed)`, and stringified `null` hooks/metadata into `"<null>"`.
+     - `HoverNameProbe` passed unvalidated mouse world coordinates to `intersect_point()`, and `exit_inspect()` / `_exit_tree()` could unpause `SceneTree` while a blocking modal (`GameManager.has_blocking_modal()`) was open.
+  2. **VFX Crash, Orphan Leak, `vfx_disabled()` Bypass & Per-Draw Slice Allocations (`korruption_schild.gd`, `floating_combat_text.gd`, `patch_tuesday_sprite.gd`, `chain_lightning_runner.gd`, `heal_vfx.gd`, `wischmopp_sweep.gd`, `death_explosion.gd`, `death_splatter.gd`, `patch_tuesday_explosion.gd`, `burn_flames.gd`, `ground_smoke.gd`, `enemy_health_bar_overlay.gd`):**
+     - `KorruptionSchild._flash_white()` crashed outside tree and flashed full white under Reduced Motion; `FloatingCombatText` lacked instance cap (`_MAX_ACTIVE = 24`), `vfx_disabled()`/`get_show_damage_numbers()`/Reduced Motion/finite-pos checks; `PatchTuesdaySprite` leaked orphan explosion VFX if `current_scene` changed before deferred `add_child`; `ChainLightningRunner` leaked itself if detached before `await`; `ImpactVFX`, `HealVFX`, `WischmoppSweep`, `DeathExplosion`, `DeathSplatter`, and `PatchTuesdayExplosion` ignored `vfx_disabled()` / `get_vfx_alpha()` (with unguarded `$Sprite` derefs).
+     - `BurnFlames`, `GroundSmoke`, and `EnemyHealthBarOverlay` called `.slice()` on every frame even when the full preallocated buffer was populated, and `BurnFlames`/`GroundSmoke` kept queuing redraws when `_vfx_alpha <= 0.01`.
+  3. **Shader Math/Blending & Reduced Motion Gaps (`cloud_bevel_specular.gdshader`, `shadow_blur.gdshader`, `microwave_zone_fade.gdshader`, `aoe_ring_pulse.gdshader`, `frosted_glass.gdshader`, `xp_gem_pulse.gdshader`, `ceo_mech.gd`, `settings_manager.gd`):**
+     - `cloud_bevel_specular` called `normalize(vec2(0))` when `light_dir == 0`; `shadow_blur` divided by unguarded `frame_uv` and passed unordered `smoothstep` edges; `microwave_zone_fade` had unguarded `smoothstep`; `aoe_ring_pulse` divided by `ring_thickness^2` without a floor; `frosted_glass` premultiplied `RGB * COLOR.a` under standard alpha blending (quadratic darkening).
+     - `xp_gem_pulse.gdshader` and `CeoMech._apply_phase_glow()` ignored ADR-3 Reduced Motion.
+  4. **Biome Dashboard Editor Plugin Bugs (`addons/biome_dashboard/`):**
+     - `BiomeDashboardAssetPicker.set_candidates()` crashed on null `_list` when called before `add_child()` (which `decorations_section`, `enemies_section`, and `destructibles_section` all did!); `destructibles_section` filtered out all catalog items so disabled destructibles could never be re-assigned; `bosses_section` built broken `scenes/.../*.gd` script paths; `floor_section` had stale `FALLBACK_FLOORS` (`buero_floor.gd`/`office_floor.gd`); `soundtrack_section` left preview audio playing across rebuild/exit and lacked bounds checks & `close_requested` cleanup; `export_section` exported empty views; `biome_repository` lacked `SidecarLoader.ensure()` null fallbacks and duplicate-ID disambiguation in `_harvest_decorations()`; `plugin.gd` lacked `is_instance_valid(_dashboard)`.
+- **Implementation:**
+  - Hardened pool/freed-instance order and null/modal guards across `impact_vfx.gd`, `damage_number.gd`, `xp_gem.gd`, `enemy_health_bar_overlay.gd`, `hover_name_resolver.gd`, `hover_name_probe.gd`.
+  - Added `vfx_disabled()` / `vfx_alpha` / Reduced Motion / cap / orphan-free / zero-slice fast paths across `korruption_schild.gd`, `floating_combat_text.gd`, `patch_tuesday_sprite.gd`, `chain_lightning_runner.gd`, `heal_vfx.gd`, `wischmopp_sweep.gd`, `death_explosion.gd`, `death_splatter.gd`, `patch_tuesday_explosion.gd`, `burn_flames.gd`, `ground_smoke.gd`.
+  - Fixed all 6 shaders (`cloud_bevel_specular`, `shadow_blur`, `microwave_zone_fade`, `aoe_ring_pulse`, `frosted_glass`, `xp_gem_pulse`) + wired `xp_gem_pulse.tres` `motion_scale` in `SettingsManager._apply_reduced_motion_shaders()` + zeroed `CeoMech` phase glow `pulse_speed` under Reduced Motion.
+  - Hardened all 10 `addons/biome_dashboard/` scripts (`plugin.gd`, `biome_repository.gd`, `asset_picker.gd`, and 7 section views).
+  - Added 23 behavioral assertions in `_test_imp046_vfx_shaders_hover_and_biome_dashboard()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **789 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `tests/biome_dashboard/run_tests.gd` (**38/0**), `tests/projectile_vfx/run_tests.tscn` (**73/0**), `tests/vfx/test_pixel_shadows.tscn` (**133/0**), `tests/design_review/run_tests.gd` (**1038/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), full-repo `pytest` (**141/0**, 0.81s)
 - **Commit:** *(pending commit)*
 
 

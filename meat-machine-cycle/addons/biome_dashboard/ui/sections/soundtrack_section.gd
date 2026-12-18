@@ -17,7 +17,14 @@ func _ready() -> void:
 	add_child(_preview_player)
 
 
+func _exit_tree() -> void:
+	if is_instance_valid(_preview_player):
+		_preview_player.stop()
+
+
 func _rebuild() -> void:
+	if is_instance_valid(_preview_player):
+		_preview_player.stop()
 	for c in _vbox.get_children():
 		c.queue_free()
 
@@ -110,13 +117,19 @@ func _stream_path(stream: AudioStream) -> String:
 
 
 func _play_preview(stream: AudioStream) -> void:
+	if not is_instance_valid(_preview_player):
+		return
 	_preview_player.stop()
+	if stream == null:
+		return
 	_preview_player.stream = stream
 	_preview_player.play()
 
 
 func _remove_track(bd, prop_name: String, idx: int) -> void:
 	var arr: Array = bd.get(prop_name)
+	if idx < 0 or idx >= arr.size():
+		return
 	arr.remove_at(idx)
 	bd.set(prop_name, arr)
 	_persist(bd)
@@ -125,7 +138,7 @@ func _remove_track(bd, prop_name: String, idx: int) -> void:
 
 func _reorder(bd, prop_name: String, from_idx: int, to_idx: int) -> void:
 	var arr: Array = bd.get(prop_name)
-	if to_idx < 0 or to_idx >= arr.size():
+	if from_idx < 0 or from_idx >= arr.size() or to_idx < 0 or to_idx >= arr.size():
 		return
 	var tmp = arr[from_idx]
 	arr[from_idx] = arr[to_idx]
@@ -149,9 +162,16 @@ func _open_add_dialog(bd, prop_name: String) -> void:
 				arr.append(s)
 		bd.set(prop_name, arr)
 		_persist(bd)
-		_rebuild()
-		dlg.queue_free())
-	dlg.canceled.connect(func(): dlg.queue_free())
+		if is_instance_valid(self):
+			_rebuild()
+		if is_instance_valid(dlg):
+			dlg.queue_free())
+	dlg.canceled.connect(func():
+		if is_instance_valid(dlg):
+			dlg.queue_free())
+	dlg.close_requested.connect(func():
+		if is_instance_valid(dlg):
+			dlg.queue_free())
 	EditorInterface.get_base_control().add_child(dlg)
 	dlg.popup_centered_ratio(0.7)
 

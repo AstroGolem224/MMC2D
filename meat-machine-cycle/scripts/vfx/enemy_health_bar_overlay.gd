@@ -9,7 +9,7 @@ const CULL_MARGIN: float = 48.0
 
 static var active: EnemyHealthBarOverlay = null
 
-var _tracked: Array[EnemyBase] = []
+var _tracked: Array = []
 var _tri_pts: PackedVector2Array = PackedVector2Array()
 var _tri_cols: PackedColorArray = PackedColorArray()
 var _tri_idx: PackedInt32Array = PackedInt32Array()
@@ -134,14 +134,19 @@ func _draw() -> void:
 	var bar_off_y := EnemyBase.HP_BAR_OFFSET_Y
 
 	for read_i in count:
-		var e: EnemyBase = _tracked[read_i]
-		if not is_instance_valid(e) or not e.is_inside_tree():
+		var raw: Variant = _tracked[read_i]
+		if not is_instance_valid(raw) or not (raw is EnemyBase):
+			continue
+		var e := raw as EnemyBase
+		if not e.is_inside_tree():
 			continue
 		_tracked[write_i] = e
 		write_i += 1
 		if not e._hp_bar_visible or not e.visible:
 			continue
 		var pos := e.global_position
+		if not is_finite(pos.x) or not is_finite(pos.y):
+			continue
 		if has_cull and (pos.x < min_x or pos.x > max_x or pos.y < min_y or pos.y > max_y):
 			continue
 		var sx := absf(e.scale.x)
@@ -197,9 +202,12 @@ func _draw() -> void:
 		_tracked.resize(write_i)
 
 	if ic > 0:
-		RenderingServer.canvas_item_add_triangle_array(
-			get_canvas_item(),
-			_tri_idx.slice(0, ic),
-			_tri_pts.slice(0, vc),
-			_tri_cols.slice(0, vc)
-		)
+		if ic == _tri_idx.size() and vc == _tri_pts.size():
+			RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _tri_idx, _tri_pts, _tri_cols)
+		else:
+			RenderingServer.canvas_item_add_triangle_array(
+				get_canvas_item(),
+				_tri_idx.slice(0, ic),
+				_tri_pts.slice(0, vc),
+				_tri_cols.slice(0, vc)
+			)

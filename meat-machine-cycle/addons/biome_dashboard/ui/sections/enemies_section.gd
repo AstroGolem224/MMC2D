@@ -91,9 +91,9 @@ func _is_disabled(id: String) -> bool:
 
 func _build_enemy_row(id: String) -> Control:
     var md: EnemyMetadata = _lookup_metadata(id)
-    var combat: int = int(md.combat_type) if md else 0
-    var size_i: int = int(md.size_class) if md else 1
-    var tier: int = int(md.difficulty_tier) if md else 0
+    var combat: int = clampi(int(md.combat_type) if md else 0, 0, COMBAT_LABELS.size() - 1)
+    var size_i: int = clampi(int(md.size_class) if md else 1, 0, SIZE_LABELS.size() - 1)
+    var tier: int = clampi(int(md.difficulty_tier) if md else 0, 0, TIER_LABELS.size() - 1)
     var tags: PackedStringArray = md.tags if md else PackedStringArray()
 
     var is_extra: bool = _is_extra_enemy(id)
@@ -120,7 +120,7 @@ func _build_enemy_row(id: String) -> Control:
 
     var suffix: String = "  (extra)" if is_extra else ""
     clickable.add_child(_cell_text(id + suffix, name_color, 200))
-    clickable.add_child(_cell_text(COMBAT_LABELS[combat], COMBAT_COLORS[combat], 90))
+    clickable.add_child(_cell_text(COMBAT_LABELS[combat], COMBAT_COLORS.get(combat, Color.WHITE), 90))
     clickable.add_child(_cell_text(SIZE_LABELS[size_i], Color(0.7, 0.7, 0.7), 90))
     clickable.add_child(_cell_text(TIER_LABELS[tier], Color(0.7, 0.7, 0.7), 90))
     clickable.add_child(_cell_text(", ".join(tags), Color(0.5, 0.55, 0.65), 300))
@@ -212,9 +212,9 @@ func _on_add_pressed() -> void:
         var s := String(k)
         if not existing.has(s):
             all.append(s)
-    picker.set_candidates(all)
     picker.asset_selected.connect(_on_enemy_picked)
     EditorInterface.get_base_control().add_child(picker)
+    picker.set_candidates(all)
     picker.popup_centered()
 
 
@@ -241,5 +241,7 @@ func _on_enemy_row_clicked(id: String) -> void:
     var modal := MetadataEditModal.new()
     EditorInterface.get_base_control().add_child(modal)
     modal.configure(md, "res://data/biome_dashboard/enemies/%s.tres" % id)
-    modal.saved.connect(func(_r): _rebuild())
+    modal.saved.connect(func(_r):
+        if is_instance_valid(self):
+            _rebuild())
     modal.popup_centered()

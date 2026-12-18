@@ -42,9 +42,16 @@ func _build_boss_card(scene_path: String) -> Control:
 	inner.add_theme_constant_override("separation", 4)
 	card.add_child(inner)
 
-	# Infer the script path: same dir + basename + .gd
-	var script_path := scene_path.replace(".tscn", ".gd")
-	var boss_key := script_path.get_file().replace(".gd", "")
+	# Resolve boss script: prefer boss_catalog, then scripts/enemies/<key>.gd, then scene basename.
+	var boss_key := scene_path.get_file().get_basename()
+	var script_path := ""
+	var root := _find_dashboard_root()
+	if root != null and root.get("repository") != null:
+		var cat_entry: Dictionary = root.repository.boss_catalog.get(boss_key, {})
+		script_path = String(cat_entry.get("script_path", ""))
+	if script_path.is_empty():
+		var candidate := "res://scripts/enemies/%s.gd" % boss_key
+		script_path = candidate if ResourceLoader.exists(candidate) else scene_path.replace(".tscn", ".gd")
 
 	var title := Label.new()
 	title.text = boss_key.capitalize()
@@ -54,8 +61,11 @@ func _build_boss_card(scene_path: String) -> Control:
 	var link := LinkButton.new()
 	link.text = script_path.get_file() + "  ↗"
 	link.pressed.connect(func():
-		EditorInterface.edit_script(load(script_path))
-		EditorInterface.set_main_screen_editor("Script"))
+		if ResourceLoader.exists(script_path):
+			var scr := load(script_path)
+			if scr != null:
+				EditorInterface.edit_script(scr)
+				EditorInterface.set_main_screen_editor("Script"))
 	inner.add_child(link)
 
 	# Parse doc block
@@ -97,7 +107,9 @@ func _open_edit_modal(boss_key: String) -> void:
 	var modal := MetadataEditModal.new()
 	EditorInterface.get_base_control().add_child(modal)
 	modal.configure(md, "res://data/biome_dashboard/bosses/%s.tres" % boss_key)
-	modal.saved.connect(func(_r): _rebuild())
+	modal.saved.connect(func(_r):
+		if is_instance_valid(self):
+			_rebuild())
 	modal.popup_centered()
 
 

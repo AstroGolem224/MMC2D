@@ -32,6 +32,7 @@ func _ready() -> void:
 	confirmed.connect(queue_free)
 	canceled.connect(queue_free)
 	close_requested.connect(queue_free)
+	_refresh_list("")
 
 
 func set_candidates(ids: Array[String]) -> void:
@@ -40,6 +41,8 @@ func set_candidates(ids: Array[String]) -> void:
 
 
 func _refresh_list(filter: String) -> void:
+	if _list == null:
+		return
 	_list.clear()
 	var needle := filter.to_lower()
 	for id in _candidates:

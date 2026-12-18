@@ -83,6 +83,7 @@ func _ready() -> void:
 	await _test_imp043_status_effects_dot_and_upgrade_effects()
 	await _test_imp044_player_dead_hurt_coop_sync_and_screenshake()
 	await _test_imp045_floors_decorators_destructibles_and_aura()
+	await _test_imp046_vfx_shaders_hover_and_biome_dashboard()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -6114,6 +6115,185 @@ func _test_imp045_floors_decorators_destructibles_and_aura() -> void:
 	CoopManager._is_host = prev_ch
 	SettingsManager.set_reduced_motion(prev_rm)
 	await get_tree().process_frame
+
+
+func _test_imp046_vfx_shaders_hover_and_biome_dashboard() -> void:
+	var prev_alpha := SettingsManager.get_vfx_alpha()
+	var prev_rm := SettingsManager.get_reduced_motion()
+	var prev_dmg := SettingsManager.get_show_damage_numbers()
+
+	# 1. Pool freed-instance safety (ImpactVFX, DamageNumber, XPGem)
+	var freed_node := Node.new()
+	freed_node.free()
+	ImpactVFX._pool.append(freed_node)
+	ImpactVFX.clear_pool()
+	_assert(ImpactVFX._pool.is_empty(),
+		"IMP-046: ImpactVFX.clear_pool() skips freed instances without crashing")
+
+	DamageNumber._pool.append(freed_node)
+	var dn_ov := DamageNumber._acquire()
+	_assert(is_instance_valid(dn_ov) and DamageNumber._pool.is_empty(),
+		"IMP-046: DamageNumber._acquire() safely discards freed pool entry")
+	DamageNumber.clear_pool()
+
+	XPGem._pool.append(freed_node)
+	XPGem.clear_pool()
+	_assert(XPGem._pool.is_empty(),
+		"IMP-046: XPGem.clear_pool() skips freed instances without crashing")
+
+	# 2. HoverNameResolver freed/non-Node safety & null metadata guard
+	var valid_target := Node2D.new()
+	valid_target.name = "TestEnemyUnit"
+	valid_target.add_to_group("enemy")
+	valid_target.set_meta("display_name", null)
+	var picked := HoverNameResolver.pick_best([freed_node, 123, "bad", valid_target])
+	_assert(picked == valid_target,
+		"IMP-046: HoverNameResolver.pick_best() ignores freed objects and non-Nodes")
+	var resolved_name := HoverNameResolver.resolve_display_name(valid_target)
+	_assert(resolved_name == "Test Enemy Unit",
+		"IMP-046: HoverNameResolver.resolve_display_name() ignores null meta instead of returning '<null>' (got '%s')" % resolved_name)
+	valid_target.free()
+
+	# 3. HoverNameProbe.exit_inspect() preserves tree.paused when blocking modal is open
+	var probe_script := load("res://scripts/systems/hover_name_probe.gd") as GDScript
+	var probe := probe_script.new() as Node2D
+	add_child(probe)
+	probe._inspect_active = true
+	get_tree().paused = true
+	var prev_gm_state := GameManager.current_state
+	GameManager.current_state = GameManager.GameState.UPGRADE_SELECTION
+	probe.exit_inspect()
+	_assert(get_tree().paused == true and not probe.is_inspect_active(),
+		"IMP-046: HoverNameProbe.exit_inspect() keeps tree paused while a blocking modal is open")
+	GameManager.current_state = prev_gm_state
+	get_tree().paused = false
+	remove_child(probe)
+	probe.free()
+
+	# 4. KorruptionSchild._flash_white() safe outside tree and under Reduced Motion
+	var ks := KorruptionSchild.new()
+	ks._flash_mat = ShaderMaterial.new()
+	ks._flash_white() # outside tree — must not crash
+	_assert(ks._flash_mat.get_shader_parameter("flash") == null,
+		"IMP-046: KorruptionSchild._flash_white() no-ops safely when outside tree")
+	SettingsManager.set_reduced_motion(true)
+	add_child(ks)
+	ks._flash_white()
+	_assert(ks._flash_mat.get_shader_parameter("flash") == null,
+		"IMP-046: KorruptionSchild._flash_white() skips full-white flash under Reduced Motion")
+	remove_child(ks)
+	ks.free()
+	SettingsManager.set_reduced_motion(false)
+
+	# 5. FloatingCombatText: vfx_disabled, NaN pos, active count cleanup
+	SettingsManager.set_vfx_alpha(0.0)
+	var fct_disabled := FloatingCombatText.new()
+	add_child(fct_disabled)
+	_assert(fct_disabled.is_queued_for_deletion() and FloatingCombatText._active_count == 0,
+		"IMP-046: FloatingCombatText immediately frees itself when VFX disabled")
+	await get_tree().process_frame
+
+	SettingsManager.set_vfx_alpha(1.0)
+	SettingsManager.set_show_damage_numbers(true)
+	var fct_before := FloatingCombatText._active_count
+	FloatingCombatText.spawn(self, Vector2(NAN, 0.0), "NAN_TEST", Color.WHITE)
+	_assert(FloatingCombatText._active_count == fct_before,
+		"IMP-046: FloatingCombatText.spawn() rejects non-finite positions")
+
+	# 6. HealVFX, WischmoppSweep, DeathExplosion, DeathSplatter, PatchTuesdayExplosion respect vfx_disabled()
+	SettingsManager.set_vfx_alpha(0.0)
+	var heal_scr := load("res://scripts/vfx/heal_vfx.gd") as GDScript
+	var hv := heal_scr.new() as Node2D
+	add_child(hv)
+	_assert(hv.is_queued_for_deletion(), "IMP-046: heal_vfx self-frees when vfx_disabled()")
+
+	var sweep := WischmoppSweep.new()
+	add_child(sweep)
+	sweep.play(Vector2.ZERO, Vector2.RIGHT)
+	_assert(sweep.is_queued_for_deletion(), "IMP-046: WischmoppSweep self-frees when vfx_disabled() & null-safe on Sprite")
+
+	var de_scr := load("res://scripts/vfx/death_explosion.gd") as GDScript
+	var de := de_scr.new() as Node2D
+	add_child(de)
+	_assert(de.is_queued_for_deletion(), "IMP-046: death_explosion self-frees when vfx_disabled()")
+
+	var ds_scr := load("res://scripts/vfx/death_splatter.gd") as GDScript
+	var ds := ds_scr.new() as Node2D
+	add_child(ds)
+	_assert(ds.is_queued_for_deletion(), "IMP-046: death_splatter self-frees when vfx_disabled()")
+
+	var pte_scr := load("res://scripts/effects/patch_tuesday_explosion.gd") as GDScript
+	var pte := pte_scr.new() as Sprite2D
+	add_child(pte)
+	_assert(pte.is_queued_for_deletion(), "IMP-046: patch_tuesday_explosion self-frees when vfx_disabled()")
+
+	var imp_vfx_scene := load("res://scenes/vfx/impact_vfx.tscn") as PackedScene
+	if imp_vfx_scene:
+		var iv := ImpactVFX.acquire(imp_vfx_scene)
+		iv.configure(Color.ORANGE, 1.0, 0)
+		add_child(iv)
+		_assert(not iv._active and not iv.visible,
+			"IMP-046: ImpactVFX._activate() short-circuits when vfx_disabled()")
+		await get_tree().process_frame
+		ImpactVFX.clear_pool()
+	else:
+		await get_tree().process_frame
+	SettingsManager.set_vfx_alpha(prev_alpha)
+
+	# 7. Reduced Motion shader sync (xp_gem_pulse.tres & CeoMech phase glow)
+	SettingsManager.set_reduced_motion(true)
+	var xp_mat := ResourceLoader.load("res://shaders/xp_gem_pulse.tres") as ShaderMaterial
+	_assert(xp_mat != null and is_equal_approx(float(xp_mat.get_shader_parameter("motion_scale")), 0.0),
+		"IMP-046: SettingsManager sets xp_gem_pulse motion_scale = 0.0 under Reduced Motion")
+	var cm_scr := load("res://scripts/enemies/ceo_mech.gd") as GDScript
+	var cm := cm_scr.new() as Node2D
+	cm.set("_walk_sprite", Sprite2D.new())
+	cm.call("_apply_phase_glow", Color.RED, 4.0)
+	var cm_spr := cm.get("_walk_sprite") as Sprite2D
+	var cm_mat := cm_spr.material as ShaderMaterial
+	_assert(cm_mat != null and is_equal_approx(float(cm_mat.get_shader_parameter("pulse_speed")), 0.0),
+		"IMP-046: CeoMech._apply_phase_glow zeroes pulse_speed under Reduced Motion")
+	cm_spr.free()
+	cm.free()
+	SettingsManager.set_reduced_motion(false)
+	_assert(xp_mat != null and is_equal_approx(float(xp_mat.get_shader_parameter("motion_scale")), 1.0),
+		"IMP-046: SettingsManager restores xp_gem_pulse motion_scale = 1.0 when Reduced Motion disabled")
+
+	# 8. Shader math & blending fixes
+	var cbs_src := FileAccess.get_file_as_string("res://assets/shaders/cloud_bevel_specular.gdshader")
+	var sb_src := FileAccess.get_file_as_string("res://assets/shaders/shadow_blur.gdshader")
+	var mzf_src := FileAccess.get_file_as_string("res://assets/shaders/microwave_zone_fade.gdshader")
+	var arp_src := FileAccess.get_file_as_string("res://assets/shaders/aoe_ring_pulse.gdshader")
+	var fg_src := FileAccess.get_file_as_string("res://assets/shaders/frosted_glass.gdshader")
+	_assert(cbs_src.contains("ldl > 0.0001") and sb_src.contains("max(frame_uv, vec2(0.0001))"),
+		"IMP-046: cloud_bevel_specular and shadow_blur guard zero-length/zero-divisor math")
+	_assert(mzf_src.contains("max(falloff_end, falloff_start + 0.001)") and arp_src.contains("max(ring_thickness, 0.001)") and fg_src.contains("mix(blurred.rgb, tint.rgb, tint.a), COLOR.a)"),
+		"IMP-046: microwave_zone_fade, aoe_ring_pulse, and frosted_glass math/alpha fixes present")
+
+	# 9. BiomeDashboard AssetPicker & FloorSection fallbacks
+	var picker := BiomeDashboardAssetPicker.new()
+	picker.set_candidates(["alpha", "beta"]) # before add_child — must not crash
+	add_child(picker)
+	_assert(picker._list != null and picker._list.item_count == 2,
+		"IMP-046: BiomeDashboardAssetPicker handles set_candidates() before _ready() and populates list")
+	remove_child(picker)
+	picker.free()
+
+	var fl_scr := load("res://addons/biome_dashboard/ui/sections/floor_section.gd") as GDScript
+	var fl_sec := fl_scr.new() as Control
+	fl_sec.set("view", {"id": &"buero"})
+	var buero_fl: String = str(fl_sec.call("_resolve_floor_script"))
+	fl_sec.set("view", {"id": &"fleshtek"})
+	var flesh_fl: String = str(fl_sec.call("_resolve_floor_script"))
+	_assert(buero_fl.ends_with("office_buero_floor.gd") and flesh_fl.ends_with("fleshtek_lab_floor.gd"),
+		"IMP-046: FloorSection resolves actual floor scripts for buero & fleshtek (got '%s', '%s')" % [buero_fl, flesh_fl])
+	fl_sec.free()
+
+	SettingsManager.set_vfx_alpha(prev_alpha)
+	SettingsManager.set_reduced_motion(prev_rm)
+	SettingsManager.set_show_damage_numbers(prev_dmg)
+	await get_tree().process_frame
+
 
 
 

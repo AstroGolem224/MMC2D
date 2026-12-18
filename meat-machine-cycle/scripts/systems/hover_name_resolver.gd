@@ -33,13 +33,14 @@ static func priority_for(node: Node) -> int:
 static func pick_best(nodes: Array) -> Node:
     var best: Node = null
     var best_p := -1
-    for n in nodes:
-        if n == null or not is_instance_valid(n):
+    for n: Variant in nodes:
+        if not is_instance_valid(n) or not (n is Node):
             continue
-        var p := priority_for(n)
+        var node := n as Node
+        var p := priority_for(node)
         if p > best_p:
             best_p = p
-            best = n
+            best = node
     return best
 
 
@@ -48,18 +49,22 @@ static func resolve_display_name(node: Node) -> String:
     if node == null or not is_instance_valid(node):
         return ""
     if node.has_method("get_display_name"):
-        var hooked: String = str(node.call("get_display_name"))
-        if hooked != "":
-            return hooked
+        var hooked_val: Variant = node.call("get_display_name")
+        if hooked_val != null:
+            var hooked: String = str(hooked_val)
+            if hooked != "":
+                return hooked
     var ed: Variant = node.get("enemy_data")
-    if ed != null and ed is Object and is_instance_valid(ed):
-        var dn: Variant = ed.get("display_name")
+    if is_instance_valid(ed) and ed is Object:
+        var dn: Variant = (ed as Object).get("display_name")
         if dn != null and str(dn) != "":
             return str(dn)
     if node.has_meta("display_name"):
-        var m := str(node.get_meta("display_name"))
-        if m != "":
-            return m
+        var meta_val: Variant = node.get_meta("display_name")
+        if meta_val != null:
+            var m := str(meta_val)
+            if m != "":
+                return m
     return humanize(node.name)
 
 

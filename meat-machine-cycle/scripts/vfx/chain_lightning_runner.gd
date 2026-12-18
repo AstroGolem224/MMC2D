@@ -37,7 +37,10 @@ func start(initial_target: Node2D, jumps: int, dmg_per_jump: float, is_crit: boo
 			hb.receive_hit(dmg_per_jump, 0.0, dir, self, is_crit)
 			if is_instance_valid(next) and status and next.has_method("apply_status"):
 				next.apply_status(status, self)
-		if not is_instance_valid(self) or not is_inside_tree():
+		if not is_instance_valid(self):
+			return
+		if not is_inside_tree():
+			queue_free()
 			return
 		await get_tree().create_timer(HOP_DELAY).timeout
 		# Freed-Guard nach await (Pattern wie impact_vfx.gd): Szenenwechsel waehrend

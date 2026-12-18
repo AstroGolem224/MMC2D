@@ -88,6 +88,7 @@ func _reset_flame(i: int, start_age: float = 0.0) -> void:
 
 func _on_vfx_alpha_changed(v: float) -> void:
 	_vfx_alpha = v
+	queue_redraw()
 
 
 func _exit_tree() -> void:
@@ -105,6 +106,8 @@ func _process(delta: float) -> void:
 			_reset_flame(i, 0.0)
 		else:
 			_fage[i] = age
+	if _vfx_alpha <= 0.01:
+		return
 	_redraw_accum += delta
 	if _redraw_accum >= _REDRAW_INTERVAL:
 		_redraw_accum = 0.0
@@ -127,6 +130,8 @@ func _push_layer(vbase: int, ibase: int, cx: float, cy: float, r: float, col: Co
 
 
 func _draw() -> void:
+	if _vfx_alpha <= 0.01:
+		return
 	var vc := 0
 	var ic := 0
 	for i in _PARTICLE_COUNT:
@@ -148,9 +153,12 @@ func _draw() -> void:
 		vc += _SEGS + 1
 		ic += _SEGS * 3
 	if ic > 0:
-		RenderingServer.canvas_item_add_triangle_array(
-			get_canvas_item(),
-			_idx.slice(0, ic),
-			_pts.slice(0, vc),
-			_cols.slice(0, vc)
-		)
+		if ic == _idx.size() and vc == _pts.size():
+			RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _idx, _pts, _cols)
+		else:
+			RenderingServer.canvas_item_add_triangle_array(
+				get_canvas_item(),
+				_idx.slice(0, ic),
+				_pts.slice(0, vc),
+				_cols.slice(0, vc)
+			)

@@ -18,11 +18,12 @@ void fragment() {
 	float r = ring_radius + pulse * 0.02;
 
 	// Scharfer Ring (gaussian um r)
+	float rt = max(ring_thickness, 0.001);
 	float ring_d = abs(d - r);
-	float ring = exp(-(ring_d * ring_d) / (ring_thickness * ring_thickness)) * (0.85 + 0.5 * pulse);
+	float ring = exp(-(ring_d * ring_d) / (rt * rt)) * (0.85 + 0.5 * pulse);
 
 	// Weicher Halo nach außen
-	float halo = (1.0 - smoothstep(r, r + ring_thickness * 2.0, d)) * halo_strength * (0.5 + 0.5 * pulse);
+	float halo = (1.0 - smoothstep(r, r + rt * 2.0, d)) * halo_strength * (0.5 + 0.5 * pulse);
 
 	// Außerhalb 0.5 (UV-Rand) hart abschneiden
 	float edge = step(d, 0.5);

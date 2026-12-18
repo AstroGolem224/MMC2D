@@ -18,11 +18,11 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
-	if _dashboard != null:
+	if is_instance_valid(_dashboard):
 		if _dashboard.get_parent() != null:
 			_dashboard.get_parent().remove_child(_dashboard)
 		_dashboard.queue_free()
-		_dashboard = null
+	_dashboard = null
 
 
 func _has_main_screen() -> bool:
@@ -30,7 +30,7 @@ func _has_main_screen() -> bool:
 
 
 func _make_visible(visible: bool) -> void:
-	if _dashboard != null:
+	if is_instance_valid(_dashboard):
 		_dashboard.visible = visible
 
 

@@ -11,7 +11,7 @@ uniform float falloff_end : hint_range(0.0, 0.7) = 0.50;
 void fragment() {
 	// In Godot 4 canvas_item shaders COLOR is already texture(TEXTURE, UV) * modulate.
 	float d = distance(UV, vec2(0.5));
-	float ramp = smoothstep(falloff_start, falloff_end, d);  // 0 = Mitte, 1 = Rand
+	float ramp = smoothstep(falloff_start, max(falloff_end, falloff_start + 0.001), d);  // 0 = Mitte, 1 = Rand
 	float a_mul = mix(center_alpha, edge_alpha, ramp);
 	COLOR.a *= a_mul;
 }

@@ -44,6 +44,8 @@ func _rebuild() -> void:
 
 
 func _on_export_pressed() -> void:
+	if view.is_empty():
+		return
 	var md := _build_markdown()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(EXPORT_DIR))
 	var id := String(view.get("id", "unknown"))

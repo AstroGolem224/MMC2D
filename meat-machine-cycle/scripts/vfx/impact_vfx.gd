@@ -52,8 +52,8 @@ const _SPRITE_FADE_DUR: float = 0.15
 static func acquire(scene: PackedScene) -> ImpactVFX:
 	var vfx: ImpactVFX = null
 	while vfx == null and not _pool.is_empty():
-		var candidate: Object = _pool.pop_back()
-		if candidate is ImpactVFX and is_instance_valid(candidate):
+		var candidate: Variant = _pool.pop_back()
+		if is_instance_valid(candidate) and candidate is ImpactVFX:
 			vfx = candidate as ImpactVFX
 	if vfx == null:
 		vfx = scene.instantiate() as ImpactVFX
@@ -89,8 +89,8 @@ func release_to_pool() -> void:
 ## frei und leert den Pool. free() (sofort) ist korrekt, da parentlos.
 ## Aufgerufen aus RunManager (persistentes Autoload) bei end_run/force_reset_run/_exit_tree.
 static func clear_pool() -> void:
-	for candidate: Object in _pool:
-		if candidate is Node and is_instance_valid(candidate):
+	for candidate: Variant in _pool:
+		if is_instance_valid(candidate) and candidate is Node:
 			(candidate as Node).free()
 	_pool.clear()
 
@@ -136,6 +136,14 @@ func _build() -> void:
 
 ## Reaktiviert das VFX für einen neuen Treffer — 0 Tweens, 0 SceneTreeTimer, 0 Coroutines.
 func _activate() -> void:
+	if (SettingsManager and SettingsManager.vfx_disabled()) or _override_alpha <= 0.001:
+		_active = false
+		visible = false
+		if _particles:
+			_particles.emitting = false
+		set_process(false)
+		call_deferred("release_to_pool")
+		return
 	_active = true
 	_life_elapsed = 0.0
 	visible = true
@@ -143,7 +151,7 @@ func _activate() -> void:
 		var tex: Texture2D = _get_cached_texture(_enemy_category)
 		if tex:
 			_sprite.texture = tex
-			var max_dim := maxf(float(tex.get_width()), float(tex.get_height()))
+			var max_dim := maxf(1.0, maxf(float(tex.get_width()), float(tex.get_height())))
 			_sprite.scale = Vector2.ONE * (_TARGET_VFX_SIZE / max_dim)
 		_sprite.modulate = Color(1.0, 1.0, 1.0, _override_alpha)
 		_sprite.visible = true

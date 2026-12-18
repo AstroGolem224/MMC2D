@@ -64,8 +64,11 @@ func _rebuild() -> void:
 			var link := LinkButton.new()
 			link.text = path.get_file() + "  ↗"
 			link.pressed.connect(func():
-				EditorInterface.edit_script(load(path))
-				EditorInterface.set_main_screen_editor("Script"))
+				if ResourceLoader.exists(path):
+					var scr := load(path)
+					if scr != null:
+						EditorInterface.edit_script(scr)
+						EditorInterface.set_main_screen_editor("Script"))
 			row.add_child(link)
 		_vbox.add_child(row)
 
@@ -85,21 +88,26 @@ func _on_add_pressed() -> void:
 		return
 	var picker := AssetPicker.new()
 	var bd = view.get("data")
-	var existing_arr: Array[String] = []
 	var cat: Dictionary = root.repository.destructible_catalog
+	var active_arr: Array[String] = []
 	for k in cat.keys():
-		existing_arr.append(String(k))
+		active_arr.append(String(k))
 	if bd:
 		for x in bd.extra_destructible_ids:
-			if not existing_arr.has(String(x)):
-				existing_arr.append(String(x))
+			if not active_arr.has(String(x)):
+				active_arr.append(String(x))
+		var disabled := []
+		for d in bd.disabled_destructible_ids:
+			disabled.append(String(d))
+		active_arr = active_arr.filter(func(e): return not disabled.has(e))
 	var all: Array[String] = []
 	for k in cat.keys():
-		if not existing_arr.has(String(k)):
-			all.append(String(k))
-	picker.set_candidates(all)
+		var s := String(k)
+		if not active_arr.has(s):
+			all.append(s)
 	picker.asset_selected.connect(_on_destructible_picked)
 	EditorInterface.get_base_control().add_child(picker)
+	picker.set_candidates(all)
 	picker.popup_centered()
 
 
@@ -107,9 +115,20 @@ func _on_destructible_picked(id: String) -> void:
 	var bd = view.get("data")
 	if bd == null:
 		return
+	var changed := false
+	var disabled_arr := PackedStringArray()
+	for d in bd.disabled_destructible_ids:
+		if String(d) == id:
+			changed = true
+		else:
+			disabled_arr.append(String(d))
+	if changed:
+		bd.disabled_destructible_ids = disabled_arr
 	var arr := PackedStringArray(bd.extra_destructible_ids)
 	if not arr.has(id):
 		arr.append(id)
 		bd.extra_destructible_ids = arr
+		changed = true
+	if changed:
 		SidecarLoader.save(bd, "res://data/biome_dashboard/biomes/%s.tres" % String(bd.id))
 	_rebuild()

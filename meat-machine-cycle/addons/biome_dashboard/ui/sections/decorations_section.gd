@@ -90,8 +90,11 @@ func _build_script_card(script_path: String) -> Control:
 	var link := LinkButton.new()
 	link.text = script_path.get_file() + "  ↗"
 	link.pressed.connect(func():
-		EditorInterface.edit_script(load(script_path))
-		EditorInterface.set_main_screen_editor("Script"))
+		if ResourceLoader.exists(script_path):
+			var scr := load(script_path)
+			if scr != null:
+				EditorInterface.edit_script(scr)
+				EditorInterface.set_main_screen_editor("Script"))
 	inner.add_child(link)
 
 	var preloads := ScriptAssetScraper.scrape_preloads(script_path)
@@ -170,7 +173,7 @@ func _resolve_decoration_ids() -> Array[String]:
 
 func _build_tile(id: String) -> Control:
 	var root := _find_dashboard_root()
-	var cat: Dictionary = root.repository.decoration_catalog
+	var cat: Dictionary = root.repository.decoration_catalog if root != null else {}
 	var md = cat.get(id, {}).get("metadata")
 	var path: String = md.asset_path if md else ""
 
@@ -196,7 +199,7 @@ func _build_tile(id: String) -> Control:
 		v.add_child(placeholder)
 
 	var badge := Label.new()
-	var sz := int(md.size_class) if md else 1
+	var sz := clampi(int(md.size_class) if md else 1, 0, SIZE_LABELS.size() - 1)
 	badge.text = "%s · %s" % [id.substr(0, 10), SIZE_LABELS[sz]]
 	badge.add_theme_font_size_override("font_size", 9)
 	badge.modulate = Color(0.6, 0.6, 0.6)
@@ -225,9 +228,9 @@ func _on_add_pressed() -> void:
 		var s := String(k)
 		if not existing.has(s):
 			all.append(s)
-	picker.set_candidates(all)
 	picker.asset_selected.connect(_on_deco_picked)
 	EditorInterface.get_base_control().add_child(picker)
+	picker.set_candidates(all)
 	picker.popup_centered()
 
 
@@ -254,5 +257,7 @@ func _open_edit_modal(id: String) -> void:
 	var modal := MetadataEditModal.new()
 	EditorInterface.get_base_control().add_child(modal)
 	modal.configure(md, "res://data/biome_dashboard/objects/%s.tres" % id)
-	modal.saved.connect(func(_r): _rebuild())
+	modal.saved.connect(func(_r):
+		if is_instance_valid(self):
+			_rebuild())
 	modal.popup_centered()

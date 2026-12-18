@@ -56,10 +56,15 @@ func _physics_process(delta: float) -> void:
 ## I-Frame-Blink: reines, dithered Weiss fuer exakt 2 Frames (0.03s) statt des
 ## 0.12s-Modulate-Flashs aus EnemyBase.
 func _flash_white() -> void:
-	if not _flash_mat:
+	if not _flash_mat or not is_inside_tree():
+		return
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		return
+	var tree := get_tree()
+	if not tree:
 		return
 	_flash_mat.set_shader_parameter("flash", 1.0)
-	var t := get_tree().create_timer(FLASH_FRAMES_SECONDS)
+	var t := tree.create_timer(FLASH_FRAMES_SECONDS)
 	t.timeout.connect(func() -> void:
 		if is_instance_valid(self) and _flash_mat:
 			_flash_mat.set_shader_parameter("flash", 0.0)
