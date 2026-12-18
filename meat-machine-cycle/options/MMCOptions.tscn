@@ -36,7 +36,7 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 ratio = 1.7778
-stretch_mode = 1
+stretch_mode = 2
 
 ; ─── 16:9 Content — einziges direktes Kind des ARC ───────────────
 [node name="WrapperContent" type="Control" parent="Root/Wrapper"]

@@ -239,7 +239,7 @@ func _build_ui() -> void:
 
 	var arc := AspectRatioContainer.new()
 	arc.ratio = 16.0 / 9.0
-	arc.stretch_mode = AspectRatioContainer.STRETCH_HEIGHT_CONTROLS_WIDTH
+	arc.stretch_mode = AspectRatioContainer.STRETCH_FIT
 	arc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(arc)
 
@@ -957,15 +957,25 @@ func _on_back_pressed() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if OptionsMenu and OptionsMenu.visible:
+		return
 	if event.is_action_pressed("ui_cancel"):
 		_on_back_pressed()
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 		var kc := (event as InputEventKey).keycode
-		if kc == KEY_Q:
+		if kc == KEY_Q and not _tab_buttons.is_empty():
 			_switch_tab((_current_tab - 1 + _tab_buttons.size()) % _tab_buttons.size())
 			get_viewport().set_input_as_handled()
-		elif kc == KEY_E:
+		elif kc == KEY_E and not _tab_buttons.is_empty():
+			_switch_tab((_current_tab + 1) % _tab_buttons.size())
+			get_viewport().set_input_as_handled()
+	elif event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed and not _tab_buttons.is_empty():
+		var jb := (event as InputEventJoypadButton).button_index
+		if jb == JOY_BUTTON_LEFT_SHOULDER:
+			_switch_tab((_current_tab - 1 + _tab_buttons.size()) % _tab_buttons.size())
+			get_viewport().set_input_as_handled()
+		elif jb == JOY_BUTTON_RIGHT_SHOULDER:
 			_switch_tab((_current_tab + 1) % _tab_buttons.size())
 			get_viewport().set_input_as_handled()

@@ -73,6 +73,8 @@ func _exit_tree() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if OptionsMenu and OptionsMenu.visible:
+		return
 	if event is InputEventKey and event.pressed and not (event as InputEventKey).echo:
 		var kc := (event as InputEventKey).keycode
 		if kc == KEY_W or kc == KEY_UP or kc == KEY_A or kc == KEY_LEFT:

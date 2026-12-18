@@ -132,12 +132,35 @@ var _ai_pinned:   bool = false
 func _ready() -> void:
 	layer = 12
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	var vp_size := get_viewport().get_visible_rect().size
+	var vp := get_viewport()
+	var vp_size := vp.get_visible_rect().size if vp else Vector2(2404.0, 1315.0)
 	_vp_h = vp_size.y
 	_build_ui(vp_size)
+	if vp and not vp.size_changed.is_connected(_on_viewport_resized):
+		vp.size_changed.connect(_on_viewport_resized)
 	if MusicManager:
 		MusicManager.stop_all()
 	_play_music()
+
+
+func _exit_tree() -> void:
+	var vp := get_viewport()
+	if vp and vp.size_changed.is_connected(_on_viewport_resized):
+		vp.size_changed.disconnect(_on_viewport_resized)
+
+
+func _on_viewport_resized() -> void:
+	var vp := get_viewport()
+	if not vp:
+		return
+	var vp_size := vp.get_visible_rect().size
+	var arc_w: float = minf(vp_size.x, vp_size.y * 16.0 / 9.0)
+	var arc_h: float = arc_w * 9.0 / 16.0
+	_vp_h = arc_h
+	if is_instance_valid(_vbox):
+		_vbox.position.x = (arc_w - CONTENT_W) * 0.5
+	if is_instance_valid(_ai_love_pin):
+		_ai_love_pin.position = Vector2((vp_size.x - CONTENT_W) * 0.5, vp_size.y * 0.5 - 50.0)
 
 
 func _play_music() -> void:
@@ -168,7 +191,7 @@ func _check_ai_love_pin() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _closing:
+	if _closing or (OptionsMenu and OptionsMenu.visible):
 		return
 	if event.is_action_pressed("ui_cancel"):
 		_close(skip_to_title)
@@ -220,7 +243,7 @@ func _build_ui(vp: Vector2) -> void:
 
 	var arc := AspectRatioContainer.new()
 	arc.ratio = 16.0 / 9.0
-	arc.stretch_mode = AspectRatioContainer.STRETCH_HEIGHT_CONTROLS_WIDTH
+	arc.stretch_mode = AspectRatioContainer.STRETCH_FIT
 	arc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	arc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(arc)
@@ -232,22 +255,23 @@ func _build_ui(vp: Vector2) -> void:
 	arc.add_child(clip)
 
 	var arc_w: float = minf(vp.x, vp.y * 16.0 / 9.0)
+	var arc_h: float = arc_w * 9.0 / 16.0
+	_vp_h = arc_h
 	_vbox = VBoxContainer.new()
 	_vbox.set_custom_minimum_size(Vector2(CONTENT_W, 0))
 	_vbox.set_size(Vector2(CONTENT_W, 0))
 	_vbox.add_theme_constant_override("separation", 0)
-	_vbox.position = Vector2((arc_w - CONTENT_W) * 0.5, vp.y)
+	_vbox.position = Vector2((arc_w - CONTENT_W) * 0.5, arc_h)
 	_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip.add_child(_vbox)
 
 	for entry: Array in ENTRIES:
 		_add_entry(entry)
 
-	var x_off: float = (vp.x - arc_w) * 0.5
 	## Fixiertes "AI IS LOVE"-Overlay — initial unsichtbar, erscheint wenn gescrollt
 	_ai_love_pin = _make_ai_love_label()
 	_ai_love_pin.visible = false
-	_ai_love_pin.position = Vector2(x_off + (arc_w - CONTENT_W) * 0.5, vp.y * 0.5 - 50.0)
+	_ai_love_pin.position = Vector2((vp.x - CONTENT_W) * 0.5, vp.y * 0.5 - 50.0)
 	_ai_love_pin.set_custom_minimum_size(Vector2(CONTENT_W, 100.0))
 	_ai_love_pin.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_ai_love_pin.mouse_filter = Control.MOUSE_FILTER_IGNORE

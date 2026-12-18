@@ -68,6 +68,7 @@ func _ready() -> void:
 	await _test_imp028_pickups_magnet_quests_and_modals()
 	await _test_imp029_save_corruption_http_and_rewards()
 	await _test_imp030_boss_phases_coop_aoe_and_teardown()
+	await _test_imp031_multires_ui_gamepad_and_modals()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -3672,6 +3673,154 @@ func _test_imp030_boss_phases_coop_aoe_and_teardown() -> void:
 		if is_instance_valid(n):
 			n.queue_free()
 	PlayerQueryCache.invalidate()
+	await get_tree().process_frame
+
+
+func _test_imp031_multires_ui_gamepad_and_modals() -> void:
+	# 1. Zero STRETCH_HEIGHT_CONTROLS_WIDTH / stretch_mode=1 across all 7 AspectRatioContainer menus
+	for p: String in [
+		"res://scripts/ui/main_menu_controller.gd",
+		"res://scripts/ui/title_screen.gd",
+		"res://scripts/ui/character_select_new_controller.gd",
+		"res://scripts/ui/biome_select_controller.gd",
+		"res://scripts/ui/unlock_shop_controller.gd",
+		"res://scripts/ui/credits_screen.gd",
+	]:
+		var src := FileAccess.get_file_as_string(p)
+		_assert(src.contains("STRETCH_FIT") and not src.contains("STRETCH_HEIGHT_CONTROLS_WIDTH"),
+			"IMP-031: %s uses STRETCH_FIT (zero 16:10/4:3 horizontal clipping)" % p.get_file())
+	var opt_tscn := FileAccess.get_file_as_string("res://options/MMCOptions.tscn")
+	_assert(opt_tscn.contains("stretch_mode = 2") and not opt_tscn.contains("stretch_mode = 1"),
+		"IMP-031: MMCOptions.tscn Wrapper uses stretch_mode = 2 (STRETCH_FIT)")
+
+	# 2. Live 16:10 Steam Deck viewport check (2404x1503): zero off-screen horizontal clipping
+	var root_win := get_tree().root
+	var prev_sz := root_win.size
+	var prev_cs := root_win.content_scale_size
+	var deck_sz := Vector2i(2404, 1503)
+	root_win.size = deck_sz
+	root_win.content_scale_size = deck_sz
+
+	for entry: Array in [
+		["res://scenes/ui/main_menu.tscn", ["MenuContainer"]],
+		["res://scenes/ui/character_select_new.tscn", ["TopBanner", "DossierPanel"]],
+		["res://scenes/ui/biome_select.tscn", ["TopBanner", "BriefingPanel"]],
+		["res://options/MMCOptions.tscn", ["TitleBarPanel", "Sidebar"]],
+	]:
+		var ps := load(String(entry[0])) as PackedScene
+		var inst := ps.instantiate()
+		add_child(inst)
+		if inst.has_method("open"):
+			inst.open()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		for node_name: String in entry[1]:
+			var ctrl := inst.find_child(node_name, true, false) as Control
+			var ok_bounds := false
+			var rect_str := "missing"
+			if is_instance_valid(ctrl):
+				var gr := ctrl.get_global_rect()
+				rect_str = "(%.0f..%.0f)" % [gr.position.x, gr.end.x]
+				ok_bounds = gr.position.x >= -2.0 and gr.end.x <= float(deck_sz.x) + 2.0
+			_assert(ok_bounds,
+				"IMP-031: %s/%s stays within 16:10 Steam Deck viewport [0..%d] (got %s)" % [
+					String(entry[0]).get_file(), node_name, deck_sz.x, rect_str])
+		remove_child(inst)
+		inst.free()
+
+	# 3. Live CreditsScreen 16:10 centering & viewport.size_changed disconnect on _exit_tree()
+	var cred_script := load("res://scripts/ui/credits_screen.gd") as GDScript
+	var cred: Node = cred_script.new()
+	add_child(cred)
+	await get_tree().process_frame
+	var cred_vbox: Control = cred._vbox
+	var vbox_center_x := cred_vbox.get_global_rect().get_center().x if is_instance_valid(cred_vbox) else -1.0
+	_assert(absf(vbox_center_x - float(deck_sz.x) * 0.5) <= 4.0,
+		"IMP-031: CreditsScreen scroll column stays horizontally centered on 16:10 (center=%.1f vs %.1f)" % [vbox_center_x, float(deck_sz.x) * 0.5])
+	var vp := get_viewport()
+	_assert(vp.size_changed.is_connected(cred._on_viewport_resized),
+		"IMP-031: CreditsScreen connects viewport.size_changed for live resize recentering")
+	remove_child(cred)
+	_assert(not vp.size_changed.is_connected(cred._on_viewport_resized),
+		"IMP-031: CreditsScreen._exit_tree() disconnects viewport.size_changed cleanly")
+	cred.free()
+
+	root_win.size = prev_sz
+	root_win.content_scale_size = prev_cs
+
+	# 4. FirstRunOverlay: does NOT pause Co-op, respects Reduced Motion, guards OptionsMenu.visible
+	var fro_script := load("res://scripts/ui/first_run_overlay.gd") as GDScript
+	var prev_coop := CoopManager._active
+	var prev_paused := get_tree().paused
+	CoopManager._active = true
+	get_tree().paused = false
+	var fro_coop: Node = fro_script.new()
+	add_child(fro_coop)
+	_assert(not get_tree().paused and not fro_coop._paused_tree,
+		"IMP-031: FirstRunOverlay does not pause SceneTree during Co-op")
+	remove_child(fro_coop)
+	fro_coop.free()
+	CoopManager._active = prev_coop
+
+	var prev_rm := SettingsManager.get_reduced_motion()
+	SettingsManager.set_reduced_motion(true)
+	var fro_sp: Node = fro_script.new()
+	add_child(fro_sp)
+	_assert(get_tree().paused and fro_sp._paused_tree,
+		"IMP-031: FirstRunOverlay pauses SceneTree in SP and tracks pause ownership")
+	var prev_opt_vis := OptionsMenu.visible
+	OptionsMenu.visible = true
+	var esc_ev := InputEventAction.new()
+	esc_ev.action = &"ui_cancel"
+	esc_ev.pressed = true
+	fro_sp._unhandled_input(esc_ev)
+	_assert(not fro_sp._dismissed,
+		"IMP-031: FirstRunOverlay ignores dismiss input while OptionsMenu is open")
+	OptionsMenu.visible = prev_opt_vis
+	fro_sp._dismiss()
+	_assert(fro_sp._dismissed and fro_sp.is_queued_for_deletion() and not get_tree().paused,
+		"IMP-031: FirstRunOverlay dismisses immediately under Reduced Motion and unpauses SP cleanly")
+	SettingsManager.set_reduced_motion(prev_rm)
+	get_tree().paused = prev_paused
+
+	# 5. SaveManagementPanel: ignores ui_cancel while ConfirmationDialog is open
+	var sm_script := load("res://scripts/ui/save_management_controller.gd") as GDScript
+	var sm: Node = sm_script.new()
+	add_child(sm)
+	sm._reset_confirm.visible = true
+	_assert(sm._has_open_dialog(), "IMP-031: SaveManagementPanel._has_open_dialog() detects open confirmation dialog")
+	sm._unhandled_input(esc_ev)
+	_assert(not sm.is_queued_for_deletion(),
+		"IMP-031: SaveManagementPanel ignores ui_cancel while a child dialog is visible")
+	sm._reset_confirm.visible = false
+	remove_child(sm)
+	sm.free()
+
+	# 6. UnlockShopController: Gamepad LB/RB tab switching & OptionsMenu.visible guard
+	var us_scene := load("res://scenes/ui/unlock_shop.tscn") as PackedScene
+	var us := us_scene.instantiate()
+	add_child(us)
+	await get_tree().process_frame
+	var tab_before: int = us._current_tab
+	var rb_ev := InputEventJoypadButton.new()
+	rb_ev.button_index = JOY_BUTTON_RIGHT_SHOULDER
+	rb_ev.pressed = true
+	us._unhandled_input(rb_ev)
+	var tab_after_rb: int = us._current_tab
+	var lb_ev := InputEventJoypadButton.new()
+	lb_ev.button_index = JOY_BUTTON_LEFT_SHOULDER
+	lb_ev.pressed = true
+	us._unhandled_input(lb_ev)
+	var tab_after_lb: int = us._current_tab
+	_assert(tab_after_rb != tab_before and tab_after_lb == tab_before,
+		"IMP-031: UnlockShopController switches tabs via Gamepad RB/LB (%d -> %d -> %d)" % [tab_before, tab_after_rb, tab_after_lb])
+	remove_child(us)
+	us.free()
+
+	var cc_src := FileAccess.get_file_as_string("res://scripts/ui/coop_connected_controller.gd")
+	var ds_src := FileAccess.get_file_as_string("res://scripts/ui/death_screen_controller.gd")
+	_assert(cc_src.contains("OptionsMenu.visible") and ds_src.contains("OptionsMenu.visible"),
+		"IMP-031: CoopConnectedController and DeathScreenController guard input against OptionsMenu.visible")
 	await get_tree().process_frame
 
 

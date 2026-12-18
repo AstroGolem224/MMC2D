@@ -288,7 +288,16 @@ func _close() -> void:
 	queue_free()
 
 
+func _has_open_dialog() -> bool:
+	for dlg: Window in [_export_dialog, _import_dialog, _reset_confirm, _import_confirm]:
+		if is_instance_valid(dlg) and dlg.visible:
+			return true
+	return false
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if _has_open_dialog() or (OptionsMenu and OptionsMenu.visible):
+		return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_close()

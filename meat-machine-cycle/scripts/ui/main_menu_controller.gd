@@ -194,7 +194,7 @@ func _setup_16_9_wrapper() -> void:
 	add_child(lb)
 	var arc := AspectRatioContainer.new()
 	arc.ratio = 16.0 / 9.0
-	arc.stretch_mode = AspectRatioContainer.STRETCH_HEIGHT_CONTROLS_WIDTH
+	arc.stretch_mode = AspectRatioContainer.STRETCH_FIT
 	arc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(arc)
 	_ui_root = Control.new()

@@ -824,6 +824,32 @@
   - **All 40 other standalone Godot test suites** (incl. `boss_spec_fixes` 53/0, `ceo_boss` 19/0, `cloud_bosses` 45/0, `server_boss` 30/0, `soak_transitions` 49/0, `design_review` 1035/0, `perf_stability_r5` 179/0, `coop`, `features`, `save_management`, `meta_unlocks`, `map_quest`, `minimap_route`, `pickups`, `puss_shop`, `wrap_map`, `wayfinding`, `ui`, `vfx`): **40/40 PASS, 0 FAIL** (**41/41 total Godot suites PASS**)
   - **Biome arena soaks (`soak_biome.tscn`, Biomes 0–8):** **9/9 PASS, 0 FAIL**
   - **Full Python `pytest` (all 10 `.py` files):** **100 passed, 0 failed** (0.79s)
+- **Commit:** `0507c7b`
+
+### Loop 31 — `IMP-031` Multi-Resolution / Steam Deck 16:10 & 4:3 UI Clipping Elimination, Credits Live Resize, Gamepad LB/RB & Modal Input Hygiene (`2026-12-18 19:17 CET`)
+- **Category:** UI / Multi-Resolution (16:9, 21:9, 16:10 Steam Deck, 4:3) / Gamepad UX / Co-op / Reduced-Motion (High)
+- **Discovery (Automated 19-Screen × 4-Aspect-Ratio Live Godot Layout Audit):**
+  1. **Severe horizontal UI clipping on 16:10 (Steam Deck 1280×800 / 1920×1200 → logical `2404×1503`) and 4:3 (`2404×1803`) across 7 core menus:**
+     - `main_menu_controller.gd`, `title_screen.gd`, `character_select_new_controller.gd`, `biome_select_controller.gd`, `unlock_shop_controller.gd`, `credits_screen.gd`, and `options/MMCOptions.tscn` all configured their 16:9 `AspectRatioContainer` with `STRETCH_HEIGHT_CONTROLS_WIDTH` (`stretch_mode = 1`) instead of `STRETCH_FIT` (`stretch_mode = 2`, already used by `DeathScreen` & `VictoryScreen`).
+     - On any display narrower than 16:9 (including Steam Deck 16:10!), `STRETCH_HEIGHT_CONTROLS_WIDTH` forced `width = height × 16/9 > viewport_width`, clipping **194 visible UI widgets** off the left/right edges: left carousel arrow buttons in `CharacterSelect` & `BiomeSelect` sat completely off-screen (`x = -75..-21`), `DossierPanel`/`BriefingPanel` clipped `67px` off the right edge, `MainMenu`'s `MenuContainer` clipped `-27px` left, `TitleScreen`'s `PixelVersionLabel` clipped `-116px` left, `MMCOptions`'s `Sidebar` clipped `-59px` (16:10) and `-311px` (4:3, unusable!), and `CreditsScreen`'s scroll column shifted `134px` (16:10) / `401px` (4:3) off-center to the left.
+     - `CreditsScreen` also cached viewport dimensions once in `_ready()` without connecting `viewport.size_changed`, causing off-center scroll & `"AI IS LOVE"` pin after window resize.
+  2. **Modal input bleed, Co-op pause freeze & missing Gamepad tab controls:**
+     - `FirstRunOverlay` unconditionally paused `get_tree().paused = true` even during Co-op runs (freezing ENet network simulation), ignored `OptionsMenu.visible` on dismiss/input, and ran a `0.35s` fade tween even under Reduced Motion.
+     - `SaveManagementPanel._unhandled_input()` did not check if its `FileDialog` or `ConfirmationDialog` popups were visible, allowing `ESC`/`W`/`S` to close the panel or steal focus behind an open modal dialog.
+     - `UnlockShopController` only switched tabs with keyboard `Q`/`E` (missing Gamepad `LB`/`RB`), and `UnlockShopController`, `CoopConnectedController`, `DeathScreenController`, and `CreditsScreen` lacked `OptionsMenu.visible` input guards.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/ui/{main_menu_controller,title_screen,character_select_new_controller,biome_select_controller,unlock_shop_controller,credits_screen}.gd` & `meat-machine-cycle/options/MMCOptions.tscn`: Switched all 7 `AspectRatioContainer` wrappers to `STRETCH_FIT` (`stretch_mode = 2`) — 100% pixel-identical on 16:9 & 21:9 ultrawide, zero horizontal clipping on 16:10 Steam Deck & 4:3.
+  - `meat-machine-cycle/scripts/ui/credits_screen.gd`: Used exact `STRETCH_FIT` `arc_h` start, centered `_ai_love_pin` cleanly, connected `viewport.size_changed` → `_on_viewport_resized()` (with `_exit_tree()` disconnect), and guarded `_unhandled_input()` on `OptionsMenu.visible`.
+  - `meat-machine-cycle/scripts/ui/first_run_overlay.gd`: Tracked `_paused_tree` ownership, skipped pausing in Co-op, guarded dismiss/unpause against `OptionsMenu.visible`, and honored `SettingsManager.get_reduced_motion()`.
+  - `meat-machine-cycle/scripts/ui/save_management_controller.gd`: Added `_has_open_dialog()` + `OptionsMenu.visible` guard to `_unhandled_input()`.
+  - `meat-machine-cycle/scripts/ui/unlock_shop_controller.gd`: Added Gamepad `JOY_BUTTON_LEFT_SHOULDER`/`JOY_BUTTON_RIGHT_SHOULDER` tab switching + `OptionsMenu.visible` guard.
+  - `meat-machine-cycle/scripts/ui/{coop_connected_controller,death_screen_controller}.gd`: Guarded `_unhandled_input()` on `OptionsMenu.visible`.
+  - Added 25 behavioral & live 16:10 viewport assertions in `_test_imp031_multires_ui_gamepad_and_modals()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - **Live 19-screen × 4-aspect-ratio probe (`2404×1352` 16:9, `3117×1315` 21:9, `2404×1503` 16:10, `2404×1803` 4:3):** **0 clipped non-scrolling widgets** (down from 194), **0 tiny buttons**, **0 button overlaps**, **0 `SCRIPT ERROR`s**, exact center alignment in `CreditsScreen` across all 4 aspect ratios.
+  - `test_imp_regressions --verbose`: **505 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 leaks**
+  - All 5 UI suites: `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `test_result_screens` (**85/0**), `test_shop_char_biome_and_fixes` (**34/0**), `test_puss_shop` (**160/0**)
+  - Full Python `pytest` (all 10 `.py` files): **100 passed, 0 failed** (0.80s)
 - **Commit:** *(pending commit)*
 
 

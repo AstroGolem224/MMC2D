@@ -11,20 +11,25 @@ var _dimmer: ColorRect = null
 var _panel: Control = null
 var _bar: ProgressBar = null
 var _dismissed: bool = false
+var _paused_tree: bool = false
 
 
 func _ready() -> void:
 	layer = 8
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
-	## Arena anhalten, solange das Briefing offen ist (process_mode ALWAYS haelt uns am Leben).
-	get_tree().paused = true
+	## Arena anhalten, solange das Briefing offen ist (nur im SP — im Koop läuft Netzwerk weiter).
+	if not (CoopManager and CoopManager.is_coop()) and get_tree() and not get_tree().paused:
+		get_tree().paused = true
+		_paused_tree = true
 
 
 func _exit_tree() -> void:
-	if not _dismissed and get_tree():
+	if not _dismissed and _paused_tree and get_tree():
 		_dismissed = true
-		get_tree().paused = false
+		_paused_tree = false
+		if not (OptionsMenu and OptionsMenu.visible):
+			get_tree().paused = false
 
 
 func _process(delta: float) -> void:
@@ -40,7 +45,7 @@ func _process(delta: float) -> void:
 ## Dismiss nur auf explizites Bestaetigen/Abbrechen/Pause/Mausklick — instinktives WASD beim
 ## Run-Start darf das Briefing nicht ungelesen wegdruecken.
 func _unhandled_input(event: InputEvent) -> void:
-	if _dismissed:
+	if _dismissed or (OptionsMenu and OptionsMenu.visible):
 		return
 	if event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause"):
 		_dismiss()
@@ -56,9 +61,11 @@ func _dismiss() -> void:
 	_dismissed = true
 	if _dimmer and is_instance_valid(_dimmer):
 		_dimmer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if get_tree():
-		get_tree().paused = false
-	if _panel:
+	if _paused_tree and get_tree():
+		_paused_tree = false
+		if not (OptionsMenu and OptionsMenu.visible):
+			get_tree().paused = false
+	if _panel and not (SettingsManager and SettingsManager.get_reduced_motion()):
 		var tween := create_tween()
 		tween.tween_property(_panel, "modulate:a", 0.0, 0.35)
 		if _dimmer and is_instance_valid(_dimmer):
