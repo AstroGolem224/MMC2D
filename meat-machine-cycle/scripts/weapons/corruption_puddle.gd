@@ -84,40 +84,55 @@ func _apply_dot() -> void:
 	if not CoopManager.should_simulate():
 		return
 	var dmg := DOT_PER_SECOND * DOT_TICK
-	for body in _slowed.duplicate():
-		if is_instance_valid(body) and body.has_method("take_damage"):
+	for body_raw: Variant in _slowed.duplicate():
+		if is_instance_valid(body_raw) and body_raw is Node and EnemyBase.is_live_player(body_raw as Node) and (body_raw as Node).has_method("take_damage"):
 			## is_dot=true — Tick erzeugt keine I-Frames/Hurt-State (vgl. kantine_pfuetze).
-			body.take_damage(dmg, self, true)
+			(body_raw as Node).take_damage(dmg, self, true)
 
 
-func _on_body_entered(body: Node) -> void:
+func _on_body_entered(body: Variant) -> void:
 	if _expiring or not CoopManager.should_simulate():
 		return
-	if not body.is_in_group("player") or _slowed.has(body):
+	if not is_instance_valid(body) or not (body is Node) or not EnemyBase.is_live_player(body):
 		return
-	_slowed.append(body)
-	_modify_speed(body, 1.0 - SLOW_FRACTION)
+	var b := body as Node
+	if not b.is_in_group("player") or _slowed.has(b):
+		return
+	_slowed.append(b)
+	_modify_speed(b, 1.0 - SLOW_FRACTION)
 
 
-func _on_body_exited(body: Node) -> void:
-	if not _slowed.has(body):
+func _on_body_exited(body: Variant) -> void:
+	if not is_instance_valid(body):
+		var live: Array[Node] = []
+		for existing_raw: Variant in _slowed:
+			if is_instance_valid(existing_raw) and existing_raw is Node:
+				live.append(existing_raw as Node)
+		_slowed = live
 		return
-	_slowed.erase(body)
-	_modify_speed(body, 1.0 / (1.0 - SLOW_FRACTION))
+	if not (body is Node):
+		return
+	var b := body as Node
+	if not _slowed.has(b):
+		return
+	_slowed.erase(b)
+	_modify_speed(b, 1.0 / (1.0 - SLOW_FRACTION))
 
 
 ## Multiplikativ auf stats.move_speed (stacking-sicher: Eintritt *factor, Verlassen /factor).
 ## Der Player-Body kennt keinen eigenen Slow-Slot — der Slow MUSS ueber stats laufen.
 func _modify_speed(body: Node, factor: float) -> void:
+	if not is_instance_valid(body):
+		return
 	var st: CharacterStats = body.get("stats") as CharacterStats
 	if st:
 		st.move_speed *= factor
 
 
 func _restore_all_slowed() -> void:
-	for body in _slowed:
-		if is_instance_valid(body):
-			_modify_speed(body, 1.0 / (1.0 - SLOW_FRACTION))
+	for body_raw: Variant in _slowed:
+		if is_instance_valid(body_raw) and body_raw is Node:
+			_modify_speed(body_raw as Node, 1.0 / (1.0 - SLOW_FRACTION))
 	_slowed.clear()
 
 

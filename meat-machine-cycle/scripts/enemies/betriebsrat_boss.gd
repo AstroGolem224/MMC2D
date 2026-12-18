@@ -27,8 +27,17 @@ var _tagesordnung_timer: float = 0.0
 var _current_speaker_idx: int = 0
 var _permanently_dead_count: int = 0
 var _phase: int = 1
+var _boss_died_emitted: bool = false
 
 var _countdown_label: Label = null
+
+
+func _emit_boss_died_once() -> void:
+	if _boss_died_emitted:
+		return
+	if EventBus and (not CoopManager or CoopManager.should_simulate()):
+		_boss_died_emitted = true
+		EventBus.boss_died.emit()
 
 
 func _ready() -> void:
@@ -68,18 +77,17 @@ func on_member_died(member: BetriebsratMember) -> bool:
 
 	if alive == 0:
 		## Letzter stirbt — alles beenden
-		if _dead_in_state and is_instance_valid(_dead_in_state):
+		if is_instance_valid(_dead_in_state) and _dead_in_state != member:
 			_dead_in_state.call_deferred("force_die")
-			_dead_in_state = null
+		_dead_in_state = null
 		_revive_timer = 0.0
 		_clear_countdown()
 		_permanently_dead_count += 1
-		if EventBus:
-			EventBus.boss_died.emit()
+		_emit_boss_died_once()
 		call_deferred("queue_free")
 		return false
 
-	if _dead_in_state != null:
+	if is_instance_valid(_dead_in_state) and _dead_in_state != member:
 		## Zweites stirbt waehrend erstes im Dead-State: erstes wirklich toeten
 		_revive_timer = 0.0
 		_clear_countdown()
@@ -87,8 +95,10 @@ func on_member_died(member: BetriebsratMember) -> bool:
 		_dead_in_state = null
 		_permanently_dead_count += 1
 		was_pending.call_deferred("force_die")
-		_check_phase2_trigger()
+		_check_phase2_trigger(member)
 		return false
+	if not is_instance_valid(_dead_in_state):
+		_dead_in_state = null
 
 	## Erstes stirbt → Dead-State + Timer
 	_dead_in_state = member
@@ -106,12 +116,17 @@ func _do_revive() -> void:
 	_dead_in_state = null
 
 
-func _check_phase2_trigger() -> void:
+func _check_phase2_trigger(exclude: BetriebsratMember = null) -> void:
 	if _phase != 1 or _permanently_dead_count < PHASE2_TRIGGER_AT_DEAD:
 		return
 	var alive_members: Array[BetriebsratMember] = []
-	for m in _members:
-		if is_instance_valid(m) and not m._in_dead_state:
+	for m_raw: Variant in _members:
+		if not is_instance_valid(m_raw) or not (m_raw is BetriebsratMember):
+			continue
+		var m := m_raw as BetriebsratMember
+		if m == exclude or m.is_queued_for_deletion():
+			continue
+		if not m._in_dead_state and not m._permanently_dead:
 			alive_members.append(m)
 	if alive_members.size() < 2:
 		return
@@ -136,8 +151,7 @@ func _trigger_phase2(survivors: Array[BetriebsratMember]) -> void:
 	## Fusion-Einheit spawnen
 	if not fusion_scene:
 		## Fallback: Boss-Sieg direkt ausloesen wenn keine Fusion-Szene vorhanden
-		if EventBus:
-			EventBus.boss_died.emit()
+		_emit_boss_died_once()
 		call_deferred("queue_free")
 		return
 
@@ -153,16 +167,17 @@ func _trigger_phase2(survivors: Array[BetriebsratMember]) -> void:
 
 ## Wird von BetriebsratFusion aufgerufen wenn Phase 3 abgeschlossen ist.
 func on_phase3_complete() -> void:
-	if EventBus:
-		EventBus.boss_died.emit()
+	_emit_boss_died_once()
 	call_deferred("queue_free")
 
 
 func _rotate_speaker() -> void:
 	var alive_members: Array[BetriebsratMember] = []
-	for m in _members:
-		if is_instance_valid(m) and not m._in_dead_state:
-			alive_members.append(m)
+	for m_raw: Variant in _members:
+		if is_instance_valid(m_raw) and m_raw is BetriebsratMember:
+			var m := m_raw as BetriebsratMember
+			if not m._in_dead_state and not m._permanently_dead:
+				alive_members.append(m)
 	if alive_members.size() <= 1:
 		return
 	alive_members[_current_speaker_idx % alive_members.size()].is_active_speaker = false
@@ -178,9 +193,15 @@ func _rotate_speaker() -> void:
 			sm.set_physics_process(false)
 			sm.set_process(false)
 	## Nach 1.5s wieder aktivieren
-	get_tree().create_timer(1.5).timeout.connect(func() -> void:
-		for m in alive_members:
-			if not is_instance_valid(m) or not m.is_inside_tree() or m._in_dead_state:
+	var tree := get_tree()
+	if tree == null:
+		return
+	tree.create_timer(1.5).timeout.connect(func() -> void:
+		for m_raw: Variant in alive_members:
+			if not is_instance_valid(m_raw) or not (m_raw is BetriebsratMember):
+				continue
+			var m := m_raw as BetriebsratMember
+			if not m.is_inside_tree() or m._in_dead_state or m._permanently_dead:
 				continue
 			var sm := m.get_node_or_null("StateMachine")
 			if sm:

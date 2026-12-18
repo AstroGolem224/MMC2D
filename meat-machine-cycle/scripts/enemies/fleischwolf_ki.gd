@@ -26,6 +26,7 @@ var _salve_timer: float = SALVE_INTERVAL
 var _ueberlast_timer: float = UEBERLAST_INTERVAL
 var _is_overloaded: bool = false
 var _ueberlast_countdown: float = 0.0
+var _boss_died_emitted: bool = false
 
 ## Frame-Animation (4x2 Spritesheet)
 const _FRAME_FPS: float = 8.0
@@ -34,11 +35,10 @@ var _anim_timer: float = 0.0
 
 func _ready() -> void:
 	super._ready()
+	## "boss"-Gruppe ist Pflicht: HUD-Multi-Boss-Leisten, Boss-Indikator-Pfeil und
+	## Validity-Sweep hängen daran (vgl. CEO-Mitose-Fix).
 	add_to_group("boss")
 	add_to_group("fleischwolf_ki")
-	## "boss"-Gruppe ist Pflicht: HUD-Multi-Boss-Leisten, Boss-Indikator-Pfeil und
-	## Validity-Sweep hängen daran (vgl. CEO-Mitose-Fix) — fehlte hier bisher.
-	add_to_group("boss")
 	_add_boss_hitbox(18.0, 120.0)
 	if MetaProgression and health_component:
 		var total_upgrades: int = MetaProgression.hp_upgrades_bought 			+ MetaProgression.speed_upgrades_bought 			+ MetaProgression.attack_speed_upgrades 			+ MetaProgression.luck_upgrades_bought 			+ MetaProgression.aoe_upgrades_bought 			+ MetaProgression.damage_upgrades_bought 			+ MetaProgression.xp_upgrades_bought
@@ -53,17 +53,20 @@ func _on_health_changed(old_val: float, new_val: float, max_hp: float) -> void:
 	super._on_health_changed(old_val, new_val, max_hp)
 	if EventBus:
 		EventBus.boss_hp_changed.emit(new_val, max_hp)
-	if new_val <= 0.0:
-		if EventBus:
-			EventBus.boss_died.emit()
-		return
-	if max_hp <= 0.0:
+	if new_val <= 0.0 or max_hp <= 0.0:
 		return
 	var pct := new_val / max_hp
 	if _phase == 1 and pct <= PHASE2_HP_PCT:
 		_enter_phase2()
 	if _phase == 2 and pct <= PHASE3_HP_PCT:
 		_enter_phase3()
+
+
+func _on_died() -> void:
+	if not _boss_died_emitted and EventBus and (not CoopManager or CoopManager.should_simulate()):
+		_boss_died_emitted = true
+		EventBus.boss_died.emit()
+	super._on_died()
 
 
 func _enter_phase2() -> void:
@@ -155,7 +158,7 @@ func _fire_ring() -> void:
 
 func _fire_salve() -> void:
 	SFX.play_varied("boss_fleisch_salve", -3.0, 0.08)
-	var player := PlayerQueryCache.get_player()
+	var player := get_nearest_live_player()
 	var base_dir := Vector2.RIGHT
 	if player:
 		var delta_vec := player.global_position - global_position

@@ -132,7 +132,8 @@ func _process_tank(delta: float) -> void:
 		move_and_slide()
 		return
 
-	if target and is_instance_valid(target):
+	var tgt := _get_target()
+	if tgt:
 		velocity = get_navigation_direction_to_player() * TANK_MOVE_SPEED * move_speed_multiplier * decoration_speed_multiplier
 	else:
 		velocity = Vector2.ZERO
@@ -142,8 +143,9 @@ func _process_tank(delta: float) -> void:
 	if _charge_timer <= 0.0:
 		var cooldown := TANK_CHARGE_COOLDOWN_P2 if _phase >= 2 else TANK_CHARGE_COOLDOWN_P1
 		_charge_timer = cooldown
-		if target and is_instance_valid(target):
-			_charge_dir = global_position.direction_to(target.global_position)
+		tgt = _get_target()
+		if tgt:
+			_charge_dir = global_position.direction_to(tgt.global_position)
 			_is_charging = true
 			_charge_elapsed = 0.0
 
@@ -159,7 +161,7 @@ func _process_healer(delta: float) -> void:
 
 
 func _process_dps(_delta: float) -> void:
-	if target and is_instance_valid(target):
+	if _get_target():
 		velocity = get_navigation_direction_to_player() * DPS_MOVE_SPEED * move_speed_multiplier * decoration_speed_multiplier
 	else:
 		velocity = Vector2.ZERO
@@ -176,9 +178,10 @@ func _process_dps(_delta: float) -> void:
 
 
 func _fire_dps_burst() -> void:
-	if not target or not is_instance_valid(target):
+	var tgt := _get_target()
+	if not tgt:
 		return
-	var base_dir := global_position.direction_to(target.global_position)
+	var base_dir := global_position.direction_to(tgt.global_position)
 	var dmg := DPS_DAMAGE_P2 if _phase >= 2 else DPS_DAMAGE_P1
 	for spread: float in [-0.2, 0.0, 0.2]:
 		var angle: float = base_dir.angle() + spread
@@ -322,6 +325,24 @@ func _tick_sprite_anim(delta: float) -> void:
 		_boss_sprite.frame = (_boss_sprite.frame + 1) % (_boss_sprite.hframes * _boss_sprite.vframes)
 
 
+func _has_live_sibling() -> bool:
+	var tree := get_tree()
+	if tree == null:
+		return false
+	for raw: Variant in tree.get_nodes_in_group("reorg_committee_boss"):
+		if not is_instance_valid(raw) or raw == self or not (raw is Node):
+			continue
+		var other := raw as Node
+		if other.is_queued_for_deletion():
+			continue
+		var other_hc: Variant = other.get("health_component")
+		if is_instance_valid(other_hc) and bool(other_hc.get("is_dead")):
+			continue
+		return true
+	return false
+
+
 func _on_died() -> void:
-	EventBus.boss_died.emit()
+	if EventBus and (not CoopManager or CoopManager.should_simulate()) and not _has_live_sibling():
+		EventBus.boss_died.emit()
 	super._on_died()

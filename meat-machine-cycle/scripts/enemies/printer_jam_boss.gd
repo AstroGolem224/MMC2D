@@ -75,8 +75,11 @@ func _clear_overlapping_decorations() -> void:
 	if not DecorationQueryCache:
 		return
 	var removed := false
-	for d: Node2D in DecorationQueryCache.get_decorations():
-		if is_instance_valid(d) and (global_position + _VISUAL_CENTER).distance_to(d.global_position) <= _DECO_CLEAR_RADIUS:
+	for d_raw: Variant in DecorationQueryCache.get_decorations():
+		if not is_instance_valid(d_raw) or not (d_raw is Node2D):
+			continue
+		var d := d_raw as Node2D
+		if (global_position + _VISUAL_CENTER).distance_to(d.global_position) <= _DECO_CLEAR_RADIUS:
 			d.queue_free()
 			removed = true
 	if removed:
@@ -158,28 +161,26 @@ func _physics_process(delta: float) -> void:
 				_spawn_patch_tuesday()
 
 
-## Pulls the player toward the boss — continuous low-strength force per frame.
+## Pulls all live players toward the boss — continuous low-strength force per frame.
 func _apply_sog_pull(delta: float) -> void:
-	var p := _get_target() as CharacterBody2D
-	if not p or not is_instance_valid(p):
-		return
 	var center := global_position + _VISUAL_CENTER
-	var dist := p.global_position.distance_to(center)
-	if dist > PULL_RANGE or dist < 1.0:
-		return
 	var pull_force: float
 	match _phase:
 		3: pull_force = PULL_FORCE_P3
 		2: pull_force = PULL_FORCE_P2
 		_: pull_force = PULL_FORCE_P1
-	var pull_dir := (center - p.global_position).normalized()
-	## Strength falls off with distance
-	var falloff := 1.0 - (dist / PULL_RANGE)
-	var pull_vel := pull_dir * pull_force * falloff
-	if p.has_method("add_external_pull"):
-		p.add_external_pull(pull_vel)
-	else:
-		p.velocity += pull_vel * delta * 60.0
+	for p_node in EnemyBase.get_live_players(target):
+		var dist := p_node.global_position.distance_to(center)
+		if dist > PULL_RANGE or dist < 1.0:
+			continue
+		var pull_dir := (center - p_node.global_position).normalized()
+		## Strength falls off with distance
+		var falloff := 1.0 - (dist / PULL_RANGE)
+		var pull_vel := pull_dir * pull_force * falloff
+		if p_node.has_method("add_external_pull"):
+			p_node.add_external_pull(pull_vel)
+		elif p_node is CharacterBody2D:
+			(p_node as CharacterBody2D).velocity += pull_vel * delta * 60.0
 
 
 func _fire_spread(count: int, dmg: float, angle_offset: float) -> void:
@@ -310,7 +311,8 @@ class _TonerVisual extends Node2D:
 		draw_arc(Vector2.ZERO, _radius, 0.0, TAU, 24, Color(UITheme.TELEGRAPH_HOSTILE_RING, maxf(0.7 * vfx_alpha, 0.3)), 2.0)
 
 func _on_died() -> void:
-	EventBus.boss_died.emit()
+	if EventBus and (not CoopManager or CoopManager.should_simulate()):
+		EventBus.boss_died.emit()
 	super._on_died()
 
 

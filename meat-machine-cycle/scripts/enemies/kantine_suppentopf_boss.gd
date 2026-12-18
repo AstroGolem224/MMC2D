@@ -43,7 +43,8 @@ func _physics_process(delta: float) -> void:
 	if CoopManager._active and not is_multiplayer_authority():
 		super._physics_process(delta)
 		return
-	if not target or not is_instance_valid(target):
+	var tgt := _get_target()
+	if not tgt:
 		return
 
 	var is_frozen: bool = has_status(StatusEffectData.StatusType.FROZEN)
@@ -53,7 +54,8 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var dir := get_navigation_direction_to_player()
-	velocity = dir * enemy_data.move_speed * move_speed_multiplier * decoration_speed_multiplier
+	var spd := (enemy_data.move_speed * move_speed_multiplier) if enemy_data else (55.0 * move_speed_multiplier)
+	velocity = dir * spd * decoration_speed_multiplier
 	move_and_slide()
 
 	_shoot_timer -= delta
@@ -75,7 +77,7 @@ func _physics_process(delta: float) -> void:
 				_fire_soup_fan(7, deg_to_rad(34.0), PROJ_DMG_P2)
 			if _slam_timer <= 0.0:
 				_slam_timer = 5.5
-				_steam_explosion(target.global_position)
+				_steam_explosion(tgt.global_position)
 		3:
 			if _shoot_timer <= 0.0:
 				_shoot_timer = 2.2
@@ -103,26 +105,31 @@ func _on_health_changed(old: float, new_val: float, max_hp: float) -> void:
 
 func _on_died() -> void:
 	_cleanup_markers()
-	EventBus.boss_died.emit()
+	if EventBus and (not CoopManager or CoopManager.should_simulate()):
+		EventBus.boss_died.emit()
 	super._on_died()
 
 
 func _advance_phase(new_phase: int) -> void:
 	_current_phase = new_phase
-	_shoot_timer = 0.0
+	var simulate: bool = not CoopManager or CoopManager.should_simulate()
+	if simulate:
+		_shoot_timer = 0.0
 	match new_phase:
 		2:
-			enemy_data.move_speed = _base_move_speed * 1.5
+			if simulate and enemy_data:
+				enemy_data.move_speed = _base_move_speed * 1.5
 			_glitch_flash(Color(1.0, 0.4, 0.0))
 			_show_phase_quote("Heute auf der Karte: IHR UNTERGANG")
 		3:
-			enemy_data.move_speed = _base_move_speed * 1.05
+			if simulate and enemy_data:
+				enemy_data.move_speed = _base_move_speed * 1.05
 			_shock_flash(Color(1.0, 0.0, 0.0))
 			_show_phase_quote("WARNUNG: SIEDEPUNKT ÜBERSCHRITTEN")
 
 
 func _fire_soup_fan(count: int, spread: float, dmg: float) -> void:
-	if not target or not is_instance_valid(target):
+	if not _get_target():
 		return
 	var root := get_tree().current_scene
 	if not root:
@@ -140,7 +147,7 @@ func _fire_soup_fan(count: int, spread: float, dmg: float) -> void:
 
 
 func _fire_radial_ring(count: int, dmg: float) -> void:
-	if not target or not is_instance_valid(target):
+	if not _get_target():
 		return
 	var root := get_tree().current_scene
 	if not root:
@@ -159,11 +166,12 @@ func _steam_explosion(pos: Vector2) -> void:
 
 
 func _steam_carpet() -> void:
-	if not target or not is_instance_valid(target):
+	var tgt := _get_target()
+	if not tgt:
 		return
 	for i in 4:
 		var offset := Vector2(randf_range(-180.0, 180.0), randf_range(-180.0, 180.0))
-		var pos := target.global_position + offset
+		var pos := tgt.global_position + offset
 		_steam_strike(pos, SLAM_DMG * 0.8, SLAM_RADIUS * 0.85, Color(0.6, 0.9, 1.0, 0.85), false)
 
 

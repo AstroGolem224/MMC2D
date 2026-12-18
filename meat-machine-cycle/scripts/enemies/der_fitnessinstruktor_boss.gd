@@ -134,6 +134,11 @@ func _spawn_kettlebell(dir: Vector2) -> void:
 	if not EnemyBase.spawn_into_scene(get_tree(), kb):
 		return
 	kb.global_position = _instruktor.global_position
+	var live_kbs: Array[Node] = []
+	for existing_raw: Variant in _active_kettlebells:
+		if is_instance_valid(existing_raw) and existing_raw is Node:
+			live_kbs.append(existing_raw as Node)
+	_active_kettlebells = live_kbs
 	_active_kettlebells.append(kb)
 	kb.body_entered.connect(func(body: Node) -> void:
 		if not is_instance_valid(kb):
@@ -148,11 +153,11 @@ func _spawn_kettlebell(dir: Vector2) -> void:
 		elif body.is_in_group("map_wall"):
 			kb.queue_free()
 	)
-	## Move kettlebell via script tween
+	## Move kettlebell via relative tween so Wrap-Map shifts don't snap it across the seam
 	var travel_time := 800.0 / KETTLEBELL_SPEED
 	var tween := kb.create_tween()
 	tween.set_parallel(true)
-	tween.tween_property(kb, "global_position", kb.global_position + dir * 800.0, travel_time)
+	tween.tween_property(kb, "global_position", dir * 800.0, travel_time).as_relative()
 	tween.tween_property(vis, "rotation", TAU * 3.0, travel_time)
 	tween.chain().tween_callback(kb.queue_free)
 
@@ -186,7 +191,8 @@ func _on_health_changed(_old: float, current: float, max_hp: float) -> void:
 
 func _on_instruktor_died() -> void:
 	_cleanup_kettlebells()
-	EventBus.boss_died.emit()
+	if EventBus and (not CoopManager or CoopManager.should_simulate()):
+		EventBus.boss_died.emit()
 	queue_free()
 
 

@@ -147,8 +147,11 @@ func _try_absorb_enemies() -> void:
 	if health_component.max_hp > 0.0 and \
 			health_component.current_hp / health_component.max_hp <= ABSORB_MIN_HP_PCT:
 		return
-	for enemy: Node2D in EnemyQueryCache.get_enemy_nodes_2d():
-		if enemy == self or not is_instance_valid(enemy):
+	for e_raw: Variant in EnemyQueryCache.get_enemy_nodes_2d():
+		if not is_instance_valid(e_raw) or not (e_raw is Node2D):
+			continue
+		var enemy := e_raw as Node2D
+		if enemy == self or enemy.is_queued_for_deletion():
 			continue
 		# C2: Andere Bosse NICHT absorbieren — sonst Counter-Tangle bei Wellen-Overlap
 		# (CEO-Wellen sind reine Zeit-Gates, koennen sich ueberlappen).
@@ -158,6 +161,8 @@ func _try_absorb_enemies() -> void:
 			var heal_amount := health_component.max_hp * ABSORB_HEAL_PCT
 			health_component.heal(heal_amount)
 			var enemy_pos := enemy.global_position
+			if CoopManager and CoopManager.is_coop() and CoopManager.is_host() and enemy.has_method("_rpc_die"):
+				enemy.rpc("_rpc_die")
 			if EventBus:
 				EventBus.enemy_killed.emit(enemy, enemy_pos)
 			enemy.queue_free()
@@ -165,7 +170,8 @@ func _try_absorb_enemies() -> void:
 
 
 func _throw_objects(count: int) -> void:
-	if not target or not is_instance_valid(target):
+	var tgt := _get_target()
+	if not tgt:
 		return
 	var object_types := [
 		ThrownOfficeObject.ObjectType.DESK,
@@ -178,7 +184,7 @@ func _throw_objects(count: int) -> void:
 			return
 		# Spread landing points around the target with small random offset
 		var spread := Vector2(randf_range(-60.0, 60.0), randf_range(-50.0, 50.0))
-		var land_pos := target.global_position + spread
+		var land_pos := tgt.global_position + spread
 		var otype: ThrownOfficeObject.ObjectType = object_types[i % object_types.size()]
 		obj.launch(global_position, land_pos, THROW_DAMAGE * outgoing_damage_multiplier, otype, THROW_ARC)
 
@@ -210,5 +216,6 @@ func _tick_sprite_anim(delta: float) -> void:
 
 
 func _on_died() -> void:
-	EventBus.boss_died.emit()
+	if EventBus and (not CoopManager or CoopManager.should_simulate()):
+		EventBus.boss_died.emit()
 	super._on_died()

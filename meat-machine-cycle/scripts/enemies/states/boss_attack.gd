@@ -48,8 +48,13 @@ func physics_update(delta: float) -> void:
 
 
 func _try_attack() -> void:
-	if not _enemy or not _enemy.target:
+	if not _enemy:
 		return
-	if _enemy.target.has_method("take_damage"):
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	var tgt := _enemy._get_target()
+	if not EnemyBase.is_live_player(tgt):
+		return
+	if tgt.has_method("take_damage"):
 		var dmg: float = (_enemy.enemy_data.damage_on_contact if _enemy.enemy_data else 15.0) * _enemy.outgoing_damage_multiplier
-		_enemy.target.take_damage(dmg, _enemy)
+		tgt.take_damage(dmg, _enemy)

@@ -38,7 +38,9 @@ var _puddles: Array[Node] = []
 func _ready() -> void:
 	super._ready()
 	add_to_group("boss")
-	enemy_data.move_speed = MOVE_SPEED_OVERRIDE
+	if enemy_data:
+		enemy_data = enemy_data.duplicate()
+		enemy_data.move_speed = MOVE_SPEED_OVERRIDE
 	modulate = Color(1.0, 1.2, 1.4)
 
 	var pulse := create_tween().set_loops()
@@ -90,7 +92,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _fire_data_stream() -> void:
-	if not is_instance_valid(target):
+	if not _get_target():
 		return
 	# PERF-08: batch-spawn across 4 frames (4 per frame) instead of 16 in one frame.
 	_do_spawn_stream_batched()
@@ -106,7 +108,7 @@ func _do_spawn_stream_batched() -> void:
 	if not root:
 		return
 	for i in COUNT:
-		if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(root):
+		if not is_instance_valid(self) or not is_inside_tree() or _dying or not is_instance_valid(root):
 			return
 		var t := float(i) / float(COUNT - 1)
 		var angle := base_angle - spread * 0.5 + spread * t
@@ -120,7 +122,7 @@ func _do_spawn_stream_batched() -> void:
 		proj.launch(dir, 12.0, 220.0)
 		if (i + 1) % BATCH == 0 and i < COUNT - 1:
 			await get_tree().process_frame
-			if not is_instance_valid(self) or not is_inside_tree():
+			if not is_instance_valid(self) or not is_inside_tree() or _dying:
 				return
 
 
@@ -130,7 +132,7 @@ func _trigger_firewall() -> void:
 
 
 func _do_firewall_coroutine() -> void:
-	if not is_instance_valid(target):
+	if not _get_target():
 		_is_firewalling = false
 		return
 
@@ -160,7 +162,12 @@ func _do_firewall_coroutine() -> void:
 			start_angles[i] + deg_to_rad(180.0), TELEGRAPH_TIME)
 
 	await tw.finished
-	if not is_instance_valid(self) or not is_inside_tree():
+	if not is_instance_valid(self) or not is_inside_tree() or _dying:
+		for beam in telegraphs:
+			if is_instance_valid(beam):
+				_active_beams.erase(beam)
+				beam.queue_free()
+		_is_firewalling = false
 		return
 
 	for beam in telegraphs:
@@ -189,34 +196,59 @@ func _do_firewall_coroutine() -> void:
 		tw2.parallel().tween_property(active_beams_local[i], "rotation",
 			end_angles_active[i], ACTIVE_TIME)
 
-	if is_instance_valid(target):
-		# PERF-08: throttle damage check to 10 Hz instead of every frame (~8 checks vs ~48).
-		const DMG_INTERVAL := 0.1
-		var dmg_timer := 0.0
-		var dmg_cooldown := 0.0
-		while dmg_timer < ACTIVE_TIME:
-			if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(target):
-				break
-			var dt := get_process_delta_time()
-			dmg_timer += dt
-			dmg_cooldown -= dt
-			if dmg_cooldown <= 0.0:
-				dmg_cooldown = DMG_INTERVAL
-				for beam in active_beams_local:
-					if not is_instance_valid(beam):
-						continue
-					var beam_dir := Vector2(cos(beam.global_rotation), sin(beam.global_rotation))
-					var to_player := target.global_position - global_position
-					var dot := beam_dir.dot(to_player.normalized())
-					var dist := to_player.length()
-					if dot > 0.97 and dist < LASER_LENGTH:
+	# PERF-08: throttle damage check to 10 Hz instead of every frame (~8 checks vs ~48).
+	const DMG_INTERVAL := 0.1
+	var dmg_timer := 0.0
+	var dmg_cooldown := 0.0
+	while dmg_timer < ACTIVE_TIME:
+		if not is_instance_valid(self) or not is_inside_tree() or _dying:
+			break
+		var dt := get_process_delta_time()
+		dmg_timer += dt
+		dmg_cooldown -= dt
+		if dmg_cooldown <= 0.0:
+			dmg_cooldown = DMG_INTERVAL
+			var live_players := EnemyBase.get_live_players(target)
+			for p in live_players:
+				var to_player := p.global_position - global_position
+				var dist_sq := to_player.length_squared()
+				if dist_sq >= LASER_LENGTH * LASER_LENGTH:
+					continue
+				var hit := dist_sq < 0.0001
+				if not hit:
+					var to_player_norm := to_player / sqrt(dist_sq)
+					for beam in active_beams_local:
+						if not is_instance_valid(beam):
+							continue
+						var beam_dir := Vector2(cos(beam.global_rotation), sin(beam.global_rotation))
+						if beam_dir.dot(to_player_norm) > 0.97:
+							hit = true
+							break
+				if hit:
+					if p == target:
 						_damage_player(22.0 * outgoing_damage_multiplier)
-			await get_tree().process_frame
-			if not is_instance_valid(self) or not is_inside_tree():
-				return
+					else:
+						_damage_player_node(p, 22.0 * outgoing_damage_multiplier)
+		var tree := get_tree()
+		if not tree:
+			break
+		await tree.process_frame
+		if not is_instance_valid(self) or not is_inside_tree() or _dying:
+			for beam in active_beams_local:
+				if is_instance_valid(beam):
+					_active_beams.erase(beam)
+					beam.queue_free()
+			_is_firewalling = false
+			return
 
-	await tw2.finished
-	if not is_instance_valid(self) or not is_inside_tree():
+	if tw2 and tw2.is_valid() and tw2.is_running():
+		await tw2.finished
+	if not is_instance_valid(self) or not is_inside_tree() or _dying:
+		for beam in active_beams_local:
+			if is_instance_valid(beam):
+				_active_beams.erase(beam)
+				beam.queue_free()
+		_is_firewalling = false
 		return
 
 	for beam in active_beams_local:
@@ -228,11 +260,12 @@ func _do_firewall_coroutine() -> void:
 
 
 func _trigger_corruption_bomb() -> void:
-	if not is_instance_valid(target):
+	var tgt := _get_target()
+	if not tgt:
 		return
 	for i in 5:
 		var offset := Vector2(randf_range(-200.0, 200.0), randf_range(-200.0, 200.0))
-		var pos := target.global_position + offset
+		var pos := tgt.global_position + offset
 		_spawn_warning_ring(pos, 60.0, Color(0.2, 0.9, 1.0, 0.6), 16.0)
 
 
@@ -294,8 +327,9 @@ func _spawn_aoe_ring(pos: Vector2, radius: float, color: Color, dmg: float) -> v
 		pts.append(Vector2(cos(a), sin(a)) * 8.0)
 	ring.points = pts
 	root.add_child(ring)
-	if target and is_instance_valid(target) and target.global_position.distance_to(pos) <= radius:
-		_damage_player(dmg)
+	for p in EnemyBase.get_live_players(target):
+		if p.global_position.distance_to(pos) <= radius:
+			_damage_player_node(p, dmg)
 	var tw := ring.create_tween()
 	tw.tween_property(ring, "scale", Vector2.ONE * (radius / 8.0), 0.35).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.35)
@@ -438,10 +472,14 @@ func _do_screen_flash(color: Color, duration: float) -> void:
 
 
 func _damage_player(amount: float) -> void:
+	_damage_player_node(target, amount)
+
+
+func _damage_player_node(player_node: Node2D, amount: float) -> void:
 	if CoopManager and not CoopManager.should_simulate():
 		return
-	if not EnemyBase.is_live_player(target):
+	if not EnemyBase.is_live_player(player_node):
 		return
 	## SWARM-BUG-04: Player-Pfad statt direkter HealthComponent-Zugriff.
-	if target.has_method("take_damage"):
-		target.take_damage(amount, self)
+	if player_node.has_method("take_damage"):
+		player_node.take_damage(amount, self)

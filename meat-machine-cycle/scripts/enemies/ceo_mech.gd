@@ -251,7 +251,8 @@ func _on_health_changed(old: float, new_val: float, max_hp: float) -> void:
 
 func _advance_to_phase(new_phase: int) -> void:
 	current_phase = new_phase
-	if enemy_data:
+	var simulate: bool = not CoopManager or CoopManager.should_simulate()
+	if simulate and enemy_data:
 		enemy_data.move_speed = _base_move_speed * PHASE_CONFIG[new_phase - 1][0]
 
 	# Hauptsprite v4 in allen Phasen — nur FPS skaliert (8 → 12 → 16) für
@@ -277,10 +278,11 @@ func _advance_to_phase(new_phase: int) -> void:
 			SFX.play("boss_ceo_phase2", -1.0)
 			_do_freeze_frame(0.3)
 			_do_screen_flash(Color(1.0, 0.6, 0.0, 0.5), 0.5)
-			if not _drones_spawned:
-				_drones_spawned = true
-				_spawn_cubicle_drones()
-			_drone_respawn_timer = DRONE_RESPAWN_INTERVAL
+			if simulate:
+				if not _drones_spawned:
+					_drones_spawned = true
+					_spawn_cubicle_drones()
+				_drone_respawn_timer = DRONE_RESPAWN_INTERVAL
 		3:
 			SFX.play("boss_ceo_phase3", -1.0)
 			_do_freeze_frame(0.5)
@@ -289,7 +291,7 @@ func _advance_to_phase(new_phase: int) -> void:
 			# Phase-3-Glow läuft jetzt über Shader (siehe _apply_phase_glow oben).
 			# Der bläuliche modulate-Pulse-Tween (vor 2026-05-28) wurde entfernt —
 			# Shader pulst selbst via TIME und in der vom Design vorgegebenen Farbe (rot).
-			if not _phase3_loop_active:
+			if simulate and not _phase3_loop_active:
 				_phase3_loop_active = true
 				_run_aerial_loop()
 
@@ -830,7 +832,7 @@ func _on_died() -> void:
 		_untouchable_aura = null
 	_phase3_loop_active = false
 	modulate = Color.WHITE
-	if EventBus:
+	if EventBus and (not CoopManager or CoopManager.should_simulate()):
 		EventBus.boss_died.emit()
 	if explosion_vfx:
 		explosion_vfx.visible = true

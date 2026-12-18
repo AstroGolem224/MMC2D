@@ -700,9 +700,29 @@ func _apply_separation_steering(_delta: float) -> void:
 
 
 func _find_player() -> void:
+	var nearest := get_nearest_live_player()
+	if nearest != null:
+		target = nearest
+		return
 	var player := PlayerQueryCache.get_player()
-	if player:
-		target = player
+	target = player if is_live_player(player) else null
+
+
+## Returns the nearest live player to this enemy (Co-op-aware, skips downed/dead corpses).
+## Includes current target as fallback if alive (e.g. isolated unit tests without player group).
+func get_nearest_live_player() -> Node2D:
+	var live := EnemyBase.get_live_players(target)
+	if live.is_empty():
+		return null
+	var best: Node2D = live[0]
+	var best_d2 := global_position.distance_squared_to(best.global_position)
+	for i in range(1, live.size()):
+		var cand := live[i]
+		var d2 := global_position.distance_squared_to(cand.global_position)
+		if d2 < best_d2:
+			best_d2 = d2
+			best = cand
+	return best
 
 
 ## Returns true when the current player target has active stealth (Carmen/Kosta passives).
@@ -1210,7 +1230,7 @@ func _drop_meatcoins() -> void:
 
 
 func _get_target() -> Node2D:
-	if not is_instance_valid(target):
+	if not is_live_player(target):
 		_find_player()
 	return target
 
@@ -1316,10 +1336,13 @@ func has_line_of_sight_to_player() -> bool:
 
 
 ## True when node is a valid, non-queued, living Node2D player (excludes downed/dead Co-op corpses).
-static func is_live_player(node: Node) -> bool:
-	if not is_instance_valid(node) or not (node is Node2D) or node.is_queued_for_deletion():
+static func is_live_player(node: Variant) -> bool:
+	if not is_instance_valid(node) or not (node is Node2D):
 		return false
-	var hc: Variant = node.get("health_component")
+	var n := node as Node2D
+	if n.is_queued_for_deletion():
+		return false
+	var hc: Variant = n.get("health_component")
 	if is_instance_valid(hc) and bool(hc.get("is_dead")):
 		return false
 	return true
@@ -1327,15 +1350,17 @@ static func is_live_player(node: Node) -> bool:
 
 ## Returns all live players in the arena (for Co-op AoE/hazard checks), including fallback_target
 ## when set (for isolated tests where target may not be in the "player" group).
-static func get_live_players(fallback_target: Node2D = null) -> Array[Node2D]:
+static func get_live_players(fallback_target: Variant = null) -> Array[Node2D]:
 	var result: Array[Node2D] = []
-	for p in PlayerQueryCache.get_players():
+	for p: Variant in PlayerQueryCache.get_players():
 		if is_live_player(p):
 			result.append(p as Node2D)
 	if result.is_empty():
-		var single := PlayerQueryCache.get_player()
+		var single: Variant = PlayerQueryCache.get_player()
 		if is_live_player(single):
 			result.append(single as Node2D)
-	if is_live_player(fallback_target) and not (fallback_target in result):
-		result.append(fallback_target)
+	if is_live_player(fallback_target):
+		var fb := fallback_target as Node2D
+		if not (fb in result):
+			result.append(fb)
 	return result

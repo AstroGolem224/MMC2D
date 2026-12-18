@@ -90,9 +90,7 @@ func _physics_process(delta: float) -> void:
 	_tick_sprite_anim(delta)
 	if CoopManager._active and not is_multiplayer_authority():
 		return
-	if not target:
-		_acquire_target()
-	if not target:
+	if not _get_target():
 		return
 
 	## Overheat recovery — boss slows down briefly after charge burst
@@ -122,7 +120,7 @@ func _physics_process(delta: float) -> void:
 	if _phase == 3:
 		_charge_timer -= delta
 
-	## Sog-cone pull on player
+	## Sog-cone pull on live players
 	_apply_sog_cone(delta)
 
 	## Projectile attacks
@@ -151,35 +149,32 @@ func _physics_process(delta: float) -> void:
 	_flip_sprite(dir)
 
 
-## Directional pull — only affects player if they're in the forward suction cone.
+## Directional pull — affects all live players inside the forward suction cone.
 func _apply_sog_cone(delta: float) -> void:
-	if not target or not is_instance_valid(target):
-		return
-	var to_player := target.global_position - global_position
-	var dist := to_player.length()
-	if dist > PULL_RANGE or dist < 1.0:
-		return
-	var to_player_norm := to_player / dist
 	var forward := _facing_dir if _facing_dir.length_squared() > 0.0001 else Vector2.RIGHT
-	var angle_to_player := forward.angle_to(to_player_norm)
-	if absf(angle_to_player) > PULL_CONE_HALF_ANGLE:
-		return
-	var p := target as CharacterBody2D
-	if not p:
-		return
-	var falloff := 1.0 - (dist / PULL_RANGE)
 	var force_scale: float = 1.0 if _phase == 1 else (1.4 if _phase == 2 else 1.8)
-	var pull_vel := (-to_player_norm) * PULL_FORCE * force_scale * falloff
-	if p.has_method("add_external_pull"):
-		p.add_external_pull(pull_vel)
-	else:
-		p.velocity += pull_vel * delta * 60.0
+	for p_node in EnemyBase.get_live_players(target):
+		var to_player := p_node.global_position - global_position
+		var dist := to_player.length()
+		if dist > PULL_RANGE or dist < 1.0:
+			continue
+		var to_player_norm := to_player / dist
+		var angle_to_player := forward.angle_to(to_player_norm)
+		if absf(angle_to_player) > PULL_CONE_HALF_ANGLE:
+			continue
+		var falloff := 1.0 - (dist / PULL_RANGE)
+		var pull_vel := (-to_player_norm) * PULL_FORCE * force_scale * falloff
+		if p_node.has_method("add_external_pull"):
+			p_node.add_external_pull(pull_vel)
+		elif p_node is CharacterBody2D:
+			(p_node as CharacterBody2D).velocity += pull_vel * delta * 60.0
 
 
 func _fire_shred_burst() -> void:
-	if not target or not is_inside_tree():
+	var tgt := _get_target()
+	if not tgt or not is_inside_tree():
 		return
-	var base_dir := global_position.direction_to(target.global_position)
+	var base_dir := global_position.direction_to(tgt.global_position)
 	var spread := PI / 6.0
 	for i in SHRED_COUNT:
 		var angle_offset: float = (i - SHRED_COUNT / 2.0) * (spread / float(SHRED_COUNT))
@@ -220,11 +215,12 @@ func _spawn_reinforcements() -> void:
 
 ## Phase 3 charge: dash toward player, then overheat.
 func _start_charge() -> void:
-	if not target:
+	var tgt := _get_target()
+	if not tgt:
 		return
 	_charging = true
 	_charge_elapsed = 0.0
-	_charge_dir = global_position.direction_to(target.global_position)
+	_charge_dir = global_position.direction_to(tgt.global_position)
 	modulate = Color(1.2, 0.3, 0.1)
 
 
@@ -268,7 +264,7 @@ func _on_health_changed(_old_hp: float, current_hp: float, max_hp: float) -> voi
 
 
 func _on_died() -> void:
-	if EventBus:
+	if EventBus and (not CoopManager or CoopManager.should_simulate()):
 		EventBus.boss_died.emit()
 	super._on_died()
 
@@ -284,7 +280,7 @@ func _tick_sprite_anim(delta: float) -> void:
 
 
 func _acquire_target() -> void:
-	var player := PlayerQueryCache.get_player()
+	var player := get_nearest_live_player()
 	if player:
 		target = player
 

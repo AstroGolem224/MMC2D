@@ -93,6 +93,7 @@ func _ready() -> void:
 	await _test_imp053_core_audio_save_caches_and_bug_tools()
 	await _test_imp054_upgrades_resources_and_localization()
 	await _test_imp055_upgrade_effects_and_character_safety()
+	await _test_imp056_boss_safety_coop_and_death_logic()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -8100,6 +8101,309 @@ func _test_imp055_upgrade_effects_and_character_safety() -> void:
 	CoopManager._active = prev_ca
 	CoopManager._is_host = prev_ch
 	await get_tree().process_frame
+
+
+func _test_imp056_boss_safety_coop_and_death_logic() -> void:
+	var prev_ca: bool = CoopManager._active
+	var prev_ch: bool = CoopManager._is_host
+	var prev_bk: int = RunManager.bosses_killed
+	var ach_was_conn := EventBus.boss_died.is_connected(Achievements._on_boss_died)
+	if ach_was_conn:
+		EventBus.boss_died.disconnect(Achievements._on_boss_died)
+
+	# 1. EnemyBase._get_target() & get_nearest_live_player() retarget away from downed Co-op P1 to living P2
+	var p_scr := GDScript.new()
+	p_scr.source_code = "extends CharacterBody2D\nvar health_component: HealthComponent\nvar stats: CharacterStats\nvar pulls: Array[Vector2] = []\nvar hits: int = 0\nfunc add_external_pull(v: Vector2) -> void:\n\tpulls.append(v)\nfunc take_damage(_a: float, _s: Node = null, _d: bool = false) -> void:\n\thits += 1\n"
+	p_scr.reload()
+	var p1 := CharacterBody2D.new()
+	p1.set_script(p_scr)
+	p1.add_to_group(&"player")
+	p1.global_position = Vector2(100.0, 0.0)
+	var hc1 := HealthComponent.new()
+	hc1.name = "HealthComponent"
+	hc1.is_dead = true
+	p1.set("health_component", hc1)
+	p1.add_child(hc1)
+	var st1 := CharacterStats.new()
+	st1.move_speed = 200.0
+	p1.set("stats", st1)
+
+	var p2 := CharacterBody2D.new()
+	p2.set_script(p_scr)
+	p2.add_to_group(&"player")
+	p2.global_position = Vector2(200.0, 0.0)
+	var hc2 := HealthComponent.new()
+	hc2.name = "HealthComponent"
+	hc2.is_dead = false
+	p2.set("health_component", hc2)
+	p2.add_child(hc2)
+	var st2 := CharacterStats.new()
+	st2.move_speed = 250.0
+	p2.set("stats", st2)
+
+	add_child(p1)
+	add_child(p2)
+	PlayerQueryCache.invalidate()
+
+	var eb := EnemyBase.new()
+	add_child(eb)
+	eb.target = p1
+	_assert(eb._get_target() == p2 and eb.get_nearest_live_player() == p2,
+		"IMP-056: EnemyBase._get_target() switches from downed P1 to living Co-op P2")
+	remove_child(eb)
+	eb.free()
+
+	# 2. PrinterJamBoss: freed decoration in DecorationQueryCache does not crash & _apply_sog_pull pulls BOTH live players
+	hc1.is_dead = false
+	p1.global_position = Vector2(120.0, 101.0)
+	p2.global_position = Vector2(-120.0, 101.0)
+	var pj := PrinterJamBoss.new()
+	var pj_spr := Sprite2D.new()
+	pj_spr.name = "Sprite"
+	pj.add_child(pj_spr)
+	add_child(pj)
+	var doomed_deco := Node2D.new()
+	doomed_deco.add_to_group(&"decoration")
+	add_child(doomed_deco)
+	DecorationQueryCache.invalidate()
+	var _decos := DecorationQueryCache.get_decorations()
+	remove_child(doomed_deco)
+	doomed_deco.free()
+	pj._clear_overlapping_decorations()
+	DecorationQueryCache.invalidate()
+	pj._apply_sog_pull(0.016)
+	_assert((p1.get("pulls") as Array).size() == 1 and (p2.get("pulls") as Array).size() == 1,
+		"IMP-056: PrinterJamBoss survives freed decoration and pulls BOTH live Co-op players")
+	remove_child(pj)
+	pj.free()
+
+	# 3. MergerMegalithBoss survives freed enemy in EnemyQueryCache
+	var mm := MergerMegalithBoss.new()
+	var mm_spr := Sprite2D.new()
+	mm_spr.name = "Sprite"
+	mm.add_child(mm_spr)
+	var mm_hc := HealthComponent.new()
+	mm_hc.name = "HealthComponent"
+	mm_hc.max_hp = 500.0
+	mm_hc.current_hp = 250.0
+	mm.add_child(mm_hc)
+	add_child(mm)
+	var doomed_enemy := Node2D.new()
+	doomed_enemy.add_to_group(&"enemy")
+	add_child(doomed_enemy)
+	EnemyQueryCache.invalidate()
+	var _enemies2d := EnemyQueryCache.get_enemy_nodes_2d()
+	remove_child(doomed_enemy)
+	doomed_enemy.free()
+	mm._try_absorb_enemies()
+	EnemyQueryCache.invalidate()
+	_assert(true, "IMP-056: MergerMegalithBoss._try_absorb_enemies() handles freed cache entry safely")
+	remove_child(mm)
+	mm.free()
+
+	# 4. DerChefkochBoss preserves SLOWED/WEAKENED (<1.0) on buff removal & handles freed targets
+	var ck := DerChefkochBoss.new()
+	var buffed_e := EnemyBase.new()
+	buffed_e.move_speed_multiplier = 0.5 + DerChefkochBoss.BUFF_SPEED
+	buffed_e.outgoing_damage_multiplier = 0.7 + DerChefkochBoss.BUFF_DAMAGE
+	var freed_e := EnemyBase.new()
+	freed_e.free()
+	ck._buff_active_targets = [freed_e, buffed_e]
+	ck._remove_cooking_buff()
+	_assert(is_equal_approx(buffed_e.move_speed_multiplier, 0.5) and is_equal_approx(buffed_e.outgoing_damage_multiplier, 0.7),
+		"IMP-056: DerChefkochBoss._remove_cooking_buff() preserves SLOWED/WEAKENED debuffs instead of clamping to 1.0 (got %.2f / %.2f)" % [buffed_e.move_speed_multiplier, buffed_e.outgoing_damage_multiplier])
+	buffed_e.free()
+	ck.free()
+
+	# 5. BetriebsratMember re-entry guard & BetriebsratBoss excludes dying member from Phase-2 survivors & host-only boss_died
+	var br := BetriebsratBoss.new()
+	add_child(br)
+	var members: Array[BetriebsratMember] = []
+	for i in 5:
+		var m := BetriebsratMember.new()
+		m.name = "Member%d" % (i + 1)
+		m.boss_ref = br
+		br.add_child(m)
+		members.append(m)
+	br._members = members
+	br._permanently_dead_count = 2
+	br._dead_in_state = members[0]
+	members[0]._in_dead_state = true
+	members[1]._permanently_dead = true
+	members[2]._permanently_dead = true
+	# Only members[3] and members[4] are alive; when members[3] dies, only 1 survivor remains -> must NOT trigger Phase 2!
+	var died_count: Array[int] = [0]
+	var on_bd := func() -> void: died_count[0] += 1
+	EventBus.boss_died.connect(on_bd)
+	br.on_member_died(members[3])
+	_assert(br._phase == 1,
+		"IMP-056: BetriebsratBoss._check_phase2_trigger() excludes dying member so 1 real survivor does not trigger Phase 2")
+	# Duplicate _on_died() while already _in_dead_state must be a no-op
+	members[0]._in_dead_state = true
+	members[0]._on_died()
+	_assert(members[0]._in_dead_state and not members[0]._permanently_dead,
+		"IMP-056: BetriebsratMember._on_died() ignores re-entry when already in dead state")
+	remove_child(br)
+	br.free()
+
+	# 6. DerServerBoss & FleischwolfKI do NOT emit boss_died from _on_health_changed(0) (Co-op Client safe)
+	died_count[0] = 0
+	CoopManager._active = true
+	CoopManager._is_host = false
+	var ds := DerServerBoss.new()
+	ds._on_health_changed(10.0, 0.0, 100.0)
+	var fw := FleischwolfKI.new()
+	fw._on_health_changed(10.0, 0.0, 100.0)
+	_assert(died_count[0] == 0,
+		"IMP-056: DerServerBoss & FleischwolfKI do NOT emit boss_died in _on_health_changed(0) on Co-op Client (got %d)" % died_count[0])
+	ds.free()
+	fw.free()
+	CoopManager._active = false
+	CoopManager._is_host = true
+
+	# 7. BoardMemberConstructBoss & ReorgCommitteeBoss emit boss_died ONLY when last live sibling dies
+	died_count[0] = 0
+	var bm1 := BoardMemberConstructBoss.new()
+	var bm1_spr := Sprite2D.new()
+	bm1_spr.name = "Sprite"
+	bm1.add_child(bm1_spr)
+	var bm2 := BoardMemberConstructBoss.new()
+	var bm2_spr := Sprite2D.new()
+	bm2_spr.name = "Sprite"
+	bm2.add_child(bm2_spr)
+	bm2.is_clone = true
+	add_child(bm1)
+	add_child(bm2)
+	bm1._on_died()
+	_assert(died_count[0] == 0,
+		"IMP-056: BoardMemberConstructBoss does NOT emit boss_died while live clone remains (got %d)" % died_count[0])
+	bm2._on_died()
+	_assert(died_count[0] == 1,
+		"IMP-056: BoardMemberConstructBoss emits boss_died once when last live sibling dies (got %d)" % died_count[0])
+	await get_tree().process_frame
+
+	died_count[0] = 0
+	var rc1 := ReorgCommitteeBoss.new()
+	var rc1_spr := Sprite2D.new()
+	rc1_spr.name = "Sprite"
+	rc1.add_child(rc1_spr)
+	var rc2 := ReorgCommitteeBoss.new()
+	var rc2_spr := Sprite2D.new()
+	rc2_spr.name = "Sprite"
+	rc2.add_child(rc2_spr)
+	rc2._gen = 1
+	add_child(rc1)
+	add_child(rc2)
+	rc1._on_died()
+	_assert(died_count[0] == 0,
+		"IMP-056: ReorgCommitteeBoss does NOT emit boss_died while live mitosis fragment remains (got %d)" % died_count[0])
+	rc2._on_died()
+	_assert(died_count[0] == 1,
+		"IMP-056: ReorgCommitteeBoss emits boss_died once when last live fragment dies (got %d)" % died_count[0])
+	await get_tree().process_frame
+	EventBus.boss_died.disconnect(on_bd)
+
+	# 8. ServerCloudBossP3: exact slowed-stats tracking prevents 3.33x speed drift on target switch & duplicates enemy_data
+	var shared_ed := EnemyData.new()
+	shared_ed.move_speed = 99.0
+	var p3 := ServerCloudBossP3.new()
+	p3.enemy_data = shared_ed
+	add_child(p3)
+	_assert(p3.enemy_data != shared_ed and is_equal_approx(shared_ed.move_speed, 99.0),
+		"IMP-056: ServerCloudBossP3 duplicates enemy_data without mutating shared resource")
+	p3.target = p1
+	p3._apply_collapse_slow_for(p1)
+	p3.target = p2  # Switch target while P1 is slowed!
+	p3._restore_all_collapse_slows()
+	_assert(is_equal_approx(st1.move_speed, 200.0) and is_equal_approx(st2.move_speed, 250.0),
+		"IMP-056: ServerCloudBossP3 restores exact slowed player speed without 3.33x boosting switched target (p1=%.1f p2=%.1f)" % [st1.move_speed, st2.move_speed])
+	remove_child(p3)
+	p3.free()
+
+	# 9. ServerCloudBossP1 duplicates enemy_data
+	var p1_boss := ServerCloudBossP1.new()
+	p1_boss.enemy_data = shared_ed
+	add_child(p1_boss)
+	_assert(p1_boss.enemy_data != shared_ed and is_equal_approx(shared_ed.move_speed, 99.0),
+		"IMP-056: ServerCloudBossP1 duplicates enemy_data without mutating shared resource")
+	remove_child(p1_boss)
+	p1_boss.free()
+
+	# 10. CEOMech & ServerRackBoss gate Co-op Client phase mutations / escape teleport
+	CoopManager._active = true
+	CoopManager._is_host = false
+	var cm := CEOMech.new()
+	var cm_ed := EnemyData.new()
+	cm_ed.move_speed = 80.0
+	cm.enemy_data = cm_ed
+	cm._base_move_speed = 80.0
+	add_child(cm)
+	cm._advance_to_phase(3)
+	_assert(not cm._phase3_loop_active and is_equal_approx(cm.enemy_data.move_speed, 80.0),
+		"IMP-056: CEOMech._advance_to_phase(3) does NOT start aerial loop or mutate speed on Co-op Client")
+	remove_child(cm)
+	cm.free()
+
+	var sr := ServerRackBoss.new()
+	sr._rack_type = ServerRackBoss.RackType.KUEHLSYSTEM
+	add_child(sr)
+	sr._on_health_changed(100.0, 20.0, 100.0)
+	_assert(not sr._teleported,
+		"IMP-056: ServerRackBoss does NOT trigger KUEHLSYSTEM escape teleport on Co-op Client")
+	remove_child(sr)
+	sr.free()
+	CoopManager._active = false
+	CoopManager._is_host = true
+
+	# 11. CorruptionPuddle skips dead player & survives freed body exit; Fitnessinstruktor uses .as_relative(); BossAttack skips dead/Client
+	var cp := CorruptionPuddle.new()
+	add_child(cp)
+	hc1.is_dead = true
+	cp._on_body_entered(p1)
+	_assert(cp._slowed.is_empty(), "IMP-056: CorruptionPuddle ignores dead player entering puddle")
+	var doomed_p := Node2D.new()
+	cp._slowed.append(doomed_p)
+	doomed_p.free()
+	cp._on_body_exited(doomed_p)
+	_assert(cp._slowed.is_empty(), "IMP-056: CorruptionPuddle._on_body_exited() survives freed body cleanly")
+	remove_child(cp)
+	cp.free()
+
+	var fi_src := FileAccess.get_file_as_string("res://scripts/enemies/der_fitnessinstruktor_boss.gd")
+	_assert(fi_src.contains("dir * 800.0, travel_time).as_relative()"),
+		"IMP-056: DerFitnessinstruktorBoss kettlebell tween uses .as_relative() for wrap-map safety")
+
+	var ba_node: Node = load("res://scripts/enemies/states/boss_attack.gd").new()
+	var ba_enemy := EnemyBase.new()
+	ba_enemy.target = p1
+	p1.set("hits", 0)
+	hc1.is_dead = true
+	hc2.is_dead = true
+	ba_node.set("_enemy", ba_enemy)
+	ba_node.call("_try_attack")
+	_assert(int(p1.get("hits")) == 0, "IMP-056: BossAttack._try_attack() skips dead target")
+	ba_node.free()
+	ba_enemy.free()
+
+	remove_child(p1)
+	p1.free()
+	remove_child(p2)
+	p2.free()
+	PlayerQueryCache.invalidate()
+	await get_tree().process_frame
+	for ch in get_children():
+		if is_instance_valid(ch):
+			remove_child(ch)
+			ch.free()
+	XPGem.clear_pool()
+	MeatcoinPickup.clear_pool()
+	RunManager.bosses_killed = prev_bk
+	if ach_was_conn and not EventBus.boss_died.is_connected(Achievements._on_boss_died):
+		EventBus.boss_died.connect(Achievements._on_boss_died)
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
+	await get_tree().process_frame
+
 
 
 

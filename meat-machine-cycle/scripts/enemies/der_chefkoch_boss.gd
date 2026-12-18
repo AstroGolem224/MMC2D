@@ -48,11 +48,16 @@ func _start_tagesmenü() -> void:
 	if not is_instance_valid(_chefkoch) or _chefkoch.get("_casting"):
 		return
 	var candidates: Array[EnemyBase] = []
-	for node in EnemyQueryCache.get_enemies():
-		if node == _chefkoch or not node is EnemyBase:
+	for node_raw: Variant in EnemyQueryCache.get_enemies():
+		if not is_instance_valid(node_raw) or not (node_raw is EnemyBase):
 			continue
-		if _chefkoch.global_position.distance_to(node.global_position) <= TAGESMENÜ_RADIUS:
-			candidates.append(node as EnemyBase)
+		var e := node_raw as EnemyBase
+		if e == _chefkoch or e.is_queued_for_deletion():
+			continue
+		if e.health_component and e.health_component.is_dead:
+			continue
+		if _chefkoch.global_position.distance_to(e.global_position) <= TAGESMENÜ_RADIUS:
+			candidates.append(e)
 	if candidates.is_empty():
 		return
 	_cook_victim(candidates[randi() % candidates.size()])
@@ -69,16 +74,20 @@ func _cook_victim(victim: EnemyBase) -> void:
 	_chefkoch.set_casting(false)
 	if not is_instance_valid(victim) or victim.is_queued_for_deletion():
 		return
+	if CoopManager and CoopManager.is_coop() and CoopManager.is_host() and victim.has_method("_rpc_die"):
+		victim.rpc("_rpc_die")
 	victim.queue_free()
 	_apply_cooking_buff()
 
 
 func _apply_cooking_buff() -> void:
 	_remove_cooking_buff()
-	for node in EnemyQueryCache.get_enemies():
-		if node == _chefkoch or not node is EnemyBase:
+	for node_raw: Variant in EnemyQueryCache.get_enemies():
+		if not is_instance_valid(node_raw) or not (node_raw is EnemyBase):
 			continue
-		var e := node as EnemyBase
+		var e := node_raw as EnemyBase
+		if e == _chefkoch or e.is_queued_for_deletion():
+			continue
 		e.move_speed_multiplier += BUFF_SPEED
 		e.outgoing_damage_multiplier += BUFF_DAMAGE
 		_buff_active_targets.append(e)
@@ -86,10 +95,13 @@ func _apply_cooking_buff() -> void:
 
 
 func _remove_cooking_buff() -> void:
-	for e in _buff_active_targets:
-		if is_instance_valid(e):
-			e.move_speed_multiplier = maxf(1.0, e.move_speed_multiplier - BUFF_SPEED)
-			e.outgoing_damage_multiplier = maxf(1.0, e.outgoing_damage_multiplier - BUFF_DAMAGE)
+	for e_raw: Variant in _buff_active_targets:
+		if is_instance_valid(e_raw) and e_raw is EnemyBase:
+			var e := e_raw as EnemyBase
+			## Symmetrisch zum Apply (+=), ohne maxf(1.0, ...) — sonst werden aktive
+			## SLOWED/WEAKENED-Debuffs (< 1.0) beim Buff-Ablauf geloescht.
+			e.move_speed_multiplier = maxf(0.1, e.move_speed_multiplier - BUFF_SPEED)
+			e.outgoing_damage_multiplier = maxf(0.1, e.outgoing_damage_multiplier - BUFF_DAMAGE)
 	_buff_active_targets.clear()
 
 
@@ -108,7 +120,7 @@ func _on_kessel_died() -> void:
 
 func _on_chefkoch_died() -> void:
 	_remove_cooking_buff()
-	if EventBus:
+	if EventBus and (not CoopManager or CoopManager.should_simulate()):
 		EventBus.boss_died.emit()
 	queue_free()
 

@@ -198,7 +198,7 @@ func _physics_process(delta: float) -> void:
 ## Bug #20: alle LEASH_CHECK_INTERVAL Sekunden prüfen; wenn das Rack zu weit
 ## vom Spieler weg ist → in vorne/hinten in LEASH_TELEPORT_MIN..MAX teleportieren.
 func _check_leash_to_player() -> void:
-	var p := PlayerQueryCache.get_player()
+	var p := get_nearest_live_player()
 	if not p:
 		return
 	if global_position.distance_to(p.global_position) <= LEASH_MAX_DISTANCE:
@@ -218,8 +218,8 @@ func _check_leash_to_player() -> void:
 
 func _on_health_changed(old_val: float, new_val: float, max_hp: float) -> void:
 	super._on_health_changed(old_val, new_val, max_hp)
-	## KUEHLSYSTEM Escape-Teleport bei <40% HP
-	if _rack_type == RackType.KUEHLSYSTEM and not _teleported and max_hp > 0.0 and new_val > 0.0:
+	## KUEHLSYSTEM Escape-Teleport bei <40% HP (host-autoritativ im Koop)
+	if (not CoopManager or CoopManager.should_simulate()) and _rack_type == RackType.KUEHLSYSTEM and not _teleported and max_hp > 0.0 and new_val > 0.0:
 		if new_val / max_hp < 0.40:
 			_teleported = true
 			_do_escape_teleport()
@@ -246,7 +246,7 @@ func _get_special_interval() -> float:
 ## ─── Angriffe ───
 
 func _do_attack() -> void:
-	var player := PlayerQueryCache.get_player()
+	var player := get_nearest_live_player()
 	if not player:
 		return
 	var dir := global_position.direction_to(player.global_position)
@@ -303,7 +303,7 @@ func _run_uebertaktung() -> void:
 	_special_active = true
 	if SFX:
 		SFX.play_varied("boss_server_phase2", -2.0, 0.06)
-	var player := PlayerQueryCache.get_player()
+	var player := get_nearest_live_player()
 	var dir := Vector2.RIGHT
 	if player:
 		dir = global_position.direction_to(player.global_position)
@@ -331,10 +331,10 @@ func _spawn_kuehlausfall() -> void:
 			if arena and arena.has_method("_coop_spawn_enemy_scene"):
 				arena.call("_coop_spawn_enemy_scene", scenes[i % scenes.size()].resource_path, pos)
 		return
-	var root := get_tree().current_scene
 	for i in count:
 		var minion: Node = scenes[i % scenes.size()].instantiate()
-		root.add_child(minion)
+		if not EnemyBase.spawn_into_scene(get_tree(), minion):
+			return
 		var angle := (TAU / float(count)) * float(i)
 		minion.global_position = global_position + Vector2(cos(angle), sin(angle)) * 80.0
 
@@ -342,7 +342,7 @@ func _spawn_kuehlausfall() -> void:
 ## ─── Kühlfluid-Slow-Zone (KUEHLSYSTEM) ───
 
 func _spawn_cooling_zone() -> void:
-	var player := PlayerQueryCache.get_player()
+	var player := get_nearest_live_player()
 	if not player:
 		return
 	var zone := CoolingFluidZone.new()
@@ -403,7 +403,7 @@ func _do_escape_teleport() -> void:
 	await get_tree().create_timer(0.15).timeout
 	if not _is_alive_in_tree():
 		return
-	var player := PlayerQueryCache.get_player()
+	var player := get_nearest_live_player()
 	if player:
 		if WrapMapData.active_map_data != null:
 			global_position = WrapMapData.active_map_data.find_safe_near_position(player.global_position, 200.0, 350.0, 48.0)

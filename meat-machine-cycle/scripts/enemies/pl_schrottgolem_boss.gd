@@ -72,9 +72,7 @@ func _physics_process(delta: float) -> void:
 	_tick_sprite_anim(delta)
 	if CoopManager._active and not is_multiplayer_authority():
 		return
-	if not target:
-		_acquire_target()
-	if not target:
+	if not _get_target():
 		return
 
 	_slam_timer += delta
@@ -110,7 +108,7 @@ func _physics_process(delta: float) -> void:
 		_ground_slam()
 		return
 
-	if _charge_timer >= CHARGE_INTERVAL and target:
+	if _charge_timer >= CHARGE_INTERVAL and _get_target():
 		_charge_timer = 0.0
 		_start_charge()
 		return
@@ -125,11 +123,12 @@ func _physics_process(delta: float) -> void:
 
 
 func _start_charge() -> void:
-	if not target:
+	var tgt := _get_target()
+	if not tgt:
 		return
 	_charging = true
 	_charge_elapsed = 0.0
-	_charge_dir = global_position.direction_to(target.global_position)
+	_charge_dir = global_position.direction_to(tgt.global_position)
 	if sprite:
 		modulate = Color(1.0, 0.6, 0.3)
 		var tw := create_tween()
@@ -279,15 +278,19 @@ func _on_health_changed_phase(_old_hp: float, current_hp: float, max_hp: float) 
 func _on_died() -> void:
 	## Schrottsammler vor super._on_died() spawnen — danach wird self gefreed.
 	_spawn_death_schrottsammler()
-	if EventBus:
+	if EventBus and (not CoopManager or CoopManager.should_simulate()):
 		EventBus.boss_died.emit()
 	super._on_died()
 
 
 func _spawn_death_schrottsammler() -> void:
-	if not is_instance_valid(self):
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	if CoopManager and not CoopManager.should_simulate():
 		return
 	var scene := get_tree().current_scene
+	if not scene:
+		return
 	for i in DEATH_SPAWN_COUNT:
 		var schrott := _SCHROTTSAMMLER_SCENE.instantiate()
 		var offset := Vector2(randf_range(-60, 60), randf_range(-60, 60))
@@ -309,7 +312,7 @@ func _tick_sprite_anim(delta: float) -> void:
 
 
 func _acquire_target() -> void:
-	var player := PlayerQueryCache.get_player()
+	var player := get_nearest_live_player()
 	if player:
 		target = player
 
@@ -341,9 +344,10 @@ class _ScrapToken extends Node2D:
 		if _redraw_accum >= 0.05:
 			_redraw_accum = 0.0
 			queue_redraw()
-		var players := get_tree().get_nodes_in_group("player")
-		for p in players:
-			if is_instance_valid(p) and p is Node2D and global_position.distance_squared_to((p as Node2D).global_position) <= COLLECT_RADIUS_SQ:
+		if CoopManager and not CoopManager.should_simulate():
+			return
+		for p in EnemyBase.get_live_players():
+			if global_position.distance_squared_to(p.global_position) <= COLLECT_RADIUS_SQ:
 				var golem := _golem
 				if not is_instance_valid(golem):
 					golem = get_tree().get_first_node_in_group("boss") as PlSchrottgolem

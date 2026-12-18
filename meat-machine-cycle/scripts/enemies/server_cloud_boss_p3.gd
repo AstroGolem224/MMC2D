@@ -33,6 +33,7 @@ var _collapse_timer: float = 0.0
 var _is_beaming: bool = false
 var _is_black_hole: bool = false
 var _is_collapsing: bool = false
+var _dying: bool = false
 
 var _active_beams: Array[Line2D] = []
 var _pulse_tween: Tween = null
@@ -41,8 +42,10 @@ var _squash_tween: Tween = null
 var _sprite_base_scale: Vector2 = Vector2.ONE
 ## Weiss-Aufladung des Bosskerns waehrend Reality Collapse.
 var _core_charge_tween: Tween = null
-## Reality-Collapse-Slow (stacking-sicher: einmal anwenden / einmal zuruecknehmen).
+## Reality-Collapse-Slow (stacking-sicher: merkt exakt die verlangsamten CharacterStats
+## pro Spieler, sodass Zielwechsel/Tod niemals einen anderen Spieler um /0.3 beschleunigt).
 var _collapse_slowed: bool = false
+var _collapse_slowed_stats: Dictionary = {}  ## player instance_id -> CharacterStats
 ## Collapse-Zone als Member, damit sie beim Boss-Tod mitten im Collapse freigegeben wird
 ## (sonst Waisen-Node in der Szene, wenn die Coroutine vorzeitig abbricht).
 var _collapse_area: Area2D = null
@@ -51,7 +54,9 @@ var _collapse_area: Area2D = null
 func _ready() -> void:
 	super._ready()
 	add_to_group("boss")
-	enemy_data.move_speed = MOVE_SPEED_BASE
+	if enemy_data:
+		enemy_data = enemy_data.duplicate()
+		enemy_data.move_speed = MOVE_SPEED_BASE
 	modulate = Color(0.8, 0.05, 0.2, 1.0)
 
 	_start_pulse_tween(Color(0.8, 0.05, 0.2, 1.0), Color(0.2, 0.0, 0.05, 1.0))
@@ -76,6 +81,8 @@ func _start_pulse_tween(color_a: Color, color_b: Color) -> void:
 func _process(delta: float) -> void:
 	super._process(delta)
 	if CoopManager._active and not is_multiplayer_authority():
+		return
+	if _dying:
 		return
 	_cascade_timer += delta
 	var cascade_cd := CASCADE_COOLDOWN_P1 if current_phase == 1 else CASCADE_COOLDOWN_P2
@@ -111,7 +118,7 @@ func _process(delta: float) -> void:
 
 
 func _fire_void_cascade() -> void:
-	if not is_instance_valid(target):
+	if not _get_target():
 		return
 	var count := 20
 	for i in count:
@@ -128,14 +135,14 @@ func _fire_void_cascade() -> void:
 
 
 func _trigger_void_beam() -> void:
-	if _is_beaming:
+	if _is_beaming or _dying:
 		return
 	_is_beaming = true
 	_do_void_beam_coroutine()
 
 
 func _do_void_beam_coroutine() -> void:
-	if not is_instance_valid(target):
+	if not _get_target():
 		_is_beaming = false
 		return
 
@@ -160,7 +167,15 @@ func _do_void_beam_coroutine() -> void:
 	await tw_tel.finished
 	if not is_instance_valid(self) or not is_inside_tree() or (health_component and health_component.is_dead):
 		if is_instance_valid(telegraph):
+			_active_beams.erase(telegraph)
 			telegraph.queue_free()
+		_is_beaming = false
+		return
+	if _dying:
+		if is_instance_valid(telegraph):
+			_active_beams.erase(telegraph)
+			telegraph.queue_free()
+		_is_beaming = false
 		return
 
 	_active_beams.erase(telegraph)
@@ -185,24 +200,34 @@ func _do_void_beam_coroutine() -> void:
 	var elapsed := 0.0
 	var dmg_cooldown := 0.0
 	while elapsed < ACTIVE_TIME:
-		if not is_instance_valid(self) or not is_inside_tree():
+		if not is_instance_valid(self) or not is_inside_tree() or _dying:
+			if is_instance_valid(beam):
+				_active_beams.erase(beam)
+				beam.queue_free()
+			_is_beaming = false
 			return
 		var dt := get_process_delta_time()
 		elapsed += dt
 		dmg_cooldown -= dt
-		if dmg_cooldown <= 0.0 and is_instance_valid(target) and is_instance_valid(beam):
+		if dmg_cooldown <= 0.0 and is_instance_valid(beam):
 			dmg_cooldown = DMG_INTERVAL
 			var beam_dir := Vector2(cos(beam.global_rotation), sin(beam.global_rotation))
-			var to_player := target.global_position - global_position
-			var dot := beam_dir.dot(to_player.normalized())
-			var dist := to_player.length()
-			if dot > 0.97 and dist < LASER_LENGTH:
-				_damage_player(35.0)
+			for p in EnemyBase.get_live_players(target):
+				var to_player := p.global_position - global_position
+				var dist_sq := to_player.length_squared()
+				if dist_sq >= LASER_LENGTH * LASER_LENGTH:
+					continue
+				if dist_sq < 0.0001 or beam_dir.dot(to_player / sqrt(dist_sq)) > 0.97:
+					_damage_player_node(p, 35.0)
 		var tree := get_tree()
 		if not tree:
-			return
+			break
 		await tree.process_frame
-		if not is_instance_valid(self) or not is_inside_tree():
+		if not is_instance_valid(self) or not is_inside_tree() or _dying:
+			if is_instance_valid(beam):
+				_active_beams.erase(beam)
+				beam.queue_free()
+			_is_beaming = false
 			return
 
 	_active_beams.erase(beam)
@@ -213,6 +238,8 @@ func _do_void_beam_coroutine() -> void:
 
 
 func _trigger_black_hole() -> void:
+	if _dying:
+		return
 	_is_black_hole = true
 	_do_black_hole_coroutine()
 
@@ -220,7 +247,7 @@ func _trigger_black_hole() -> void:
 ## Kosmisches Schwarzes Loch: zieht den Spieler unaufhaltsam ins Zentrum (PULL) und macht
 ## Kernschaden. Begleitet vom Squash&Stretch des Sprites (Gravitationskraft mechanisch).
 func _do_black_hole_coroutine() -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or _dying:
 		_is_black_hole = false
 		return
 	var root := get_tree().current_scene
@@ -260,36 +287,45 @@ func _do_black_hole_coroutine() -> void:
 	var elapsed := 0.0
 	var dmg_acc := 0.0
 	while elapsed < DURATION:
-		if not is_instance_valid(self) or not is_inside_tree():
+		if not is_instance_valid(self) or not is_inside_tree() or _dying:
+			_stop_squash_stretch()
+			if is_instance_valid(vortex):
+				vortex.queue_free()
+			_is_black_hole = false
 			return
 		var dt := get_process_delta_time()
 		elapsed += dt
 		for ri in rings.size():
 			if is_instance_valid(rings[ri]):
 				rings[ri].rotation += dt * (1.5 if ri % 2 == 0 else -1.5)
-		if is_instance_valid(target):
-			var to_center := global_position - target.global_position
+		dmg_acc += dt
+		var do_tick := dmg_acc >= DMG_INTERVAL
+		if do_tick:
+			dmg_acc -= DMG_INTERVAL
+		for p in EnemyBase.get_live_players(target):
+			var to_center := global_position - p.global_position
 			var dist := to_center.length()
 			if dist > 4.0:
 				var pull_dir := to_center / dist
-				if target.has_method("add_external_pull"):
+				if p.has_method("add_external_pull"):
 					# Physik-Kanal (move_and_slide) respektiert Waende und Cloud void_chasm.
-					target.add_external_pull(pull_dir * PULL_SPEED)
+					p.add_external_pull(pull_dir * PULL_SPEED)
 				else:
 					var step := pull_dir * PULL_SPEED * dt
-					var next_pos := target.global_position + step
+					var next_pos := p.global_position + step
 					if WrapMapData.active_map_data == null or WrapMapData.active_map_data.is_point_walkable(next_pos, 16.0):
-						target.global_position += step
-			dmg_acc += dt
-			if dmg_acc >= DMG_INTERVAL:
-				dmg_acc -= DMG_INTERVAL
-				if dist <= CORE_RADIUS:
-					_damage_player(30.0)
+						p.global_position += step
+			if do_tick and dist <= CORE_RADIUS:
+				_damage_player_node(p, 30.0)
 		var tree := get_tree()
 		if not tree:
-			return
+			break
 		await tree.process_frame
-		if not is_instance_valid(self) or not is_inside_tree():
+		if not is_instance_valid(self) or not is_inside_tree() or _dying:
+			_stop_squash_stretch()
+			if is_instance_valid(vortex):
+				vortex.queue_free()
+			_is_black_hole = false
 			return
 
 	_stop_squash_stretch()
@@ -353,14 +389,14 @@ func _summon_void_minions() -> void:
 
 
 func _trigger_reality_collapse() -> void:
-	if not is_instance_valid(target):
+	if _dying or not _get_target():
 		return
 	_is_collapsing = true
 	_do_reality_collapse_coroutine()
 
 
 func _do_reality_collapse_coroutine() -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or _dying:
 		_is_collapsing = false
 		return
 	_show_boss_quote("REALITÄT KOLLABIERT")
@@ -401,33 +437,41 @@ func _do_reality_collapse_coroutine() -> void:
 	var dmg_acc := 0.0
 
 	while elapsed < DURATION:
-		if not is_instance_valid(self) or not is_inside_tree():
+		if not is_instance_valid(self) or not is_inside_tree() or _dying:
+			_restore_all_collapse_slows()
 			return
 		var dt := get_process_delta_time()
 		elapsed += dt
 		dmg_acc += dt
 
-		var inside := is_instance_valid(target) and is_instance_valid(_collapse_area) and target.global_position.distance_to(_collapse_area.global_position) <= SLOW_RADIUS
-
-		## Slow stacking-sicher: genau einmal anwenden beim Betreten, einmal zuruecknehmen.
-		if inside and not _collapse_slowed:
-			_set_collapse_slow(true)
-		elif not inside and _collapse_slowed:
-			_set_collapse_slow(false)
-
-		if inside and dmg_acc >= DAMAGE_INTERVAL:
+		var do_tick := dmg_acc >= DAMAGE_INTERVAL
+		if do_tick:
 			dmg_acc -= DAMAGE_INTERVAL
-			_damage_player(_player_max_hp() * COLLAPSE_HP_PCT)
+
+		var inside_ids: Dictionary = {}
+		if is_instance_valid(_collapse_area):
+			var area_pos := _collapse_area.global_position
+			for p in EnemyBase.get_live_players(target):
+				if p.global_position.distance_to(area_pos) <= SLOW_RADIUS:
+					var pid := p.get_instance_id()
+					inside_ids[pid] = true
+					_apply_collapse_slow_for(p)
+					if do_tick:
+						_damage_player_node(p, _player_max_hp_for(p) * COLLAPSE_HP_PCT)
+
+		for pid in _collapse_slowed_stats.keys():
+			if not inside_ids.has(pid):
+				_restore_collapse_slow_id(pid)
 
 		var tree := get_tree()
 		if not tree:
-			return
+			break
 		await tree.process_frame
-		if not is_instance_valid(self) or not is_inside_tree():
+		if not is_instance_valid(self) or not is_inside_tree() or _dying:
+			_restore_all_collapse_slows()
 			return
 
-	if _collapse_slowed:
-		_set_collapse_slow(false)
+	_restore_all_collapse_slows()
 	_stop_core_charge()
 
 	if is_instance_valid(_collapse_area):
@@ -441,27 +485,55 @@ func _do_reality_collapse_coroutine() -> void:
 ## move_speed_multiplier (das war der alte No-op-Bug) — Slow MUSS ueber stats laufen.
 const COLLAPSE_SLOW: float = 0.3
 
-func _set_collapse_slow(on: bool) -> void:
-	if not is_instance_valid(target):
-		_collapse_slowed = false
+func _apply_collapse_slow_for(player_node: Node2D) -> void:
+	if not is_instance_valid(player_node):
 		return
-	var st: CharacterStats = target.get("stats") as CharacterStats
+	var pid := player_node.get_instance_id()
+	if _collapse_slowed_stats.has(pid):
+		return
+	var st: CharacterStats = player_node.get("stats") as CharacterStats
 	if not st:
 		return
+	st.move_speed *= COLLAPSE_SLOW
+	_collapse_slowed_stats[pid] = st
+	_collapse_slowed = true
+
+
+func _restore_collapse_slow_id(pid: int) -> void:
+	if not _collapse_slowed_stats.has(pid):
+		return
+	var st_raw: Variant = _collapse_slowed_stats[pid]
+	_collapse_slowed_stats.erase(pid)
+	if is_instance_valid(st_raw) and st_raw is CharacterStats:
+		(st_raw as CharacterStats).move_speed /= COLLAPSE_SLOW
+	_collapse_slowed = not _collapse_slowed_stats.is_empty()
+
+
+func _restore_all_collapse_slows() -> void:
+	for pid in _collapse_slowed_stats.keys():
+		_restore_collapse_slow_id(pid)
+	_collapse_slowed_stats.clear()
+	_collapse_slowed = false
+
+
+func _set_collapse_slow(on: bool) -> void:
 	if on:
-		st.move_speed *= COLLAPSE_SLOW
+		_apply_collapse_slow_for(target)
 	else:
-		st.move_speed /= COLLAPSE_SLOW
-	_collapse_slowed = on
+		_restore_all_collapse_slows()
 
 
 ## Maximale Spieler-HP (Autoritaet: stats.max_hp, Fallback HealthComponent, sonst 100).
 func _player_max_hp() -> float:
-	if is_instance_valid(target):
-		var st: CharacterStats = target.get("stats") as CharacterStats
+	return _player_max_hp_for(target)
+
+
+func _player_max_hp_for(player_node: Node2D) -> float:
+	if is_instance_valid(player_node):
+		var st: CharacterStats = player_node.get("stats") as CharacterStats
 		if st and st.max_hp > 0.0:
 			return st.max_hp
-		var hc := target.get_node_or_null("HealthComponent") as HealthComponent
+		var hc := player_node.get_node_or_null("HealthComponent") as HealthComponent
 		if hc and hc.max_hp > 0.0:
 			return hc.max_hp
 	return 100.0
@@ -504,7 +576,7 @@ func _on_health_changed(_old: float, new_val: float, max_hp: float) -> void:
 	if EventBus:
 		EventBus.boss_hp_changed.emit(new_val, max_hp)
 
-	if current_phase == 1 and new_val <= max_hp * 0.5:
+	if current_phase == 1 and max_hp > 0.0 and new_val > 0.0 and new_val <= max_hp * 0.5:
 		_enter_phase_2(max_hp)
 
 
@@ -514,20 +586,23 @@ func _enter_phase_2(_max_hp: float) -> void:
 	_do_screen_flash(Color(0.5, 0.0, 0.0, 0.9), 1.2)
 	_show_boss_quote("SINGULARITÄTS-PROTOKOLL AKTIVIERT")
 
-	enemy_data.move_speed = MOVE_SPEED_BASE * 1.5
+	var simulate: bool = not CoopManager or CoopManager.should_simulate()
+	if simulate:
+		if enemy_data:
+			enemy_data.move_speed = MOVE_SPEED_BASE * 1.5
+		_cascade_timer = 0.0
+		_beam_timer = 0.0
+		_black_hole_timer = 0.0
+		_minion_timer = 0.0
+		_collapse_timer = 0.0
 
 	_start_pulse_tween(Color(1.0, 0.3, 0.0, 1.0), Color(0.4, 0.05, 0.0, 1.0))
-
-	_cascade_timer = 0.0
-	_beam_timer = 0.0
-	_black_hole_timer = 0.0
-	_minion_timer = 0.0
-	_collapse_timer = 0.0
 
 	phase_changed.emit(2)
 
 
 func _exit_tree() -> void:
+	_dying = true
 	_cleanup_beams()
 	_cleanup_p3_effects()
 	super._exit_tree()
@@ -536,8 +611,7 @@ func _exit_tree() -> void:
 ## Stirbt der Boss mitten im Collapse/Black-Hole: Player-Slow zuruecknehmen (sonst
 ## bleibt stats.move_speed permanent reduziert) und Tweens killen.
 func _cleanup_p3_effects() -> void:
-	if _collapse_slowed:
-		_set_collapse_slow(false)
+	_restore_all_collapse_slows()
 	if _squash_tween and _squash_tween.is_valid():
 		_squash_tween.kill()
 	if _core_charge_tween and _core_charge_tween.is_valid():
@@ -548,11 +622,12 @@ func _cleanup_p3_effects() -> void:
 
 
 func _on_died() -> void:
+	_dying = true
 	_cleanup_beams()
 	_cleanup_p3_effects()
 	_do_screen_flash(Color(1.0, 1.0, 1.0, 1.0), 2.5)
 	_show_boss_quote("PROTOKOLL... BEENDET.")
-	if EventBus:
+	if EventBus and (not CoopManager or CoopManager.should_simulate()):
 		EventBus.boss_died.emit()
 	super._on_died()
 
@@ -593,10 +668,14 @@ func _show_boss_quote(text: String) -> void:
 
 
 func _damage_player(amount: float) -> void:
+	_damage_player_node(target, amount)
+
+
+func _damage_player_node(player_node: Node2D, amount: float) -> void:
 	if CoopManager and not CoopManager.should_simulate():
 		return
-	if not EnemyBase.is_live_player(target):
+	if not EnemyBase.is_live_player(player_node):
 		return
 	## SWARM-BUG-04: Player-Pfad statt direkter HealthComponent-Zugriff.
-	if target.has_method("take_damage"):
-		target.take_damage(amount, self)
+	if player_node.has_method("take_damage"):
+		player_node.take_damage(amount, self)

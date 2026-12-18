@@ -50,6 +50,9 @@ var _minion_timer: float = MINION_INTERVAL
 var _ueberlast_timer: float = UEBERLAST_INTERVAL
 var _is_overloaded: bool = false
 var _ueberlast_countdown: float = 0.0
+var _boss_died_emitted: bool = false
+var _is_teleporting: bool = false
+var _teleport_tween: Tween = null
 
 ## Bounds des Arena-Raums (werden von der Arena gesetzt)
 var arena_top_y: float    = -320.0
@@ -72,17 +75,20 @@ func _on_health_changed(old_val: float, new_val: float, max_hp: float) -> void:
 	super._on_health_changed(old_val, new_val, max_hp)
 	if EventBus:
 		EventBus.boss_hp_changed.emit(new_val, max_hp)
-	if new_val <= 0.0:
-		if EventBus:
-			EventBus.boss_died.emit()
-		return
-	if max_hp <= 0.0:
+	if new_val <= 0.0 or max_hp <= 0.0:
 		return
 	var pct := new_val / max_hp
 	if _phase == 1 and pct <= PHASE2_HP_PCT:
 		_enter_phase2()
 	if _phase == 2 and pct <= PHASE3_HP_PCT:
 		_enter_phase3()
+
+
+func _on_died() -> void:
+	if not _boss_died_emitted and EventBus and (not CoopManager or CoopManager.should_simulate()):
+		_boss_died_emitted = true
+		EventBus.boss_died.emit()
+	super._on_died()
 
 
 func _enter_phase2() -> void:
@@ -156,7 +162,7 @@ func _physics_process(delta: float) -> void:
 
 func _fire_salvo() -> void:
 	SFX.play_varied("boss_server_salvo", -2.0, 0.05)
-	var player := PlayerQueryCache.get_player()
+	var player := get_nearest_live_player()
 	var base_dir := Vector2.RIGHT
 	if player:
 		var delta_vec := player.global_position - global_position
@@ -181,8 +187,8 @@ func _fire_ring() -> void:
 
 func _shoot_projectile(dir: Vector2, dmg: float, speed: float) -> void:
 	var proj: Node2D = _PROJ_SCENE.instantiate()
-	var root := get_tree().current_scene
-	root.add_child(proj)
+	if not EnemyBase.spawn_into_scene(get_tree(), proj):
+		return
 	proj.global_position = global_position
 	if proj.has_method("launch"):
 		proj.launch(dir, dmg, speed)
@@ -195,27 +201,34 @@ func _spawn_minions() -> void:
 	for i in count:
 		var scene: PackedScene = scenes[i % scenes.size()]
 		var minion: Node = scene.instantiate()
-		var root := get_tree().current_scene
-		root.add_child(minion)
+		if not EnemyBase.spawn_into_scene(get_tree(), minion):
+			return
 		var angle := (TAU / count) * float(i)
 		minion.global_position = global_position + Vector2(cos(angle), sin(angle)) * 80.0
 
 
 func _glitch_teleport() -> void:
-	if not is_instance_valid(self):
+	if not is_instance_valid(self) or not is_inside_tree():
 		return
+	_is_teleporting = true
 	SFX.play_varied("boss_server_teleport", -2.0, 0.1)
+	if _flash_tween and _flash_tween.is_valid():
+		_flash_tween.kill()
+		_flash_tween = null
+	if _teleport_tween and _teleport_tween.is_valid():
+		_teleport_tween.kill()
 	## Schneller Teleport-Zyklus: Sprite in 0.1s ausfaden ...
 	if sprite and is_instance_valid(sprite):
-		var tw_out := create_tween()
-		tw_out.tween_property(sprite, "modulate:a", 0.0, 0.1)
-		await tw_out.finished
+		_teleport_tween = create_tween()
+		_teleport_tween.tween_property(sprite, "modulate:a", 0.0, 0.1)
+		await _teleport_tween.finished
 	else:
 		await get_tree().create_timer(0.1).timeout
 	if not is_instance_valid(self) or not is_inside_tree() or (health_component and health_component.is_dead):
+		_is_teleporting = false
 		return
 	## Ziel erst NACH dem await berechnen (Wrap-Shift-sicher) und gegen WrapMapData/void_chasm pruefen.
-	var player := PlayerQueryCache.get_player()
+	var player := get_nearest_live_player()
 	var target_pos := global_position
 	if is_instance_valid(player):
 		if WrapMapData.active_map_data != null:
@@ -228,8 +241,13 @@ func _glitch_teleport() -> void:
 	global_position = target_pos
 	_spawn_data_flash(target_pos)
 	if sprite and is_instance_valid(sprite):
-		var tw_in := create_tween()
-		tw_in.tween_property(sprite, "modulate:a", 1.0, 0.1)
+		if _teleport_tween and _teleport_tween.is_valid():
+			_teleport_tween.kill()
+		_teleport_tween = create_tween()
+		_teleport_tween.tween_property(sprite, "modulate:a", 1.0, 0.1)
+		_teleport_tween.tween_callback(func() -> void: _is_teleporting = false)
+	else:
+		_is_teleporting = false
 
 
 ## Radialer Daten-Flash am Teleport-Ziel: expandierender Ring + nach aussen schiessende
@@ -290,7 +308,7 @@ func _trigger_ueberlast() -> void:
 
 
 func _glitch_flash(color: Color) -> void:
-	if not sprite or not is_instance_valid(sprite):
+	if _is_teleporting or not sprite or not is_instance_valid(sprite):
 		return
 	if _flash_tween and _flash_tween.is_valid():
 		_flash_tween.kill()

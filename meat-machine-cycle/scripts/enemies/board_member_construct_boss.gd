@@ -76,7 +76,7 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 
-	if target and is_instance_valid(target):
+	if _get_target():
 		var dir := get_navigation_direction_to_player()
 		velocity = dir * MOVE_SPEED * move_speed_multiplier * decoration_speed_multiplier
 	else:
@@ -91,7 +91,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _fire_spread() -> void:
-	if not target or not is_instance_valid(target):
+	if not _get_target():
 		return
 	var shot_count := 4 if _phase == 2 else 6
 	for i in range(shot_count):
@@ -156,7 +156,9 @@ func _compute_clone_pos(spawn_pos: Vector2) -> Vector2:
 
 
 func _deferred_spawn_clone(spawn_pos: Vector2, half_hp: float) -> void:
-	if not is_instance_valid(self):
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
+	if health_component and health_component.is_dead:
 		return
 	var clone: BoardMemberConstructBoss = _CLONE_SCENE.instantiate()
 	clone.is_clone = true
@@ -204,6 +206,24 @@ func _tick_sprite_anim(delta: float) -> void:
 		_boss_sprite.frame = (_boss_sprite.frame + 1) % (_boss_sprite.hframes * _boss_sprite.vframes)
 
 
+func _has_live_sibling() -> bool:
+	var tree := get_tree()
+	if tree == null:
+		return false
+	for raw: Variant in tree.get_nodes_in_group("board_member_construct_boss"):
+		if not is_instance_valid(raw) or raw == self or not (raw is Node):
+			continue
+		var other := raw as Node
+		if other.is_queued_for_deletion():
+			continue
+		var other_hc: Variant = other.get("health_component")
+		if is_instance_valid(other_hc) and bool(other_hc.get("is_dead")):
+			continue
+		return true
+	return false
+
+
 func _on_died() -> void:
-	EventBus.boss_died.emit()
+	if EventBus and (not CoopManager or CoopManager.should_simulate()) and not _has_live_sibling():
+		EventBus.boss_died.emit()
 	super._on_died()

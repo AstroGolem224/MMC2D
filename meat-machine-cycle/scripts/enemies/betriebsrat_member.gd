@@ -31,6 +31,8 @@ func _on_speaker_changed() -> void:
 
 
 func _on_died() -> void:
+	if _permanently_dead or _in_dead_state:
+		return
 	if boss_ref and is_instance_valid(boss_ref):
 		if boss_ref.on_member_died(self):
 			_enter_dead_state()

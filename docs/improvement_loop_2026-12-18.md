@@ -1534,7 +1534,32 @@
   - `test_imp_regressions --verbose`: **948 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `upgrades` (**4/0**), `upgrades_sel_merge` (**79/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `pytest` (**147/0**, 0.95s)
   - **1/1 ENet 2-process Co-op smoke PASS:** `run_player_hp_smoke.sh`
+- **Commit:** `1d0e934`
+
+### Loop 56 (`IMP-056`) — Boss P0/P1 Core Safety, `boss_died` Integrity, Co-op Host Authority/Targeting & Speed Drift
+- **Scope:** Eliminated freed-object parameter/loop crashes across `EnemyBase` (`is_live_player`/`get_live_players`), `PrinterJamBoss`, `MergerMegalithBoss`, `DerChefkochBoss`, `BetriebsratBoss`, and `CorruptionPuddle`, fixed spurious Co-op Client / duplicate / inflated split-boss `EventBus.boss_died` emissions (`DerServerBoss`, `FleischwolfKI`, `BoardMemberConstructBoss`, `ReorgCommitteeBoss`, `BetriebsratBoss`, plus Host/SP gates across all bosses), eliminated the `ServerCloudBossP3` Reality Collapse 3.33× permanent speed drift bug and shared `enemy_data` mutations (`P1`/`P3`), gated Co-op Client phase/teleport leaks (`CEOMech`, `ServerRackBoss`, `ServerCloudBossP3`, `KantineSuppentopfBoss`), added wrap-safe `.as_relative()` kettlebells (`DerFitnessinstruktorBoss`), and retargeted all bosses & `BossAttack` to live Co-op players.
+- **Discovery:**
+  1. **P0 — Godot 4.8 Freed-Instance Parameter & Loop Hazards:**
+     - `EnemyBase.is_live_player(node: Node)` and `EnemyBase.get_live_players(fallback_target: Node2D)` threw a Godot 4.8 typed-parameter runtime error whenever a previously freed `target` was passed in; `CorruptionPuddle._on_body_entered/_on_body_exited` had the same typed-`Node` hazard and skipped dead-player filtering.
+     - `PrinterJamBoss._clear_overlapping_decorations()`, `MergerMegalithBoss._try_absorb_enemies()`, `DerChefkochBoss` (`_start_tagesmenü`/`_apply_cooking_buff`/`_remove_cooking_buff`), and `BetriebsratBoss._rotate_speaker()` bound typed vars or checked `is Type` before `is_instance_valid()`.
+     - `BetriebsratMember._on_died()` lacked `_permanently_dead or _in_dead_state` re-entry guard; `BetriebsratBoss.on_member_died()` checked `_dead_in_state != null` without `is_instance_valid()` and counted the dying member as a living Phase-2 survivor.
+     - `MergerMegalithBoss` and `DerChefkochBoss` called `queue_free()` on absorbed/cooked enemies without Host `rpc("_rpc_die")`, leaving immortal enemy ghosts on Co-op Clients. `DerChefkochBoss._remove_cooking_buff()` clamped multipliers with `maxf(1.0, ...)`, wiping active `SLOWED`/`WEAKENED` debuffs.
+  2. **P0 — Spurious Co-op Client & Inflated `EventBus.boss_died` Emissions:**
+     - `DerServerBoss` and `FleischwolfKI` emitted `EventBus.boss_died` inside `_on_health_changed(new_val <= 0.0)`, firing spuriously on Co-op Clients via `_rpc_sync_hp(0, max_hp)` and risking duplicate emissions; `BoardMemberConstructBoss` (2×) and `ReorgCommitteeBoss` (4× mitosis) emitted `boss_died` on every fragment instead of only the last live sibling, inflating `RunManager.bosses_killed` & `Achievements`.
+  3. **P1 — Co-op Client Leaks, 3.33× Permanent Speed Drift, Shared `enemy_data` & Wrap-Map Kettlebells:**
+     - `ServerCloudBossP3._set_collapse_slow()` toggled a single boolean and divided whatever `target` was active on exit by `0.3` (3.33× permanent speed boost if target switched or died), mutated shared `enemy_data` directly (as did `ServerCloudBossP1`), lacked `_dying` post-`await` guards, and only affected `target` in beams/black hole/collapse; `ServerCloudBossP1` shared `enemy_data` and hit only `target` with unsafe `to_player.normalized()` at distance 0.
+     - `CEOMech._advance_to_phase()`, `ServerRackBoss._on_health_changed()` (`KUEHLSYSTEM` escape teleport), `ServerCloudBossP3._enter_phase_2()`, and `KantineSuppentopfBoss._advance_phase()` executed Host gameplay mutations/drones/aerial loops/teleports on Co-op Clients.
+     - `DerFitnessinstruktorBoss` tweened kettlebells to absolute `global_position` (snapping across Wrap-Map seams) and never pruned freed entries from `_active_kettlebells`.
+     - `EnemyBase._get_target()` stayed locked on downed Co-op P1 (`is_instance_valid` true while `is_dead` true); `PrinterJamBoss`, `ServerRackBoss`, `DerServerBoss`, `FleischwolfKI`, `PlAktenvernichter`, `PlSchrottgolem` (plus `_ScrapToken` & null `current_scene`), `KantineSuppentopfBoss`, and `states/boss_attack.gd` needed live multi-player retargeting, null-scene/null-`enemy_data` safety, or Host gates.
+- **Implementation:**
+  - Updated 20 scripts: `enemy_base.gd`, `printer_jam_boss.gd`, `merger_megalith_boss.gd`, `der_chefkoch_boss.gd`, `betriebsrat_member.gd`, `betriebsrat_boss.gd`, `der_server_boss.gd`, `fleischwolf_ki.gd`, `board_member_construct_boss.gd`, `reorg_committee_boss.gd`, `ceo_mech.gd`, `server_rack_boss.gd`, `server_cloud_boss_p1.gd`, `server_cloud_boss_p3.gd`, `der_fitnessinstruktor_boss.gd`, `pl_aktenvernichter_boss.gd`, `pl_schrottgolem_boss.gd`, `kantine_suppentopf_boss.gd`, `states/boss_attack.gd`, and `scripts/weapons/corruption_puddle.gd`.
+  - Added 20 behavioral assertions in `_test_imp056_boss_safety_coop_and_death_logic()` (`meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **968 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `ceo_boss` (**19/0**), `server_boss` (**30/0**), `cloud_bosses` (**45/0**), `boss_spec_fixes` (**53/0**), `test_boss_kill_counter` (**0 failures**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `pytest` (**147/0**, 0.95s)
+  - **4/4 ENet 2-process Co-op Boss smokes PASS:** `run_ceo_boss_smoke.sh`, `run_fleshtek_boss_smoke.sh`, `run_mitosis_smoke.sh`, `run_office_boss_smoke.sh`
 - **Commit:** *(pending commit)*
+
 
 
 
