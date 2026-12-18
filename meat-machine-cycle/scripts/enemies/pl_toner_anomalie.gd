@@ -32,5 +32,4 @@ func _drop_puddle() -> void:
 		return
 	var puddle := PUDDLE_SCENE.instantiate()
 	var spawn_pos := global_position
-	parent.call_deferred("add_child", puddle)
-	puddle.set_deferred("global_position", spawn_pos)
+	SceneHelper.add_child_deferred_safe(parent, puddle, spawn_pos)

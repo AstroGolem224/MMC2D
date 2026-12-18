@@ -1671,7 +1671,27 @@
   - **Benchmarks (`bench_gameplay.tscn`, headless, `arena_main.tscn`, Q-Route ON):**
     - **90 enemies (`loop61_final_90`):** `avg_fps=145.0`, **`1%low=115.1` (+18.8% vs Loop 0 `96.9`)**, `frame_ms p95=8.56 / p99=8.69 / max=8.90` (**-22.7% max** vs `11.51`), `proc=0.75ms` (**-57.4%** vs `1.76ms`), `phys=2.50ms (max=2.92ms)` (**-41.2%** vs `4.25ms`), `0 spikes > 16ms`
     - **240 enemies (`loop61_final_240`):** `avg_fps=144.9`, `1%low=86.3` (`min=85.7`), `frame_ms p95=10.78 / p99=11.59 / max=11.67`, `phys=4.47ms (max=5.00ms)` (**-9.5% vs Loop 60 `4.94ms`**), `0 spikes > 16ms`
+- **Commit:** `2e752ca`
+
+### Loop 62 (`IMP-062`) — 13/13 Character Live Soaks, 25/25 ENet Co-op Smokes, Scene-Transition-Safe Deferred Spawning (`SceneHelper.add_child_deferred_safe`) & UI Back Double-Click Guards
+- **Scope:** Executed full live combat soaks across all 13 playable characters and all 25 local 2-process ENet Co-op integration smokes, eliminated all 12 deferred `add_child` orphan-leak / null-`get_parent()` enemy spawn sites via a new centralized `SceneHelper.add_child_deferred_safe()` helper (with automatic `release_to_pool()` recycling for pooled drops like `XPGem`), and added `_leaving` + `is_inside_tree()` double-click / double-ESC guards to `UnlockShopController`, `CoopLobbyController`, and `CoopConnectedController`.
+- **Discovery:**
+  1. **13/13 Character Soaks & 25/25 ENet Co-op Smokes:** All 13 playable characters (`albune`, `carmen`, `dr_fleisch`, `ingrid`, `jurgen`, `klaus`, `kosta`, `maxim`, `null`, `robert`, `roxy`, `sabine`, `unit_404`) passed `soak_biome.tscn` (`passed=8 failed=0` each, `0 SCRIPT ERROR`s), and all 25/25 local 2-process ENet Co-op integration smokes passed (`PASS=25 FAIL=0`).
+  2. **P1 — 12 Unguarded Deferred `add_child` Enemy Spawn Sites (Orphan Leaks on Arena Teardown):**
+     - `cl_krypto_miner.gd`, `cl_trojaner_huelle.gd`, `ft_elite_quarantaene.gd` (pooled `XPGem`), `ft_o_synapse_spinne.gd`, `ft_umstrukturierung.gd`, `gy_mirror_clone.gd`, `kantine_koch.gd`, `kantine_reinigungskraft.gd`, `kantine_suppenterrine.gd`, `pl_mahnschreiben_swarm_spawner.gd`, `pl_schrottgolem_boss.gd`, and `pl_toner_anomalie.gd` scheduled raw `parent.call_deferred("add_child", child)` (or `get_parent().call_deferred(...)` + separate `set_deferred("global_position", ...)`). If the arena transitioned or freed `parent` before the deferred call ran, the newly instantiated child leaked as an unparented orphan node (and `FtEliteQuarantaene`'s pooled HUGE `XPGem` was neither attached nor returned to the pool).
+  3. **P2 — UI Back Navigation Double-Click / Double-ESC Guards:**
+     - `UnlockShopController._on_back_pressed()`, `CoopLobbyController._on_back()`, and `CoopConnectedController._on_back()` lacked `_leaving` and `is_inside_tree()` guards, allowing rapid double-presses of Back / `ESC` to invoke `CoopManager.leave()` and `change_scene_to_file()` twice (and `CoopLobbyController._on_start()` did not check `_leaving`).
+- **Implementation:**
+  - `scripts/core/scene_helper.gd`: Added `SceneHelper.add_child_deferred_safe(parent: Node, child: Node, set_global_pos: Variant = null)` validating parent liveness/in-tree both immediately and at deferred execution, recycling pooled nodes via `release_to_pool()` or freeing orphans via `queue_free()`, and setting finite `global_position` atomically after `add_child`.
+  - Migrated all 12 enemy scripts (`cl_krypto_miner.gd`, `cl_trojaner_huelle.gd`, `ft_elite_quarantaene.gd`, `ft_o_synapse_spinne.gd`, `ft_umstrukturierung.gd`, `gy_mirror_clone.gd`, `kantine_koch.gd`, `kantine_reinigungskraft.gd`, `kantine_suppenterrine.gd`, `pl_mahnschreiben_swarm_spawner.gd`, `pl_schrottgolem_boss.gd`, `pl_toner_anomalie.gd`) to `SceneHelper.add_child_deferred_safe()`.
+  - Added `_leaving` + `is_inside_tree()` guards to `unlock_shop_controller.gd`, `coop_lobby_controller.gd`, and `coop_connected_controller.gd`.
+  - Added 7 behavioral and contract assertions in `_test_imp062_deferred_spawn_orphan_safety_and_ui_guards()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1079 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `test_shop_char_biome_and_fixes` (**34/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `perf_stability_r3` (**14/0**), `boss_spec_fixes` (**53/0**), `cloud_bosses` (**45/0**), `pytest` (**147/0**, 0.93s)
+  - **13/13 Playable Character Soaks PASS**, **25/25 Local ENet 2-Process Co-op Smokes PASS** (`run_fleshtek_boss_smoke.sh` & `run_mitosis_smoke.sh` re-verified post-edit)
 - **Commit:** *(pending commit)*
+
 
 
 

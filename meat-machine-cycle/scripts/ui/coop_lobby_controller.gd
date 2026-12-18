@@ -428,7 +428,7 @@ func _on_start() -> void:
 		return
 	if SFX: SFX.play("menu_select", -4.0)
 	# Phase 3.3: echter Kampagnen-Start (statt Spielwiese). Host startet den Run + laedt arena[0].
-	if not CoopManager.is_host():
+	if _leaving or _starting or not CoopManager.is_host():
 		return
 	_starting = true
 	if is_instance_valid(_start_btn):
@@ -448,7 +448,13 @@ func _on_start() -> void:
 	CoopManager.host_start_session(first)
 
 
+var _leaving: bool = false
+
+
 func _on_back() -> void:
+	if _leaving or not is_inside_tree():
+		return
+	_leaving = true
 	_starting = false
 	if SFX: SFX.play("menu_select", -6.0)
 	CoopManager.leave()

@@ -211,6 +211,7 @@ var _scroll: ScrollContainer = null
 var _back_button: Button = null
 var _title_label: Label = null
 var _banner_tween: Tween = null
+var _leaving: bool = false
 
 
 func _ready() -> void:
@@ -1051,12 +1052,15 @@ func _refresh() -> void:
 
 
 func _on_back_pressed() -> void:
+	if _leaving or not is_inside_tree():
+		return
+	_leaving = true
 	if SFX: SFX.play("menu_select", -5.0)
 	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if OptionsMenu and OptionsMenu.visible:
+	if _leaving or (OptionsMenu and OptionsMenu.visible):
 		return
 	if event.is_action_pressed("ui_cancel"):
 		_on_back_pressed()

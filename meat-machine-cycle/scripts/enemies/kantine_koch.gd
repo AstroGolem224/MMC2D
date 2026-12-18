@@ -49,14 +49,15 @@ func _update_position(_delta: float) -> void:
 
 
 func _throw_soup() -> void:
-	if not is_instance_valid(target) or not get_parent():
+	var parent := get_parent()
+	if not is_instance_valid(target) or not is_instance_valid(parent):
 		return
 	var proj := Node2D.new()
 	proj.set_script(SUPPENTERRINE_SCRIPT)
 	proj.global_position = global_position
 	proj.set("target_position", target.global_position)
 	proj.set("is_rage", _in_rage)
-	get_parent().call_deferred("add_child", proj)
+	SceneHelper.add_child_deferred_safe(parent, proj)
 
 
 func _on_health_changed(old_val: float, new_val: float, max_val: float) -> void:

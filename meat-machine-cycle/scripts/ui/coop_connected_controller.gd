@@ -87,7 +87,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_on_back()
 
 
+var _leaving: bool = false
+
+
 func _on_back() -> void:
+	if _leaving or not is_inside_tree():
+		return
+	_leaving = true
 	if SFX: SFX.play("menu_select", -6.0)
 	CoopManager.leave()
 	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")

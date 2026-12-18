@@ -31,5 +31,4 @@ func _drop_zone() -> void:
 		return
 	var zone: Node2D = _ZONE_PACKED.instantiate()
 	var drop_pos := global_position
-	parent.call_deferred("add_child", zone)
-	zone.set_deferred("global_position", drop_pos)
+	SceneHelper.add_child_deferred_safe(parent, zone, drop_pos)

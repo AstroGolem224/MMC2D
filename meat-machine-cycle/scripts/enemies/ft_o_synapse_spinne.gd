@@ -44,5 +44,4 @@ func _spawn_drones() -> void:
 	for i in spawn_count:
 		var drone: Node = spawn_scene.instantiate()
 		var offset := Vector2(randf_range(-35.0, 35.0), randf_range(-35.0, 35.0))
-		parent.call_deferred("add_child", drone)
-		drone.set_deferred("global_position", global_position + offset)
+		SceneHelper.add_child_deferred_safe(parent, drone, global_position + offset)

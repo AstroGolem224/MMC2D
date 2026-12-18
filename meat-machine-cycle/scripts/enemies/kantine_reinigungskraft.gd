@@ -124,7 +124,8 @@ func _exit_rage() -> void:
 
 
 func _spawn_wischzone() -> void:
-	if not get_parent():
+	var parent := get_parent()
+	if not is_instance_valid(parent):
 		return
 	var pfuetze := PFUETZE_SCENE.instantiate() as KantinePfuetze
 	pfuetze.pfuetze_radius = 40.0
@@ -140,7 +141,7 @@ func _spawn_wischzone() -> void:
 		if _arena and _arena.has_method("_coop_spawn_effect"):
 			_arena.call("_coop_spawn_effect", PFUETZE_SCENE.resource_path, global_position, {"pfuetze_radius": pfuetze.pfuetze_radius, "tint": pfuetze.tint})
 	pfuetze.body_entered.connect(_on_wischzone_player_entered)
-	get_parent().call_deferred("add_child", pfuetze)
+	SceneHelper.add_child_deferred_safe(parent, pfuetze)
 
 
 func _on_wischzone_player_entered(body: Node) -> void:

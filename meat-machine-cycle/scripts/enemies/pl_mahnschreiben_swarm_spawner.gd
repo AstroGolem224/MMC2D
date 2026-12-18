@@ -40,5 +40,5 @@ func _ready() -> void:
 		var angle := base_angle + TAU * float(i) / SWARM_COUNT + randf_range(-0.35, 0.35)
 		var radius := randf_range(SPAWN_RADIUS_MIN, SPAWN_RADIUS_MAX)
 		enemy.global_position = global_position + Vector2(cos(angle), sin(angle)) * radius
-		parent.call_deferred("add_child", enemy)
+		SceneHelper.add_child_deferred_safe(parent, enemy)
 	queue_free()

@@ -35,7 +35,8 @@ func _draw() -> void:
 
 
 func _land() -> void:
-	if CoopManager.should_simulate() and get_parent():
+	var parent := get_parent()
+	if CoopManager.should_simulate() and is_instance_valid(parent):
 		var pfuetze := PFUETZE_SCENE.instantiate() as KantinePfuetze
 		pfuetze.global_position = global_position
 		pfuetze.pfuetze_radius = 80.0
@@ -45,5 +46,5 @@ func _land() -> void:
 		if is_rage:
 			pfuetze.dot_per_second = 9.0
 			pfuetze.tint = Color(0.7, 0.35, 0.05, 0.45)
-		get_parent().call_deferred("add_child", pfuetze)
+		SceneHelper.add_child_deferred_safe(parent, pfuetze)
 	queue_free()

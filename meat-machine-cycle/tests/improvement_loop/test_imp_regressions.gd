@@ -99,6 +99,7 @@ func _ready() -> void:
 	await _test_imp059_five_language_ui_and_boss_banner_loc()
 	await _test_imp060_preload_cycle_modal_input_and_hud_guards()
 	await _test_imp061_hotpath_caches_monitorable_and_flowfield()
+	await _test_imp062_deferred_spawn_orphan_safety_and_ui_guards()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -9349,6 +9350,78 @@ func _test_imp061_hotpath_caches_monitorable_and_flowfield() -> void:
 	_assert(rm_src.contains("EnemyBase.clear_frame_caches()"),
 		"IMP-061: RunManager._clear_static_pools() clears EnemyBase static player/camera caches")
 	await get_tree().process_frame
+
+
+func _test_imp062_deferred_spawn_orphan_safety_and_ui_guards() -> void:
+	# 1. SceneHelper.add_child_deferred_safe attaches & positions child on live parent
+	var live_parent := Node2D.new()
+	add_child(live_parent)
+	var c_ok := Node2D.new()
+	SceneHelper.add_child_deferred_safe(live_parent, c_ok, Vector2(123.0, 456.0))
+	await get_tree().process_frame
+	_assert(is_instance_valid(c_ok) and c_ok.get_parent() == live_parent and c_ok.global_position.is_equal_approx(Vector2(123.0, 456.0)),
+		"IMP-062: SceneHelper.add_child_deferred_safe attaches child and sets global_position on live parent")
+	remove_child(live_parent)
+	live_parent.free()
+
+	# 2. Parent exits tree before deferred frame -> regular child is freed (0 orphans)
+	var dying_parent := Node2D.new()
+	add_child(dying_parent)
+	var c_orphan := Node2D.new()
+	SceneHelper.add_child_deferred_safe(dying_parent, c_orphan, Vector2(10.0, 20.0))
+	remove_child(dying_parent)
+	dying_parent.free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(not is_instance_valid(c_orphan),
+		"IMP-062: SceneHelper.add_child_deferred_safe frees child when parent exits tree before deferred frame")
+
+	# 3. Off-tree parent with pooled XPGem -> safely returns gem to pool (no orphan/crash)
+	var off_parent := Node2D.new()
+	var gem_scene := load("res://scenes/pickups/xp_gem.tscn") as PackedScene
+	if gem_scene:
+		var gem := XPGem.acquire(XPGem.GemSize.HUGE, gem_scene)
+		SceneHelper.add_child_deferred_safe(off_parent, gem, Vector2(50.0, 60.0))
+		await get_tree().process_frame
+		_assert(not is_instance_valid(gem) or gem.get_parent() == null,
+			"IMP-062: SceneHelper.add_child_deferred_safe recycles pooled XPGem when parent is off-tree")
+		XPGem.clear_pool()
+	off_parent.free()
+
+	# 4. All 12 enemy deferred spawn scripts use SceneHelper.add_child_deferred_safe with 0 raw deferred add_child calls
+	var enemy_scripts := [
+		"res://scripts/enemies/cl_krypto_miner.gd",
+		"res://scripts/enemies/cl_trojaner_huelle.gd",
+		"res://scripts/enemies/ft_elite_quarantaene.gd",
+		"res://scripts/enemies/ft_o_synapse_spinne.gd",
+		"res://scripts/enemies/ft_umstrukturierung.gd",
+		"res://scripts/enemies/gy_mirror_clone.gd",
+		"res://scripts/enemies/kantine_koch.gd",
+		"res://scripts/enemies/kantine_reinigungskraft.gd",
+		"res://scripts/enemies/kantine_suppenterrine.gd",
+		"res://scripts/enemies/pl_mahnschreiben_swarm_spawner.gd",
+		"res://scripts/enemies/pl_schrottgolem_boss.gd",
+		"res://scripts/enemies/pl_toner_anomalie.gd",
+	]
+	var bad_spawners: Array[String] = []
+	for path: String in enemy_scripts:
+		var src := FileAccess.get_file_as_string(path)
+		if not src.contains("SceneHelper.add_child_deferred_safe(") or src.contains("call_deferred(\"add_child\"") or src.contains("add_child.call_deferred("):
+			bad_spawners.append(path.get_file())
+	_assert(bad_spawners.is_empty(),
+		"IMP-062: All 12 enemy deferred spawners use SceneHelper.add_child_deferred_safe (bad=%s)" % str(bad_spawners))
+
+	# 5. UI double-click / double-ESC guards on UnlockShop, CoopLobby, CoopConnected
+	for ui_path: String in [
+		"res://scripts/ui/unlock_shop_controller.gd",
+		"res://scripts/ui/coop_lobby_controller.gd",
+		"res://scripts/ui/coop_connected_controller.gd",
+	]:
+		var usrc := FileAccess.get_file_as_string(ui_path)
+		_assert(usrc.contains("if _leaving or not is_inside_tree():"),
+			"IMP-062: %s guards Back navigation with _leaving and is_inside_tree()" % ui_path.get_file())
+	await get_tree().process_frame
+
 
 
 

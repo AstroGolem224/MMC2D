@@ -43,5 +43,4 @@ func _spawn_fragments() -> void:
 		var fragment: Node = spawn_scene.instantiate()
 		var angle := (TAU / spawn_count) * i
 		var offset := Vector2(cos(angle), sin(angle)) * 30.0
-		parent.call_deferred("add_child", fragment)
-		fragment.set_deferred("global_position", global_position + offset)
+		SceneHelper.add_child_deferred_safe(parent, fragment, global_position + offset)

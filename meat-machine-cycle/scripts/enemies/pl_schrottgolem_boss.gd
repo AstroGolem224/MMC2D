@@ -298,7 +298,7 @@ func _spawn_death_schrottsammler() -> void:
 		var schrott := _SCHROTTSAMMLER_SCENE.instantiate()
 		var offset := Vector2(randf_range(-60, 60), randf_range(-60, 60))
 		schrott.position = global_position + offset
-		scene.call_deferred("add_child", schrott)
+		SceneHelper.add_child_deferred_safe(scene, schrott)
 
 
 func _tick_sprite_anim(delta: float) -> void:

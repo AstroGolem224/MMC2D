@@ -50,5 +50,4 @@ func _spawn_children() -> void:
 		var child: Node = spawn_scene.instantiate()
 		var offset := Vector2(randf_range(-30.0, 30.0), randf_range(-30.0, 30.0))
 		var spawn_pos := global_position + offset
-		parent.call_deferred("add_child", child)
-		child.set_deferred("global_position", spawn_pos)
+		SceneHelper.add_child_deferred_safe(parent, child, spawn_pos)

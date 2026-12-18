@@ -80,8 +80,8 @@ func _drop_nova_reward(pos: Vector2) -> void:
 	if not gem_scene or not parent:
 		return
 	var gem: XPGem = XPGem.acquire(XPGem.GemSize.HUGE, gem_scene)
-	parent.add_child.call_deferred(gem)
-	gem.set_deferred("global_position", pos)
+	if is_instance_valid(gem):
+		SceneHelper.add_child_deferred_safe(parent, gem, pos)
 
 
 ## Expandierender Nova-Ring, freed sich nach der Expansion selbst.

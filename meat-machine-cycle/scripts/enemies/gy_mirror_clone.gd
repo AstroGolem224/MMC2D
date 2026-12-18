@@ -71,5 +71,5 @@ func _on_died() -> void:
 				# _on_died() läuft im Physics-Flush (Treffer-Query) → add_child würde
 				# "Can't change state while flushing queries" werfen. Deferred einhängen,
 				# Position + 50-HP-Override setzt der Klon selbst in _ready() nach super._ready().
-				parent.call_deferred("add_child", c)
+				SceneHelper.add_child_deferred_safe(parent, c)
 	super._on_died()

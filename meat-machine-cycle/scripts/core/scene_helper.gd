@@ -23,3 +23,33 @@ static func spawn_into_scene(tree: SceneTree, child: Node) -> bool:
 		return false
 	tree.current_scene.add_child(child)
 	return true
+
+
+## Deferred-Variante mit Szenenwechsel-/Teardown-Schutz: prueft parent-Validitaet und
+## is_inside_tree() sowohl sofort als auch im naechsten Frame. Falls der Parent bis dahin
+## den Tree verlassen hat, wird ein gepooltes Child via release_to_pool() recycelt bzw.
+## sonst per queue_free() abgeraeumt — verhindert verwaiste Orphan-Nodes bei Biom-Wechseln.
+static func add_child_deferred_safe(parent: Node, child: Node, set_global_pos: Variant = null) -> void:
+	if not is_instance_valid(child) or child.is_queued_for_deletion():
+		return
+	if not is_instance_valid(parent) or not parent.is_inside_tree() or parent.is_queued_for_deletion():
+		if child.has_method(&"release_to_pool"):
+			child.call(&"release_to_pool")
+		else:
+			child.queue_free()
+		return
+	(func() -> void:
+		if not is_instance_valid(child) or child.is_queued_for_deletion():
+			return
+		if is_instance_valid(parent) and parent.is_inside_tree() and not parent.is_queued_for_deletion():
+			parent.add_child(child)
+			if set_global_pos is Vector2 and child is Node2D:
+				var gp := set_global_pos as Vector2
+				if is_finite(gp.x) and is_finite(gp.y):
+					(child as Node2D).global_position = gp
+		elif child.has_method(&"release_to_pool"):
+			child.call(&"release_to_pool")
+		else:
+			child.queue_free()
+	).call_deferred()
+
