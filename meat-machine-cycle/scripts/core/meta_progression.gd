@@ -95,6 +95,17 @@ var _save_queued: bool = false
 
 
 func _exit_tree() -> void:
+	if EventBus:
+		if EventBus.run_ended.is_connected(_on_run_ended):
+			EventBus.run_ended.disconnect(_on_run_ended)
+		if EventBus.secret_room_entered.is_connected(_on_secret_room_entered):
+			EventBus.secret_room_entered.disconnect(_on_secret_room_entered)
+		if EventBus.arena_complete.is_connected(_on_arena_complete):
+			EventBus.arena_complete.disconnect(_on_arena_complete)
+		if EventBus.run_started.is_connected(_on_run_started_clear_bookings):
+			EventBus.run_started.disconnect(_on_run_started_clear_bookings)
+		if EventBus.map_quest_progressed.is_connected(_on_map_quest_progressed):
+			EventBus.map_quest_progressed.disconnect(_on_map_quest_progressed)
 	# Flush any pending deferred save before the node leaves the tree.
 	# Wenn noch ein deferred Save aussteht, diesen jetzt synchron schreiben (kein
 	# verlorener Write) — und zwar OHNE neuen Pool-Task, da die SceneTree evtl. schon
@@ -265,6 +276,8 @@ func _has_won_with_all_others() -> bool:
 ## Zentrale Methode für alle Coin-Zugänge (Run-End, Pickups, Events).
 ## Positive Coin-Gains erhalten global den COIN_GAIN_MULTIPLIER.
 func add_coins(amount: int) -> void:
+	if amount <= 0:
+		return
 	var granted := get_coin_gain_amount(amount)
 	meat_coins += granted
 	save_progression()
@@ -289,10 +302,10 @@ func get_coin_gain_amount(amount: int) -> int:
 	return int(amount * COIN_GAIN_MULTIPLIER)
 
 func can_afford(cost: int) -> bool:
-	return meat_coins >= cost
+	return cost >= 0 and meat_coins >= cost
 
 func spend_coins(amount: int, persist: bool = true) -> bool:
-	if not can_afford(amount):
+	if amount <= 0 or not can_afford(amount):
 		return false
 	meat_coins -= amount
 	if persist:
@@ -442,48 +455,53 @@ func get_meta_bonus_snapshot() -> Dictionary:
 	}
 
 
+static func _clamp_meta_float(val: Variant, max_val: float) -> float:
+	var f: float = float(val) if (val is int or val is float) else 0.0
+	return clampf(f, 0.0, max_val) if is_finite(f) else 0.0
+
+
 ## snap leer (Default) → aus self bauen (SP + host-eigener Spieler, Verhalten unverändert).
 ## Im Koop übergibt der Host den Snapshot des jeweiligen Peers → per-Client-Meta-Boni.
 func apply_meta_bonuses(ctrl: CharacterController, snap: Dictionary = {}) -> void:
-	if not ctrl or not ctrl.stats:
+	if not is_instance_valid(ctrl) or not ctrl.stats:
 		return
 	if snap.is_empty():
 		snap = get_meta_bonus_snapshot()
 	var s := ctrl.stats
 
-	var hp_bonus: float = float(snap.get("start_extra_hp", 0.0)) * 10.0
+	var hp_bonus: float = _clamp_meta_float(snap.get("start_extra_hp", 0.0), 100.0) * 10.0
 	if hp_bonus > 0.0:
 		s.max_hp += hp_bonus
 		s.current_hp = s.max_hp
-		if ctrl.health_component:
+		if is_instance_valid(ctrl.health_component):
 			ctrl.health_component.set_max_hp(s.max_hp, true)
 
-	var speed_b: float = float(snap.get("bonus_speed_pct", 0.0))
+	var speed_b: float = _clamp_meta_float(snap.get("bonus_speed_pct", 0.0), 5.0)
 	if speed_b > 0.0:
 		s.move_speed *= (1.0 + speed_b)
 
-	var as_b: float = float(snap.get("bonus_attack_speed_pct", 0.0))
+	var as_b: float = _clamp_meta_float(snap.get("bonus_attack_speed_pct", 0.0), 5.0)
 	if as_b > 0.0:
 		s.attack_speed_multiplier *= (1.0 + as_b)
 
-	s.luck += float(snap.get("bonus_luck_pct", 0.0))
+	s.luck += _clamp_meta_float(snap.get("bonus_luck_pct", 0.0), 5.0)
 
-	var aoe_b: float = float(snap.get("bonus_aoe_pct", 0.0))
+	var aoe_b: float = _clamp_meta_float(snap.get("bonus_aoe_pct", 0.0), 5.0)
 	if aoe_b > 0.0:
 		s.aoe_size_scale *= (1.0 + aoe_b)
 
-	var dmg_b: float = float(snap.get("bonus_damage_pct", 0.0))
+	var dmg_b: float = _clamp_meta_float(snap.get("bonus_damage_pct", 0.0), 5.0)
 	if dmg_b > 0.0:
 		s.damage_multiplier *= (1.0 + dmg_b)
 
-	var xp_b: float = float(snap.get("bonus_xp_pct", 0.0))
+	var xp_b: float = _clamp_meta_float(snap.get("bonus_xp_pct", 0.0), 5.0)
 	if xp_b > 0.0:
 		s.xp_multiplier *= (1.0 + xp_b)
 
 	if snap.get("artefakt_notfallkoffer", false):
 		s.max_hp += 25.0
 		s.current_hp = s.max_hp
-		if ctrl.health_component:
+		if is_instance_valid(ctrl.health_component):
 			ctrl.health_component.set_max_hp(s.max_hp, true)
 
 	if snap.get("artefakt_sicherheitsausweis", false):
@@ -608,10 +626,10 @@ func check_and_update_highscores(kills: int, level: int, time_s: float, is_final
 	if level >= best_level and level > 1:
 		best_level = level
 		result["level"] = true
-	if is_final_victory and time_s > 0.0 and (best_run_time == 0.0 or time_s <= best_run_time):
+	if is_final_victory and is_finite(time_s) and time_s > 0.0 and (best_run_time == 0.0 or time_s <= best_run_time):
 		best_run_time = time_s
 		result["time"] = true
-	if damage >= best_damage and damage > 0.0:
+	if is_finite(damage) and damage >= best_damage and damage > 0.0:
 		best_damage = damage
 		result["damage"] = true
 	if endless_waves >= best_endless_waves and endless_waves > 0:
@@ -1011,6 +1029,7 @@ func _replace_save_with_tmp(tmp_path: String, final_path: String, backup_path: S
 func _upload_to_cloud() -> void:
 	if not SteamManager or not SteamManager.is_available or not SteamManager.is_cloud_enabled():
 		return
+	_join_save_task()
 	if not FileAccess.file_exists(SAVE_PATH):
 		return
 	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)

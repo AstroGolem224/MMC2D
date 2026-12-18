@@ -1458,6 +1458,33 @@
   - `test_imp_regressions --verbose`: **899 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `wrap_map` (**184/0**), `wayfinding` (**87/0**), `ceo_boss` (**19/0**), `cloud_bosses` (**45/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `pytest` (**147/0**, 0.93s)
   - **2/2 ENet 2-process Co-op smokes PASS:** `run_enemy_sync_smoke.sh`, `run_arena_transition_smoke.sh`
+- **Commit:** `e7cd501`
+
+### Loop 53 (`IMP-053`) — Core Singletons, Audio, Save/Settings Recovery, Caches, Telemetry & Bug Tools
+- **Scope:** Hardened core runtime singletons across `EnemyQueryCache`, `MusicManager`, `MetaProgression`, `SettingsManager`, `BugFetcher`, `BugUploader`, `BugReporter`, `EventTracer`, `SceneHelper`, `MapQuestSpawner`, `SteamManager`, `Telemetry`, `PlayerQueryCache`, `SFXConnector`, and `SaveManagementController` against null-tree/freed-node crashes, 1-track music OOB, `NaN`/`INF` save corruption, lost `.bak` settings recovery, paused slider-save stalls, unguarded RPCs, deadlocked Co-op weapon-swap queues, and EventBus teardown leaks.
+- **Discovery:**
+  1. **P0 — `EnemyQueryCache` Null-Tree & Freed-Node Typed Casts:**
+     - `EnemyQueryCache._refresh()` dereferenced `get_tree()` without null-check and iterated `for e: Node in _cached_nodes`; `get_enemy_positions()` assigned `var e: Node2D = _cache_2d[i]` before `is_instance_valid()`; no `_exit_tree()` disconnected `EventBus.enemy_killed`.
+  2. **P1 — Audio, Save/Settings Recovery, Co-op Swap Queue & Bug Tools:**
+     - `MusicManager.skip_track()` indexed `tracks[_current_arena_index]` without resetting/clamping `_current_arena_index` on 1-track playlists (OOB crash after switching from multi-track biome); `play_arena`/`play_boss`/`play_menu`/`_stop_all_fade`/`_on_arena_track_finished` lacked `is_instance_valid(_arena_player/_boss_player)` guards.
+     - `MetaProgression.check_and_update_highscores()` accepted `NaN`/`INF` `time_s`/`damage` (corrupting save integrity), `apply_meta_bonuses()` lacked `is_finite()`/clamp guards on Co-op peer bonus snapshots and validity checks on `ctrl`/`health_component`, `add_coins()`/`spend_coins()` accepted `<= 0` amounts (negative `spend_coins` minted free coins), `_upload_to_cloud()` did not call `_join_save_task()` before reading `SAVE_PATH`, and `_exit_tree()` did not disconnect its 5 `EventBus` signals.
+     - `SettingsManager.load_settings()` jumped straight to defaults on corrupt/missing `SAVE_PATH` without attempting `BACKUP_PATH` recovery, and `_save_timer` ran with default `PROCESS_MODE_INHERIT` (blocking debounced slider saves while paused in `OptionsMenu`).
+     - `BugFetcher` wrote `_busy = false` even when `not is_instance_valid(self)` post-await, skipped `HTTPRequest.RESULT_SUCCESS`, and lacked `is_instance_valid(BugReporter)` in `sync_to_markdown()`.
+     - `BugUploader` set `_busy = true` before validating `item.get("payload") is Dictionary` (wedging queue on malformed JSON), dropped `_pending_during_drain` on `_exit_tree()`, and skipped `HTTPRequest.RESULT_SUCCESS`.
+     - `BugReporter` and `EventTracer` never disconnected their ~40–45 dynamic `EventBus` connections in `_exit_tree()`, lacked `is_instance_valid(RunManager)` guards, `BugReporter._collect_snapshot()` used `get_player()` instead of `get_local_player()`, and `EventTracer.set_tracing(true)` did not lazily connect if initialized disabled.
+     - `SceneHelper.spawn_into_scene()` lacked `is_queued_for_deletion()` checks on `child` and `tree.current_scene`.
+     - `MapQuestSpawner._resolve_swap()` left `_pending_swaps[pid]` permanently wedged when `wm == null` or `replace_index >= wm.get_weapon_count()` (while preserving non-destructive Slot-0 rejection!), and lacked active peer checks before `rpc()`/`rpc_id()` and `is_instance_valid(_arena)` guards.
+  3. **P2 — Steam, Telemetry, Query Cache, Audio Attenuation & Dialog Teardown:**
+     - `SteamManager._dispatch_next_leaderboard_request()` bypassed `_get_steam()`, lacked `is_inside_tree()` in its timeout lambda, and never disconnected `"leaderboard_find_result"` in `_exit_tree()`.
+     - `Telemetry` passed unsanitized floats to `snappedf()`, lacked `is_instance_valid()` checks on autoloads, and logged remote Co-op players' `weapon_acquired` events.
+     - `PlayerQueryCache._refresh()` skipped same-frame group-count checks, allocated fresh `[]` arrays instead of `.clear()`, and did not fast-return when group count was 0.
+     - `SFXConnector._on_damage_dealt()` omitted `_coop_db_offset()` attenuation; `SaveManagementController._has_open_dialog()` typed its loop variable `Window` before `is_instance_valid()`.
+- **Implementation:**
+  - Updated 15 scripts: `enemy_query_cache.gd`, `music_manager.gd`, `meta_progression.gd`, `settings_manager.gd`, `bug_fetcher.gd`, `bug_uploader.gd`, `bug_reporter.gd`, `event_tracer.gd`, `scene_helper.gd`, `map_quest_spawner.gd`, `steam_manager.gd`, `telemetry.gd`, `player_query_cache.gd`, `sfx_connector.gd`, and `save_management_controller.gd`.
+  - Added 22 regression assertions in `_test_imp053_core_audio_save_caches_and_bug_tools()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **921 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `save_management` (**19/0**), `save_management_e2e` (**6/0**), `meta_unlocks` (**67/0**), `test_map_quests` (**163/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `pytest` (**147/0**, 0.95s)
 - **Commit:** *(pending commit)*
 
 

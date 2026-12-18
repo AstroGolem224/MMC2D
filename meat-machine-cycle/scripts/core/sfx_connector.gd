@@ -156,10 +156,11 @@ func _on_weapon_fired(weapon, _direction: Vector2) -> void:
 
 func _on_damage_dealt(_amount: float, _position: Vector2, is_crit: bool) -> void:
 	## SWARM-UX-01: Crits klingen lauter und höher als normale Treffer.
+	var db_off := _coop_db_offset()
 	if is_crit:
-		SFX.play_varied("hit_enemy", -2.0, 0.1, 1.25)
+		SFX.play_varied("hit_enemy", -2.0 + db_off, 0.1, 1.25)
 	else:
-		SFX.play_varied("hit_enemy", -6.0, 0.2)
+		SFX.play_varied("hit_enemy", -6.0 + db_off, 0.2)
 
 
 func _on_player_damaged(_amount: float, _source: Node) -> void:

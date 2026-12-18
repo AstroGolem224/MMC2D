@@ -92,19 +92,20 @@ func _on_run_started() -> void:
 	_run_upgrades_collected = 0
 	_run_active = true
 	_run_start_ts = Time.get_unix_time_from_system()
+	var rm_ok := is_instance_valid(RunManager)
 	_log("run_start", {
 		"run_id": _run_id,
-		"character": String(RunManager.selected_character_id) if RunManager else "",
+		"character": String(RunManager.selected_character_id) if rm_ok else "",
 		"difficulty": _difficulty_name(),
-		"mode": GameManager.game_mode if GameManager else "",
-		"arena_index": RunManager.arena_index if RunManager else 0,
+		"mode": GameManager.game_mode if is_instance_valid(GameManager) else "",
+		"arena_index": RunManager.arena_index if rm_ok else 0,
 		"build": ProjectSettings.get_setting("application/config/version", "dev"),
 		"meta_bonuses": _meta_bonus_snapshot(),
 	})
 
 
 func _difficulty_name() -> String:
-	if not SettingsManager:
+	if not is_instance_valid(SettingsManager):
 		return ""
 	var idx: int = clampi(SettingsManager.get_difficulty(), 0, SettingsManager.DIFFICULTY_NAMES.size() - 1)
 	return SettingsManager.DIFFICULTY_NAMES[idx]
@@ -112,7 +113,7 @@ func _difficulty_name() -> String:
 
 ## Aktive permanente Meta-Boni (Shop) als kompakter Snapshot.
 func _meta_bonus_snapshot() -> Dictionary:
-	if not MetaProgression:
+	if not is_instance_valid(MetaProgression):
 		return {}
 	return {
 		"speed_pct": MetaProgression.get_bonus_speed_pct(),
@@ -128,6 +129,12 @@ func _meta_bonus_snapshot() -> Dictionary:
 	}
 
 
+static func _safe_snapped(val: float, step: float) -> float:
+	if not is_finite(val):
+		return 0.0
+	return snappedf(maxf(0.0, val), step)
+
+
 func _on_run_ended(stats: Dictionary) -> void:
 	_run_active = false
 	_log("run_end", {
@@ -136,8 +143,8 @@ func _on_run_ended(stats: Dictionary) -> void:
 		"kills": stats.get("kills", 0),
 		"bosses_killed": stats.get("bosses_killed", 0),
 		"biomes_completed": stats.get("biomes_completed", 0),
-		"time_seconds": snappedf(float(stats.get("time_seconds", 0.0)), 0.1),
-		"total_damage": snappedf(float(stats.get("total_damage", 0.0)), 1.0),
+		"time_seconds": _safe_snapped(float(stats.get("time_seconds", 0.0)), 0.1),
+		"total_damage": _safe_snapped(float(stats.get("total_damage", 0.0)), 1.0),
 		"upgrades_collected": _run_upgrades_collected,
 		"character": stats.get("character_id", ""),
 	})
@@ -148,7 +155,7 @@ func _on_run_ended(stats: Dictionary) -> void:
 func _on_player_died() -> void:
 	_log("player_died", {
 		"run_id": _run_id,
-		"death_source": RunManager.last_damage_source if RunManager else "",
+		"death_source": RunManager.last_damage_source if is_instance_valid(RunManager) else "",
 	})
 
 
@@ -179,7 +186,7 @@ func log_reward_breakdown(breakdown: Dictionary, run_id: int) -> void:
 
 
 func _on_boss_died() -> void:
-	_log("boss_died", {"run_id": _run_id, "bosses_this_run": RunManager.bosses_killed if RunManager else 0})
+	_log("boss_died", {"run_id": _run_id, "bosses_this_run": RunManager.bosses_killed if is_instance_valid(RunManager) else 0})
 
 
 func _on_upgrade_collected(data: Resource) -> void:
@@ -195,6 +202,10 @@ func _on_upgrade_collected(data: Resource) -> void:
 
 
 func _on_weapon_acquired(weapon_data: Resource) -> void:
+	if is_instance_valid(CoopManager) and CoopManager.is_coop() and is_instance_valid(EventBus) and is_instance_valid(PlayerQueryCache):
+		var lp := PlayerQueryCache.get_local_player()
+		if is_instance_valid(lp) and not EventBus.is_event_for_player(lp):
+			return
 	var name_val: String = ""
 	if weapon_data is WeaponData:
 		name_val = weapon_data.weapon_name
@@ -232,7 +243,7 @@ func _log(event: String, data: Dictionary) -> void:
 ## aber die Autoload-Free-Reihenfolge ist nicht garantiert — nach dem Schliessen von _file
 ## (bzw. wenn RunManager bereits freigegeben ist) duerfen Handler nicht mehr feuern.
 func _disconnect_events() -> void:
-	if not EventBus:
+	if not is_instance_valid(EventBus):
 		return
 	var pairs := {
 		"run_started": _on_run_started,
@@ -263,8 +274,8 @@ func _notification(what: int) -> void:
 					"kills": RunManager.kills_this_run if rm_valid else 0,
 					"bosses_killed": RunManager.bosses_killed if rm_valid else 0,
 					"biomes_completed": RunManager.biomes_completed if rm_valid else 0,
-					"time_seconds": snappedf(Time.get_unix_time_from_system() - _run_start_ts, 0.1),
-					"total_damage": snappedf(float(RunManager.total_damage_dealt) if rm_valid else 0.0, 1.0),
+					"time_seconds": _safe_snapped(Time.get_unix_time_from_system() - _run_start_ts, 0.1),
+					"total_damage": _safe_snapped(float(RunManager.total_damage_dealt) if rm_valid else 0.0, 1.0),
 					"upgrades_collected": _run_upgrades_collected,
 					"character": String(RunManager.selected_character_id) if rm_valid else "",
 					"quit": true,

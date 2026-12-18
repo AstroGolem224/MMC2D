@@ -41,6 +41,7 @@ var _frozen_trace: Array[String] = []
 var _frozen_snapshot: Dictionary = {}
 var _death_trace_snapshot: Array[String] = []
 var _last_death_source: String = ""
+var _bus_connections: Array[Array] = []
 
 
 func _ready() -> void:
@@ -50,6 +51,22 @@ func _ready() -> void:
 	_connect_event_bus()
 	_connect_run_hooks()
 	_bug_counter = _count_existing_bugs()
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(EventBus):
+		for pair in _bus_connections:
+			var sig_name: String = pair[0]
+			var cb: Callable = pair[1]
+			if EventBus.has_signal(sig_name) and EventBus.is_connected(sig_name, cb):
+				EventBus.disconnect(sig_name, cb)
+		if EventBus.run_started.is_connected(_on_run_started):
+			EventBus.run_started.disconnect(_on_run_started)
+		if EventBus.room_entered.is_connected(_on_room_entered):
+			EventBus.room_entered.disconnect(_on_room_entered)
+		if EventBus.player_died.is_connected(_on_player_died):
+			EventBus.player_died.disconnect(_on_player_died)
+	_bus_connections.clear()
 
 
 func _init_ring() -> void:
@@ -66,6 +83,8 @@ func _init_ring() -> void:
 
 
 func _connect_event_bus() -> void:
+	if not is_instance_valid(EventBus):
+		return
 	for sig_dict in EventBus.get_signal_list():
 		var sig_name: String = sig_dict["name"]
 		if sig_name.begins_with("_") or sig_name in ["script_changed", "property_list_changed"]:
@@ -77,12 +96,15 @@ func _connect_event_bus() -> void:
 		_signal_names.append(sig_name)
 		_signal_arity.append(arity)
 		_last_slot_by_sig.append(-1)
+		var cb: Callable
 		match arity:
-			0: EventBus.connect(sig_name, _rec0.bind(sig_id))
-			1: EventBus.connect(sig_name, _rec1.bind(sig_id))
-			2: EventBus.connect(sig_name, _rec2.bind(sig_id))
-			3: EventBus.connect(sig_name, _rec3.bind(sig_id))
-			_: EventBus.connect(sig_name, _rec_n.bind(sig_id))
+			0: cb = _rec0.bind(sig_id)
+			1: cb = _rec1.bind(sig_id)
+			2: cb = _rec2.bind(sig_id)
+			3: cb = _rec3.bind(sig_id)
+			_: cb = _rec_n.bind(sig_id)
+		EventBus.connect(sig_name, cb)
+		_bus_connections.append([sig_name, cb])
 
 
 func _rec0(sig_id: int) -> void:
@@ -164,6 +186,8 @@ func _record_new(sig_id: int, args: Variant) -> void:
 
 
 func _connect_run_hooks() -> void:
+	if not is_instance_valid(EventBus):
+		return
 	EventBus.run_started.connect(_on_run_started)
 	EventBus.room_entered.connect(_on_room_entered)
 	EventBus.player_died.connect(_on_player_died)
@@ -178,12 +202,12 @@ func _on_run_started() -> void:
 
 
 func _on_player_died() -> void:
-	_last_death_source = RunManager.last_damage_source if RunManager else ""
+	_last_death_source = RunManager.last_damage_source if is_instance_valid(RunManager) else ""
 	_death_trace_snapshot = _dump_trace(false)
 
 
 func _on_room_entered(room_index: int, _room_type: String) -> void:
-	var idx: int = RunManager.selected_biome_index if "selected_biome_index" in RunManager else room_index
+	var idx: int = RunManager.selected_biome_index if (is_instance_valid(RunManager) and "selected_biome_index" in RunManager) else room_index
 	if idx != _last_biome_index:
 		_biome_started_at_msec = Time.get_ticks_msec()
 		_last_biome_index = idx
@@ -248,18 +272,19 @@ func _collect_snapshot() -> Dictionary:
 		snap["run_time"] = "n/a"
 		snap["biome_time"] = "n/a"
 
-	snap["biome_scene"] = str(RunManager.get("selected_biome_scene")) if RunManager else "n/a"
-	snap["arena_index"] = RunManager.get("arena_index") if RunManager else -1
-	snap["character_id"] = str(RunManager.get("selected_character_id")) if RunManager else "n/a"
-	snap["xp_level"] = RunManager.get("xp_level") if RunManager else 0
-	snap["xp_current"] = RunManager.get("xp_current") if RunManager else 0
-	snap["scrap"] = RunManager.get("scrap") if RunManager else 0
-	var dsrc: String = str(RunManager.last_damage_source) if RunManager else ""
+	var rm_ok := is_instance_valid(RunManager)
+	snap["biome_scene"] = str(RunManager.get("selected_biome_scene")) if rm_ok else "n/a"
+	snap["arena_index"] = RunManager.get("arena_index") if rm_ok else -1
+	snap["character_id"] = str(RunManager.get("selected_character_id")) if rm_ok else "n/a"
+	snap["xp_level"] = RunManager.get("xp_level") if rm_ok else 0
+	snap["xp_current"] = RunManager.get("xp_current") if rm_ok else 0
+	snap["scrap"] = RunManager.get("scrap") if rm_ok else 0
+	var dsrc: String = str(RunManager.last_damage_source) if rm_ok else ""
 	if dsrc.is_empty():
 		dsrc = _last_death_source
 	snap["death_source"] = dsrc
 
-	var p: Node2D = PlayerQueryCache.get_player()
+	var p: Node2D = PlayerQueryCache.get_local_player() if is_instance_valid(PlayerQueryCache) else null
 	if is_instance_valid(p):
 		var hc = p.get_node_or_null("HealthComponent")
 		if hc and "current_hp" in hc and "max_hp" in hc:

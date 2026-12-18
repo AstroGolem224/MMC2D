@@ -167,6 +167,8 @@ func _ready() -> void:
 
 
 func play_arena() -> void:
+	if not is_instance_valid(_arena_player) or not is_instance_valid(_boss_player):
+		return
 	var tracks := _get_active_tracks()
 	if _current_state == MusicState.ARENA and _arena_player.playing \
 			and _arena_player.stream in tracks:
@@ -187,6 +189,8 @@ func play_arena() -> void:
 
 
 func play_boss() -> void:
+	if not is_instance_valid(_arena_player) or not is_instance_valid(_boss_player):
+		return
 	if _current_state == MusicState.BOSS:
 		return
 	if boss_tracks.is_empty():
@@ -210,6 +214,8 @@ func play_boss() -> void:
 	_fade_tween_boss.tween_property(_boss_player, "volume_db", -3.0, CROSSFADE_DURATION)
 
 func play_menu() -> void:
+	if not is_instance_valid(_arena_player) or not is_instance_valid(_boss_player):
+		return
 	if _current_state == MusicState.MENU and _arena_player.playing and _arena_player.stream == menu_track:
 		return
 	_current_state = MusicState.MENU
@@ -238,13 +244,13 @@ func stop_all() -> void:
 
 func _stop_all_fade() -> void:
 	_kill_duck_tween()
-	if _arena_player.playing:
+	if is_instance_valid(_arena_player) and _arena_player.playing:
 		if _fade_tween_arena and _fade_tween_arena.is_valid():
 			_fade_tween_arena.kill()
 		_fade_tween_arena = create_tween()
 		_fade_tween_arena.tween_property(_arena_player, "volume_db", -40.0, 0.5)
 		_fade_tween_arena.tween_callback(_arena_player.stop)
-	if _boss_player.playing:
+	if is_instance_valid(_boss_player) and _boss_player.playing:
 		if _fade_tween_boss and _fade_tween_boss.is_valid():
 			_fade_tween_boss.kill()
 		_fade_tween_boss = create_tween()
@@ -253,6 +259,8 @@ func _stop_all_fade() -> void:
 
 
 func _on_arena_track_finished() -> void:
+	if not is_instance_valid(_arena_player):
+		return
 	if _current_state == MusicState.ARENA:
 		var tracks := _get_active_tracks()
 		if tracks.is_empty():
@@ -331,10 +339,13 @@ func skip_track() -> void:
 	_kill_all_tweens()
 	_boss_player.stop()
 	if tracks.size() > 1:
+		_current_arena_index = clampi(_current_arena_index, 0, tracks.size() - 1)
 		var new_index := randi() % (tracks.size() - 1)
 		if new_index >= _current_arena_index:
 			new_index += 1
 		_current_arena_index = new_index
+	else:
+		_current_arena_index = 0
 	_arena_player.stream = tracks[_current_arena_index]
 	_arena_player.volume_db = -5.0
 	_arena_player.play()

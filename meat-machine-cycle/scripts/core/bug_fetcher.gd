@@ -72,10 +72,16 @@ func fetch_bugs() -> Array:
 		_busy = false
 		return []
 	var res = await _http.request_completed
-	if not is_instance_valid(self) or not is_inside_tree() or not (res is Array) or (res as Array).size() < 4:
+	if not is_instance_valid(self):
+		return []
+	if not is_inside_tree() or not (res is Array) or (res as Array).size() < 4:
 		_busy = false
 		return []
 	_busy = false
+	var req_result: int = int(res[0])
+	if req_result != HTTPRequest.RESULT_SUCCESS:
+		DebugLogger.warn("BugFetcher", "fetch_bugs HTTPResult %d" % req_result)
+		return []
 	var code: int = int(res[1])
 	if code < 200 or code >= 300:
 		DebugLogger.warn("BugFetcher", "fetch_bugs Status %d" % code)
@@ -101,10 +107,16 @@ func set_status(id: String, status: String) -> bool:
 		_busy = false
 		return false
 	var res = await _http.request_completed
-	if not is_instance_valid(self) or not is_inside_tree() or not (res is Array) or (res as Array).size() < 4:
+	if not is_instance_valid(self):
+		return false
+	if not is_inside_tree() or not (res is Array) or (res as Array).size() < 4:
 		_busy = false
 		return false
 	_busy = false
+	var req_result: int = int(res[0])
+	if req_result != HTTPRequest.RESULT_SUCCESS:
+		DebugLogger.warn("BugFetcher", "set_status HTTPResult %d" % req_result)
+		return false
 	var code: int = int(res[1])
 	if code < 200 or code >= 300:
 		DebugLogger.warn("BugFetcher", "set_status Status %d" % code)
@@ -120,7 +132,7 @@ func set_status(id: String, status: String) -> bool:
 ## Hängt neue Bugs (Dedup über <!-- remote:<uuid> -->) ans bug_reports.md.
 ## Returns Anzahl neu hinzugefügter Bugs.
 func sync_to_markdown(bugs: Array) -> int:
-	if bugs.is_empty():
+	if bugs.is_empty() or not is_instance_valid(BugReporter):
 		return 0
 	var path: String = BugReporter._path_for_reports()
 	var existing := ""

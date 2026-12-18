@@ -195,14 +195,25 @@ func find_or_create_leaderboard(lb_name: String, sort_method: int = 2, display_t
 	_dispatch_next_leaderboard_request()
 
 
+func _exit_tree() -> void:
+	var steam := _get_steam()
+	if steam and steam.is_connected("leaderboard_find_result", _on_leaderboard_found):
+		steam.disconnect("leaderboard_find_result", _on_leaderboard_found)
+	_active_leaderboard_request = {}
+	_queued_leaderboard_requests.clear()
+
+
 func _dispatch_next_leaderboard_request() -> void:
 	if not _active_leaderboard_request.is_empty() or _queued_leaderboard_requests.is_empty():
+		return
+	var steam := _get_steam()
+	if steam == null:
+		_queued_leaderboard_requests.clear()
 		return
 	_active_leaderboard_request = _queued_leaderboard_requests.pop_front()
 	_lb_request_epoch += 1
 	var req_epoch := _lb_request_epoch
 	var req_name := String(_active_leaderboard_request["name"])
-	var steam = Engine.get_singleton("Steam")
 	if not steam.is_connected("leaderboard_find_result", _on_leaderboard_found):
 		steam.connect("leaderboard_find_result", _on_leaderboard_found)
 	steam.call(
@@ -214,7 +225,7 @@ func _dispatch_next_leaderboard_request() -> void:
 	var tree := get_tree()
 	if tree:
 		tree.create_timer(12.0).timeout.connect(func() -> void:
-			if not is_instance_valid(self) or _lb_request_epoch != req_epoch or _active_leaderboard_request.is_empty():
+			if not is_instance_valid(self) or not is_inside_tree() or _lb_request_epoch != req_epoch or _active_leaderboard_request.is_empty():
 				return
 			push_warning("[SteamManager] Leaderboard-Request '%s' Timeout — Queue wird fortgesetzt." % req_name)
 			_active_leaderboard_request = {}

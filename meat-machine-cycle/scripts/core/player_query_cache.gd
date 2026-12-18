@@ -77,19 +77,24 @@ func invalidate() -> void:
 
 func _refresh() -> void:
 	var frame := Engine.get_physics_frames()
+	var tree := get_tree()
+	var group_count := tree.get_node_count_in_group(&"player") if tree else 0
 	if frame == _last_frame:
 		if not is_instance_valid(_cache_player):
 			_cache_player = null
-		elif not _cache_player.is_queued_for_deletion():
+		elif not _cache_player.is_queued_for_deletion() and group_count == _cached_nodes.size():
 			return
-		elif _cached_nodes.is_empty():
+		elif _cached_nodes.is_empty() and group_count == 0:
 			return
 	_last_frame = frame
-	var tree := get_tree()
+	if group_count == 0:
+		_cache_player = null
+		_cached_nodes.clear()
+		return
 	# In Koop koennen mehrere Spieler existieren -> einmal pro Frame Gruppen-Snapshot holen.
 	if CoopManager and CoopManager.is_coop():
-		var raw_nodes: Array = tree.get_nodes_in_group(&"player") if tree else []
-		_cached_nodes = []
+		var raw_nodes: Array = tree.get_nodes_in_group(&"player")
+		_cached_nodes.clear()
 		_cache_player = null
 		for raw: Variant in raw_nodes:
 			if is_instance_valid(raw) and raw is Node2D and not (raw as Node2D).is_queued_for_deletion():
@@ -101,11 +106,11 @@ func _refresh() -> void:
 	# SP: Spieler ist pro Run ein Singleton — O(1)-Fastpath solange Node gueltig bleibt
 	# und Gruppenanzahl stabil (fuer Tests mit temporaer gespawnten Test-Spielern).
 	if is_instance_valid(_cache_player) and not _cache_player.is_queued_for_deletion() \
-			and tree and tree.get_node_count_in_group(&"player") == _cached_nodes.size():
+			and group_count == _cached_nodes.size():
 		return
 	_cache_player = null
-	var sp_raw: Array = tree.get_nodes_in_group(&"player") if tree else []
-	_cached_nodes = []
+	var sp_raw: Array = tree.get_nodes_in_group(&"player")
+	_cached_nodes.clear()
 	for raw: Variant in sp_raw:
 		if is_instance_valid(raw) and raw is Node2D and not (raw as Node2D).is_queued_for_deletion():
 			var p := raw as Node2D

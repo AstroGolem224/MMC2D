@@ -46,6 +46,10 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if is_instance_valid(_http):
 		_http.cancel_request()
+	if not _pending_during_drain.is_empty():
+		for item in _pending_during_drain:
+			_append_queue_line(item)
+		_pending_during_drain.clear()
 	_busy = false
 	_draining = false
 
@@ -93,8 +97,13 @@ func enqueue(payload: Dictionary, screenshot_png: PackedByteArray) -> void:
 ## Screenshot-Upload fehl, wird der Report TROTZDEM ohne screenshot_url inserted —
 ## der Text-Report ist der wertvolle Teil. Nur ein fehlgeschlagener Insert queued.
 func _process_item(item: Dictionary, from_queue: bool = false) -> bool:
+	var payload_raw: Variant = item.get("payload", null)
+	if not (payload_raw is Dictionary):
+		DebugLogger.warn("BugUploader", "Ungueltiges Queue-Item ohne payload-Dictionary uebersprungen")
+		upload_finished.emit(false)
+		return false
 	_busy = true
-	var payload: Dictionary = item["payload"]
+	var payload: Dictionary = payload_raw as Dictionary
 	var b64: String = str(item.get("screenshot_b64", ""))
 
 	if b64 != "":
@@ -138,6 +147,9 @@ func _upload_screenshot(png: PackedByteArray) -> String:
 	var res = await _http.request_completed
 	if not is_instance_valid(self) or not is_inside_tree() or not (res is Array) or (res as Array).size() < 4:
 		return "__error__"
+	if int(res[0]) != HTTPRequest.RESULT_SUCCESS:
+		DebugLogger.warn("BugUploader", "Storage-Upload HTTPResult %d" % int(res[0]))
+		return "__error__"
 	var code: int = int(res[1])
 	if code < 200 or code >= 300:
 		DebugLogger.warn("BugUploader", "Storage-Upload Status %d" % code)
@@ -166,6 +178,9 @@ func _insert_row(payload: Dictionary) -> bool:
 		return false
 	var res = await _http.request_completed
 	if not is_instance_valid(self) or not is_inside_tree() or not (res is Array) or (res as Array).size() < 4:
+		return false
+	if int(res[0]) != HTTPRequest.RESULT_SUCCESS:
+		DebugLogger.warn("BugUploader", "Row-Insert HTTPResult %d" % int(res[0]))
 		return false
 	var code: int = int(res[1])
 	if code < 200 or code >= 300:

@@ -123,7 +123,7 @@ func _process(delta: float) -> void:
 		_broadcast_accum += delta
 		if _broadcast_accum >= 0.2:
 			_broadcast_accum = 0.0
-			if _arena and _arena.has_method("_coop_broadcast_quest_progress"):
+			if is_instance_valid(_arena) and _arena.has_method("_coop_broadcast_quest_progress"):
 				_arena._coop_broadcast_quest_progress(_seq, _active_poi._progress)
 
 
@@ -139,7 +139,7 @@ func spawn_next(forced_type: int = -1, force_golden: bool = false) -> void:
 	_seq += 1
 	_replace_poi(quest_type, pos, _seq, false, force_golden)
 	var is_golden: bool = is_instance_valid(_active_poi) and _active_poi.get("is_golden") == true
-	if _is_coop() and _arena and _arena.has_method("_coop_spawn_quest_poi"):
+	if _is_coop() and is_instance_valid(_arena) and _arena.has_method("_coop_spawn_quest_poi"):
 		_arena._coop_spawn_quest_poi(quest_type, pos, _seq, is_golden)
 
 
@@ -288,7 +288,7 @@ func stop() -> void:
 	_local_offer = -1
 	_cancel_panel()
 	_clear_poi(true)
-	if _is_coop() and CoopManager.is_host():
+	if _is_coop() and CoopManager.is_host() and _has_connected_peer():
 		rpc("_rpc_stop")
 
 
@@ -345,7 +345,7 @@ func _on_enemy_killed(enemy: Node, _position: Vector2) -> void:
 
 func _record_progress(kind: StringName) -> void:
 	_rpc_record_progress(kind)
-	if _is_coop():
+	if _is_coop() and _has_connected_peer():
 		rpc("_rpc_record_progress", kind)
 
 
@@ -497,6 +497,10 @@ func _rpc_offer_weapon(offer_id: int, weapon_index: int) -> void:
 		EventBus.weapon_swap_offered.emit(ArenaBootstrap.ALL_WEAPON_DATA[weapon_index])
 
 
+func _has_connected_peer() -> bool:
+	return multiplayer != null and multiplayer.has_multiplayer_peer() and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+
+
 func _on_weapon_swap_chosen(replace_index: int) -> void:
 	if _local_offer < 0:
 		return
@@ -504,7 +508,7 @@ func _on_weapon_swap_chosen(replace_index: int) -> void:
 	_local_offer = -1
 	if _should_simulate():
 		_resolve_swap(CoopManager.local_peer_id() if _is_coop() else 1, offer_id, replace_index)
-	else:
+	elif _has_connected_peer():
 		rpc_id(1, "_rpc_choose_weapon", offer_id, replace_index)
 
 
@@ -522,14 +526,20 @@ func _resolve_swap(pid: int, offer_id: int, replace_index: int) -> void:
 	if queue.is_empty() or int(queue[0].id) != offer_id:
 		return
 	var p := _player_for_peer(pid)
-	if p == null:
+	if not is_instance_valid(p):
+		queue.pop_front()
+		if queue.is_empty():
+			_pending_swaps.erase(pid)
+		else:
+			_pending_swaps[pid] = queue
 		return
 	var wm := p.get_node_or_null("WeaponManager") as WeaponManager
-	# Slot 0 is the fixed starter weapon: a swap only replaces Slot 1+ or declines (-1).
-	if wm == null or replace_index < -1 or replace_index == 0 or replace_index >= wm.get_weapon_count():
+	# Slot 0 is the fixed starter weapon: reject malformed/Slot-0 attempts without consuming the offer.
+	if replace_index < -1 or replace_index == 0:
 		return
 	var offer: Dictionary = queue.pop_front()
-	if replace_index < 0:
+	# Missing WeaponManager or stale slot index (>= weapon count) falls back to currency so the swap queue never jams.
+	if wm == null or replace_index < 0 or replace_index >= wm.get_weapon_count():
 		_grant_currency(p, int(offer.coins), int(offer.xp))
 	else:
 		_apply_weapon(pid, int(offer.weapon), replace_index)
@@ -564,7 +574,7 @@ func _settle_pending_swaps() -> void:
 func _peer_connected(pid: int) -> bool:
 	if not _is_coop():
 		return pid == 1
-	return pid == CoopManager.local_peer_id() or (CoopManager.get_roster().has(pid) and multiplayer.get_peers().has(pid))
+	return pid == CoopManager.local_peer_id() or (_has_connected_peer() and CoopManager.get_roster().has(pid) and multiplayer.get_peers().has(pid))
 
 
 func _player_dead(p: Node) -> bool:
@@ -575,7 +585,7 @@ func _player_dead(p: Node) -> bool:
 func _cancel_peer_offer(pid: int) -> void:
 	if not _is_coop() or pid == CoopManager.local_peer_id():
 		_rpc_cancel_offer()
-	elif _peer_connected(pid):
+	elif _peer_connected(pid) and _has_connected_peer():
 		rpc_id(pid, "_rpc_cancel_offer")
 
 
@@ -621,7 +631,7 @@ func _rpc_apply_weapon(pid: int, weapon_index: int, replace_index: int) -> void:
 
 
 func _broadcast_inventory(pid: int) -> void:
-	if not _is_coop():
+	if not _is_coop() or not _has_connected_peer():
 		return
 	var p := _player_for_peer(pid)
 	if not is_instance_valid(p):
@@ -669,6 +679,6 @@ func _flush_elites() -> Node:
 		var ppos := _player.global_position if is_instance_valid(_player) else desired
 		spawn_pos = _wrap_into_player_window(safe, ppos, map_data)
 	_pending_elites.pop_front()
-	if _arena and _arena.has_method("_spawn_quest_elite"):
+	if is_instance_valid(_arena) and _arena.has_method("_spawn_quest_elite"):
 		return _arena._spawn_quest_elite(scene.resource_path, spawn_pos)
 	return null

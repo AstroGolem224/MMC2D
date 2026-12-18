@@ -289,8 +289,8 @@ func _close() -> void:
 
 
 func _has_open_dialog() -> bool:
-	for dlg: Window in [_export_dialog, _import_dialog, _reset_confirm, _import_confirm]:
-		if is_instance_valid(dlg) and dlg.visible:
+	for dlg: Variant in [_export_dialog, _import_dialog, _reset_confirm, _import_confirm]:
+		if is_instance_valid(dlg) and (dlg as Window).visible:
 			return true
 	return false
 

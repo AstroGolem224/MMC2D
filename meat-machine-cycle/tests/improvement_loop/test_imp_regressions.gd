@@ -90,6 +90,7 @@ func _ready() -> void:
 	await _test_imp050_weapons_passives_coop_attribution_and_safety()
 	await _test_imp051_pickups_components_allies_pool_and_gamepad()
 	await _test_imp052_rooms_coop_spawn_vfx_and_shaders()
+	await _test_imp053_core_audio_save_caches_and_bug_tools()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -7536,6 +7537,206 @@ func _test_imp052_rooms_coop_spawn_vfx_and_shaders() -> void:
 
 	SettingsManager.set_vfx_alpha(prev_va)
 	SettingsManager.set_reduced_motion(prev_rm)
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
+	await get_tree().process_frame
+
+
+func _test_imp053_core_audio_save_caches_and_bug_tools() -> void:
+	var prev_ca: bool = CoopManager._active
+	var prev_ch: bool = CoopManager._is_host
+	CoopManager._active = false
+	CoopManager._is_host = true
+
+	# 1. EnemyQueryCache: null-tree safety, freed element in _cache_2d, and _exit_tree disconnect
+	var eqc: Node = load("res://scripts/core/enemy_query_cache.gd").new()
+	var empty_enemies: Array = eqc.call("get_enemies")
+	_assert(empty_enemies.is_empty(),
+		"IMP-053: EnemyQueryCache.get_enemies() handles null SceneTree safely")
+	add_child(eqc)
+	var dummy_e := Node2D.new()
+	dummy_e.add_to_group(&"enemy")
+	add_child(dummy_e)
+	eqc.call("invalidate")
+	var e2d: Array = eqc.call("get_enemy_nodes_2d")
+	_assert(e2d.has(dummy_e), "IMP-053: EnemyQueryCache caches valid Node2D enemy")
+	remove_child(dummy_e)
+	dummy_e.free()
+	eqc._pos_dirty = true
+	var epos: PackedVector2Array = eqc.call("get_enemy_positions")
+	_assert(epos.size() >= 1, "IMP-053: EnemyQueryCache.get_enemy_positions() handles freed Node2D without typed-cast crash")
+	remove_child(eqc)
+	_assert(not EventBus.enemy_killed.is_connected(Callable(eqc, "_on_enemy_killed")),
+		"IMP-053: EnemyQueryCache._exit_tree() disconnects EventBus.enemy_killed")
+	eqc.free()
+
+	# 2. MusicManager: skip_track() on 1-track playlist with high prior _current_arena_index & pre-tree guard
+	var mm: Node = load("res://scripts/core/music_manager.gd").new()
+	mm.call("play_arena")
+	mm.call("play_boss")
+	mm.call("play_menu")
+	mm.call("stop_all")
+	add_child(mm)
+	var dummy_stream := AudioStreamWAV.new()
+	mm.set("arena_tracks", [dummy_stream] as Array[AudioStream])
+	mm.set("_current_state", 1) # MusicState.ARENA
+	mm.set("_current_arena_index", 7)
+	mm.call("skip_track")
+	_assert(int(mm.get("_current_arena_index")) == 0,
+		"IMP-053: MusicManager.skip_track() resets out-of-bounds index on 1-track playlist instead of crashing")
+	remove_child(mm)
+	mm.free()
+
+	# 3. MetaProgression: reject <= 0 add_coins/spend_coins, reject NaN/INF highscores, clamp Co-op snap floats
+	var prev_coins: int = MetaProgression.meat_coins
+	var prev_best_time: float = MetaProgression.best_run_time
+	var prev_best_dmg: float = MetaProgression.best_damage
+	MetaProgression.meat_coins = 100
+	MetaProgression.add_coins(-50)
+	MetaProgression.add_coins(0)
+	var spent_neg := MetaProgression.spend_coins(-25, false)
+	var spent_zero := MetaProgression.spend_coins(0, false)
+	_assert(MetaProgression.meat_coins == 100 and not spent_neg and not spent_zero,
+		"IMP-053: MetaProgression rejects non-positive add_coins/spend_coins amounts")
+	MetaProgression.best_run_time = 120.0
+	MetaProgression.best_damage = 500.0
+	var hs_res := MetaProgression.check_and_update_highscores(0, 1, NAN, true, INF, 0)
+	_assert(not hs_res["time"] and not hs_res["damage"] and is_equal_approx(MetaProgression.best_run_time, 120.0) and is_equal_approx(MetaProgression.best_damage, 500.0),
+		"IMP-053: MetaProgression.check_and_update_highscores() ignores NaN/INF time and damage")
+	var clamped_nan: float = MetaProgression._clamp_meta_float(NAN, 5.0)
+	var clamped_hi: float = MetaProgression._clamp_meta_float(9999.0, 5.0)
+	var clamped_neg: float = MetaProgression._clamp_meta_float(-42.0, 5.0)
+	_assert(is_equal_approx(clamped_nan, 0.0) and is_equal_approx(clamped_hi, 5.0) and is_equal_approx(clamped_neg, 0.0),
+		"IMP-053: MetaProgression._clamp_meta_float() clamps NaN/negative/excessive Co-op bonus values")
+	MetaProgression.meat_coins = prev_coins
+	MetaProgression.best_run_time = prev_best_time
+	MetaProgression.best_damage = prev_best_dmg
+
+	# 4. SettingsManager: PROCESS_MODE_ALWAYS save timer & BACKUP_PATH recovery on corrupt SAVE_PATH
+	_assert(SettingsManager._save_timer != null and SettingsManager._save_timer.process_mode == Node.PROCESS_MODE_ALWAYS,
+		"IMP-053: SettingsManager._save_timer uses PROCESS_MODE_ALWAYS so paused menu saves flush")
+	var had_s := FileAccess.file_exists(SettingsManager.SAVE_PATH)
+	var orig_s := FileAccess.get_file_as_string(SettingsManager.SAVE_PATH) if had_s else ""
+	var had_b := FileAccess.file_exists(SettingsManager.BACKUP_PATH)
+	var orig_b := FileAccess.get_file_as_string(SettingsManager.BACKUP_PATH) if had_b else ""
+	var prev_rm := SettingsManager.get_reduced_motion()
+	var prev_vfx := SettingsManager.get_vfx_alpha()
+	var bak_cfg := ConfigFile.new()
+	bak_cfg.set_value("settings", "vfx_alpha", 0.42)
+	bak_cfg.set_value("settings", "reduced_motion", true)
+	bak_cfg.save(SettingsManager.BACKUP_PATH)
+	var bad_sf := FileAccess.open(SettingsManager.SAVE_PATH, FileAccess.WRITE)
+	if bad_sf:
+		bad_sf.store_string("[[[CORRUPT_INI_FILE")
+		bad_sf.close()
+	SettingsManager.load_settings()
+	var recovered_ok := is_equal_approx(SettingsManager.get_vfx_alpha(), 0.42) and SettingsManager.get_reduced_motion()
+	_assert(recovered_ok,
+		"IMP-053: SettingsManager.load_settings() recovers valid BACKUP_PATH when SAVE_PATH is corrupt")
+	if had_s:
+		var rf1 := FileAccess.open(SettingsManager.SAVE_PATH, FileAccess.WRITE)
+		if rf1:
+			rf1.store_string(orig_s)
+			rf1.close()
+	if had_b:
+		var rf2 := FileAccess.open(SettingsManager.BACKUP_PATH, FileAccess.WRITE)
+		if rf2:
+			rf2.store_string(orig_b)
+			rf2.close()
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SettingsManager.BACKUP_PATH))
+	SettingsManager.set_vfx_alpha(prev_vfx)
+	SettingsManager.set_reduced_motion(prev_rm)
+
+	# 5. BugUploader malformed queue item & BugReporter/EventTracer _exit_tree teardown
+	var bu: Node = load("res://scripts/core/bug_uploader.gd").new()
+	var bu_bad_ok: bool = await bu.call("_process_item", {"not_payload": 123}, true)
+	_assert(not bu_bad_ok and not bool(bu.get("_busy")),
+		"IMP-053: BugUploader._process_item() rejects non-Dictionary payload without wedging _busy")
+	bu.free()
+
+	var et: Node = load("res://scripts/core/event_tracer.gd").new()
+	add_child(et)
+	var et_conns_before: int = (et.get("_bus_connections") as Array).size()
+	remove_child(et)
+	var et_conns_after: int = (et.get("_bus_connections") as Array).size()
+	_assert(et_conns_before > 0 and et_conns_after == 0 and not bool(et.call("is_tracing")),
+		"IMP-053: EventTracer._exit_tree() disconnects all EventBus connections and disables tracing")
+	et.free()
+
+	var br: Node = load("res://scripts/core/bug_reporter.gd").new()
+	add_child(br)
+	var br_conns_before: int = (br.get("_bus_connections") as Array).size()
+	remove_child(br)
+	var br_conns_after: int = (br.get("_bus_connections") as Array).size()
+	_assert(br_conns_before > 0 and br_conns_after == 0,
+		"IMP-053: BugReporter._exit_tree() disconnects all tracked EventBus connections")
+	br.free()
+
+	# 6. SceneHelper queued-for-deletion guard
+	var q_child := Node.new()
+	q_child.queue_free()
+	_assert(not SceneHelper.spawn_into_scene(get_tree(), q_child),
+		"IMP-053: SceneHelper.spawn_into_scene() rejects queued-for-deletion child safely")
+	await get_tree().process_frame
+
+	# 7. MapQuestSpawner._resolve_swap() invalid replace_index unblocks queue with currency fallback
+	var mqs := MapQuestSpawner.new()
+	var mq_player := Node2D.new()
+	var mq_wm := WeaponManager.new()
+	mq_wm.name = "WeaponManager"
+	mq_player.add_child(mq_wm)
+	add_child(mq_player)
+	add_child(mqs)
+	mqs._running = true
+	mqs._player = mq_player
+	mqs._pending_swaps[1] = [{"id": 10, "weapon": 0, "coins": 0, "xp": 0}]
+	mqs._resolve_swap(1, 10, 0) # Slot 0 stays protected without consuming offer
+	var slot0_rejected := mqs._pending_swaps.has(1)
+	mqs._resolve_swap(1, 10, 5) # Stale OOB slot (>= weapon count) must pop & clear instead of jamming queue
+	_assert(slot0_rejected and not mqs._pending_swaps.has(1),
+		"IMP-053: MapQuestSpawner._resolve_swap() rejects Slot 0 non-destructively and unblocks OOB/missing-WM swaps")
+	remove_child(mqs)
+	mqs.free()
+	remove_child(mq_player)
+	mq_player.free()
+
+	# 8. PlayerQueryCache same-frame group count refresh + Telemetry._safe_snapped + source contracts
+	var pqc_p1 := Node2D.new()
+	pqc_p1.add_to_group(&"player")
+	add_child(pqc_p1)
+	PlayerQueryCache.invalidate()
+	var cnt1: int = PlayerQueryCache.get_players().size()
+	var pqc_p2 := Node2D.new()
+	pqc_p2.add_to_group(&"player")
+	add_child(pqc_p2)
+	var cnt2: int = PlayerQueryCache.get_players().size()
+	_assert(cnt2 == cnt1 + 1,
+		"IMP-053: PlayerQueryCache detects newly added players within the same physics frame")
+	remove_child(pqc_p1)
+	pqc_p1.free()
+	remove_child(pqc_p2)
+	pqc_p2.free()
+	PlayerQueryCache.invalidate()
+
+	_assert(is_equal_approx(Telemetry._safe_snapped(NAN, 0.1), 0.0) and is_equal_approx(Telemetry._safe_snapped(INF, 1.0), 0.0),
+		"IMP-053: Telemetry._safe_snapped() sanitizes NaN/INF to 0.0")
+	var bf_src := FileAccess.get_file_as_string("res://scripts/core/bug_fetcher.gd")
+	var sm_src := FileAccess.get_file_as_string("res://scripts/core/steam_manager.gd")
+	var sfx_src := FileAccess.get_file_as_string("res://scripts/core/sfx_connector.gd")
+	var smc_src := FileAccess.get_file_as_string("res://scripts/ui/save_management_controller.gd")
+	var mp_src := FileAccess.get_file_as_string("res://scripts/core/meta_progression.gd")
+	_assert(bf_src.contains("HTTPRequest.RESULT_SUCCESS") and bf_src.contains("is_instance_valid(BugReporter)"),
+		"IMP-053: BugFetcher checks HTTPRequest.RESULT_SUCCESS and BugReporter validity")
+	_assert(sm_src.contains("func _exit_tree()") and sm_src.contains("var steam := _get_steam()"),
+		"IMP-053: SteamManager uses _get_steam() and disconnects leaderboard_find_result in _exit_tree()")
+	_assert(sfx_src.contains("func _on_damage_dealt") and sfx_src.contains("-2.0 + db_off"),
+		"IMP-053: SFXConnector attenuates remote Co-op hit SFX in _on_damage_dealt()")
+	_assert(smc_src.contains("for dlg: Variant in [_export_dialog"),
+		"IMP-053: SaveManagementController iterates Variant before is_instance_valid() in _has_open_dialog()")
+	_assert(mp_src.contains("func _upload_to_cloud() -> void:\n\tif not SteamManager") and mp_src.contains("_join_save_task()\n\tif not FileAccess.file_exists(SAVE_PATH):"),
+		"IMP-053: MetaProgression._upload_to_cloud() joins pending WorkerThreadPool save before reading SAVE_PATH")
+
 	CoopManager._active = prev_ca
 	CoopManager._is_host = prev_ch
 	await get_tree().process_frame

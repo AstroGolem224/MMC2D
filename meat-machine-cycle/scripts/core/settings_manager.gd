@@ -89,6 +89,7 @@ func _ready() -> void:
 	_save_timer = Timer.new()
 	_save_timer.one_shot = true
 	_save_timer.wait_time = 0.5
+	_save_timer.process_mode = Node.PROCESS_MODE_ALWAYS
 	_save_timer.timeout.connect(save_settings)
 	add_child(_save_timer)
 	load_settings()
@@ -536,6 +537,11 @@ func set_language(lang: String) -> void:
 func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	var load_err := cfg.load(SAVE_PATH)
+	if load_err != OK and FileAccess.file_exists(BACKUP_PATH):
+		var bak_err := cfg.load(BACKUP_PATH)
+		if bak_err == OK:
+			push_warning("[SettingsManager] Settings-Datei korrupt/fehlend (err=%d): %s — aus Backup %s wiederhergestellt." % [load_err, SAVE_PATH, BACKUP_PATH])
+			load_err = OK
 	if load_err != OK:
 		if FileAccess.file_exists(SAVE_PATH):
 			push_error("[SettingsManager] Settings-Datei korrupt (err=%d): %s — Defaults geladen." % [load_err, SAVE_PATH])

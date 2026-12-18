@@ -29,6 +29,16 @@ func _ready() -> void:
 		EventBus.enemy_killed.connect(_on_enemy_killed)
 
 
+func _exit_tree() -> void:
+	if EventBus and EventBus.enemy_killed.is_connected(_on_enemy_killed):
+		EventBus.enemy_killed.disconnect(_on_enemy_killed)
+	_cached_nodes = []
+	_cache_2d.clear()
+	_cache_pos.clear()
+	_dirty = true
+	_pos_dirty = true
+
+
 ## Gibt den gecachten Gegner-Array fuer dieses Frame zurueck.
 func get_enemies() -> Array[Node]:
 	_refresh()
@@ -51,8 +61,8 @@ func get_enemy_positions() -> PackedVector2Array:
 		if _cache_pos.size() != n:
 			_cache_pos.resize(n)
 		for i in n:
-			var e: Node2D = _cache_2d[i]
-			_cache_pos[i] = e.global_position if is_instance_valid(e) else Vector2(1e9, 1e9)
+			var e_raw: Variant = _cache_2d[i]
+			_cache_pos[i] = (e_raw as Node2D).global_position if is_instance_valid(e_raw) else Vector2(1e9, 1e9)
 	return _cache_pos
 
 
@@ -69,11 +79,22 @@ func _refresh() -> void:
 	_last_frame = frame
 	_dirty = false
 	_pos_dirty = true
-	_cached_nodes = get_tree().get_nodes_in_group(&"enemy")
+	var tree := get_tree()
+	if tree == null:
+		_cached_nodes = []
+		_cache_2d.clear()
+		return
+	var raw_nodes: Array = tree.get_nodes_in_group(&"enemy")
+	var valid_nodes: Array[Node] = []
 	_cache_2d.clear()
-	for e: Node in _cached_nodes:
-		if is_instance_valid(e) and e is Node2D:
-			_cache_2d.append(e as Node2D)
+	for raw: Variant in raw_nodes:
+		if not is_instance_valid(raw) or not (raw is Node):
+			continue
+		var n := raw as Node
+		valid_nodes.append(n)
+		if n is Node2D:
+			_cache_2d.append(n as Node2D)
+	_cached_nodes = valid_nodes
 
 
 func _on_enemy_killed(_enemy: Node, _pos: Vector2) -> void:

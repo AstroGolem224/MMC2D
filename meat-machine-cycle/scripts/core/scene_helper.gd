@@ -16,9 +16,10 @@ extends RefCounted
 ## Szene aktiv ist (dann wird `child` freigegeben). Aufrufer brechen bei false nur
 ## den EINZELNEN Spawn ab.
 static func spawn_into_scene(tree: SceneTree, child: Node) -> bool:
-	if tree == null or tree.current_scene == null:
-		if is_instance_valid(child):
-			child.queue_free()
+	if not is_instance_valid(child) or child.is_queued_for_deletion():
+		return false
+	if tree == null or not is_instance_valid(tree.current_scene) or tree.current_scene.is_queued_for_deletion():
+		child.queue_free()
 		return false
 	tree.current_scene.add_child(child)
 	return true
