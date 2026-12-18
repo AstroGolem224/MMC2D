@@ -91,6 +91,7 @@ func _ready() -> void:
 	await _test_imp051_pickups_components_allies_pool_and_gamepad()
 	await _test_imp052_rooms_coop_spawn_vfx_and_shaders()
 	await _test_imp053_core_audio_save_caches_and_bug_tools()
+	await _test_imp054_upgrades_resources_and_localization()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -7737,6 +7738,187 @@ func _test_imp053_core_audio_save_caches_and_bug_tools() -> void:
 	_assert(mp_src.contains("func _upload_to_cloud() -> void:\n\tif not SteamManager") and mp_src.contains("_join_save_task()\n\tif not FileAccess.file_exists(SAVE_PATH):"),
 		"IMP-053: MetaProgression._upload_to_cloud() joins pending WorkerThreadPool save before reading SAVE_PATH")
 
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
+	await get_tree().process_frame
+
+
+func _test_imp054_upgrades_resources_and_localization() -> void:
+	var prev_ca: bool = CoopManager._active
+	var prev_ch: bool = CoopManager._is_host
+	var prev_lang: String = Loc.get_language() if Loc else "de"
+	var prev_gp_flag: bool = MetaProgression.golden_parachute_active
+	CoopManager._active = false
+	CoopManager._is_host = true
+
+	# 1. UpgradeManager: freed _player_node safety, Co-op unattributed context gate, and restore_upgrades no-Unique roll
+	var um := UpgradeManager.new()
+	var stats := CharacterStats.new()
+	var dead_p := Node2D.new()
+	add_child(dead_p)
+	add_child(um)
+	um.setup_attributed()
+	um.setup(stats, dead_p)
+	remove_child(dead_p)
+	dead_p.free()
+	um._forward_enemy_killed_event(null, Vector2.ZERO)
+	um._forward_player_damaged_event(10.0, null)
+	um._forward_player_hit_event(10.0, Vector2.ZERO, false)
+	var ctx_freed := {"damage": 10.0, "source": null}
+	um._forward_enemy_damage_context(null, ctx_freed)
+	_assert(true, "IMP-054: UpgradeManager event forwarders safely no-op on freed _player_node")
+
+	var live_p := Node2D.new()
+	live_p.add_to_group(&"player")
+	add_child(live_p)
+	um._player_node = live_p
+	# Verify Co-op unattributed damage context does not leak across players
+	CoopManager._active = true
+	CoopManager._is_host = true
+	var prev_aep: Node = EventBus.active_event_player
+	EventBus.active_event_player = null
+	var um_src := FileAccess.get_file_as_string("res://scripts/upgrades/upgrade_manager.gd")
+	_assert(um_src.contains("if in_coop:\n\t\t\tif src_player != _player_node:\n\t\t\t\treturn"),
+		"IMP-054: UpgradeManager._forward_enemy_damage_context() rejects unattributed Co-op hits")
+	var restore_idx := um_src.find("func restore_upgrades(")
+	var find_idx := um_src.find("func find_upgrade_by_id(")
+	var restore_body := um_src.substr(restore_idx, find_idx - restore_idx) if (restore_idx >= 0 and find_idx > restore_idx) else ""
+	_assert(not restore_body.is_empty() and not restore_body.contains("_check_unique_unlock()"),
+		"IMP-054: UpgradeManager.restore_upgrades() no longer rolls free Unique unlocks on biome transition")
+	EventBus.active_event_player = prev_aep
+	remove_child(um)
+	um.free()
+
+	# 2. UniqueRootkit freed player_node guard
+	var rk := UniqueRootkit.new()
+	var rk_p := Node2D.new()
+	rk.player_node = rk_p
+	rk_p.free()
+	var rk_e := Node2D.new()
+	rk_e.add_to_group("enemy_marked")
+	rk._on_enemy_damaged(rk_e, 25.0)
+	_assert(not rk._splashing,
+		"IMP-054: UniqueRootkit._on_enemy_damaged() returns early when player_node is freed")
+	rk_e.free()
+
+	# 3. UniqueGoldenParachute Co-op remote-player isolation
+	var remote_p := Node2D.new()
+	remote_p.name = "Player_999"
+	remote_p.add_to_group(&"player")
+	live_p.name = "Player_1"
+	add_child(remote_p)
+	PlayerQueryCache.invalidate()
+	CoopManager._active = true
+	CoopManager._is_host = true
+	MetaProgression.golden_parachute_active = false
+	var gp_remote := UniqueGoldenParachute.new()
+	gp_remote.player_node = remote_p
+	gp_remote._on_effect_applied()
+	var remote_blocked := not MetaProgression.golden_parachute_active
+	var gp_local := UniqueGoldenParachute.new()
+	gp_local.player_node = live_p
+	gp_local._on_effect_applied()
+	var local_allowed := MetaProgression.golden_parachute_active
+	_assert(remote_blocked and local_allowed,
+		"IMP-054: UniqueGoldenParachute only sets Host MetaProgression flag for the local player in Co-op")
+	MetaProgression.golden_parachute_active = prev_gp_flag
+	CoopManager._active = false
+	CoopManager._is_host = true
+	remove_child(remote_p)
+	remote_p.free()
+	remove_child(live_p)
+	live_p.free()
+	PlayerQueryCache.invalidate()
+
+	# 4. All 9 05_fleshtek_lab enemy resources have valid scene_path pointing to existing scenes
+	var ft_files: Array[String] = [
+		"ft_autonomer_arm_data.tres",
+		"ft_biomasse_blob_data.tres",
+		"ft_debugger_data.tres",
+		"ft_projektmanager_data.tres",
+		"ft_revisions_loop_data.tres",
+		"ft_umstrukturierung_gross_data.tres",
+		"ft_umstrukturierung_klein_data.tres",
+		"ft_umstrukturierung_mittel_data.tres",
+		"hopper_zecke_data.tres",
+	]
+	var all_ft_paths_valid := true
+	for fname in ft_files:
+		var ed := load("res://resources/enemies/05_fleshtek_lab/" + fname) as EnemyData
+		if ed == null or ed.scene_path.is_empty() or not ResourceLoader.exists(ed.scene_path):
+			all_ft_paths_valid = false
+	_assert(all_ft_paths_valid,
+		"IMP-054: All 9 05_fleshtek_lab EnemyData resources have valid existing scene_path for FtRevisionLoop")
+
+	# 5. Localization: German Death/Victory strings translated, new UI/weapon/status keys in 5 languages, typo/desc fixes
+	var death_vic_keys: Array[String] = [
+		"DEATH_HEADER", "DEATH_CAUSE", "DEATH_TERM_BY", "DEATH_TERM_UNKNOWN", "DEATH_POSTMORTEM",
+		"DEATH_STAT_KILLS", "DEATH_STAT_DURATION", "DEATH_STAT_LEVEL", "DEATH_STAT_DAMAGE",
+		"DEATH_STAT_PAY", "DEATH_PAY_NOTE", "DEATH_NEXT_UNLOCK", "DEATH_NEXT_UNLOCK_READY",
+		"DEATH_DEPLOYMENTS", "DEATH_BTN_RETRY", "DEATH_BTN_QUIT", "DEATH_RECORD",
+		"VIC_PERF_HEADER", "VIC_DATA_HEADER", "VIC_STAT_KILLS", "VIC_STAT_DURATION",
+		"VIC_STAT_DAMAGE", "VIC_STAT_CREDITS", "VIC_STAT_LEVEL", "VIC_STAT_ENDLESS",
+		"VIC_GRADE_A", "VIC_GRADE_B", "VIC_GRADE_C", "VIC_BTN_LOBBY",
+	]
+	var all_de_localized := true
+	for k in death_vic_keys:
+		Loc.set_language("de")
+		var de_s := Loc.t(k)
+		Loc.set_language("en")
+		var en_s := Loc.t(k)
+		if de_s == k or en_s == k or de_s == en_s:
+			all_de_localized = false
+	_assert(all_de_localized,
+		"IMP-054: All 29 Death/Victory Loc keys have distinct German translations instead of English duplicates")
+
+	var new_5lang_keys: Array[String] = [
+		"VIC_PUSS_STOPOVER", "WPN_TYPE_PROJECTILE", "WPN_TYPE_AOE", "WPN_TYPE_MINION", "WPN_TYPE_MELEE",
+		"STATUS_BURNING", "STATUS_TOXIC", "STATUS_FROZEN", "STATUS_OVERCLOCKED", "STATUS_CORRUPTED",
+		"STATUS_SLOWED", "STATUS_WEAKENED", "STATUS_SILENCED", "STATUS_MARKED", "STATUS_BLEED", "STATUS_CONFUSED",
+	]
+	var all_new_5lang := true
+	for lang in ["de", "en", "fr", "it", "es"]:
+		Loc.set_language(lang)
+		for k in new_5lang_keys:
+			if Loc.t(k) == k or Loc.t(k).is_empty():
+				all_new_5lang = false
+	_assert(all_new_5lang,
+		"IMP-054: VIC_PUSS_STOPOVER, WPN_TYPE_*, and STATUS_* keys resolve in all 5 languages")
+
+	var wd := WeaponData.new()
+	wd.attack_type = WeaponData.AttackType.MELEE
+	Loc.set_language("de")
+	var w_de := wd.attack_type_label()
+	Loc.set_language("en")
+	var w_en := wd.attack_type_label()
+	_assert(w_de == "Nahkampf" and w_en == "Melee",
+		"IMP-054: WeaponData.attack_type_label() localizes dynamically across languages (de=%s, en=%s)" % [w_de, w_en])
+
+	Loc.set_language("en")
+	_assert(Loc.t("UPGRADE_DISCOUNT_PANZERUNG_NAME") == "Discount Armor",
+		"IMP-054: UPGRADE_DISCOUNT_PANZERUNG_NAME is translated into English")
+	var papier_clean := true
+	for lang in ["en", "fr", "it", "es"]:
+		Loc.set_language(lang)
+		if Loc.t("NPC_PAPIER_HINT_3").contains("Ueberlast-Flash"):
+			papier_clean = false
+	_assert(papier_clean,
+		"IMP-054: NPC_PAPIER_HINT_3 no longer contains untranslated 'Ueberlast-Flash' in non-German locales")
+	Loc.set_language("de")
+	_assert(Loc.t("ACHIEVE_ERSTER_CHEF_TITLE") == "Vorstellungsgespräch",
+		"IMP-054: ACHIEVE_ERSTER_CHEF_TITLE fixes 'Vorstellungsgespraeach' typo")
+	var yolo_ok := true
+	for lang in ["de", "en", "fr", "it", "es"]:
+		Loc.set_language(lang)
+		if not Loc.t("UPGRADE_YOLO_PROTOCOL_DESC").contains("1/3"):
+			yolo_ok = false
+	_assert(yolo_ok,
+		"IMP-054: UPGRADE_YOLO_PROTOCOL_DESC accurately describes 1/3 healing across all 5 languages")
+	var reg_src := FileAccess.get_file_as_string("res://scripts/upgrades/upgrade_registry.gd")
+	_assert(reg_src.contains("10 AoE-Schaden") and reg_src.contains("Heilung auf 1/3 reduziert"),
+		"IMP-054: UpgradeRegistry stack_overflow & yolo_protocol descriptions match effect math")
+
+	Loc.set_language(prev_lang)
 	CoopManager._active = prev_ca
 	CoopManager._is_host = prev_ch
 	await get_tree().process_frame

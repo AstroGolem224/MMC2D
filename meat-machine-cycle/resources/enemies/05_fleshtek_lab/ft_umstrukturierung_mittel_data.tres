@@ -14,5 +14,5 @@ attack_range = 50.0
 attack_cooldown = 1.0
 experience_value = 4
 loot_weight = 1.0
-scene_path = ""
+scene_path = "res://scenes/enemies/05_fleshtek_lab/ft_umstrukturierung_mittel.tscn"
 projectile_scene = null

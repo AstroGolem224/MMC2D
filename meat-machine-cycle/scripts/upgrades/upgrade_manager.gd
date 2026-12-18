@@ -553,8 +553,11 @@ func _apply_special_effects(ud: UpgradeData) -> void:
 
 ## Event Forwarding to Active Effects
 func _forward_enemy_killed_event(enemy: Node, enemy_position: Vector2) -> void:
-	if _attributed and EventBus and not EventBus.is_event_for_player(_player_node):
-		return
+	if _attributed:
+		if not is_instance_valid(_player_node):
+			return
+		if EventBus and not EventBus.is_event_for_player(_player_node):
+			return
 	if _owner_stats and _owner_stats.flesh_synergy_heal_per_kill > 0.0 \
 			and _player_node and is_instance_valid(_player_node) and _player_node.has_method("heal"):
 		_player_node.heal(_owner_stats.flesh_synergy_heal_per_kill)
@@ -564,8 +567,11 @@ func _forward_enemy_killed_event(enemy: Node, enemy_position: Vector2) -> void:
 
 
 func _forward_player_damaged_event(damage: float, source: Node) -> void:
-	if _attributed and EventBus and not EventBus.is_event_for_player(_player_node):
-		return
+	if _attributed:
+		if not is_instance_valid(_player_node):
+			return
+		if EventBus and not EventBus.is_event_for_player(_player_node):
+			return
 	for effect in _active_effects:
 		if effect and is_instance_valid(effect):
 			effect.on_player_damaged(damage, source)
@@ -578,8 +584,11 @@ func _forward_room_cleared_event() -> void:
 
 
 func _forward_player_hit_event(damage: float, position: Vector2, _is_crit: bool) -> void:
-	if _attributed and EventBus and not EventBus.is_event_for_player(_player_node):
-		return
+	if _attributed:
+		if not is_instance_valid(_player_node):
+			return
+		if EventBus and not EventBus.is_event_for_player(_player_node):
+			return
 	for effect in _active_effects:
 		if effect and is_instance_valid(effect):
 			effect.on_player_hit(damage, position)
@@ -587,10 +596,18 @@ func _forward_player_hit_event(damage: float, position: Vector2, _is_crit: bool)
 
 func _forward_enemy_damage_context(_enemy: Node, context: Dictionary) -> void:
 	if _attributed:
+		if not is_instance_valid(_player_node):
+			return
 		var raw_src: Variant = context.get("source")
 		var src_node: Node = raw_src as Node if is_instance_valid(raw_src) and raw_src is Node else null
 		var src_player := EventBus.resolve_player_from_source(src_node) if EventBus else null
-		if src_player != null and src_player != _player_node:
+		if src_player == null and EventBus and is_instance_valid(EventBus.active_event_player):
+			src_player = EventBus.active_event_player
+		var in_coop := CoopManager != null and CoopManager.is_coop()
+		if in_coop:
+			if src_player != _player_node:
+				return
+		elif src_player != null and src_player != _player_node:
 			return
 	for effect in _active_effects:
 		if effect and is_instance_valid(effect):
@@ -693,7 +710,6 @@ func restore_upgrades(upgrade_ids: Array[StringName]) -> void:
 			_common_streak = 0
 	_check_synergies()
 	_check_dual_tag_synergies()
-	_check_unique_unlock()
 
 
 ## Debug: Findet ein Upgrade anhand der ID in beiden Pools.

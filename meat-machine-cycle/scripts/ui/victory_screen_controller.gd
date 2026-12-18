@@ -289,7 +289,7 @@ func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, endl
 
 		var next_name := _get_next_arena_name().to_upper()
 		nv.add_child(_lbl("%s  %s" % [Loc.t("VIC_NEXT_STATION").to_upper(), next_name], 16, PixelMenuStyle.COL_CYAN_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD))
-		nv.add_child(_lbl("▸ ZWISCHENSTOPP: PUSS-MATERIALAUSGABE (SCRAP AUSGEBEN / WAFFE TAUSCHEN)", 14, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO))
+		nv.add_child(_lbl(Loc.t("VIC_PUSS_STOPOVER"), 14, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO))
 
 	# Finale: Charakter-Zitat
 	if _is_final and RunManager:

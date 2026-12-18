@@ -30,7 +30,9 @@ func _on_enemy_damaged(enemy: Node, damage: float) -> void:
 		return
 	if not is_finite(damage) or damage <= 0.0:
 		return
-	if is_instance_valid(player_node) and EventBus and not EventBus.is_event_for_player(player_node):
+	if not is_instance_valid(player_node):
+		return
+	if EventBus and not EventBus.is_event_for_player(player_node):
 		return
 	# Nur fuer MARKED-Gegner
 	if not (enemy is Node2D) or not enemy.is_in_group("enemy_marked"):

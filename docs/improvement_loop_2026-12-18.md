@@ -1485,6 +1485,31 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **921 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `save_management` (**19/0**), `save_management_e2e` (**6/0**), `meta_unlocks` (**67/0**), `test_map_quests` (**163/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `pytest` (**147/0**, 0.95s)
+- **Commit:** `140fc8a`
+
+### Loop 54 (`IMP-054`) — Upgrades, Resources, Co-op Attribution & 5-Language Localization
+- **Scope:** Closed freed-player and Co-op cross-player attribution bugs in `UpgradeManager`, `UniqueRootkit`, `UniqueGoldenParachute`, and `PlayerQueryCache`, prevented biome-transition free Unique unlocks in `restore_upgrades()`, populated missing `scene_path` fields across all 9 `05_fleshtek_lab` enemy resources for `FtRevisionLoop` reanimation, translated 29 German Death/Victory strings that had been left in English, localized hardcoded German UI/weapon/status strings across all 5 languages (`de/en/fr/it/es`), and fixed 4 stale/typo localization & registry entries.
+- **Discovery:**
+  1. **P0 — `UpgradeManager` Freed Player Guard, Co-op Damage-Context Bleed & Free Unique Rolls:**
+     - `UpgradeManager._forward_enemy_killed_event()`, `_forward_player_damaged_event()`, `_forward_player_hit_event()`, and `_forward_enemy_damage_context()` passed `_player_node` to `EventBus.is_event_for_player()` or compared against `_player_node` without checking `is_instance_valid(_player_node)`.
+     - `_forward_enemy_damage_context()` allowed unattributed hits (`src_player == null`) in Co-op to pass through to BOTH players' `UpgradeManager`s, double-firing per-hit damage modifiers.
+     - `UpgradeManager.restore_upgrades()` called `_check_unique_unlock()` at the end of every biome transition, rolling free bonus Unique unlocks on arena loads.
+  2. **P1 — Unique Effects, `PlayerQueryCache` & FleshTek Lab Reanimation Data:**
+     - `UniqueRootkit._on_enemy_damaged()` had an inverted guard (`if is_instance_valid(player_node) and ...`), letting a freed `player_node` bypass the player filter and still splash damage.
+     - `UniqueGoldenParachute._on_effect_applied()` set `MetaProgression.golden_parachute_active = true` unconditionally on the Host even when picked by a remote Co-op teammate; `PlayerQueryCache.get_local_player()` lacked a `"Player_%d"` fallback when peer nodes lacked `_coop_peer_id`.
+     - All 9 enemy `.tres` files in `resources/enemies/05_fleshtek_lab/` had `scene_path = ""`, breaking `FtRevisionLoop` corpse reanimation in Biome 05/06.
+  3. **P1/P2 — 5-Language Localization & Description Accuracy:**
+     - 29 `DEATH_*` and `VIC_*` keys in `loc.gd` had English text copied into the `"de"` locale.
+     - `victory_screen_controller.gd` (`ZWISCHENSTOPP: PUSS-MATERIALAUSGABE`), `resources/weapon_data.gd` (`attack_type_label()`), and `character_select_new_controller.gd` (`// GESPERRT` & `_status_label()` 11 status names) used hardcoded German strings bypassing `Loc.t()`.
+     - `UPGRADE_DISCOUNT_PANZERUNG_NAME` was untranslated in `en/fr/it/es`; `NPC_PAPIER_HINT_3` left `"Ueberlast-Flash"` untranslated in `en/fr/it/es`; `ACHIEVE_ERSTER_CHEF_TITLE` had typo `"Vorstellungsgespraeach"`; `UPGRADE_YOLO_PROTOCOL_DESC` and `upgrade_registry.gd` claimed healing was disabled (actual `YoloProtocolEffect.HEAL_FACTOR = 1/3`) and `upgrade_registry.gd` `stack_overflow` still stated `50 AoE-Schaden` (actual `StackOverflowEffect.AOE_DAMAGE = 10.0`, `5s Cooldown`).
+- **Implementation:**
+  - Upgrades & Core (4): `upgrade_manager.gd`, `unique_rootkit.gd`, `unique_golden_parachute.gd`, `player_query_cache.gd`.
+  - Resources & UI/Localization (15): all 9 `resources/enemies/05_fleshtek_lab/*_data.tres`, `resources/weapon_data.gd`, `victory_screen_controller.gd`, `character_select_new_controller.gd`, `loc.gd`, `card_localization.gd`, `upgrade_registry.gd`.
+  - Added 14 regression assertions in `_test_imp054_upgrades_resources_and_localization()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **935 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `upgrades` (**4/0**), `upgrades_sel_merge` (**79/0**), `weapon_data` (**4/0**), `meta_unlocks` (**67/0**), `test_result_screens` (**85/0**), `test_shop_char_biome_and_fixes` (**34/0**), `design_review` (**1038/0**), `features` (**101/0**), `coop` (**50/0**), `pytest` (**147/0**, 0.95s)
+  - 19-screen × 4-aspect UI clipping audit (`audit_ui_resolutions.gd`): **0 clipping, 0 tiny, 0 overlaps** across all 18 non-scrolling screens (including localized German Death/Victory/CharacterSelect screens)
 - **Commit:** *(pending commit)*
 
 

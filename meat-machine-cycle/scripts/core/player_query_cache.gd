@@ -58,6 +58,8 @@ func get_local_player() -> Node2D:
 			var pid2: Variant = p.get("coop_peer_id")
 			if pid2 is int and int(pid2) == my_id:
 				return p
+			if String(p.name) == "Player_%d" % my_id:
+				return p
 		return null
 	return get_player()
 

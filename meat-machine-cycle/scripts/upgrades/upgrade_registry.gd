@@ -105,7 +105,7 @@ const STANDARD_DEFS := [
 	{"id": &"biohazard_spitter", "name": "Biohazard Sucker", "desc": "Gegner-Leichen heilen dich um 1 HP wenn du darueberlaeufst.",
 	 "flavor": "Waste not, want not.", "rarity": UpgradeData.Rarity.EPIC, "tag": UpgradeData.Tag.FLESH,
 	 "stats": {}, "effect": "biohazard_spitter_effect.gd", "max_stacks": 1},
-	{"id": &"stack_overflow", "name": "Stack Overflow", "desc": "Nach 10 Kills im Raum: 50 AoE-Schaden an alle sichtbaren Gegner.",
+	{"id": &"stack_overflow", "name": "Stack Overflow", "desc": "Nach 10 Kills: 10 AoE-Schaden an alle sichtbaren Gegner. 5s Cooldown.",
 	 "flavor": "Der Call-Stack hat Gefuehle.", "rarity": UpgradeData.Rarity.RARE, "tag": UpgradeData.Tag.GLITCH,
 	 "stats": {}, "effect": "stack_overflow_effect.gd"},
 	{"id": &"attackspeed_s", "name": "Ueberstunden-Stimulans S", "desc": "+5% Feuerrate auf alle Waffen.",
@@ -124,7 +124,7 @@ const STANDARD_DEFS := [
 	{"id": &"glass_cannon_chip", "name": "Glass Cannon Chip", "desc": "+100% Schaden. Max HP halbiert.",
 	 "flavor": "Fragil. Toedlich. Keine Kompromisse.", "rarity": UpgradeData.Rarity.CURSED, "tag": UpgradeData.Tag.GLITCH,
 	 "stats": {"bonus_damage_percent": 100.0}, "effect": "glass_cannon_chip_effect.gd", "max_stacks": 1},
-	{"id": &"yolo_protocol", "name": "YOLO Protocol", "desc": "Erster Treffer pro Gegner: 3x Schaden. Heilung deaktiviert.",
+	{"id": &"yolo_protocol", "name": "YOLO Protocol", "desc": "Erster Treffer pro Gegner: 3x Schaden. Heilung auf 1/3 reduziert.",
 	 "flavor": "Keine zweite Chance. Kein Problem.", "rarity": UpgradeData.Rarity.CURSED, "tag": UpgradeData.Tag.GLITCH,
 	 "stats": {}, "effect": "yolo_protocol_effect.gd", "max_stacks": 1},
 ]

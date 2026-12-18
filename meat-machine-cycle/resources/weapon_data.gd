@@ -23,12 +23,29 @@ enum AttackType { PROJECTILE, AOE, MINION, MELEE }
 @export var attack_type: AttackType = AttackType.PROJECTILE
 
 func attack_type_label() -> String:
+	var key := "WPN_TYPE_PROJECTILE"
+	var fallback := "Projektil"
 	match attack_type:
-		AttackType.PROJECTILE: return "Projektil"
-		AttackType.AOE:        return "AOE"
-		AttackType.MINION:     return "Minion"
-		AttackType.MELEE:      return "Nahkampf"
-	return "Projektil"
+		AttackType.PROJECTILE:
+			key = "WPN_TYPE_PROJECTILE"
+			fallback = "Projektil"
+		AttackType.AOE:
+			key = "WPN_TYPE_AOE"
+			fallback = "AOE"
+		AttackType.MINION:
+			key = "WPN_TYPE_MINION"
+			fallback = "Minion"
+		AttackType.MELEE:
+			key = "WPN_TYPE_MELEE"
+			fallback = "Nahkampf"
+	var loop := Engine.get_main_loop()
+	if loop is SceneTree:
+		var loc := (loop as SceneTree).root.get_node_or_null("Loc")
+		if loc != null and loc.has_method("t"):
+			var translated := String(loc.call("t", key))
+			if translated != key:
+				return translated
+	return fallback
 
 enum WeaponType {
 	RANGED,

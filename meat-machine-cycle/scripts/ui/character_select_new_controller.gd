@@ -759,7 +759,8 @@ func _refresh() -> void:
 	if not cur_unlocked:
 		var progress := _get_unlock_progress(d.character_id)
 		var req := d.unlock_requirement
-		_lbl_lock.text = "// GESPERRT — " + req + ("  " + progress if progress != "" else "")
+		var locked_prefix := Loc.t("CHAR_SELECT_LOCKED") if Loc else "// GESPERRT"
+		_lbl_lock.text = locked_prefix + " — " + req + ("  " + progress if progress != "" else "")
 	else:
 		_lbl_lock.text = ""
 	if _start_btn:
@@ -876,19 +877,25 @@ func _lbl(text: String, font_size: int, color: Color, font: FontFile) -> Label:
 func _status_label(w: WeaponData) -> String:
 	if not w or not w.status_effect:
 		return "—"
+	var key := ""
+	var fallback := "—"
 	match w.status_effect.status_type:
-		StatusEffectData.StatusType.BURNING:     return "Brand"
-		StatusEffectData.StatusType.TOXIC:       return "Giftig"
-		StatusEffectData.StatusType.FROZEN:      return "Gefroren"
-		StatusEffectData.StatusType.OVERCLOCKED: return "Übertaktet"
-		StatusEffectData.StatusType.CORRUPTED:   return "Korrupt"
-		StatusEffectData.StatusType.SLOWED:      return "Verlangsamt"
-		StatusEffectData.StatusType.WEAKENED:    return "Geschwächt"
-		StatusEffectData.StatusType.SILENCED:    return "Stumm"
-		StatusEffectData.StatusType.MARKED:      return "Markiert"
-		StatusEffectData.StatusType.BLEED:       return "Blutend"
-		StatusEffectData.StatusType.CONFUSED:    return "Verwirrt"
-	return "—"
+		StatusEffectData.StatusType.BURNING:     key = "STATUS_BURNING";     fallback = "Brand"
+		StatusEffectData.StatusType.TOXIC:       key = "STATUS_TOXIC";       fallback = "Giftig"
+		StatusEffectData.StatusType.FROZEN:      key = "STATUS_FROZEN";      fallback = "Gefroren"
+		StatusEffectData.StatusType.OVERCLOCKED: key = "STATUS_OVERCLOCKED"; fallback = "Übertaktet"
+		StatusEffectData.StatusType.CORRUPTED:   key = "STATUS_CORRUPTED";   fallback = "Korrupt"
+		StatusEffectData.StatusType.SLOWED:      key = "STATUS_SLOWED";      fallback = "Verlangsamt"
+		StatusEffectData.StatusType.WEAKENED:    key = "STATUS_WEAKENED";    fallback = "Geschwächt"
+		StatusEffectData.StatusType.SILENCED:    key = "STATUS_SILENCED";    fallback = "Stumm"
+		StatusEffectData.StatusType.MARKED:      key = "STATUS_MARKED";      fallback = "Markiert"
+		StatusEffectData.StatusType.BLEED:       key = "STATUS_BLEED";       fallback = "Blutend"
+		StatusEffectData.StatusType.CONFUSED:    key = "STATUS_CONFUSED";    fallback = "Verwirrt"
+	if not key.is_empty() and Loc:
+		var translated := Loc.t(key)
+		if translated != key:
+			return translated
+	return fallback
 
 
 func _make_atlas(data: CharacterData, frame: int) -> Texture2D:

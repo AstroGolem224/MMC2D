@@ -30,10 +30,10 @@ const STRINGS: Dictionary = {
 	},
 	"UPGRADE_DISCOUNT_PANZERUNG_NAME": {
 		"de": "Discount-Panzerung",
-		"en": "Discount-Panzerung",
-		"fr": "Discount-Panzerung",
-		"it": "Discount-Panzerung",
-		"es": "Discount-Panzerung",
+		"en": "Discount Armor",
+		"fr": "Armure Discount",
+		"it": "Armatura Discount",
+		"es": "Armadura Discount",
 	},
 	"UPGRADE_RAGE_COMPILER_NAME": {
 		"de": "Rage-Compiler",
@@ -588,11 +588,11 @@ const STRINGS: Dictionary = {
 		"es": "+100% DMG. Max HP a la mitad.",
 	},
 	"UPGRADE_YOLO_PROTOCOL_DESC": {
-		"de": "Erster Treffer pro Gegner: 3x Schaden. Heilung deaktiviert.",
-		"en": "First hit per enemy: 3x DMG. Healing disabled.",
-		"fr": "Premier coup par ennemi: 3x DMG. Soins désactivés.",
-		"it": "Primo colpo per nemico: 3x DMG. Cura disattivata.",
-		"es": "Primer golpe por enemigo: 3x DMG. Curación desactivada.",
+		"de": "Erster Treffer pro Gegner: 3x Schaden. Heilung auf 1/3 reduziert.",
+		"en": "First hit per enemy: 3x DMG. Healing reduced to 1/3.",
+		"fr": "Premier coup par ennemi : 3x DMG. Soins réduits à 1/3.",
+		"it": "Primo colpo per nemico: 3x DMG. Cura ridotta a 1/3.",
+		"es": "Primer golpe por enemigo: 3x DMG. Curación reducida a 1/3.",
 	},
 	# — Unique upgrade descriptions —
 	"UPGRADE_RANDOM_ACCESS_MEMORY_DESC": {
