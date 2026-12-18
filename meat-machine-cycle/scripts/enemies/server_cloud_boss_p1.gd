@@ -29,6 +29,7 @@ var _shield_timer: float = 0.0
 
 var _is_firewalling: bool = false
 var _dying: bool = false
+var _pulse_tween: Tween = null
 var _active_beams: Array[Line2D] = []
 var _active_warning_rings: Array[Node] = []
 var _shields: Array[Node] = []
@@ -43,9 +44,10 @@ func _ready() -> void:
 		enemy_data.move_speed = MOVE_SPEED_OVERRIDE
 	modulate = Color(1.0, 1.2, 1.4)
 
-	var pulse := create_tween().set_loops()
-	pulse.tween_property(self, "modulate", Color(1.4, 1.6, 1.8), 1.0).set_ease(Tween.EASE_IN_OUT)
-	pulse.tween_property(self, "modulate", Color(1.0, 1.2, 1.4), 1.0).set_ease(Tween.EASE_IN_OUT)
+	if not (SettingsManager and SettingsManager.get_reduced_motion()):
+		_pulse_tween = create_tween().set_loops()
+		_pulse_tween.tween_property(self, "modulate", Color(1.4, 1.6, 1.8), 1.0).set_ease(Tween.EASE_IN_OUT)
+		_pulse_tween.tween_property(self, "modulate", Color(1.0, 1.2, 1.4), 1.0).set_ease(Tween.EASE_IN_OUT)
 
 	await get_tree().process_frame
 	if not is_instance_valid(self) or not is_inside_tree():
@@ -276,10 +278,11 @@ func _spawn_warning_ring(pos: Vector2, radius: float, color: Color, dmg: float) 
 	if not root:
 		return
 
+	var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
 	var ring := Line2D.new()
 	ring.global_position = pos
 	ring.width = 3.0
-	ring.default_color = color
+	ring.default_color = Color(color.r, color.g, color.b, color.a * vfx_scale)
 	ring.closed = true
 	var pts := PackedVector2Array()
 	for i in 24:
@@ -289,9 +292,11 @@ func _spawn_warning_ring(pos: Vector2, radius: float, color: Color, dmg: float) 
 	root.add_child(ring)
 	_active_warning_rings.append(ring)
 
-	var pulse_tw := ring.create_tween().set_loops(4).bind_node(ring)
-	pulse_tw.tween_property(ring, "modulate:a", 0.2, 0.1)
-	pulse_tw.tween_property(ring, "modulate:a", 1.0, 0.1)
+	var pulse_tw: Tween = null
+	if not (SettingsManager and SettingsManager.get_reduced_motion()):
+		pulse_tw = ring.create_tween().set_loops(4).bind_node(ring)
+		pulse_tw.tween_property(ring, "modulate:a", 0.2, 0.1)
+		pulse_tw.tween_property(ring, "modulate:a", 1.0, 0.1)
 	var ttl := ring.create_tween().bind_node(ring)
 	ttl.tween_interval(0.95)
 	ttl.tween_callback(ring.queue_free)
@@ -300,7 +305,8 @@ func _spawn_warning_ring(pos: Vector2, radius: float, color: Color, dmg: float) 
 	_active_warning_rings.erase(ring)
 	if not is_instance_valid(ring):
 		return
-	pulse_tw.kill()
+	if pulse_tw and pulse_tw.is_valid():
+		pulse_tw.kill()
 	if not is_instance_valid(self) or not is_inside_tree() or _dying:
 		ring.queue_free()
 		return
@@ -436,6 +442,9 @@ func _on_health_changed(_old: float, new_val: float, max_hp: float) -> void:
 
 func _exit_tree() -> void:
 	_dying = true
+	if _pulse_tween and _pulse_tween.is_valid():
+		_pulse_tween.kill()
+		_pulse_tween = null
 	_cleanup_beams()
 	_cleanup_warning_rings()
 	_cleanup_shields()
@@ -444,6 +453,9 @@ func _exit_tree() -> void:
 
 func _on_died() -> void:
 	_dying = true
+	if _pulse_tween and _pulse_tween.is_valid():
+		_pulse_tween.kill()
+		_pulse_tween = null
 	_cleanup_beams()
 	_cleanup_warning_rings()
 	_cleanup_shields()

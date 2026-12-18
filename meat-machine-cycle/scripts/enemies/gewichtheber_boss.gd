@@ -67,7 +67,8 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 
-	if target and is_instance_valid(target):
+	var tgt := _get_target()
+	if tgt:
 		velocity = get_navigation_direction_to_player() * _move_speed_for_phase() * move_speed_multiplier * decoration_speed_multiplier
 	else:
 		velocity = Vector2.ZERO
@@ -116,11 +117,12 @@ func _start_slam_chain(count: int) -> void:
 
 
 func _do_slam() -> void:
-	if not target or not is_instance_valid(target):
+	var tgt := _get_target()
+	if not tgt:
 		return
 	# Position einfrieren + Telegraph: Impact erst nach SLAM_TELEGRAPH, sonst
 	# spawnen die Shockwaves unvermeidbar direkt auf dem Spieler.
-	var slam_pos := target.global_position
+	var slam_pos := tgt.global_position
 	_do_slam_telegraphed(slam_pos)
 
 
@@ -148,7 +150,8 @@ func _spawn_slam_marker(pos: Vector2) -> Line2D:
 	var ring := Line2D.new()
 	ring.global_position = pos
 	ring.width = 2.5
-	ring.default_color = Color(1.0, 0.25, 0.0, 0.85)
+	var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
+	ring.default_color = Color(1.0, 0.25, 0.0, 0.85 * vfx_scale)
 	ring.closed = true
 	var pts := PackedVector2Array()
 	for i in 20:
@@ -157,11 +160,15 @@ func _spawn_slam_marker(pos: Vector2) -> Line2D:
 	ring.points = pts
 	root.add_child(ring)
 	_active_markers.append(ring)
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
 	var tw := ring.create_tween().bind_node(ring)
-	for i in 2:
-		tw.tween_property(ring, "modulate:a", 0.2, SLAM_TELEGRAPH * 0.25)
-		tw.tween_property(ring, "modulate:a", 1.0, SLAM_TELEGRAPH * 0.25)
-	tw.tween_interval(0.05)
+	if reduced_motion:
+		tw.tween_interval(SLAM_TELEGRAPH + 0.05)
+	else:
+		for i in 2:
+			tw.tween_property(ring, "modulate:a", 0.2, SLAM_TELEGRAPH * 0.25)
+			tw.tween_property(ring, "modulate:a", 1.0, SLAM_TELEGRAPH * 0.25)
+		tw.tween_interval(0.05)
 	tw.tween_callback(func():
 		_active_markers.erase(ring)
 		if is_instance_valid(ring):
@@ -206,14 +213,17 @@ func _on_health_changed(old_val: float, new_val: float, max_hp: float) -> void:
 		EventBus.boss_hp_changed.emit(new_val, max_hp)
 	if max_hp <= 0.0 or new_val <= 0.0:
 		return
+	var simulate: bool = not CoopManager or CoopManager.should_simulate()
 	var pct := new_val / max_hp
 	if _phase == 1 and pct <= PHASE2_HP_PCT:
 		_phase = 2
-		_slam_timer = 1.0
+		if simulate:
+			_slam_timer = 1.0
 		SFX.play("boss_gym_phase2", -2.0)
 	if _phase == 2 and pct <= PHASE3_HP_PCT:
 		_phase = 3
-		_slam_timer = 0.8
+		if simulate:
+			_slam_timer = 0.8
 		SFX.play("boss_gym_phase3", -2.0)
 
 func _tick_sprite_anim(delta: float) -> void:
@@ -232,5 +242,6 @@ func _exit_tree() -> void:
 
 func _on_died() -> void:
 	_cleanup_markers()
-	EventBus.boss_died.emit()
+	if EventBus and (not CoopManager or CoopManager.should_simulate()):
+		EventBus.boss_died.emit()
 	super._on_died()

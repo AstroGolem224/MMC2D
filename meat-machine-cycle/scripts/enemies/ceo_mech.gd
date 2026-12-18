@@ -80,6 +80,7 @@ var _phase3_tween: Tween = null
 var _aerial_up_tween: Tween = null
 var _aerial_down_tween: Tween = null
 var _untouchable_tween: Tween = null
+var _slam_glow_tween: Tween = null
 var _untouchable_aura: Node2D = null
 var _dying: bool = false
 var _active_beams: Array[Sprite2D] = []
@@ -354,8 +355,10 @@ func _do_laser_sweep_coroutine() -> void:
 	var active_elapsed := 0.0
 	while active_elapsed < ACTIVE_TIME and _is_valid_and_alive():
 		var angle := start_angle + ((TELEGRAPH_TIME + active_elapsed) / total_time) * TAU
-		# Aktiver Schnitt: voller, in der Dicke flackernder Strahl (Energie).
-		var flicker := 0.85 + 0.15 * sin(active_elapsed * 55.0)
+		var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
+		var beam_alpha := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
+		# Aktiver Schnitt: voller, in der Dicke flackernder Strahl (Energie; ruhig unter Reduced Motion).
+		var flicker := 1.0 if reduced_motion else (0.85 + 0.15 * sin(active_elapsed * 55.0))
 		var live_players := EnemyBase.get_live_players(target)
 		var hit_players: Array[Node2D] = []
 		for i in beams.size():
@@ -367,7 +370,7 @@ func _do_laser_sweep_coroutine() -> void:
 			beam.global_position = global_position
 			beam.rotation = beam_angle
 			beam.scale = Vector2(sprite_scale, sprite_scale * flicker)
-			beam.modulate = Color(1.0, 1.0, 1.0, 1.0)
+			beam.modulate = Color(1.0, 1.0, 1.0, beam_alpha)
 			if _laser_dmg_cooldown <= 0.0:
 				var seg_end := global_position + dir * LASER_LENGTH
 				for p in live_players:
@@ -419,9 +422,15 @@ func _do_ground_slam_coroutine() -> void:
 	if enemy_data:
 		enemy_data.move_speed = 0.0
 
-	var tw_glow := create_tween().set_loops(3).bind_node(self)
-	tw_glow.tween_property(self, "modulate", Color(2.0, 1.8, 0.5), 0.2)
-	tw_glow.tween_property(self, "modulate", Color(1.0, 1.0, 1.0), 0.2)
+	if _slam_glow_tween and _slam_glow_tween.is_valid():
+		_slam_glow_tween.kill()
+		_slam_glow_tween = null
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		modulate = Color(1.3, 1.2, 0.7)
+	else:
+		_slam_glow_tween = create_tween().set_loops(3).bind_node(self)
+		_slam_glow_tween.tween_property(self, "modulate", Color(2.0, 1.8, 0.5), 0.2)
+		_slam_glow_tween.tween_property(self, "modulate", Color(1.0, 1.0, 1.0), 0.2)
 
 	# Relativer Sprung/Aufschlag statt absolutem orig_pos — bleibt bei Wrap-Map-Shift stabil.
 	var tw_jump := create_tween().bind_node(self)
@@ -433,6 +442,9 @@ func _do_ground_slam_coroutine() -> void:
 	if not _is_valid_and_alive():  # ELEG-09
 		return
 
+	if _slam_glow_tween and _slam_glow_tween.is_valid():
+		_slam_glow_tween.kill()
+	_slam_glow_tween = null
 	position += Vector2(0.0, 80.0)
 	modulate = Color.WHITE
 	_do_screen_flash(Color(1.0, 0.5, 0.0, 0.35), 0.3)
@@ -602,9 +614,13 @@ func _start_untouchable_visual() -> void:
 		_phase3_tween = null
 	if _untouchable_tween:
 		_untouchable_tween.kill()
-	_untouchable_tween = create_tween().set_loops().bind_node(self)
-	_untouchable_tween.tween_property(self, "modulate", Color(2.6, 0.35, 0.35), 0.30)
-	_untouchable_tween.tween_property(self, "modulate", Color(1.6, 0.18, 0.18), 0.30)
+		_untouchable_tween = null
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		modulate = Color(1.4, 0.3, 0.3)
+	else:
+		_untouchable_tween = create_tween().set_loops().bind_node(self)
+		_untouchable_tween.tween_property(self, "modulate", Color(2.6, 0.35, 0.35), 0.30)
+		_untouchable_tween.tween_property(self, "modulate", Color(1.6, 0.18, 0.18), 0.30)
 
 	if _untouchable_aura and is_instance_valid(_untouchable_aura):
 		_untouchable_aura.queue_free()
@@ -627,10 +643,11 @@ func _stop_untouchable_visual() -> void:
 func _build_untouchable_aura() -> Node2D:
 	var container := Node2D.new()
 	container.z_index = -1
+	var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
 	for ring_r: float in [_UNTOUCHABLE_AURA_RADIUS, _UNTOUCHABLE_AURA_RADIUS * 0.65]:
 		var ring := Line2D.new()
 		ring.width = 4.0
-		ring.default_color = Color(1.0, 0.15, 0.08, 0.75)
+		ring.default_color = Color(1.0, 0.15, 0.08, 0.75 * vfx_scale)
 		ring.closed = true
 		var pts := PackedVector2Array()
 		for i in 32:
@@ -638,11 +655,12 @@ func _build_untouchable_aura() -> Node2D:
 			pts.append(Vector2(cos(a), sin(a)) * ring_r)
 		ring.points = pts
 		container.add_child(ring)
-	var tw := container.create_tween().set_loops().bind_node(container)
-	tw.tween_property(container, "scale", Vector2.ONE * 1.18, 0.45).set_trans(Tween.TRANS_SINE)
-	tw.parallel().tween_property(container, "modulate:a", 0.45, 0.45)
-	tw.tween_property(container, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_SINE)
-	tw.parallel().tween_property(container, "modulate:a", 1.0, 0.45)
+	if not (SettingsManager and SettingsManager.get_reduced_motion()):
+		var tw := container.create_tween().set_loops().bind_node(container)
+		tw.tween_property(container, "scale", Vector2.ONE * 1.18, 0.45).set_trans(Tween.TRANS_SINE)
+		tw.parallel().tween_property(container, "modulate:a", 0.45, 0.45)
+		tw.tween_property(container, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_SINE)
+		tw.parallel().tween_property(container, "modulate:a", 1.0, 0.45)
 	return container
 
 
@@ -654,11 +672,12 @@ func _create_bomb_marker(pos: Vector2) -> Node2D:
 	container.global_position = pos
 	root.add_child(container)
 	_active_bomb_nodes.append(container)
+	var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
 
 	for ring_r: float in [BOMB_RADIUS, BOMB_RADIUS * 0.4]:
 		var ring := Line2D.new()
 		ring.width = 2.5
-		ring.default_color = Color(1.0, 0.25, 0.0, 0.85)
+		ring.default_color = Color(1.0, 0.25, 0.0, 0.85 * vfx_scale)
 		ring.closed = true
 		var pts := PackedVector2Array()
 		for i in 20:
@@ -670,13 +689,14 @@ func _create_bomb_marker(pos: Vector2) -> Node2D:
 	for dir: Vector2 in [Vector2(1.0, 0.0), Vector2(0.0, 1.0)]:
 		var line := Line2D.new()
 		line.width = 1.5
-		line.default_color = Color(1.0, 0.5, 0.0, 0.7)
+		line.default_color = Color(1.0, 0.5, 0.0, 0.7 * vfx_scale)
 		line.points = PackedVector2Array([-dir * BOMB_RADIUS * 0.5, dir * BOMB_RADIUS * 0.5])
 		container.add_child(line)
 
-	var tw := container.create_tween().set_loops().bind_node(container)
-	tw.tween_property(container, "modulate:a", 0.2, 0.28)
-	tw.tween_property(container, "modulate:a", 1.0, 0.28)
+	if not (SettingsManager and SettingsManager.get_reduced_motion()):
+		var tw := container.create_tween().set_loops().bind_node(container)
+		tw.tween_property(container, "modulate:a", 0.2, 0.28)
+		tw.tween_property(container, "modulate:a", 1.0, 0.28)
 	# Safety-net auto-cleanup so a marker can never hang even if the boss is freed mid-telegraph
 	var ttl := container.create_tween().bind_node(container)
 	ttl.tween_interval(BOMB_TELEGRAPH + 0.25)
@@ -827,6 +847,9 @@ func _on_died() -> void:
 	if _untouchable_tween:
 		_untouchable_tween.kill()
 		_untouchable_tween = null
+	if _slam_glow_tween:
+		_slam_glow_tween.kill()
+		_slam_glow_tween = null
 	if _untouchable_aura and is_instance_valid(_untouchable_aura):
 		_untouchable_aura.queue_free()
 		_untouchable_aura = null

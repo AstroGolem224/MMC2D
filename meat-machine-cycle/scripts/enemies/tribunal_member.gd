@@ -107,9 +107,12 @@ func revive(hp_pct: float) -> void:
 		hb.set_deferred("monitoring", true)
 		hb.set_deferred("monitorable", true)
 	if sprite and "modulate" in sprite:
-		sprite.modulate = Color(1.5, 0.3, 0.3, 1.0)
-		var tw := create_tween()
-		tw.tween_property(sprite, "modulate", Color.WHITE, 0.5)
+		if SettingsManager and SettingsManager.get_reduced_motion():
+			sprite.modulate = Color.WHITE
+		else:
+			sprite.modulate = Color(1.5, 0.3, 0.3, 1.0)
+			var tw := create_tween()
+			tw.tween_property(sprite, "modulate", Color.WHITE, 0.5)
 	SFX.play("boss_tribunal_revive", -1.0)
 	if boss_ref and is_instance_valid(boss_ref) and boss_ref.has_method("on_member_revived"):
 		boss_ref.on_member_revived(self)

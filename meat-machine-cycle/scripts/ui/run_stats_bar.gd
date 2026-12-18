@@ -14,6 +14,7 @@ const C_KILLS := Color(1.0, 0.168, 0.352)  # = UITheme.DANGER (SWARM-UX-05: ein 
 const C_TIME := Color("#4a7aff")
 
 var _values: Dictionary = {}   # key -> Wert-Label
+var _titles: Dictionary = {}   # key -> Titel-Label
 var _chips: Dictionary = {}    # key -> Chip-PanelContainer
 var _flash_tween: Tween = null
 
@@ -50,6 +51,8 @@ func _ready() -> void:
 			EventBus.scrap_gained.connect(_on_scrap_changed)
 		if not EventBus.meat_coins_earned.is_connected(_on_coins_changed):
 			EventBus.meat_coins_earned.connect(_on_coins_changed)
+	if Loc and Loc.has_signal(&"language_changed") and not Loc.language_changed.is_connected(_on_language_changed):
+		Loc.language_changed.connect(_on_language_changed)
 	refresh()
 
 
@@ -58,11 +61,22 @@ func _exit_tree() -> void:
 	if is_instance_valid(_flash_tween):
 		_flash_tween.kill()
 		_flash_tween = null
+	if Loc and Loc.has_signal(&"language_changed") and Loc.language_changed.is_connected(_on_language_changed):
+		Loc.language_changed.disconnect(_on_language_changed)
 	if EventBus:
 		if EventBus.scrap_gained.is_connected(_on_scrap_changed):
 			EventBus.scrap_gained.disconnect(_on_scrap_changed)
 		if EventBus.meat_coins_earned.is_connected(_on_coins_changed):
 			EventBus.meat_coins_earned.disconnect(_on_coins_changed)
+
+
+func _on_language_changed(_lang: String = "") -> void:
+	var kills_lbl: Label = _titles.get("kills")
+	if is_instance_valid(kills_lbl):
+		kills_lbl.text = Loc.t("HUD_KILLS") if Loc else "KILLS"
+	var time_lbl: Label = _titles.get("time")
+	if is_instance_valid(time_lbl):
+		time_lbl.text = Loc.t("HUD_TIME") if Loc else "ZEIT"
 
 
 func refresh() -> void:
@@ -120,6 +134,7 @@ func _add_chip(row: HBoxContainer, key: String, title: String, col: Color) -> vo
 	hbox.add_child(value_lbl)
 
 	_chips[key] = chip
+	_titles[key] = name_lbl
 	_values[key] = value_lbl
 
 

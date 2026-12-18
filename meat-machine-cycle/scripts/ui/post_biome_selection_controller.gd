@@ -64,6 +64,9 @@ var _last_focus: Button = null
 var _leaving: bool = false
 
 # --- UI refs ---
+var _sub_lbl: Label = null
+var _rec_k_lbl: Label = null
+var _scr_k_lbl: Label = null
 var _scrap_val_lbl: Label = null
 var _receipt_val_lbl: Label = null
 var _next_biome_lbl: Label = null
@@ -249,9 +252,9 @@ func _build_header() -> Control:
 	var logo := _lbl("PUSS", FONT_PIXEL_BOLD, 40, COL_AMBER)
 	title_row.add_child(logo)
 
-	var sub := _lbl("// %s" % _t("PUSS_FORM_NAME").to_upper(), FONT_PIXEL, 18, COL_CYAN_DIM)
-	sub.size_flags_vertical = Control.SIZE_SHRINK_END
-	title_row.add_child(sub)
+	_sub_lbl = _lbl("// %s" % _t("PUSS_FORM_NAME").to_upper(), FONT_PIXEL, 18, COL_CYAN_DIM)
+	_sub_lbl.size_flags_vertical = Control.SIZE_SHRINK_END
+	title_row.add_child(_sub_lbl)
 
 	_next_biome_lbl = _lbl("", FONT_MONO, 17, COL_CYAN)
 	left_vb.add_child(_next_biome_lbl)
@@ -269,9 +272,9 @@ func _build_header() -> Control:
 	var rec_vb := VBoxContainer.new()
 	rec_vb.add_theme_constant_override("separation", 2)
 	receipt_box.add_child(rec_vb)
-	var rec_k := _lbl(_t("PUSS_RECEIPT"), FONT_PIXEL, 14, COL_SMOKE)
-	rec_k.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	rec_vb.add_child(rec_k)
+	_rec_k_lbl = _lbl(_t("PUSS_RECEIPT"), FONT_PIXEL, 14, COL_SMOKE)
+	_rec_k_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	rec_vb.add_child(_rec_k_lbl)
 	_receipt_val_lbl = _lbl("0 SCRAP", FONT_PIXEL_BOLD, 22, COL_PAPER)
 	_receipt_val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	rec_vb.add_child(_receipt_val_lbl)
@@ -284,9 +287,9 @@ func _build_header() -> Control:
 	var scr_vb := VBoxContainer.new()
 	scr_vb.add_theme_constant_override("separation", 2)
 	scrap_box.add_child(scr_vb)
-	var scr_k := _lbl(_t("PUSS_SCRAP"), FONT_PIXEL, 14, COL_AMBER_BRIGHT)
-	scr_k.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	scr_vb.add_child(scr_k)
+	_scr_k_lbl = _lbl(_t("PUSS_SCRAP"), FONT_PIXEL, 14, COL_AMBER_BRIGHT)
+	_scr_k_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	scr_vb.add_child(_scr_k_lbl)
 	_scrap_val_lbl = _lbl(str(_scrap_shown), FONT_PIXEL_BOLD, 32, COL_AMBER_BRIGHT)
 	_scrap_val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	scr_vb.add_child(_scrap_val_lbl)
@@ -399,6 +402,12 @@ func _build_footer() -> Control:
 
 
 func _refresh_header_texts() -> void:
+	if is_instance_valid(_sub_lbl):
+		_sub_lbl.text = "// %s" % _t("PUSS_FORM_NAME").to_upper()
+	if is_instance_valid(_rec_k_lbl):
+		_rec_k_lbl.text = _t("PUSS_RECEIPT")
+	if is_instance_valid(_scr_k_lbl):
+		_scr_k_lbl.text = _t("PUSS_SCRAP")
 	if is_instance_valid(_scrap_val_lbl):
 		_scrap_val_lbl.text = str(_scrap_shown)
 	if is_instance_valid(_receipt_val_lbl):

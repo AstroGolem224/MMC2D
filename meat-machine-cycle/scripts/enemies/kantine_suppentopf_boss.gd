@@ -258,10 +258,13 @@ func _spawn_minions(count: int, cap: int) -> void:
 
 
 func _spawn_aoe_ring(pos: Vector2, radius: float, color: Color, root: Node) -> void:
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
+	var vfx_scale := SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
 	var ring := Line2D.new()
 	ring.global_position = pos
 	ring.width = 3.0
-	ring.default_color = color
+	ring.default_color = Color(color.r, color.g, color.b, color.a * vfx_scale)
 	ring.closed = true
 	var pts := PackedVector2Array()
 	for i in 24:
@@ -311,6 +314,8 @@ func _show_phase_quote(text: String) -> void:
 func _glitch_flash(color: Color) -> void:
 	if not sprite or not is_instance_valid(sprite):
 		return
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		return
 	if _flash_tween and _flash_tween.is_valid():
 		_flash_tween.kill()
 	_flash_tween = create_tween()
@@ -320,6 +325,8 @@ func _glitch_flash(color: Color) -> void:
 
 func _shock_flash(color: Color) -> void:
 	if not sprite or not is_instance_valid(sprite):
+		return
+	if SettingsManager and SettingsManager.get_reduced_motion():
 		return
 	if _flash_tween and _flash_tween.is_valid():
 		_flash_tween.kill()

@@ -1581,7 +1581,28 @@
   - `test_result_screens` (**85/0**), `test_puss_shop` (**160/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `test_shop_char_biome_and_fixes` (**34/0**), `test_map_quests` (**163/0**), `test_wrap_maps` (**184/0**), `test_selection_unlocks_and_merge` (**79/0**)
   - `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `server_boss` (**30/0**), `cloud_bosses` (**45/0**), `pytest` (**147/0**, 0.95s)
   - **5/5 ENet 2-process Co-op integration smokes PASS:** `run_downstate_smoke.sh`, `run_multiarena_smoke.sh`, `run_arena_transition_smoke.sh`, `run_runstate_sync_smoke.sh`, `run_disconnect_smoke.sh`
+- **Commit:** `695e22b`
+
+### Loop 58 (`IMP-058`) — Boss ADR-3 Reduced Motion / `vfx_alpha`, `GewichtheberBoss` / `DerServerBoss` Authority, `ScreenFX` & Live UI Language Refresh
+- **Scope:** Closed remaining ADR-3 accessibility (`Reduced Motion` & `vfx_alpha` / `vfx_disabled`) gaps across 8 boss/hazard scripts (`CEOMech`, `GewichtheberBoss`, `ServerCloudBossP1`, `ServerCloudBossP3`, `CorruptionPuddle`, `KantineSuppentopfBoss`, `DerServerBoss`, `PlSchrottgolem`, `TribunalMember`), fixed `CEOMech` Ground Slam `tw_glow` modulate race, hardened `GewichtheberBoss` live Co-op targeting & Host-only `boss_died` / phase timer mutations and `DerServerBoss` Co-op Client phase mutations + wrap-safe `.as_relative()` teleport streaks, wired `SettingsManager.get_vfx_alpha()`/`vfx_disabled()` & live `reduced_motion_changed` into `ScreenFX`, added calm Reduced Motion scroll pace to `CreditsScreen`, and added live `Loc.language_changed` refresh + `_exit_tree()` cleanup to `WeaponSwapPanel`, `RunStatsBar`, and `PostBiomeSelectionController` header labels.
+- **Discovery:**
+  1. **P1 — Boss Co-op Authority & Targeting Leftovers + `CEOMech` Ground Slam Tween Race:**
+     - `GewichtheberBoss` still emitted `EventBus.boss_died` ungated on Co-op Clients, mutated `_slam_timer` on Clients, and checked raw `target` instead of `_get_target()` (locking onto downed Co-op P1); `DerServerBoss._enter_phase2()`/`_enter_phase3()` mutated `phase_speed_multiplier` and attack timers on Clients and used absolute `position` for teleport streaks (snapping across wrap-map seams).
+     - `CEOMech._do_ground_slam_coroutine()` created an untracked 3-loop `tw_glow` (`1.2 s`) while landing at `0.70 s`, immediately overwriting `modulate = Color.WHITE` with HDR `(2.0, 1.8, 0.5)` post-slam.
+  2. **P1 — ADR-3 Reduced Motion & `vfx_alpha` / `vfx_disabled` Gaps Across Bosses, `ScreenFX` & `CreditsScreen`:**
+     - `ScreenFX.flash()` and `invert_flash()` ignored `SettingsManager.vfx_disabled()` / `get_vfx_alpha()` and never clamped active flashes when `reduced_motion_changed(true)` fired mid-flash.
+     - `CEOMech` (55 Hz laser flicker, untouchable HDR `2.6` strobe & pulsing aura, bomb marker strobe), `GewichtheberBoss` (slam telegraph strobe), `ServerCloudBossP1` (infinite HDR modulate pulse & 5 Hz warning-ring strobe), `ServerCloudBossP3` (infinite modulate pulse, spinning black-hole rings, squash/stretch loop, decorative collapse fog, HDR `3.0` core charge), `CorruptionPuddle` (pulsing alpha/scale), `KantineSuppentopfBoss` (cosmetic AoE rings & glitch/shock flashes), `DerServerBoss` (cosmetic teleport flash & glitch flash), `PlSchrottgolem` (charge/slam flashes & cosmetic slam ring), `TribunalMember` (HDR `1.5` revive flash), and `CreditsScreen` (full-speed scroll) bypassed Reduced Motion or `vfx_alpha`.
+  3. **P2 — Live `Loc.language_changed` UI Gaps:**
+     - `WeaponSwapPanel` and `RunStatsBar` never subscribed to `Loc.language_changed`, and `PostBiomeSelectionController._build_header()` discarded references to its subtitle (`// PUSS_FORM_NAME`), receipt, and scrap header labels so live language switches left stale strings.
+- **Implementation:**
+  - Updated 14 scripts: `screen_fx.gd`, `credits_screen.gd`, `weapon_swap_panel.gd`, `run_stats_bar.gd`, `post_biome_selection_controller.gd`, `ceo_mech.gd`, `gewichtheber_boss.gd`, `server_cloud_boss_p1.gd`, `server_cloud_boss_p3.gd`, `corruption_puddle.gd`, `kantine_suppentopf_boss.gd`, `der_server_boss.gd`, `pl_schrottgolem_boss.gd`, `tribunal_member.gd`, and `tests/improvement_loop/test_imp_regressions.gd`.
+  - Added 23 behavioral/contract assertions in `_test_imp058_boss_adr3_authority_screenfx_and_live_ui()`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1029 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `test_result_screens` (**85/0**), `test_puss_shop` (**160/0**), `test_remaining_menus` (**66/0**), `test_boss_kill_counter` (**0 failures**), `coop` (**50/0**), `features` (**101/0**), `ceo_boss` (**19/0**), `server_boss` (**30/0**), `cloud_bosses` (**45/0**), `boss_spec_fixes` (**53/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `pytest` (**147/0**, 0.95s)
+  - **2/2 ENet 2-process Co-op Boss smokes PASS:** `run_ceo_boss_smoke.sh`, `run_fleshtek_boss_smoke.sh`
 - **Commit:** *(pending commit)*
+
 
 
 

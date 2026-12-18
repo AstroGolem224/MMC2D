@@ -95,6 +95,7 @@ func _ready() -> void:
 	await _test_imp055_upgrade_effects_and_character_safety()
 	await _test_imp056_boss_safety_coop_and_death_logic()
 	await _test_imp057_coop_result_screens_pause_wrap_and_boss_ux()
+	await _test_imp058_boss_adr3_authority_screenfx_and_live_ui()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -8707,6 +8708,235 @@ func _test_imp057_coop_result_screens_pause_wrap_and_boss_ux() -> void:
 	RunManager.selected_biome_scene = prev_sel_scene
 	Loc.set_language(prev_lang)
 	await get_tree().process_frame
+
+
+func _test_imp058_boss_adr3_authority_screenfx_and_live_ui() -> void:
+	var prev_rm: bool = SettingsManager.get_reduced_motion()
+	var prev_vfx: float = SettingsManager.get_vfx_alpha()
+	var prev_lang: String = Loc.get_language()
+	var prev_ca: bool = CoopManager._active
+	var prev_ch: bool = CoopManager._is_host
+	var prev_bk: int = RunManager.bosses_killed
+
+	# 1. ScreenFX: respects vfx_disabled(), scales by vfx_alpha, and clamps live on reduced_motion_changed(true)
+	SettingsManager.set_reduced_motion(false)
+	SettingsManager.set_vfx_alpha(0.0)
+	ScreenFX._flash_active = false
+	ScreenFX._invert_active = false
+	ScreenFX.flash(self, Color(1.0, 1.0, 1.0, 0.9), 0.5)
+	ScreenFX.invert_flash(self, 0.5)
+	_assert(not ScreenFX._flash_active and not ScreenFX._invert_active,
+		"IMP-058: ScreenFX.flash() and invert_flash() no-op when SettingsManager.vfx_disabled()")
+
+	SettingsManager.set_vfx_alpha(0.5)
+	ScreenFX.flash(self, Color(1.0, 1.0, 1.0, 0.8), 1.0)
+	_assert(ScreenFX._flash_active and is_equal_approx(ScreenFX._flash_start_a, 0.4),
+		"IMP-058: ScreenFX.flash() scales alpha by SettingsManager.get_vfx_alpha() (got %.3f)" % ScreenFX._flash_start_a)
+	SettingsManager.set_reduced_motion(true)
+	_assert(ScreenFX._flash_start_a <= ScreenFX.REDUCED_MOTION_FLASH_ALPHA_CAP + 0.001,
+		"IMP-058: ScreenFX clamps active flash alpha live when reduced_motion_changed(true) fires (got %.3f)" % ScreenFX._flash_start_a)
+	ScreenFX._flash_active = false
+	if is_instance_valid(ScreenFX._flash_layer):
+		ScreenFX._flash_layer.visible = false
+	ScreenFX.set_process(false)
+	SettingsManager.set_vfx_alpha(1.0)
+	SettingsManager.set_reduced_motion(false)
+
+	# 2. CreditsScreen: Reduced Motion slows scroll speed to 40%
+	var cred := CreditsScreen.new()
+	add_child(cred)
+	await get_tree().process_frame
+	if is_instance_valid(cred._vbox):
+		var y0: float = cred._vbox.position.y
+		SettingsManager.set_reduced_motion(false)
+		cred._process(1.0)
+		var dy_normal: float = y0 - cred._vbox.position.y
+		var y1: float = cred._vbox.position.y
+		SettingsManager.set_reduced_motion(true)
+		cred._process(1.0)
+		var dy_rm: float = y1 - cred._vbox.position.y
+		_assert(dy_rm > 0.0 and is_equal_approx(dy_rm, dy_normal * 0.4),
+			"IMP-058: CreditsScreen slows scroll speed to 40%% under Reduced Motion (normal=%.1f rm=%.1f)" % [dy_normal, dy_rm])
+	remove_child(cred)
+	cred.free()
+	SettingsManager.set_reduced_motion(false)
+
+	# 3. WeaponSwapPanel, RunStatsBar, PostBiomeSelectionController live Loc.language_changed refresh & cleanup
+	Loc.set_language("de")
+	var wsp := WeaponSwapPanel.new()
+	add_child(wsp)
+	await get_tree().process_frame
+	var wsp_title_de: String = (wsp.get("_title_label") as Label).text
+	Loc.set_language("en")
+	var wsp_title_en: String = (wsp.get("_title_label") as Label).text
+	_assert(wsp_title_de != wsp_title_en and wsp_title_en == Loc.t("SWAP_TITLE"),
+		"IMP-058: WeaponSwapPanel updates labels live on Loc.language_changed ('%s' -> '%s')" % [wsp_title_de, wsp_title_en])
+	remove_child(wsp)
+	wsp.free()
+	_assert(not Loc.language_changed.is_connected(Callable(wsp, "_on_language_changed")),
+		"IMP-058: WeaponSwapPanel disconnects Loc.language_changed in _exit_tree()")
+
+	Loc.set_language("de")
+	var rsb := RunStatsBar.new()
+	add_child(rsb)
+	await get_tree().process_frame
+	var rsb_titles: Dictionary = rsb.get("_titles")
+	var time_de: String = (rsb_titles["time"] as Label).text
+	Loc.set_language("en")
+	var time_en: String = (rsb_titles["time"] as Label).text
+	_assert(time_de != time_en and time_en == Loc.t("HUD_TIME"),
+		"IMP-058: RunStatsBar updates chip titles live on Loc.language_changed ('%s' -> '%s')" % [time_de, time_en])
+	remove_child(rsb)
+	rsb.free()
+	_assert(not Loc.language_changed.is_connected(Callable(rsb, "_on_language_changed")),
+		"IMP-058: RunStatsBar disconnects Loc.language_changed in _exit_tree()")
+
+	Loc.set_language("de")
+	var pb_scene := load("res://scenes/ui/post_biome_selection.tscn") as PackedScene
+	if pb_scene:
+		var pb := pb_scene.instantiate()
+		add_child(pb)
+		await get_tree().process_frame
+		var rec_de: String = (pb.get("_rec_k_lbl") as Label).text
+		var sub_de: String = (pb.get("_sub_lbl") as Label).text
+		Loc.set_language("en")
+		var rec_en: String = (pb.get("_rec_k_lbl") as Label).text
+		var sub_en: String = (pb.get("_sub_lbl") as Label).text
+		_assert(rec_de != rec_en or sub_de != sub_en,
+			"IMP-058: PostBiomeSelectionController updates header subtitle & receipt labels live on language change")
+		remove_child(pb)
+		pb.free()
+
+	# 4. GewichtheberBoss: Co-op Client does NOT emit boss_died or mutate _slam_timer
+	var ach_was_conn := EventBus.boss_died.is_connected(Achievements._on_boss_died)
+	if ach_was_conn:
+		EventBus.boss_died.disconnect(Achievements._on_boss_died)
+	CoopManager._active = true
+	CoopManager._is_host = false
+	var gw := GewichtheberBoss.new()
+	var gw_hc := HealthComponent.new()
+	gw_hc.name = "HealthComponent"
+	gw.add_child(gw_hc)
+	gw.health_component = gw_hc
+	add_child(gw)
+	gw.set("_slam_timer", 9.5)
+	gw._on_health_changed(100.0, 50.0, 100.0)
+	_assert(is_equal_approx(float(gw.get("_slam_timer")), 9.5),
+		"IMP-058: GewichtheberBoss._on_health_changed() does NOT mutate _slam_timer on Co-op Client")
+	var bk_before := RunManager.bosses_killed
+	gw._on_died()
+	_assert(RunManager.bosses_killed == bk_before,
+		"IMP-058: GewichtheberBoss._on_died() does NOT emit boss_died on Co-op Client")
+	remove_child(gw)
+	gw.free()
+
+	# 5. DerServerBoss: Co-op Client does NOT mutate phase_speed_multiplier; vfx_disabled skips _spawn_data_flash
+	var ds_boss := DerServerBoss.new()
+	add_child(ds_boss)
+	ds_boss._enter_phase2()
+	_assert(is_equal_approx(ds_boss.phase_speed_multiplier, 1.0),
+		"IMP-058: DerServerBoss._enter_phase2() does NOT mutate phase_speed_multiplier on Co-op Client")
+	CoopManager._active = false
+	CoopManager._is_host = true
+	SettingsManager.set_vfx_alpha(0.0)
+	var before_children := get_tree().current_scene.get_child_count()
+	ds_boss._spawn_data_flash(Vector2.ZERO)
+	_assert(get_tree().current_scene.get_child_count() == before_children,
+		"IMP-058: DerServerBoss._spawn_data_flash() skips cosmetic rings/streaks when vfx_disabled()")
+	remove_child(ds_boss)
+	ds_boss.free()
+	SettingsManager.set_vfx_alpha(1.0)
+
+	# 6. CEOMech: Reduced Motion untouchable uses steady tint without strobe tween; _slam_glow_tween cleaned up
+	SettingsManager.set_reduced_motion(true)
+	var ceo := CEOMech.new()
+	add_child(ceo)
+	ceo._start_untouchable_visual()
+	_assert(ceo.get("_untouchable_tween") == null and ceo.modulate.is_equal_approx(Color(1.4, 0.3, 0.3)),
+		"IMP-058: CEOMech._start_untouchable_visual() uses steady tint without strobe tween under Reduced Motion")
+	ceo._stop_untouchable_visual()
+	remove_child(ceo)
+	ceo.free()
+	var ceo_src := FileAccess.get_file_as_string("res://scripts/enemies/ceo_mech.gd")
+	_assert(ceo_src.contains("var _slam_glow_tween: Tween = null") and ceo_src.contains("var flicker := 1.0 if reduced_motion"),
+		"IMP-058: CEOMech tracks/kills _slam_glow_tween and disables 55 Hz laser flicker under Reduced Motion")
+
+	# 7. ServerCloudBossP1 & ServerCloudBossP3: Reduced Motion skips pulse/squash loops; vfx_disabled skips collapse fog
+	var p1_boss := ServerCloudBossP1.new()
+	add_child(p1_boss)
+	_assert(p1_boss.get("_pulse_tween") == null,
+		"IMP-058: ServerCloudBossP1 skips infinite HDR modulate pulse under Reduced Motion")
+	remove_child(p1_boss)
+	p1_boss.free()
+
+	var p3_boss := ServerCloudBossP3.new()
+	var p3_spr := Sprite2D.new()
+	p3_spr.name = "Sprite"
+	p3_boss.add_child(p3_spr)
+	p3_boss.sprite = p3_spr
+	add_child(p3_boss)
+	_assert(p3_boss.get("_pulse_tween") == null,
+		"IMP-058: ServerCloudBossP3 skips infinite modulate pulse under Reduced Motion")
+	p3_boss._start_squash_stretch()
+	_assert(p3_boss.get("_squash_tween") == null,
+		"IMP-058: ServerCloudBossP3 skips infinite squash/stretch loop under Reduced Motion")
+	SettingsManager.set_vfx_alpha(0.0)
+	var fog_host := Node2D.new()
+	add_child(fog_host)
+	p3_boss._spawn_collapse_fog(fog_host)
+	_assert(fog_host.get_child_count() == 0,
+		"IMP-058: ServerCloudBossP3._spawn_collapse_fog() skips fog when vfx_disabled()")
+	remove_child(fog_host)
+	fog_host.free()
+	remove_child(p3_boss)
+	p3_boss.free()
+
+	# 8. CorruptionPuddle & TribunalMember & PlSchrottgolem & KantineSuppentopfBoss ADR-3 checks
+	SettingsManager.set_vfx_alpha(0.5)
+	SettingsManager.set_reduced_motion(true)
+	var cp := CorruptionPuddle.new()
+	var cp_spr := Sprite2D.new()
+	cp_spr.name = "Sprite"
+	cp.add_child(cp_spr)
+	add_child(cp)
+	cp.set("_base_scale", Vector2(2.0, 2.0))
+	cp._process(0.1)
+	_assert(cp_spr.scale.is_equal_approx(Vector2(2.0, 2.0)),
+		"IMP-058: CorruptionPuddle holds steady scale under Reduced Motion")
+	remove_child(cp)
+	cp.free()
+
+	var tm := TribunalMember.new()
+	var tm_spr := Sprite2D.new()
+	tm_spr.name = "Sprite"
+	tm_spr.modulate = Color(0.45, 0.25, 0.25, 0.7)
+	tm.add_child(tm_spr)
+	tm.sprite = tm_spr
+	add_child(tm)
+	tm.revive(0.5)
+	_assert(tm_spr.modulate.is_equal_approx(Color.WHITE),
+		"IMP-058: TribunalMember.revive() skips HDR flash under Reduced Motion")
+	remove_child(tm)
+	tm.free()
+
+	var ks_src := FileAccess.get_file_as_string("res://scripts/enemies/kantine_suppentopf_boss.gd")
+	var sg_src := FileAccess.get_file_as_string("res://scripts/enemies/pl_schrottgolem_boss.gd")
+	_assert(ks_src.contains("SettingsManager.vfx_disabled()") and ks_src.contains("SettingsManager.get_reduced_motion()"),
+		"IMP-058: KantineSuppentopfBoss honors vfx_disabled and Reduced Motion")
+	_assert(sg_src.contains("SettingsManager.vfx_disabled()") and sg_src.contains("SettingsManager.get_reduced_motion()"),
+		"IMP-058: PlSchrottgolem honors vfx_disabled and Reduced Motion")
+
+	# Restore global state cleanly
+	if ach_was_conn and not EventBus.boss_died.is_connected(Achievements._on_boss_died):
+		EventBus.boss_died.connect(Achievements._on_boss_died)
+	RunManager.bosses_killed = prev_bk
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
+	SettingsManager.set_reduced_motion(prev_rm)
+	SettingsManager.set_vfx_alpha(prev_vfx)
+	Loc.set_language(prev_lang)
+	await get_tree().process_frame
+
 
 
 

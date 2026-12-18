@@ -73,6 +73,10 @@ func _ready() -> void:
 func _start_pulse_tween(color_a: Color, color_b: Color) -> void:
 	if _pulse_tween and _pulse_tween.is_valid():
 		_pulse_tween.kill()
+		_pulse_tween = null
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		modulate = color_a
+		return
 	_pulse_tween = create_tween().set_loops()
 	_pulse_tween.tween_property(self, "modulate", color_b, 1.2).set_ease(Tween.EASE_IN_OUT)
 	_pulse_tween.tween_property(self, "modulate", color_a, 1.2).set_ease(Tween.EASE_IN_OUT)
@@ -284,6 +288,7 @@ func _do_black_hole_coroutine() -> void:
 	const CORE_RADIUS := 65.0
 	const DMG_INTERVAL := 0.5
 
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
 	var elapsed := 0.0
 	var dmg_acc := 0.0
 	while elapsed < DURATION:
@@ -295,9 +300,10 @@ func _do_black_hole_coroutine() -> void:
 			return
 		var dt := get_process_delta_time()
 		elapsed += dt
-		for ri in rings.size():
-			if is_instance_valid(rings[ri]):
-				rings[ri].rotation += dt * (1.5 if ri % 2 == 0 else -1.5)
+		if not reduced_motion:
+			for ri in rings.size():
+				if is_instance_valid(rings[ri]):
+					rings[ri].rotation += dt * (1.5 if ri % 2 == 0 else -1.5)
 		dmg_acc += dt
 		var do_tick := dmg_acc >= DMG_INTERVAL
 		if do_tick:
@@ -346,6 +352,9 @@ func _start_squash_stretch() -> void:
 	_sprite_base_scale = sp.scale
 	if _squash_tween and _squash_tween.is_valid():
 		_squash_tween.kill()
+		_squash_tween = null
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		return
 	var stretched := Vector2(_sprite_base_scale.x * 1.15, _sprite_base_scale.y * 0.85)
 	_squash_tween = create_tween().set_loops()
 	_squash_tween.tween_property(sp, "scale", stretched, 0.35).set_trans(Tween.TRANS_SINE)
@@ -541,11 +550,16 @@ func _player_max_hp_for(player_node: Node2D) -> float:
 
 ## Dichter Nebel ueber die Arena: mehrere ground_smoke-Instanzen verteilt um den Boss.
 func _spawn_collapse_fog(root: Node) -> void:
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
+	var vfx_scale := SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
 	for i in 6:
 		var smoke := _GROUND_SMOKE.instantiate()
 		root.add_child(smoke)
 		var ang := TAU * float(i) / 6.0
 		smoke.global_position = global_position + Vector2(cos(ang), sin(ang)) * randf_range(120.0, 360.0)
+		if smoke is CanvasItem:
+			(smoke as CanvasItem).modulate.a *= vfx_scale
 		if smoke.has_method("setup"):
 			smoke.setup(240.0, 5.0)
 
@@ -554,10 +568,13 @@ func _spawn_collapse_fog(root: Node) -> void:
 func _start_core_charge() -> void:
 	if _pulse_tween and _pulse_tween.is_valid():
 		_pulse_tween.kill()
+		_pulse_tween = null
 	if _core_charge_tween and _core_charge_tween.is_valid():
 		_core_charge_tween.kill()
+		_core_charge_tween = null
+	var target_col := Color(1.4, 1.4, 1.4, 1.0) if (SettingsManager and SettingsManager.get_reduced_motion()) else Color(3.0, 3.0, 3.0, 1.0)
 	_core_charge_tween = create_tween()
-	_core_charge_tween.tween_property(self, "modulate", Color(3.0, 3.0, 3.0, 1.0), 1.5).set_ease(Tween.EASE_IN)
+	_core_charge_tween.tween_property(self, "modulate", target_col, 1.5).set_ease(Tween.EASE_IN)
 
 
 func _stop_core_charge() -> void:

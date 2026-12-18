@@ -176,7 +176,8 @@ func _play_music() -> void:
 func _process(delta: float) -> void:
 	if _closing or not _vbox:
 		return
-	_vbox.position.y -= SCROLL_SPEED * delta
+	var speed := SCROLL_SPEED * 0.4 if (SettingsManager and SettingsManager.get_reduced_motion()) else SCROLL_SPEED
+	_vbox.position.y -= speed * delta
 	_check_ai_love_pin()
 
 

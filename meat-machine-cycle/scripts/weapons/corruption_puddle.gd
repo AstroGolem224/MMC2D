@@ -76,8 +76,14 @@ func _process(delta: float) -> void:
 		_redraw_accum = 0.0
 		if _sprite:
 			var fade := clampf(1.0 - (_lifetime / LIFETIME) * 0.5, 0.12, 1.0)
-			_sprite.modulate.a = (0.45 + 0.12 * sin(_pulse)) * fade
-			_sprite.scale = _base_scale * (1.0 + 0.05 * sin(_pulse))
+			var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
+			var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
+			if reduced_motion:
+				_sprite.modulate.a = 0.45 * fade * vfx_scale
+				_sprite.scale = _base_scale
+			else:
+				_sprite.modulate.a = (0.45 + 0.12 * sin(_pulse)) * fade * vfx_scale
+				_sprite.scale = _base_scale * (1.0 + 0.05 * sin(_pulse))
 
 
 func _apply_dot() -> void:

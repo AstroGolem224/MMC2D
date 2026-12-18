@@ -33,6 +33,23 @@ var _last_ticks_usec: int = 0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_process(false)
+	if SettingsManager and SettingsManager.has_signal(&"reduced_motion_changed") \
+			and not SettingsManager.reduced_motion_changed.is_connected(_on_reduced_motion_changed):
+		SettingsManager.reduced_motion_changed.connect(_on_reduced_motion_changed)
+
+
+func _on_reduced_motion_changed(enabled: bool) -> void:
+	if not enabled:
+		return
+	if _flash_active:
+		_flash_start_a = minf(_flash_start_a, REDUCED_MOTION_FLASH_ALPHA_CAP)
+		if is_instance_valid(_flash_rect):
+			_flash_rect.color.a = minf(_flash_rect.color.a, _flash_start_a)
+	if _invert_active:
+		_invert_start = minf(_invert_start, REDUCED_MOTION_FLASH_ALPHA_CAP)
+		if _invert_mat:
+			var cur := float(_invert_mat.get_shader_parameter("amount"))
+			_invert_mat.set_shader_parameter("amount", minf(cur, _invert_start))
 
 
 ## Liefert die ggf. gedeckelte Alpha fuer eine angeforderte Flash-Farbe.
@@ -85,11 +102,14 @@ func flash(host: Node, color: Color, duration: float) -> void:
 		return
 	if not is_finite(duration) or duration <= 0.0:
 		return
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	var tree := host.get_tree()
 	if tree == null or tree.current_scene == null:
 		return
 	var rm := SettingsManager != null and SettingsManager.get_reduced_motion()
-	var out_alpha := capped_alpha(color.a, rm)
+	var vfx_scale := SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+	var out_alpha := capped_alpha(color.a, rm) * vfx_scale
 	if not is_finite(out_alpha) or out_alpha <= 0.001:
 		return
 
@@ -108,17 +128,20 @@ func flash(host: Node, color: Color, duration: float) -> void:
 
 ## Vollbild-Farb-Invertierungs-Flash (z.B. CEO-Mech Phase-3-Einstieg, "farbinvertierter
 ## Screen-Flash"). Startet voll invertiert und faded ueber [duration] zurueck auf normal.
-## Respektiert Reduced Motion (deckelt die Invert-Staerke).
+## Respektiert Reduced Motion (deckelt die Invert-Staerke) und VFX-Alpha.
 func invert_flash(host: Node, duration: float = 0.25) -> void:
 	if not is_instance_valid(host) or not host.is_inside_tree():
 		return
 	if not is_finite(duration) or duration <= 0.0:
 		return
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	var tree := host.get_tree()
 	if tree == null or tree.current_scene == null:
 		return
 	var rm := SettingsManager != null and SettingsManager.get_reduced_motion()
-	var start_amount := capped_alpha(1.0, rm)
+	var vfx_scale := SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+	var start_amount := capped_alpha(1.0, rm) * vfx_scale
 	if not is_finite(start_amount) or start_amount <= 0.001:
 		return
 
@@ -167,4 +190,7 @@ func _process(_delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	if SettingsManager and SettingsManager.has_signal(&"reduced_motion_changed") \
+			and SettingsManager.reduced_motion_changed.is_connected(_on_reduced_motion_changed):
+		SettingsManager.reduced_motion_changed.disconnect(_on_reduced_motion_changed)
 	_invert_mat = null

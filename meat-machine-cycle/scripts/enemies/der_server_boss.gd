@@ -94,11 +94,12 @@ func _on_died() -> void:
 func _enter_phase2() -> void:
 	_phase = 2
 	phase_changed.emit(2)
-	## SWARM-BUG-05: Phasen-Speed auf eigenem Slot — SLOW-Expiry clampt sonst
-	## move_speed_multiplier auf 1.0 und löscht den Boost.
-	phase_speed_multiplier = 1.3
-	_ring_timer = 1.5
-	_minion_timer = 4.0
+	if not CoopManager or CoopManager.should_simulate():
+		## SWARM-BUG-05: Phasen-Speed auf eigenem Slot — SLOW-Expiry clampt sonst
+		## move_speed_multiplier auf 1.0 und löscht den Boost.
+		phase_speed_multiplier = 1.3
+		_ring_timer = 1.5
+		_minion_timer = 4.0
 	_glitch_flash(Color(0.2, 0.8, 1.0))
 	SFX.play("boss_server_phase2", -1.0)
 
@@ -106,9 +107,10 @@ func _enter_phase2() -> void:
 func _enter_phase3() -> void:
 	_phase = 3
 	phase_changed.emit(3)
-	phase_speed_multiplier = 1.7
-	_ring_timer = 0.5
-	_ueberlast_timer = 8.0
+	if not CoopManager or CoopManager.should_simulate():
+		phase_speed_multiplier = 1.7
+		_ring_timer = 0.5
+		_ueberlast_timer = 8.0
 	_glitch_flash(Color(1.0, 0.3, 0.1))
 	SFX.play("boss_server_phase3", 0.0)
 
@@ -253,13 +255,16 @@ func _glitch_teleport() -> void:
 ## Radialer Daten-Flash am Teleport-Ziel: expandierender Ring + nach aussen schiessende
 ## Daten-Streaks. Rein kosmetisch (z über den Entities).
 func _spawn_data_flash(pos: Vector2) -> void:
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	var root := get_tree().current_scene
 	if not root:
 		return
+	var vfx_scale := SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
 	var ring := Line2D.new()
 	ring.closed = true
 	ring.width = 3.0
-	ring.default_color = Color(0.2, 0.9, 1.0, 0.9)
+	ring.default_color = Color(0.2, 0.9, 1.0, 0.9 * vfx_scale)
 	var pts := PackedVector2Array()
 	for i in 24:
 		var a := TAU * float(i) / 24.0
@@ -280,13 +285,13 @@ func _spawn_data_flash(pos: Vector2) -> void:
 		var dir := Vector2(cos(ang), sin(ang))
 		streak.points = PackedVector2Array([dir * 10.0, dir * 40.0])
 		streak.width = 2.0
-		streak.default_color = Color(0.5, 1.0, 1.0, 0.9)
+		streak.default_color = Color(0.5, 1.0, 1.0, 0.9 * vfx_scale)
 		streak.global_position = pos
 		streak.z_as_relative = false
 		streak.z_index = 50
 		root.add_child(streak)
 		var tws := streak.create_tween()
-		tws.tween_property(streak, "position", pos + dir * 60.0, 0.25).set_ease(Tween.EASE_OUT)
+		tws.tween_property(streak, "position", dir * 60.0, 0.25).as_relative().set_ease(Tween.EASE_OUT)
 		tws.parallel().tween_property(streak, "modulate:a", 0.0, 0.25)
 		tws.tween_callback(streak.queue_free)
 
@@ -309,6 +314,8 @@ func _trigger_ueberlast() -> void:
 
 func _glitch_flash(color: Color) -> void:
 	if _is_teleporting or not sprite or not is_instance_valid(sprite):
+		return
+	if SettingsManager and SettingsManager.get_reduced_motion():
 		return
 	if _flash_tween and _flash_tween.is_valid():
 		_flash_tween.kill()

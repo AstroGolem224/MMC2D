@@ -129,7 +129,7 @@ func _start_charge() -> void:
 	_charging = true
 	_charge_elapsed = 0.0
 	_charge_dir = global_position.direction_to(tgt.global_position)
-	if sprite:
+	if sprite and not (SettingsManager and SettingsManager.get_reduced_motion()):
 		modulate = Color(1.0, 0.6, 0.3)
 		var tw := create_tween()
 		tw.tween_property(self, "modulate", Color.WHITE, CHARGE_DURATION)
@@ -137,7 +137,7 @@ func _start_charge() -> void:
 
 func _ground_slam() -> void:
 	_slamming = true
-	if sprite:
+	if sprite and not (SettingsManager and SettingsManager.get_reduced_motion()):
 		modulate = Color(1.0, 0.3, 0.2)
 	await get_tree().create_timer(SLAM_WINDUP).timeout
 	if not is_instance_valid(self) or not is_inside_tree() or (health_component and health_component.is_dead):
@@ -163,11 +163,14 @@ func _exit_tree() -> void:
 
 
 func _spawn_slam_vfx() -> void:
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	var ring := _SlamRingVFX.new(SLAM_RADIUS)
 	if not EnemyBase.spawn_into_scene(get_tree(), ring):
 		return
 	ring.global_position = global_position
 	ring.scale = Vector2(0.25, 0.25)
+	ring.modulate.a = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
 	var tw := ring.create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(ring, "scale", Vector2.ONE, 0.25).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)

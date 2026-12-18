@@ -20,6 +20,10 @@ var _input_delay: float = 0.0
 var _holder: Control
 var _overlay: ColorRect
 var _content: Control
+var _title_label: Label
+var _new_badge_label: Label
+var _explain_label: Label
+var _hint_label: Label
 var _reward_label: Label
 var _reward_icon: TextureRect
 var _options: VBoxContainer
@@ -47,11 +51,15 @@ func _ready() -> void:
 		EventBus.player_died.connect(_on_player_died)
 		EventBus.room_entered.connect(_on_room_entered)
 		EventBus.run_ended.connect(_on_run_ended)
+	if Loc and Loc.has_signal(&"language_changed") and not Loc.language_changed.is_connected(_on_language_changed):
+		Loc.language_changed.connect(_on_language_changed)
 
 
 func _exit_tree() -> void:
 	cancel_all()
 	setup(null)
+	if Loc and Loc.has_signal(&"language_changed") and Loc.language_changed.is_connected(_on_language_changed):
+		Loc.language_changed.disconnect(_on_language_changed)
 	if EventBus:
 		for entry in [
 			[EventBus.weapon_swap_offered, _on_swap_offered],
@@ -61,6 +69,19 @@ func _exit_tree() -> void:
 		]:
 			if entry[0].is_connected(entry[1]):
 				entry[0].disconnect(entry[1])
+
+
+func _on_language_changed(_lang: String = "") -> void:
+	if is_instance_valid(_title_label):
+		_title_label.text = Loc.t("SWAP_TITLE")
+	if is_instance_valid(_new_badge_label):
+		_new_badge_label.text = "01 // " + Loc.t("SWAP_NEW")
+	if is_instance_valid(_explain_label):
+		_explain_label.text = Loc.t("SWAP_EXPLAIN")
+	if is_instance_valid(_hint_label):
+		_hint_label.text = Loc.t("SWAP_HINT")
+	if visible and _active_offer != null and is_instance_valid(_reward_label):
+		_reward_label.text = _localized_weapon_title(_active_offer)
 
 
 func _make_label(text: String, font: Font, size: int, color: Color) -> Label:
@@ -118,10 +139,10 @@ func _build_ui() -> void:
 
 	column.add_child(PixelMenuStyle.make_hazard_bar(10.0))
 
-	var title := _make_label(Loc.t("SWAP_TITLE"), f_pixel, 24, COLOR_GOLD)
-	title.add_theme_constant_override("outline_size", 3)
-	title.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.06, 0.95))
-	column.add_child(title)
+	_title_label = _make_label(Loc.t("SWAP_TITLE"), f_pixel, 24, COLOR_GOLD)
+	_title_label.add_theme_constant_override("outline_size", 3)
+	_title_label.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.06, 0.95))
+	column.add_child(_title_label)
 	column.add_child(_make_rule())
 
 	var reward_row := HBoxContainer.new()
@@ -150,23 +171,25 @@ func _build_ui() -> void:
 	reward_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	reward_row.add_child(reward_text)
 
-	reward_text.add_child(_make_label("01 // " + Loc.t("SWAP_NEW"), f_mono, 14, COLOR_CYAN))
+	_new_badge_label = _make_label("01 // " + Loc.t("SWAP_NEW"), f_mono, 14, COLOR_CYAN)
+	reward_text.add_child(_new_badge_label)
 	_reward_label = _make_label("", f_pixel, 24, COLOR_TEXT)
 	_reward_label.name = "RewardName"
 	reward_text.add_child(_reward_label)
 
 	column.add_child(_make_rule())
 
-	var explanation := _make_label(Loc.t("SWAP_EXPLAIN"), f_mono, 16, PixelMenuStyle.COL_STEEL)
-	explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(explanation)
+	_explain_label = _make_label(Loc.t("SWAP_EXPLAIN"), f_mono, 16, PixelMenuStyle.COL_STEEL)
+	_explain_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(_explain_label)
 
 	_options = VBoxContainer.new()
 	_options.add_theme_constant_override("separation", 10)
 	_options.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(_options)
 
-	column.add_child(_make_label(Loc.t("SWAP_HINT"), f_mono, 14, COLOR_MUTED))
+	_hint_label = _make_label(Loc.t("SWAP_HINT"), f_mono, 14, COLOR_MUTED)
+	column.add_child(_hint_label)
 
 
 func _on_swap_offered(weapon: WeaponData) -> void:
