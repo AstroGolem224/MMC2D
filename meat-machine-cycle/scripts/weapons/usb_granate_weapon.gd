@@ -34,8 +34,11 @@ func _fire_impl(direction: Vector2) -> void:
 			spread = side * tier * deg_to_rad(15.0)
 		var dir := direction.rotated(spread)
 		var proj: Node2D = _PROJ.instantiate()
-		scene_root.add_child(proj)
+		if not SceneHelper.spawn_into_scene(get_tree(), proj):
+			return
 		proj.global_position = global_position
+		if proj is UsbGranateProjectile:
+			(proj as UsbGranateProjectile)._owner_player = _owner_body
 		if proj.has_method("launch"):
 			proj.launch(dir, dmg, weapon_data.projectile_speed, 0, split, _PROJ)
 		if proj.has_method("apply_size_scale"):

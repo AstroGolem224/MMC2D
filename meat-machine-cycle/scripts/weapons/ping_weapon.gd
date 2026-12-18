@@ -10,18 +10,19 @@ const BEAM_MAX_DIST := 700.0
 func _find_beam_end_distance(direction: Vector2) -> float:
 	var beam_end := BEAM_MAX_DIST
 	var half_angle := deg_to_rad(15.0)
-	for enemy in EnemyQueryCache.get_enemies():
-		if not is_instance_valid(enemy) or not enemy is Node2D:
+	for enemy_raw: Variant in EnemyQueryCache.get_enemies():
+		if not is_instance_valid(enemy_raw) or not (enemy_raw is Node2D):
 			continue
-		var to_e := _owner_body.global_position.direction_to((enemy as Node2D).global_position)
-		var dist := _owner_body.global_position.distance_to((enemy as Node2D).global_position)
+		var enemy := enemy_raw as Node2D
+		var to_e := _owner_body.global_position.direction_to(enemy.global_position)
+		var dist := _owner_body.global_position.distance_to(enemy.global_position)
 		# SWARM-BUG-70: absf — angle_to ist signiert, sonst matcht die gesamte negative Halbebene.
 		if dist < beam_end and absf(direction.angle_to(to_e)) < half_angle:
 			beam_end = dist
 	return beam_end
 
 func _draw_beam_vfx(direction: Vector2) -> void:
-	if not _owner_body:
+	if not _owner_body or (SettingsManager and SettingsManager.vfx_disabled()):
 		return
 	
 	var beam_end := _find_beam_end_distance(direction)
@@ -33,7 +34,7 @@ func _draw_beam_vfx(direction: Vector2) -> void:
 	vfx.z_index = 3
 	var end_pt := direction.normalized() * beam_end
 	vfx.set_meta("ep", end_pt)
-	var peak_alpha := 0.5 * SettingsManager.get_vfx_alpha()
+	var peak_alpha := 0.5 * (SettingsManager.get_vfx_alpha() if SettingsManager else 1.0)
 	vfx.modulate.a = peak_alpha
 	var _draw_beam := func() -> void:
 		var ep: Vector2 = vfx.get_meta("ep", Vector2.RIGHT * 100.0)
@@ -79,6 +80,8 @@ func _fire_impl(direction: Vector2) -> void:
 		if not SceneHelper.spawn_into_scene(get_tree(), proj):
 			return  # R3-STAB-02: Szenenwechsel-sicher
 		proj.global_position = global_position
+		if proj is Projectile:
+			(proj as Projectile)._owner_player = _owner_body
 		# Null-Synergie: pruefen ob Ziel bereits MARKED ist
 		if st and st.passive_ability_id == "datenexfiltration":
 			# Schaden-Bonus wird in _on_hit injiziert ueber is_null_player-Flag

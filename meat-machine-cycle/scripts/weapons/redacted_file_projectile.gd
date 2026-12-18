@@ -33,7 +33,9 @@ func _process(delta: float) -> void:
 	if _sprite and is_instance_valid(_sprite):
 		# Sprite immer in World-Space fixiert — verhindert Kopf-über bei Flug nach links
 		_sprite.global_rotation = deg_to_rad(-200.0)
-		if randf() < 0.15:
+		if SettingsManager and SettingsManager.get_reduced_motion():
+			_sprite.offset = Vector2.ZERO
+		elif randf() < 0.15:
 			_sprite.offset = Vector2(randf_range(-3.0, 3.0), randf_range(-2.0, 2.0))
 		else:
 			_sprite.offset = Vector2.ZERO

@@ -22,12 +22,22 @@ func _process(delta: float) -> void:
 		_try_spawn_turret()
 
 
+func _count_owned_turrets() -> int:
+	var count := 0
+	for t_raw: Variant in get_tree().get_nodes_in_group("tacker_turret"):
+		if not is_instance_valid(t_raw):
+			continue
+		if t_raw.get("owner_player") == _owner_body:
+			count += 1
+	return count
+
+
 func _try_spawn_turret() -> void:
 	if not _owner_body or not is_instance_valid(_owner_body):
 		return
 	var st = _owner_body.get("stats")
 	var extra: int = maxi(0, (st.projectile_count - 1) if st else 0)
-	var current := get_tree().get_nodes_in_group("tacker_turret").size()
+	var current := _count_owned_turrets()
 	if current >= MAX_TURRETS + extra:
 		return
 	var base_dmg := weapon_data.damage if weapon_data else 6.0

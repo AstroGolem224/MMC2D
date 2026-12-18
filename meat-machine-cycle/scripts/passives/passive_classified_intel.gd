@@ -28,7 +28,10 @@ func process(delta: float) -> void:
 func _on_weapon_fired(weapon: Node, _dir: Vector2) -> void:
 	if weapon != null and EventBus:
 		var owner_p := EventBus.resolve_player_from_source(weapon)
-		if owner_p != null and owner_p != controller:
+		if CoopManager and CoopManager.is_coop():
+			if owner_p != controller:
+				return
+		elif owner_p != null and owner_p != controller:
 			return
 	_still_timer = 0.0
 	_break_stealth()

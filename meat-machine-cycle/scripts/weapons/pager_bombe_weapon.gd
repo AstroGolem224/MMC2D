@@ -33,8 +33,11 @@ func _fire_impl(direction: Vector2) -> void:
 			spread = side * tier * deg_to_rad(15.0)
 		var dir := direction.rotated(spread)
 		var proj: Node2D = _PROJ.instantiate()
-		scene_root.add_child(proj)
+		if not SceneHelper.spawn_into_scene(get_tree(), proj):
+			return
 		proj.global_position = global_position
+		if proj is PagerBombeProjectile:
+			(proj as PagerBombeProjectile)._owner_player = _owner_body
 		if proj.has_method("launch_pager"):
 			proj.launch_pager(dir, dmg, weapon_data.projectile_speed, weapon_data.range_distance)
 		elif proj.has_method("launch"):

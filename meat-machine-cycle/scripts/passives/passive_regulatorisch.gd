@@ -22,14 +22,19 @@ func _on_passive_setup() -> void:
 
 
 func process(delta: float) -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if not controller or not is_instance_valid(controller):
+		return
 	_tick_timer += delta
 	if _tick_timer < AURA_TICK:
 		return
 	_tick_timer = 0.0
-	for e: Node in EnemyQueryCache.get_enemies().duplicate():
-		if not is_instance_valid(e) or not e is Node2D:
+	for e_raw: Variant in EnemyQueryCache.get_enemies().duplicate():
+		if not is_instance_valid(e_raw) or not (e_raw is Node2D):
 			continue
-		var dist := controller.global_position.distance_to((e as Node2D).global_position)
+		var e := e_raw as Node2D
+		var dist := controller.global_position.distance_to(e.global_position)
 		if dist <= AURA_RADIUS and e.has_method("apply_status"):
 			e.apply_status(_SLOWED_DATA, controller)
 

@@ -9,6 +9,7 @@ const _PELLET_TEX := preload("res://assets/weapons/sliced_projectiles/p2_matrix_
 const LILA := Color(0.72, 0.08, 1.0, 0.85)
 
 var is_player_projectile: bool = true
+var _owner_player: Node = null
 var _direction : Vector2 = Vector2.RIGHT
 var _speed     : float   = 420.0
 var _damage    : float   = 15.0
@@ -117,18 +118,27 @@ func _explode() -> void:
 	if not is_inside_tree():
 		return
 	_hit = true
+	if not CoopManager.should_simulate():
+		queue_free()
+		return
 	var cloud: Gas9Cloud = _CLOUD.instantiate()
+	cloud._owner_player = _owner_player if is_instance_valid(_owner_player) else null
 	var spawn_pos := global_position
 	var dmg := _damage * 0.4
-	# R3-STAB-01: Szenenwechsel-sicher; deferred bleibt (Aufruf aus Physik-Callback).
+	# R3-STAB-01: Szenenwechsel-sicher; deferred bleibt (Aufruf aus Physik-Callback) ohne Orphan-Leak.
 	var scn := get_tree().current_scene
-	if scn == null:
+	if not is_instance_valid(scn):
 		cloud.queue_free()
 		queue_free()
 		return
-	scn.call_deferred("add_child", cloud)
-	cloud.set_deferred("global_position", spawn_pos)
-	cloud.call_deferred("setup", dmg)
+	var attach_cloud := func() -> void:
+		if is_instance_valid(scn) and scn.is_inside_tree() and is_instance_valid(cloud):
+			scn.add_child(cloud)
+			cloud.global_position = spawn_pos
+			cloud.setup(dmg)
+		elif is_instance_valid(cloud):
+			cloud.queue_free()
+	attach_cloud.call_deferred()
 	queue_free()
 
 

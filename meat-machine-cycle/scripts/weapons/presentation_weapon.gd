@@ -86,10 +86,13 @@ func _process(delta: float) -> void:
 		var s := (2.0 * r * _RING_OVERSIZE) / _TEX_DISC_PX
 		_sprite.scale = Vector2(s, s)
 
-	# Sanftes Atmen + langsame Rotation des Bodenrings
+	# Sanftes Atmen + langsame Rotation des Bodenrings (statisch unter Reduced Motion)
 	# Playtest 2026-06-12: 30% transparenter (0.78..1.0 -> 0.546..0.7)
-	_sprite.modulate.a = lerpf(0.546, 0.7, _pulse)
-	_sprite.rotation += ROTATE_SPEED * delta
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		_sprite.modulate.a = 0.62
+	else:
+		_sprite.modulate.a = lerpf(0.546, 0.7, _pulse)
+		_sprite.rotation += ROTATE_SPEED * delta
 
 	if CoopManager._active and not CoopManager.is_host():
 		return
@@ -118,10 +121,10 @@ func _apply_tick() -> void:
 			0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 		tick_dmg = r["damage"]
 		is_crit = bool(r["is_crit"])
-	for area in _area.get_overlapping_areas():
-		if not (area is Hurtbox):
+	for area_raw: Variant in _area.get_overlapping_areas().duplicate():
+		if not is_instance_valid(area_raw) or not (area_raw is Hurtbox):
 			continue
-		var hb := area as Hurtbox
+		var hb := area_raw as Hurtbox
 		if hb.is_player:
 			continue
 		hb.receive_hit(tick_dmg, 0.0, Vector2.ZERO, self, is_crit)
@@ -138,13 +141,13 @@ func _next_slide() -> void:
 			0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 		burst_dmg = r["damage"]
 		is_crit = bool(r["is_crit"])
-	for area in _area.get_overlapping_areas():
-		if not (area is Hurtbox):
+	for area_raw: Variant in _area.get_overlapping_areas().duplicate():
+		if not is_instance_valid(area_raw) or not (area_raw is Hurtbox):
 			continue
-		var hb := area as Hurtbox
+		var hb := area_raw as Hurtbox
 		if hb.is_player:
 			continue
-		hb.receive_hit(burst_dmg, 0.0, Vector2.ZERO, self, is_crit)
 		var enemy := hb.get_parent()
-		if enemy and enemy.has_method("apply_status"):
-			enemy.apply_status(_FROZEN)
+		hb.receive_hit(burst_dmg, 0.0, Vector2.ZERO, self, is_crit)
+		if is_instance_valid(enemy) and enemy.has_method("apply_status"):
+			enemy.apply_status(_FROZEN, self)

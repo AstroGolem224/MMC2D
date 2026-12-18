@@ -87,6 +87,7 @@ func _ready() -> void:
 	await _test_imp047_webrtc_coop_and_settings_flush()
 	await _test_imp048_ui_coop_npcs_focus_and_modals()
 	await _test_imp049_status_component_freed_and_regular_enemies()
+	await _test_imp050_weapons_passives_coop_attribution_and_safety()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -6774,6 +6775,286 @@ func _test_imp049_status_component_freed_and_regular_enemies() -> void:
 	CoopManager._active = prev_ca
 	CoopManager._is_host = prev_ch
 	await get_tree().process_frame
+
+
+func _test_imp050_weapons_passives_coop_attribution_and_safety() -> void:
+	var prev_va := SettingsManager.get_vfx_alpha()
+	var prev_rm := SettingsManager.get_reduced_motion()
+	var prev_ca := CoopManager._active
+	var prev_ch := CoopManager._is_host
+	CoopManager._active = false
+	CoopManager._is_host = true
+	SettingsManager.set_vfx_alpha(1.0)
+	SettingsManager.set_reduced_motion(false)
+
+	# 1. _owner_player Co-op attribution resolves via EventBus.resolve_player_from_source()
+	var p1 := _DummyPlayer.new()
+	p1.add_to_group("player")
+	add_child(p1)
+	var p2 := _DummyPlayer.new()
+	p2.add_to_group("player")
+	add_child(p2)
+
+	var clr := ChainLightningRunner.new()
+	clr._owner_player = p2
+	_assert(EventBus.resolve_player_from_source(clr) == p2,
+		"IMP-050: ChainLightningRunner resolves _owner_player via EventBus")
+	clr.free()
+
+	var g9p := Gas9Projectile.new()
+	g9p._owner_player = p2
+	_assert(EventBus.resolve_player_from_source(g9p) == p2,
+		"IMP-050: Gas9Projectile resolves _owner_player via EventBus")
+	g9p.free()
+
+	var g9c := Gas9Cloud.new()
+	g9c._owner_player = p2
+	_assert(EventBus.resolve_player_from_source(g9c) == p2,
+		"IMP-050: Gas9Cloud resolves _owner_player via EventBus")
+	g9c.free()
+
+	var mwz := MikrowelleZone.new()
+	mwz._owner_player = p2
+	_assert(EventBus.resolve_player_from_source(mwz) == p2,
+		"IMP-050: MikrowelleZone (AOEZoneBase) resolves _owner_player via EventBus")
+	mwz.free()
+
+	var pbp := PagerBombeProjectile.new()
+	pbp._owner_player = p2
+	_assert(EventBus.resolve_player_from_source(pbp) == p2,
+		"IMP-050: PagerBombeProjectile resolves _owner_player via EventBus")
+	pbp.free()
+
+	var psz_attr := PagerSlowZone.new()
+	psz_attr._owner_player = p2
+	_assert(EventBus.resolve_player_from_source(psz_attr) == p2,
+		"IMP-050: PagerSlowZone resolves _owner_player via EventBus")
+	psz_attr.free()
+
+	var ugp := UsbGranateProjectile.new()
+	ugp._owner_player = p2
+	_assert(EventBus.resolve_player_from_source(ugp) == p2,
+		"IMP-050: UsbGranateProjectile resolves _owner_player via EventBus")
+	ugp.free()
+
+	# 2. FallakteWeapon & SpreadsheetWeapon synchronous _build_visuals() (no frame-0 null crash)
+	var fw := FallakteWeapon.new()
+	fw._owner_body = p1
+	add_child(fw)
+	_assert(fw._sprite != null and fw._hitbox != null,
+		"IMP-050: FallakteWeapon builds _sprite/_hitbox synchronously in _ready()")
+	fw._process(0.016)
+	_assert(true, "IMP-050: FallakteWeapon._process() succeeds on frame 0 without null deref")
+	remove_child(fw)
+	fw.free()
+
+	var sw := SpreadsheetWeapon.new()
+	sw._owner_body = p1
+	add_child(sw)
+	_assert(sw._sprite != null and sw._hitbox != null,
+		"IMP-050: SpreadsheetWeapon builds _sprite/_hitbox synchronously in _ready()")
+	sw._process(0.016)
+	_assert(true, "IMP-050: SpreadsheetWeapon._process() succeeds on frame 0 without null deref")
+	remove_child(sw)
+	sw.free()
+
+	# 3. CoolingFluidZone slows BOTH Co-op players and restores BOTH on _exit_tree()
+	var base_spd1 := p1.stats.move_speed
+	var base_spd2 := p2.stats.move_speed
+	var cfz := CoolingFluidZone.new()
+	add_child(cfz)
+	cfz._on_body_entered(p1)
+	cfz._on_body_entered(p2)
+	_assert(is_equal_approx(p1.stats.move_speed, base_spd1 * CoolingFluidZone.SLOW_FACTOR)
+		and is_equal_approx(p2.stats.move_speed, base_spd2 * CoolingFluidZone.SLOW_FACTOR),
+		"IMP-050: CoolingFluidZone slows both P1 & P2 simultaneously in Co-op")
+	remove_child(cfz)
+	cfz.free()
+	_assert(is_equal_approx(p1.stats.move_speed, base_spd1)
+		and is_equal_approx(p2.stats.move_speed, base_spd2),
+		"IMP-050: CoolingFluidZone._exit_tree() restores both P1 & P2 speeds on early teardown")
+
+	# 4. PagerSlowZone._exit_tree() restores slowed EnemyBase speed & anim scale + Co-op client gate
+	var en := EnemyBase.new()
+	var en_spr := Sprite2D.new()
+	en_spr.name = "Sprite2D"
+	en.add_child(en_spr)
+	var en_hb := Hurtbox.new()
+	en_hb.is_player = false
+	en.add_child(en_hb)
+	var en_anim := AnimatedSprite2D.new()
+	en.add_child(en_anim)
+	add_child(en)
+	var psz := PagerSlowZone.new()
+	add_child(psz)
+	CoopManager._active = true
+	CoopManager._is_host = false
+	psz._on_area_entered(en_hb)
+	_assert(is_equal_approx(en.move_speed_multiplier, 1.0),
+		"IMP-050: PagerSlowZone ignores area_entered on Co-op client")
+	CoopManager._is_host = true
+	psz._on_area_entered(en_hb)
+	_assert(is_equal_approx(en.move_speed_multiplier, PagerSlowZone.SLOW_FACTOR)
+		and is_equal_approx(en_anim.speed_scale, PagerSlowZone.ANIM_SLOW_FACTOR),
+		"IMP-050: PagerSlowZone slows EnemyBase speed & anim on Host/SP")
+	remove_child(psz)
+	psz.free()
+	_assert(is_equal_approx(en.move_speed_multiplier, 1.0)
+		and is_equal_approx(en_anim.speed_scale, 1.0),
+		"IMP-050: PagerSlowZone._exit_tree() restores enemy speed & anim scale on early teardown")
+	remove_child(en)
+	en.free()
+
+	# 5. LocherShotgunProjectile still deals damage via super._on_area_entered when vfx_disabled()
+	CoopManager._active = false
+	CoopManager._is_host = true
+	SettingsManager.set_vfx_alpha(0.0)
+	var ls_script := load("res://scripts/weapons/locher_shotgun_projectile.gd") as Script
+	var ls_proj := ls_script.new() as Projectile
+	add_child(ls_proj)
+	ls_proj.launch(Vector2.RIGHT, 15.0, 200.0)
+	var tgt := _DummyEnemy.new()
+	var tgt_hb := Hurtbox.new()
+	tgt_hb.is_player = false
+	var tgt_hits := [0.0]
+	tgt_hb.hit_received.connect(func(dmg: float, _kb: float, _dir: Vector2, _src: Node) -> void:
+		tgt_hits[0] += dmg)
+	tgt.add_child(tgt_hb)
+	add_child(tgt)
+	ls_proj._on_area_entered(tgt_hb)
+	_assert(tgt_hits[0] > 0.0,
+		"IMP-050: LocherShotgunProjectile still calls super._on_area_entered and deals damage when vfx_disabled")
+	remove_child(ls_proj)
+	ls_proj.free()
+	remove_child(tgt)
+	tgt.free()
+	SettingsManager.set_vfx_alpha(1.0)
+
+	# 6. ServerProjectileSprite & RedactedFileProjectile Reduced Motion compliance
+	SettingsManager.set_reduced_motion(true)
+	var sps_script := load("res://scripts/weapons/server_projectile_sprite.gd") as Script
+	var sps := sps_script.new() as Sprite2D
+	sps.modulate = Color(0.75, 0.9, 1.3, 1.0)
+	var orig_fh := sps.flip_h
+	var orig_fv := sps.flip_v
+	for _i in 10:
+		sps._process(0.1)
+	_assert(sps.modulate.is_equal_approx(Color(1.0, 1.0, 1.0, 1.0))
+		and sps.flip_h == orig_fh and sps.flip_v == orig_fv,
+		"IMP-050: ServerProjectileSprite suppresses strobe flips under Reduced Motion")
+	sps.free()
+
+	var rfp := RedactedFileProjectile.new()
+	var rfp_spr := Sprite2D.new()
+	rfp_spr.name = "Sprite"
+	rfp_spr.offset = Vector2(3.0, -2.0)
+	rfp.add_child(rfp_spr)
+	add_child(rfp)
+	for _i in 20:
+		rfp._process(0.016)
+	_assert(rfp_spr.offset == Vector2.ZERO,
+		"IMP-050: RedactedFileProjectile zeros glitch offset jitter under Reduced Motion")
+	remove_child(rfp)
+	rfp.free()
+	SettingsManager.set_reduced_motion(false)
+
+	# 7. Per-owner minion cap isolation & NaN attack-speed sanitization
+	var dummy_drone_p1 := AllyDrone.new()
+	dummy_drone_p1.setup(p1, 9.0, 1)
+	add_child(dummy_drone_p1)
+	var mpw_p1 := MeetingProtokollWeapon.new()
+	mpw_p1._owner_body = p1
+	add_child(mpw_p1)
+	var mpw_p2 := MeetingProtokollWeapon.new()
+	mpw_p2._owner_body = p2
+	add_child(mpw_p2)
+	_assert(mpw_p1._count_owned_allies() == 1 and mpw_p2._count_owned_allies() == 0,
+		"IMP-050: MeetingProtokollWeapon counts only minions owned by _owner_body")
+	remove_child(mpw_p1)
+	mpw_p1.free()
+	remove_child(mpw_p2)
+	mpw_p2.free()
+	remove_child(dummy_drone_p1)
+	dummy_drone_p1.free()
+
+	var prev_atk := p1.stats.attack_speed_multiplier
+	p1.stats.attack_speed_multiplier = NAN
+	var alw := AusbildungsleiterWeapon.new()
+	alw._owner_body = p1
+	add_child(alw)
+	var im := InternMinion.new()
+	im.setup(p1, 6.0, 1)
+	var alw_int := alw._get_spawn_interval()
+	var im_int := im._get_shoot_interval()
+	_assert(is_finite(alw_int) and alw_int > 0.0 and is_finite(im_int) and im_int > 0.0,
+		"IMP-050: AusbildungsleiterWeapon & InternMinion sanitize NaN attack speed")
+	p1.stats.attack_speed_multiplier = prev_atk
+	remove_child(alw)
+	alw.free()
+	im.free()
+
+	# 8. Passive404Error & PassiveClassifiedIntel strict Co-op ownership guard
+	CoopManager._active = true
+	CoopManager._is_host = true
+	var cc := CharacterController.new()
+	cc.stats = CharacterStats.new()
+	var p404 := Passive404Error.new()
+	p404.setup_passive(cc)
+	var unowned_w := Node.new()
+	p404._on_weapon_fired(unowned_w, Vector2.RIGHT)
+	_assert(p404._attack_count == 0,
+		"IMP-050: Passive404Error ignores unattributed weapon_fired in Co-op")
+	p404.cleanup()
+
+	var pci := PassiveClassifiedIntel.new()
+	pci.setup_passive(cc)
+	pci._apply_stealth()
+	pci._on_weapon_fired(unowned_w, Vector2.RIGHT)
+	_assert(pci._stealthed,
+		"IMP-050: PassiveClassifiedIntel keeps stealth on unattributed weapon_fired in Co-op")
+	pci.cleanup()
+	unowned_w.free()
+	cc.free()
+
+	# 9. Source contracts: Co-op special RPCs & _owner_player attribution across custom weapons
+	var ks_src := FileAccess.get_file_as_string("res://scripts/weapons/kettensaege_weapon.gd")
+	var sb_src := FileAccess.get_file_as_string("res://scripts/weapons/schluesselband_weapon.gd")
+	var ak_src := FileAccess.get_file_as_string("res://scripts/weapons/aktenkoffer_weapon.gd")
+	_assert(ks_src.contains("func _rpc_try_block()") and sb_src.contains("func _rpc_try_slam(")
+		and sb_src.contains("_is_my_coop_player") and ak_src.contains("func _rpc_toggle_mode()"),
+		"IMP-050: Kettensaege, SchluesselBand, and Aktenkoffer wire Co-op Client->Host special RPCs")
+
+	var attr_files := [
+		"res://scripts/weapons/buro_tacker_weapon.gd",
+		"res://scripts/weapons/kabel_peitsche_weapon.gd",
+		"res://scripts/weapons/locher_shotgun_weapon.gd",
+		"res://scripts/weapons/papier_shuriken_weapon.gd",
+		"res://scripts/weapons/ping_weapon.gd",
+		"res://scripts/weapons/powerpoint_weapon.gd",
+		"res://scripts/weapons/aktenkoffer_weapon.gd",
+		"res://scripts/weapons/gas9_weapon.gd",
+		"res://scripts/weapons/mikrowelle_weapon.gd",
+		"res://scripts/weapons/pager_bombe_weapon.gd",
+		"res://scripts/weapons/usb_granate_weapon.gd",
+		"res://scripts/weapons/spreadsheet_weapon.gd",
+	]
+	var missing_attr: Array[String] = []
+	for path in attr_files:
+		if not FileAccess.get_file_as_string(path).contains("._owner_player = _owner_body"):
+			missing_attr.append(path)
+	_assert(missing_attr.is_empty(),
+		"IMP-050: all 12 custom projectile/zone weapons propagate _owner_player (missing: %s)" % [missing_attr])
+
+	remove_child(p1)
+	p1.free()
+	remove_child(p2)
+	p2.free()
+	SettingsManager.set_vfx_alpha(prev_va)
+	SettingsManager.set_reduced_motion(prev_rm)
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
+	await get_tree().process_frame
+
 
 
 

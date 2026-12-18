@@ -12,6 +12,7 @@ func _get_attack_speed() -> float:
 
 func _fire_impl(_direction: Vector2) -> void:
 	var zone: MikrowelleZone = _ZONE_SCENE.instantiate()
+	zone._owner_player = _owner_body if is_instance_valid(_owner_body) else null
 	if not SceneHelper.spawn_into_scene(get_tree(), zone):
 		return  # R3-STAB-02: Szenenwechsel-sicher
 	zone.global_position = _owner_body.global_position

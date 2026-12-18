@@ -84,29 +84,53 @@ func _tick_contact_cooldowns(delta: float) -> void:
 
 
 func _check_contact() -> void:
-	for area: Area2D in _orbit_area.get_overlapping_areas():
-		if not (area is Hurtbox) or (area as Hurtbox).is_player:
+	for area_raw: Variant in _orbit_area.get_overlapping_areas().duplicate():
+		if not is_instance_valid(area_raw) or not (area_raw is Hurtbox) or (area_raw as Hurtbox).is_player:
 			continue
+		var area := area_raw as Hurtbox
 		var enemy := area.get_parent()
-		if not is_instance_valid(enemy):
+		if not is_instance_valid(enemy) or not (enemy is Node2D):
 			continue
-		var iid := enemy.get_instance_id()
+		var enemy2d := enemy as Node2D
+		var iid := enemy2d.get_instance_id()
 		if iid in _contact_cooldowns:
 			continue
 		_contact_cooldowns[iid] = CONTACT_CD
-		var dir := global_position.direction_to(enemy.global_position)
-		(area as Hurtbox).receive_hit(CONTACT_DMG, 30.0, dir, self)
-		_spawn_melee_impact(enemy.global_position, enemy)
+		var hit_pos := enemy2d.global_position
+		var dir := global_position.direction_to(hit_pos)
+		area.receive_hit(CONTACT_DMG, 30.0, dir, self)
+		if is_instance_valid(enemy2d):
+			_spawn_melee_impact(hit_pos, enemy2d)
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if CoopManager.is_coop() and is_instance_valid(_owner_body) and _owner_body.has_method("_is_my_coop_player") and not bool(_owner_body.call("_is_my_coop_player")):
+		return
 	# SWARM-UX-12: Action-basiert (gamepad-fähig) statt hartem Rechtsklick.
 	if WeaponBase.is_weapon_special_pressed(event):
 		_try_slam()
 
 
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_try_slam(target: Vector2) -> void:
+	if not CoopManager.is_host() or _slam_cooldown > 0.0 or not is_instance_valid(_owner_body):
+		return
+	if not is_finite(target.x) or not is_finite(target.y):
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	var owner_pid: Variant = _owner_body.get("_coop_peer_id")
+	if owner_pid is int and int(owner_pid) != sender:
+		return
+	# Plausibilitaets-Clamp (maximal 800px um Owner) gegen manipulierte Ziel-Koordinaten
+	var offset := target - _owner_body.global_position
+	if offset.length() > 800.0:
+		target = _owner_body.global_position + offset.normalized() * 800.0
+	_slam_cooldown = SLAM_COOLDOWN
+	_launch_sky_drop(target)
+
+
 func _try_slam() -> void:
-	if _slam_cooldown > 0.0 or not _owner_body:
+	if _slam_cooldown > 0.0 or not is_instance_valid(_owner_body):
 		return
 	_slam_cooldown = SLAM_COOLDOWN
 	# SWARM-UX-12: Gamepad zielt mit Aim-Stick (Richtung * Distanz) statt Mausposition.
@@ -116,65 +140,76 @@ func _try_slam() -> void:
 		if aim == Vector2.ZERO:
 			aim = _get_aim_direction()
 		target = _owner_body.global_position + aim.normalized() * 200.0
+	if CoopManager.is_coop() and not CoopManager.is_host() and is_inside_tree():
+		rpc_id(1, "_rpc_try_slam", target)
 	_launch_sky_drop(target)
 
 
 func _launch_sky_drop(target: Vector2) -> void:
-	var world := _owner_body.get_parent()
+	var world := _owner_body.get_parent() if is_instance_valid(_owner_body) else null
 	if not world:
 		return
 	var tex := _SKY_DROP_TEX as Texture2D
 	if not tex:
 		return
+	var vfx_off: bool = SettingsManager != null and SettingsManager.vfx_disabled()
+	var vfx_a: float = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
 	var spr := Sprite2D.new()
 	spr.texture = tex
 	spr.scale = SKY_DROP_SCALE
 	spr.z_index = 10
 	spr.global_position = target + Vector2(0.0, -SKY_DROP_HEIGHT)
 	world.add_child(spr)
-	# Gold-Glow: leicht grössere Kopie dahinter
-	var glow := Sprite2D.new()
-	glow.texture = tex
-	glow.scale = SKY_DROP_SCALE * 1.18
-	glow.z_index = 9
-	glow.modulate = Color(1.0, 0.82, 0.1, 0.55)
-	glow.global_position = spr.global_position
-	world.add_child(glow)
+	# Gold-Glow: leicht grössere Kopie dahinter (nur wenn VFX aktiv)
+	var glow: Sprite2D = null
+	if not vfx_off:
+		glow = Sprite2D.new()
+		glow.texture = tex
+		glow.scale = SKY_DROP_SCALE * 1.18
+		glow.z_index = 9
+		glow.modulate = Color(1.0, 0.82, 0.1, 0.55 * vfx_a)
+		glow.global_position = spr.global_position
+		world.add_child(glow)
 	var tw := spr.create_tween()
 	tw.tween_property(spr, "global_position", Vector2(0.0, SKY_DROP_HEIGHT), 0.32).as_relative() \
 		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	tw.parallel().tween_property(glow, "global_position", Vector2(0.0, SKY_DROP_HEIGHT), 0.32).as_relative() \
-		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	if is_instance_valid(glow):
+		tw.parallel().tween_property(glow, "global_position", Vector2(0.0, SKY_DROP_HEIGHT), 0.32).as_relative() \
+			.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tw.tween_callback(func() -> void:
 		var impact_pos := spr.global_position if is_instance_valid(spr) else target
 		if is_instance_valid(self) and is_inside_tree():
 			_deal_sky_drop_damage(impact_pos)
-		if is_instance_valid(spr) and is_instance_valid(glow):
+		if is_instance_valid(spr):
 			var tw2 := spr.create_tween()
 			tw2.tween_property(spr, "modulate:a", 0.0, 0.12)
-			tw2.parallel().tween_property(glow, "modulate:a", 0.0, 0.12)
+			if is_instance_valid(glow):
+				tw2.parallel().tween_property(glow, "modulate:a", 0.0, 0.12)
 			tw2.tween_callback(func() -> void:
 				if is_instance_valid(spr): spr.queue_free()
 				if is_instance_valid(glow): glow.queue_free())
 		else:
-			if is_instance_valid(spr): spr.queue_free()
 			if is_instance_valid(glow): glow.queue_free()
 	)
 
 
 func _deal_sky_drop_damage(target: Vector2) -> void:
-	var enemies := EnemyQueryCache.get_enemies()
-	for e: Node in enemies:
-		if not is_instance_valid(e) or not e is Node2D:
+	if not CoopManager.should_simulate():
+		return
+	var enemies := EnemyQueryCache.get_enemies().duplicate()
+	for e_raw: Variant in enemies:
+		if not is_instance_valid(e_raw) or not (e_raw is Node2D):
 			continue
-		if target.distance_to((e as Node2D).global_position) > SKY_DROP_RANGE:
+		var e := e_raw as Node2D
+		if target.distance_to(e.global_position) > SKY_DROP_RANGE:
 			continue
 		var hurtbox: Node = e.get_node_or_null("Hurtbox")
-		if hurtbox and hurtbox.has_method("receive_hit"):
-			var dir := target.direction_to((e as Node2D).global_position)
+		if is_instance_valid(hurtbox) and hurtbox.has_method("receive_hit"):
+			var hit_pos := e.global_position
+			var dir := target.direction_to(hit_pos)
 			hurtbox.receive_hit(SKY_DROP_DMG, SKY_DROP_KNOCKBACK, dir, self)
-			_spawn_melee_impact((e as Node2D).global_position, e as Node2D)
-
+			if is_instance_valid(e):
+				_spawn_melee_impact(hit_pos, e)
 
 
 func _fire_impl(_direction: Vector2) -> void:

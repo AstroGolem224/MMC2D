@@ -22,6 +22,7 @@ var _beep_timer: float = 0.0
 var _size_scale: float = 1.0
 var _aoe_scale: float = 1.0
 var _is_crit: bool = false
+var _owner_player: Node = null
 
 
 func _ready() -> void:
@@ -145,10 +146,10 @@ func _explode() -> void:
 	# Burst damage to all enemies in explosion radius (host-authoritative, snapshot against live cache mutation)
 	if CoopManager.should_simulate():
 		var explosion_radius := SLOW_ZONE_RADIUS * _size_scale * _aoe_scale
-		for node in EnemyQueryCache.get_enemies().duplicate():
-			if not is_instance_valid(node) or not node is Node2D:
+		for node_raw: Variant in EnemyQueryCache.get_enemies().duplicate():
+			if not is_instance_valid(node_raw) or not (node_raw is Node2D):
 				continue
-			var enemy := node as Node2D
+			var enemy := node_raw as Node2D
 			if enemy.global_position.distance_to(global_position) > explosion_radius:
 				continue
 			var hurtbox: Hurtbox = null
@@ -162,6 +163,7 @@ func _explode() -> void:
 	# Spawn slow zone
 	var zone: PagerSlowZone = _SLOW_ZONE.instantiate()
 	zone.global_position = global_position
+	zone._owner_player = _owner_player
 	if SceneHelper.spawn_into_scene(get_tree(), zone):
 		zone.configure(8.0, SLOW_ZONE_RADIUS, _size_scale * _aoe_scale)
 	queue_free()
@@ -179,13 +181,14 @@ func _draw() -> void:
 	if not _landed:
 		return
 	# Landed: ambient blue glow — pager body stays, soft ring pulses slowly
-	var pulse := absf(sin(_beep_timer * TAU * 0.9)) * 0.5 + 0.5  # slow 0.9 Hz, range [0,1]
+	var reduced := SettingsManager != null and SettingsManager.get_reduced_motion()
+	var pulse := 0.75 if reduced else (absf(sin(_beep_timer * TAU * 0.9)) * 0.5 + 0.5)  # slow 0.9 Hz, range [0,1]
 	# Pager body
 	draw_rect(Rect2(-7.0, -4.0, 14.0, 8.0), Color(0.25, 0.28, 0.32, 0.85))
 	draw_rect(Rect2(-4.0, -2.0, 5.0, 4.0), Color(0.3, 0.75, 1.0, 0.4 + 0.3 * pulse))
 	# Outer soft glow rings
 	draw_arc(Vector2.ZERO, 16.0, 0.0, TAU, 32, Color(0.2, 0.7, 1.0, 0.12 + 0.10 * pulse), 6.0)
 	draw_arc(Vector2.ZERO, 24.0, 0.0, TAU, 32, Color(0.2, 0.7, 1.0, 0.06 + 0.06 * pulse), 3.0)
-	# Tiny LED blink: on during first half of pulse cycle
-	if pulse > 0.5:
+	# Tiny LED blink: on during first half of pulse cycle (or static under Reduced Motion)
+	if reduced or pulse > 0.5:
 		draw_circle(Vector2(5.0, -2.5), 1.5, Color(0.4, 0.9, 1.0, pulse))

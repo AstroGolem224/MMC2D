@@ -7,6 +7,7 @@ const TICK_CD  : float = 0.45
 const WEAKEN   := preload("res://resources/status_effects/weakened_status.tres")
 
 var is_player_projectile: bool = true
+var _owner_player: Node = null
 var _dmg      : float = 6.0
 var _elapsed  : float = 0.0
 var _tick     : float = 0.0
@@ -33,11 +34,11 @@ func _process(delta: float) -> void:
 	_tick    += delta
 	var t := _elapsed / LIFETIME
 	var frame := mini(int(t * 9.0), 8)
-	if _spr1:
+	if is_instance_valid(_spr1):
 		_spr1.modulate.a = 0.72 * (1.0 - t)
 		_spr1.rotation  += delta * 0.35
 		_spr1.frame = frame
-	if _spr2:
+	if is_instance_valid(_spr2):
 		_spr2.modulate.a = 0.50 * (1.0 - t)
 		_spr2.rotation  -= delta * 0.55
 		_spr2.frame = frame
@@ -51,15 +52,15 @@ func _process(delta: float) -> void:
 func _damage_tick() -> void:
 	if not CoopManager.should_simulate():
 		return
-	for area in get_overlapping_areas():
-		if not area is Hurtbox:
+	for area_raw: Variant in get_overlapping_areas().duplicate():
+		if not is_instance_valid(area_raw) or not (area_raw is Hurtbox):
 			continue
-		var hurtbox := area as Hurtbox
+		var hurtbox := area_raw as Hurtbox
 		if hurtbox.is_player:
 			continue
 		var dir := (hurtbox.global_position - global_position).normalized()
-		hurtbox.receive_hit(_dmg, 0.0, dir, self)
 		var enemy := hurtbox.get_parent()
+		hurtbox.receive_hit(_dmg, 0.0, dir, self)
 		if is_instance_valid(enemy) and enemy.has_method("apply_status"):
 			if randf() < 0.55:
-				enemy.apply_status(WEAKEN)
+				enemy.apply_status(WEAKEN, self)

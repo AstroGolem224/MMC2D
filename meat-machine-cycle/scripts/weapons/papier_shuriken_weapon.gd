@@ -47,7 +47,10 @@ func _fire_impl(direction: Vector2) -> void:
 		proj.global_position = global_position
 		if proj.has_method("launch"):
 			proj.launch(dir, dmg, weapon_data.projectile_speed, pierce, split, _PROJ, is_crit)
-			(proj as Projectile).armor_pierce = weapon_data.armor_pierce
+		if proj is Projectile:
+			var p := proj as Projectile
+			p._owner_player = _owner_body
+			p.armor_pierce = weapon_data.armor_pierce
 		if weapon_data.status_effect and proj.has_method("set_status"):
 			proj.set_status(weapon_data.status_effect, weapon_data.status_chance)
 		if proj.has_method("apply_size_scale"):

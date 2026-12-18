@@ -8,7 +8,7 @@ const ANIM_SLOW_FACTOR: float = 0.4
 const _SLOWED := preload("res://resources/status_effects/slowed_status.tres")
 const _VFX_SHEET := preload("res://assets/sfx/vfx_USB_and_pager.png")
 
-var _slowed_enemies: Array[Node] = []
+var _slowed_enemies: Array = []
 var _zone_sprite: Sprite2D = null
 var _base_zone_scale: float = 0.0
 
@@ -19,9 +19,15 @@ func _ready() -> void:
 	area_exited.connect(_on_area_exited)
 
 
+func _exit_tree() -> void:
+	_restore_all_slowed()
+
+
 func configure(p_dps: float, p_radius: float, p_size_scale: float = 1.0) -> void:
 	super.setup(p_dps, p_radius, 3.5, p_size_scale, _SLOWED)
 	## z_index kommt aus AOEZoneBase._ready (-4095, absolut).
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	const _ADD_MAT := preload("res://assets/shaders/additive_canvas_mat.tres")
 	_zone_sprite = Sprite2D.new()
 	_zone_sprite.texture = _VFX_SHEET
@@ -40,6 +46,10 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if not (_zone_sprite and is_instance_valid(_zone_sprite)):
 		return
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		_zone_sprite.modulate = Color(1.0, 1.0, 1.0, 0.28)
+		_zone_sprite.scale = Vector2.ONE * _base_zone_scale
+		return
 	# Herzschlag: 2 Peaks pro Zyklus bei ~1.3 Hz
 	var t := fmod(_elapsed * 1.3, 1.0)
 	var pulse := 0.0
@@ -52,6 +62,8 @@ func _process(delta: float) -> void:
 
 
 func _on_area_entered(area: Area2D) -> void:
+	if not CoopManager.should_simulate():
+		return
 	if not (area is Hurtbox) or (area as Hurtbox).is_player:
 		return
 	var enemy := (area as Hurtbox).get_parent()
@@ -88,16 +100,22 @@ func _restore_enemy_anims(enemy: Node) -> void:
 		(node as AnimatedSprite2D).speed_scale = 1.0
 
 
-func _restore_speed(enemy: Node) -> void:
-	var was_slowed := _slowed_enemies.has(enemy)
-	_slowed_enemies.erase(enemy)
-	if was_slowed and is_instance_valid(enemy) and enemy is EnemyBase:
+func _restore_speed(enemy_raw: Variant) -> void:
+	var was_slowed := _slowed_enemies.has(enemy_raw)
+	_slowed_enemies.erase(enemy_raw)
+	if was_slowed and is_instance_valid(enemy_raw) and (enemy_raw is EnemyBase):
+		var enemy := enemy_raw as EnemyBase
 		# SWARM-BUG-53: genau den eigenen Faktor zurückrechnen, geclampt auf 1.0.
-		(enemy as EnemyBase).move_speed_multiplier = minf(1.0,
-				(enemy as EnemyBase).move_speed_multiplier / SLOW_FACTOR)
+		enemy.move_speed_multiplier = minf(1.0,
+				enemy.move_speed_multiplier / SLOW_FACTOR)
 		_restore_enemy_anims(enemy)
 
 
+func _restore_all_slowed() -> void:
+	for enemy_raw: Variant in _slowed_enemies.duplicate():
+		_restore_speed(enemy_raw)
+	_slowed_enemies.clear()
+
+
 func _on_expire() -> void:
-	for enemy in _slowed_enemies.duplicate():
-		_restore_speed(enemy)
+	_restore_all_slowed()

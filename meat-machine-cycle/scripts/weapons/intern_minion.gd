@@ -186,7 +186,9 @@ func _clamp_to_leash() -> void:
 
 func _get_shoot_interval() -> float:
 	var st = _owner_player.get("stats") if _owner_player and is_instance_valid(_owner_player) else null
-	var atk_spd: float = st.attack_speed_multiplier if st else 1.0
+	var atk_spd: float = st.get_effective_attack_speed() if (st is CharacterStats) else 1.0
+	if not is_finite(atk_spd):
+		atk_spd = 1.0
 	return SHOOT_INTERVAL_BASE / maxf(0.1, atk_spd)
 
 
@@ -197,13 +199,13 @@ func _update_target() -> void:
 	var positions := EnemyQueryCache.get_enemy_positions()
 	var my_pos := global_position
 	for i in range(mini(enemies.size(), positions.size())):
-		var e: Node2D = enemies[i]
-		if not is_instance_valid(e):
+		var e_raw: Variant = enemies[i]
+		if not is_instance_valid(e_raw) or not (e_raw is Node2D):
 			continue
 		var d_sq := my_pos.distance_squared_to(positions[i])
 		if d_sq < closest_dist_sq:
 			closest_dist_sq = d_sq
-			closest = e
+			closest = e_raw as Node2D
 	_target = closest
 
 

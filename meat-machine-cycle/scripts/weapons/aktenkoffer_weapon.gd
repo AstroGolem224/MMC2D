@@ -46,6 +46,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	# SWARM-UX-12: Action-basiert (gamepad-fähig) statt hartem Rechtsklick.
 	if WeaponBase.is_weapon_special_pressed(event):
 		_toggle_mode()
+		if CoopManager.is_coop() and not CoopManager.is_host() and is_inside_tree():
+			rpc_id(1, "_rpc_toggle_mode")
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_toggle_mode() -> void:
+	if not CoopManager.is_host():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if is_instance_valid(_owner_body):
+		var owner_pid: Variant = _owner_body.get("_coop_peer_id")
+		if owner_pid is int and int(owner_pid) != sender:
+			return
+	_toggle_mode()
 
 
 func _toggle_mode() -> void:
@@ -102,10 +116,11 @@ func _do_melee_swing(direction: Vector2) -> void:
 	var range_sq := _current_melee_range * _current_melee_range
 	const COS_ARC_HALF := 0.5  # cos(PI / 3.0) == 0.5 (exact)
 	var dir_n := direction.normalized()
-	for e in EnemyQueryCache.get_enemy_nodes_2d().duplicate():
-		if not is_instance_valid(e):
+	for e_raw: Variant in EnemyQueryCache.get_enemy_nodes_2d().duplicate():
+		if not is_instance_valid(e_raw) or not (e_raw is Node2D):
 			continue
-		var diff := (e as Node2D).global_position - origin
+		var e := e_raw as Node2D
+		var diff := e.global_position - origin
 		var dsq := diff.length_squared()
 		if dsq > range_sq:
 			continue
@@ -115,10 +130,12 @@ func _do_melee_swing(direction: Vector2) -> void:
 			to_enemy = diff * inv_d
 			if dir_n.dot(to_enemy) < COS_ARC_HALF:
 				continue
-		var hb: Hurtbox = (e as EnemyBase).hurtbox if e is EnemyBase else (e as Node2D).get_node_or_null("Hurtbox") as Hurtbox
-		if hb != null:
+		var hb: Hurtbox = (e as EnemyBase).hurtbox if e is EnemyBase else e.get_node_or_null("Hurtbox") as Hurtbox
+		if is_instance_valid(hb):
+			var hit_pos := e.global_position
 			hb.receive_hit(dmg, MELEE_KNOCKBACK, to_enemy, self, is_crit)
-			_spawn_melee_impact((e as Node2D).global_position, e as Node2D)
+			if is_instance_valid(e):
+				_spawn_melee_impact(hit_pos, e)
 	_play_swing_anim(direction, _current_melee_range)
 
 
@@ -225,6 +242,8 @@ func _fire_ranged() -> void:
 		if not SceneHelper.spawn_into_scene(get_tree(), proj):
 			return  # R3-STAB-02: Szenenwechsel-sicher
 		proj.global_position = global_position
+		if proj is Projectile:
+			(proj as Projectile)._owner_player = _owner_body
 		if proj.has_method("launch"):
 			proj.launch(dir, dmg, RANGED_SPEED, pierce, split, _SHURIKEN, is_crit)
 		if proj.has_method("apply_size_scale"):

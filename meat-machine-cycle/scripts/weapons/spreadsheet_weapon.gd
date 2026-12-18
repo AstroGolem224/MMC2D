@@ -63,6 +63,7 @@ const _BURN        := preload("res://resources/status_effects/burning_data.tres"
 const _FREEZE      := preload("res://resources/status_effects/frozen_data.tres")
 
 static var _roi_arrow_tex: ImageTexture
+static var _roi_proc_mat: ParticleProcessMaterial
 static var _active_roi_bursts: int = 0
 
 var _angle: float = 0.0
@@ -90,12 +91,12 @@ var _contact_tick_accum: float = 0.0
 
 func _ready() -> void:
 	auto_fire = false
-	call_deferred("_build_visuals")
+	_build_visuals()
 
 
 func _build_visuals() -> void:
 	if _sprite:
-		return  # idempotent — Tests rufen synchron auf, _ready deferred
+		return  # idempotent — auch bei direktem Test-Aufruf sicher
 	_sprite = Sprite2D.new()
 	_setup_sheet_sprite(_sprite)
 	_sprite.scale = Vector2(_SPRITE_SCALE, _SPRITE_SCALE)
@@ -207,8 +208,10 @@ func _handle_timers(delta: float) -> void:
 	if _hidden_timer > 0.0:
 		_hidden_timer -= delta
 		if _hidden_timer <= 0.0:
-			_sprite.visible = true
-			_hitbox.monitoring = true
+			if _sprite and is_instance_valid(_sprite):
+				_sprite.visible = true
+			if _hitbox and is_instance_valid(_hitbox):
+				_hitbox.monitoring = true
 
 
 func _update_orbiters(delta: float, atk_speed: float, aoe_scale: float) -> void:
@@ -225,7 +228,8 @@ func _update_orbiters(delta: float, atk_speed: float, aoe_scale: float) -> void:
 			global_position = world_pos
 		else:
 			var orb: Dictionary = _extra_orbiters[i - 1]
-			(orb["node"] as Node2D).global_position = world_pos
+			if is_instance_valid(orb["node"]):
+				(orb["node"] as Node2D).global_position = world_pos
 
 
 func _sync_orbiters(wanted: int) -> void:
@@ -248,10 +252,11 @@ func _sync_orbiters(wanted: int) -> void:
 ## R3-PERF-02: Hitbox-Liste nur bei Orbiter-Aenderung neu bauen statt pro Frame in _tick_contact.
 func _rebuild_hitbox_cache() -> void:
 	_hitboxes_cache.clear()
-	if _hitbox:
+	if _hitbox and is_instance_valid(_hitbox):
 		_hitboxes_cache.append(_hitbox)
 	for orb in _extra_orbiters:
-		_hitboxes_cache.append(orb["hitbox"] as Area2D)
+		if is_instance_valid(orb["hitbox"]):
+			_hitboxes_cache.append(orb["hitbox"] as Area2D)
 
 
 func _make_orbiter() -> Dictionary:
@@ -281,9 +286,13 @@ func _apply_proj_size(sc: float) -> void:
 	var s := maxf(sc, 0.1)
 	if _col_shape:
 		_col_shape.radius = _COLLISION_RADIUS * s
-	_sprite.scale = Vector2(_SPRITE_SCALE, _SPRITE_SCALE) * s
+	if _sprite and is_instance_valid(_sprite):
+		_sprite.scale = Vector2(_SPRITE_SCALE, _SPRITE_SCALE) * s
 	for orb in _extra_orbiters:
-		(orb["sprite"] as Sprite2D).scale = Vector2(_SPRITE_SCALE, _SPRITE_SCALE) * s
+		if is_instance_valid(orb["sprite"]):
+			(orb["sprite"] as Sprite2D).scale = Vector2(_SPRITE_SCALE, _SPRITE_SCALE) * s
+		if not is_instance_valid(orb["hitbox"]):
+			continue
 		for child in (orb["hitbox"] as Area2D).get_children():
 			if child is CollisionShape2D:
 				var cs := (child as CollisionShape2D).shape
@@ -312,11 +321,12 @@ func _tick_contact(delta: float) -> void:
 	for hb: Area2D in _hitboxes_cache:
 		if not is_instance_valid(hb) or not hb.monitoring:
 			continue
-		for area in hb.get_overlapping_areas():
-			if not (area is Hurtbox):
+		for area_raw: Variant in hb.get_overlapping_areas().duplicate():
+			if not is_instance_valid(area_raw) or not (area_raw is Hurtbox):
 				continue
+			var area := area_raw as Hurtbox
 			var enemy := area.get_parent()
-			if not is_instance_valid(enemy):
+			if not is_instance_valid(enemy) or not (enemy is Node2D):
 				continue
 			var enemy_id := enemy.get_instance_id()
 			if enemy_id in _contact_timers:
@@ -329,15 +339,16 @@ func _tick_contact(delta: float) -> void:
 					0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 				dmg = result["damage"]
 				is_crit = bool(result["is_crit"])
-			(area as Hurtbox).receive_hit(dmg, _CONTACT_KNOCKBACK, (enemy.global_position - global_position).normalized(), self, is_crit)
+			var enemy_pos := (enemy as Node2D).global_position
+			area.receive_hit(dmg, _CONTACT_KNOCKBACK, (enemy_pos - global_position).normalized(), self, is_crit)
 			_contact_timers[enemy_id] = CONTACT_COOLDOWN
-			if enemy is Node2D:
-				_spawn_roi_burst((enemy as Node2D).global_position)
+			_spawn_roi_burst(enemy_pos)
 
 	var radius_sq := _COLLISION_RADIUS * _COLLISION_RADIUS
-	for deco: Node2D in DecorationQueryCache.get_decorations():
-		if not is_instance_valid(deco):
+	for deco_raw: Variant in DecorationQueryCache.get_decorations().duplicate():
+		if not is_instance_valid(deco_raw) or not (deco_raw is Node2D):
 			continue
+		var deco := deco_raw as Node2D
 		var deco_id := deco.get_instance_id()
 		if deco_id in _contact_timers:
 			continue
@@ -360,9 +371,10 @@ func _tick_contact(delta: float) -> void:
 				0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 			dmg = result["damage"]
 			is_crit = bool(result["is_crit"])
-		hurtbox.receive_hit(dmg, _CONTACT_KNOCKBACK, (deco.global_position - hit_hb.global_position).normalized(), self, is_crit)
+		var deco_pos := deco.global_position
+		hurtbox.receive_hit(dmg, _CONTACT_KNOCKBACK, (deco_pos - hit_hb.global_position).normalized(), self, is_crit)
 		_contact_timers[deco_id] = CONTACT_COOLDOWN
-		_spawn_roi_burst(deco.global_position)
+		_spawn_roi_burst(deco_pos)
 
 
 func _proc_formula() -> void:
@@ -381,10 +393,11 @@ func _proc_formula() -> void:
 
 
 func _f_sum() -> void:
-	for e in EnemyQueryCache.get_enemies():
-		if not is_instance_valid(e) or not e is Node2D:
+	for e_raw: Variant in EnemyQueryCache.get_enemies().duplicate():
+		if not is_instance_valid(e_raw) or not (e_raw is Node2D):
 			continue
-		if global_position.distance_squared_to((e as Node2D).global_position) > _SUM_RADIUS_SQ:
+		var e := e_raw as Node2D
+		if global_position.distance_squared_to(e.global_position) > _SUM_RADIUS_SQ:
 			continue
 		var hb = e.get_node_or_null("Hurtbox")
 		if hb is Hurtbox:
@@ -404,10 +417,11 @@ func _f_if() -> void:
 
 func _f_rand() -> void:
 	var effects := [_TOXIC, _BURN, _FREEZE]
-	for e in EnemyQueryCache.get_enemies():
-		if not is_instance_valid(e) or not e is Node2D:
+	for e_raw: Variant in EnemyQueryCache.get_enemies().duplicate():
+		if not is_instance_valid(e_raw) or not (e_raw is Node2D):
 			continue
-		if global_position.distance_squared_to((e as Node2D).global_position) > _RAND_RADIUS_SQ:
+		var e := e_raw as Node2D
+		if global_position.distance_squared_to(e.global_position) > _RAND_RADIUS_SQ:
 			continue
 		if e.has_method("apply_status"):
 			e.apply_status(effects[randi() % effects.size()], self)
@@ -450,20 +464,27 @@ func _f_circular_ref() -> void:
 		if not SceneHelper.spawn_into_scene(get_tree(), proj):
 			continue
 		proj.global_position = global_position
+		if proj is Projectile:
+			(proj as Projectile)._owner_player = _owner_body
 		if proj.has_method("launch"):
 			proj.launch(dir, dmg, _CIRC_REF_SPEED, 0, 0, _PROJ_SCENE, is_crit)
 
 
 func _f_ref() -> void:
-	_sprite.visible = false
-	_hitbox.monitoring = false
+	if _sprite and is_instance_valid(_sprite):
+		_sprite.visible = false
+	if _hitbox and is_instance_valid(_hitbox):
+		_hitbox.monitoring = false
 	_hidden_timer = _REF_HIDE_DURATION
 	_angle = randf() * TAU
 
 
 func _spawn_ring(radius: float, color: Color) -> void:
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	var ring := Line2D.new()
-	ring.default_color = color
+	var vfx_alpha := SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+	ring.default_color = Color(color.r, color.g, color.b, color.a * vfx_alpha)
 	ring.width = 3.0
 	ring.closed = true
 	var pts := PackedVector2Array()
@@ -476,7 +497,7 @@ func _spawn_ring(radius: float, color: Color) -> void:
 	# R3-STAB-02: Szenenwechsel-sicher.
 	if not SceneHelper.spawn_into_scene(get_tree(), ring):
 		return
-	var tw := create_tween()
+	var tw := ring.create_tween()
 	tw.tween_property(ring, "scale", Vector2.ONE, 0.25).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(0.1)
 	tw.tween_property(ring, "modulate:a", 0.0, 0.3)
@@ -493,6 +514,10 @@ func _get_player_hp_pct() -> float:
 
 
 func _flash_sprite() -> void:
+	if not (_sprite and is_instance_valid(_sprite)):
+		return
+	if SettingsManager and (SettingsManager.vfx_disabled() or SettingsManager.get_reduced_motion()):
+		return
 	var orig := _sprite.scale
 	var tw := create_tween()
 	tw.tween_property(_sprite, "scale", orig * 1.6, 0.1).set_ease(Tween.EASE_OUT)
@@ -529,6 +554,15 @@ func _build_roi_burst() -> GPUParticles2D:
 	p.explosiveness = 1.0
 	p.emitting = false
 	p.texture = _get_roi_arrow_tex()
+	p.process_material = _get_roi_proc_mat()
+	const _ADD_MAT := preload("res://assets/shaders/additive_canvas_mat.tres")
+	p.material = _ADD_MAT
+	return p
+
+
+static func _get_roi_proc_mat() -> ParticleProcessMaterial:
+	if _roi_proc_mat:
+		return _roi_proc_mat
 	var mat := ParticleProcessMaterial.new()
 	mat.direction = Vector3(0.0, -1.0, 0.0)
 	mat.spread = 35.0
@@ -537,10 +571,8 @@ func _build_roi_burst() -> GPUParticles2D:
 	mat.gravity = Vector3(0.0, -60.0, 0.0)   # Pfeile driften nach oben — Profit steigt
 	mat.scale_min = 1.5
 	mat.scale_max = 2.5
-	p.process_material = mat
-	const _ADD_MAT := preload("res://assets/shaders/additive_canvas_mat.tres")
-	p.material = _ADD_MAT
-	return p
+	_roi_proc_mat = mat
+	return _roi_proc_mat
 
 
 ## 7x9-Pixel-Pfeil nach oben in Neon-Grün, einmalig erzeugt und geteilt.

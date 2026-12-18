@@ -6,6 +6,7 @@ extends Area2D
 const TICK_RATE: float = 0.25
 
 var is_player_projectile: bool = true
+var _owner_player: Node = null
 var dps: float = 0.0
 var duration: float = 4.0
 var radius: float = 80.0
@@ -73,18 +74,17 @@ func _apply_tick() -> void:
 	if not CoopManager.should_simulate():
 		return
 	var tick_dmg := dps * TICK_RATE
-	for area in get_overlapping_areas():
-		if not (area is Hurtbox):
+	for area_raw: Variant in get_overlapping_areas().duplicate():
+		if not is_instance_valid(area_raw) or not (area_raw is Hurtbox):
 			continue
-		var hb := area as Hurtbox
+		var hb := area_raw as Hurtbox
 		if hb.is_player:
 			continue
+		var enemy := hb.get_parent()
 		if tick_dmg > 0.0:
 			hb.receive_hit(tick_dmg, 0.0, Vector2.ZERO, self)
-		if status_to_apply:
-			var enemy := hb.get_parent()
-			if enemy and enemy.has_method("apply_status"):
-				enemy.apply_status(status_to_apply, self)
+		if status_to_apply and is_instance_valid(enemy) and enemy.has_method("apply_status"):
+			enemy.apply_status(status_to_apply, self)
 
 
 ## Override fuer Effekte beim Ablauf (z.B. Explosion bei Mikrowelle)

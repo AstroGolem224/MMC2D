@@ -13,7 +13,7 @@ const _DEATH_VFX  := preload("res://scenes/vfx/death_explosion.tscn")
 const _FADE_SHADER := preload("res://assets/shaders/microwave_zone_fade.gdshader")
 
 var _radiation_sprite: Sprite2D = null
-var _slowed_enemies: Array[Node] = []
+var _slowed_enemies: Array = []
 
 
 func _ready() -> void:
@@ -48,25 +48,29 @@ func configure(p_dps: float, p_size_scale: float = 1.0) -> void:
 
 func _process(delta: float) -> void:
 	super._process(delta)
-	if _radiation_sprite and is_instance_valid(_radiation_sprite):
-		var t := absf(sin(_elapsed * 2.0))  # langsameres Pulsieren (war 6.0)
-		# +25% transparenter (0.21..0.49 -> 0.16..0.37); radialer Verlauf via Shader
-		_radiation_sprite.modulate.a = lerpf(0.16, 0.37, t)
-		_radiation_sprite.rotation += delta * 0.45
+	if is_instance_valid(_radiation_sprite):
+		if SettingsManager and SettingsManager.get_reduced_motion():
+			_radiation_sprite.modulate.a = 0.26
+		else:
+			var t := absf(sin(_elapsed * 2.0))  # langsameres Pulsieren (war 6.0)
+			# +25% transparenter (0.21..0.49 -> 0.16..0.37); radialer Verlauf via Shader
+			_radiation_sprite.modulate.a = lerpf(0.16, 0.37, t)
+			_radiation_sprite.rotation += delta * 0.45
 
 
 func _exit_tree() -> void:
-	for enemy in _slowed_enemies.duplicate():
-		_restore_speed(enemy)
+	for enemy_raw: Variant in _slowed_enemies.duplicate():
+		_restore_speed(enemy_raw)
+	_slowed_enemies.clear()
 
 
 func _on_area_entered(area: Area2D) -> void:
 	if not CoopManager.should_simulate():
 		return
-	if not (area is Hurtbox) or (area as Hurtbox).is_player:
+	if not is_instance_valid(area) or not (area is Hurtbox) or (area as Hurtbox).is_player:
 		return
 	var enemy := (area as Hurtbox).get_parent()
-	if enemy is EnemyBase and enemy not in _slowed_enemies:
+	if is_instance_valid(enemy) and enemy is EnemyBase and not _slowed_enemies.has(enemy):
 		# SWARM-BUG-53: multiplikativ statt Absolut-Write — kollidiert sonst mit
 		# der SLOWED-Delta-Buchhaltung des StatusEffectComponent.
 		_slowed_enemies.append(enemy)
@@ -76,29 +80,30 @@ func _on_area_entered(area: Area2D) -> void:
 
 
 func _on_area_exited(area: Area2D) -> void:
-	if not (area is Hurtbox) or (area as Hurtbox).is_player:
+	if not is_instance_valid(area) or not (area is Hurtbox) or (area as Hurtbox).is_player:
 		return
 	_restore_speed((area as Hurtbox).get_parent())
 
 
 ## SWARM-BUG-53: nimmt genau den eigenen Slow-Faktor wieder raus (einmalig pro
 ## Gegner, geclampt auf 1.0) statt move_speed_multiplier hart zu überschreiben.
-func _restore_speed(enemy: Node) -> void:
-	var was_slowed := _slowed_enemies.has(enemy)
-	_slowed_enemies.erase(enemy)
-	if was_slowed and is_instance_valid(enemy) and enemy is EnemyBase:
-		(enemy as EnemyBase).move_speed_multiplier = minf(1.0,
-				(enemy as EnemyBase).move_speed_multiplier / SLOW_FACTOR)
+func _restore_speed(enemy_raw: Variant) -> void:
+	var was_slowed := _slowed_enemies.has(enemy_raw)
+	_slowed_enemies.erase(enemy_raw)
+	if was_slowed and is_instance_valid(enemy_raw) and enemy_raw is EnemyBase:
+		(enemy_raw as EnemyBase).move_speed_multiplier = minf(1.0,
+				(enemy_raw as EnemyBase).move_speed_multiplier / SLOW_FACTOR)
 
 
 func _on_expire() -> void:
-	for enemy in _slowed_enemies.duplicate():
-		_restore_speed(enemy)
+	for enemy_raw: Variant in _slowed_enemies.duplicate():
+		_restore_speed(enemy_raw)
+	_slowed_enemies.clear()
 	if CoopManager.should_simulate():
-		for area in get_overlapping_areas():
-			if not (area is Hurtbox) or (area as Hurtbox).is_player:
+		for area_raw: Variant in get_overlapping_areas().duplicate():
+			if not is_instance_valid(area_raw) or not (area_raw is Hurtbox) or (area_raw as Hurtbox).is_player:
 				continue
-			(area as Hurtbox).receive_hit(EXPLOSION_DMG, 60.0, Vector2.ZERO, self)
+			(area_raw as Hurtbox).receive_hit(EXPLOSION_DMG, 60.0, Vector2.ZERO, self)
 	if SettingsManager and SettingsManager.vfx_disabled():
 		return
 	var vfx := _DEATH_VFX.instantiate()

@@ -24,7 +24,10 @@ func _on_passive_setup() -> void:
 func _on_weapon_fired(weapon: Node, _direction: Vector2) -> void:
 	if weapon != null and EventBus:
 		var owner_p := EventBus.resolve_player_from_source(weapon)
-		if owner_p != null and owner_p != controller:
+		if CoopManager and CoopManager.is_coop():
+			if owner_p != controller:
+				return
+		elif owner_p != null and owner_p != controller:
 			return
 	if _burst_flag:
 		# Burst-Schuss hat gerade gefeuert — Mult zuruecksetzen.

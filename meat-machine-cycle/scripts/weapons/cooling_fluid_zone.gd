@@ -11,7 +11,7 @@ const SLOW_FACTOR: float = 0.65
 const RADIUS: float = 200.0
 const _TEX := preload("res://assets/weapons/frozenground.png")
 
-var _player: Node = null
+var _slowed_players: Array = []
 var _timer: float = DURATION
 ## M5-Politur: true für die Koop-Client-Replik — rein visuell, keine Kollision/kein Slow
 ## (Slow läuft host-autoritativ über die echte Zone). SP/Host: false → unverändertes Verhalten.
@@ -39,37 +39,49 @@ func _ready() -> void:
 	_start_fade_out()
 
 
+func _exit_tree() -> void:
+	_release_all_players()
+
+
 func _process(delta: float) -> void:
 	_timer -= delta
 	if _timer <= 0.0:
-		_release_player()
+		_release_all_players()
 		queue_free()
 
 
 func _on_body_entered(body: Node) -> void:
-	if body.is_in_group("player") and _player == null:
+	if visual_only or not CoopManager.should_simulate():
+		return
+	if is_instance_valid(body) and body.is_in_group("player") and not _slowed_players.has(body):
 		var st: CharacterStats = body.get("stats") as CharacterStats
 		if st:
-			_player = body
+			_slowed_players.append(body)
 			# SWARM-BUG-52: multiplikativ statt Absolut-Snapshot — überlappende
 			# Zonen und Stat-Änderungen während des Aufenthalts bleiben konsistent.
 			st.move_speed *= SLOW_FACTOR
 
 
 func _on_body_exited(body: Node) -> void:
-	if body == _player:
-		_release_player()
+	_release_player(body)
 
 
-func _release_player() -> void:
-	if not is_instance_valid(_player):
-		_player = null
+func _release_player(body_raw: Variant) -> void:
+	if not _slowed_players.has(body_raw):
 		return
-	var st: CharacterStats = _player.get("stats") as CharacterStats
+	_slowed_players.erase(body_raw)
+	if not is_instance_valid(body_raw):
+		return
+	var st: CharacterStats = body_raw.get("stats") as CharacterStats
 	if st:
 		# SWARM-BUG-52: genau den eigenen Faktor zurückrechnen statt Absolutwert.
 		st.move_speed /= SLOW_FACTOR
-	_player = null
+
+
+func _release_all_players() -> void:
+	for p_raw: Variant in _slowed_players.duplicate():
+		_release_player(p_raw)
+	_slowed_players.clear()
 
 
 func _start_fade_out() -> void:

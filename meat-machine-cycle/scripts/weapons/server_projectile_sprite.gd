@@ -14,6 +14,9 @@ var _timer: float = 0.0
 
 
 func _process(delta: float) -> void:
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		modulate = _COLOR_A
+		return
 	_timer += delta
 	if _timer < FLIP_INTERVAL:
 		return

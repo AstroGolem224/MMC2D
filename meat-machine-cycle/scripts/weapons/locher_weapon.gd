@@ -26,13 +26,16 @@ func _fire_impl(direction: Vector2) -> void:
 	var eff_range := MELEE_RANGE * aoe
 	var eff_arc   := ARC_HALF   * aoe
 	var enemies := _get_enemies_in_cone(direction, eff_arc, eff_range)
-	for e: Node2D in enemies:
+	var st = _owner_body.get("stats")
+	for e_raw: Variant in enemies:
+		if not is_instance_valid(e_raw) or not (e_raw is Node2D):
+			continue
+		var e := e_raw as Node2D
 		var hurtbox: Node = e.get_node_or_null("Hurtbox")
 		if not hurtbox or not hurtbox.has_method("receive_hit"):
 			continue
 		var effective_dmg := weapon_data.damage
 		var is_crit := false
-		var st = _owner_body.get("stats")
 		if st:
 			var result := DamageCalculator.calculate(
 				weapon_data.damage, 1.0, WeaponBase.get_effective_damage_multiplier(st),
@@ -40,14 +43,15 @@ func _fire_impl(direction: Vector2) -> void:
 			)
 			effective_dmg = result["damage"]
 			is_crit = bool(result["is_crit"])
-		var dir := (_owner_body.global_position.direction_to(e.global_position))
+		var hit_pos := e.global_position
+		var dir := (_owner_body.global_position.direction_to(hit_pos))
 		hurtbox.receive_hit(effective_dmg, KNOCKBACK, dir, self, is_crit)
-		_spawn_melee_impact(e.global_position, e)
-		var kvfx := _HIT_VFX.new()
-		kvfx.setup(_KONFETTI_TEX, 44.0)
-		kvfx.global_position = e.global_position
-		if not SceneHelper.spawn_into_scene(get_tree(), kvfx):
-			return  # R3-STAB-02: Szenenwechsel-sicher
+		_spawn_melee_impact(hit_pos, e if is_instance_valid(e) else null)
+		if not (SettingsManager and SettingsManager.vfx_disabled()):
+			var kvfx := _HIT_VFX.new()
+			kvfx.setup(_KONFETTI_TEX, 44.0)
+			kvfx.global_position = hit_pos
+			SceneHelper.spawn_into_scene(get_tree(), kvfx)
 	_draw_swing_vfx(direction, eff_range, eff_arc)
 
 

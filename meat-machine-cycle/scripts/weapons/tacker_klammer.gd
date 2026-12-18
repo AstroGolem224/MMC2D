@@ -63,9 +63,11 @@ func _on_area_entered(area: Area2D) -> void:
 		return
 	_hit = true
 	area.receive_hit(_damage, 0.0, _direction, self, false)
-	staple_hit.emit(enemy as Node2D)
+	var enemy_valid := is_instance_valid(enemy) and (enemy is Node2D)
+	if enemy_valid:
+		staple_hit.emit(enemy as Node2D)
 	if split_count > 0 and randf() < SPLIT_TRIGGER_CHANCE and _split_scene:
-		_spawn_splits(enemy as Node2D)
+		_spawn_splits(enemy as Node2D if enemy_valid else null)
 	queue_free()
 
 
@@ -79,8 +81,11 @@ func _spawn_splits(excluded_enemy: Node2D) -> void:
 	## PERF-206 (R5-PROJ-05): Member-Puffer wiederverwenden statt pro Treffer neu zu allokieren.
 	var candidates := _split_candidates
 	candidates.clear()
-	for e: Node2D in EnemyQueryCache.get_enemy_nodes_2d():
-		if not is_instance_valid(e) or e == excluded_enemy:
+	for e_raw: Variant in EnemyQueryCache.get_enemy_nodes_2d():
+		if not is_instance_valid(e_raw) or not (e_raw is Node2D):
+			continue
+		var e := e_raw as Node2D
+		if e == excluded_enemy:
 			continue
 		if global_position.distance_squared_to(e.global_position) <= _SPLIT_SEARCH_RADIUS_SQ:
 			candidates.append(e)
@@ -95,11 +100,12 @@ func _spawn_splits(excluded_enemy: Node2D) -> void:
 	## sort_custom mehr → keine capturing Lambda, keine Sortier-Allokation.
 	var n := mini(split_count, candidates.size())
 	var count := candidates.size()
+	var spawn_pos := global_position
 	for i in range(n):
 		var best := i
-		var best_d := global_position.distance_squared_to(candidates[i].global_position)
+		var best_d := spawn_pos.distance_squared_to(candidates[i].global_position)
 		for j in range(i + 1, count):
-			var d := global_position.distance_squared_to(candidates[j].global_position)
+			var d := spawn_pos.distance_squared_to(candidates[j].global_position)
 			if d < best_d:
 				best_d = d
 				best = j
@@ -111,6 +117,11 @@ func _spawn_splits(excluded_enemy: Node2D) -> void:
 		sp.armor_pierce = armor_pierce
 		sp.split_count = 0  # kein Chain-Split
 		sp.owner_player = owner_player if is_instance_valid(owner_player) else null
-		sp.launch(global_position.direction_to(candidates[i].global_position), _damage)
-		scene_root.call_deferred("add_child", sp)
-		sp.set_deferred("global_position", global_position)
+		sp.launch(spawn_pos.direction_to(candidates[i].global_position), _damage)
+		(func(root: Node, child: TackerKlammer, pos: Vector2) -> void:
+			if is_instance_valid(root) and root.is_inside_tree():
+				root.add_child(child)
+				child.global_position = pos
+			elif is_instance_valid(child):
+				child.queue_free()
+		).call_deferred(scene_root, sp, spawn_pos)

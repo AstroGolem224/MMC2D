@@ -26,7 +26,10 @@ func _fire_impl(direction: Vector2) -> void:
 	var eff_range := CONE_RANGE * _get_aoe_scale()
 	var enemies := _get_enemies_in_cone(direction, ARC_HALF, eff_range)
 	var st = _owner_body.get("stats")
-	for e: Node2D in enemies:
+	for e_raw: Variant in enemies:
+		if not is_instance_valid(e_raw) or not (e_raw is Node2D):
+			continue
+		var e := e_raw as Node2D
 		var hurtbox: Node = e.get_node_or_null("Hurtbox")
 		if hurtbox and hurtbox.has_method("receive_hit"):
 			var effective_dmg := weapon_data.damage
@@ -45,9 +48,10 @@ func _fire_impl(direction: Vector2) -> void:
 				e.apply_status(_BURNING_DATA, self)
 	var dir_norm := direction.normalized()
 	var range_sq := eff_range * eff_range
-	for deco: Node2D in DecorationQueryCache.get_decorations().duplicate():
-		if not is_instance_valid(deco):
+	for deco_raw: Variant in DecorationQueryCache.get_decorations().duplicate():
+		if not is_instance_valid(deco_raw) or not (deco_raw is Node2D):
 			continue
+		var deco := deco_raw as Node2D
 		var to_deco := deco.global_position - _owner_body.global_position
 		if to_deco.length_squared() > range_sq:
 			continue

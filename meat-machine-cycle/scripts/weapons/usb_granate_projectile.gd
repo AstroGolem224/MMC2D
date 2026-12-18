@@ -24,6 +24,7 @@ var _size_scale: float = 1.0
 var _aoe_scale: float = 1.0
 var _is_crit: bool = false
 var _proj_sprite: Sprite2D
+var _owner_player: Node = null
 
 
 func _ready() -> void:
@@ -135,10 +136,10 @@ func _explode() -> void:
 	# AoE: Schaden + CONFUSED auf alle Gegner im Radius (host-autoritativ, Snapshot gegen Cache-Mutation)
 	if CoopManager.should_simulate():
 		var radius := EXPLOSION_RADIUS * _size_scale * _aoe_scale
-		for node in EnemyQueryCache.get_enemies().duplicate():
-			if not is_instance_valid(node) or not node is Node2D:
+		for node_raw: Variant in EnemyQueryCache.get_enemies().duplicate():
+			if not is_instance_valid(node_raw) or not (node_raw is Node2D):
 				continue
-			var enemy := node as Node2D
+			var enemy := node_raw as Node2D
 			if enemy.global_position.distance_to(global_position) > radius:
 				continue
 			# Schaden via Hurtbox
@@ -150,7 +151,7 @@ func _explode() -> void:
 					break
 			# CONFUSED applizieren
 			if is_instance_valid(enemy) and enemy.has_method("apply_status"):
-				enemy.apply_status(_CONFUSED)
+				enemy.apply_status(_CONFUSED, self)
 	queue_free()
 
 

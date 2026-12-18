@@ -1366,7 +1366,36 @@
   - `test_imp_regressions --verbose`: **835 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `test_killed_by_dot` (**0 failures**), `boss_spec_fixes` (**53/0**), `cloud_bosses` (**45/0**), `ceo_boss` (**19/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `pytest` (**147/0**, 0.94s)
   - **4/4 ENet Co-op smokes PASS:** `run_enemy_sync_smoke.sh`, `run_enemy_combat_smoke.sh`, `run_fleshtek_boss_smoke.sh`, `run_mitosis_smoke.sh`
+- **Commit:** `6de4a58`
+
+---
+
+### Loop 50 (`IMP-050`) — Weapons & Passives Co-op Attribution, Specials RPCs, Frame-0 Crash, Slow-Zone Teardown, Freed Loops & VFX/RM
+- **Scope:** Closed Co-op `_owner_player` damage/kill/status attribution gaps across 12 custom projectile/zone/runner weapons, wired Client->Host special-action RPCs for `KettensaegeWeapon`, `SchluesselBandWeapon`, and `AktenkofferWeapon`, eliminated frame-0 null deref crashes in `FallakteWeapon`/`SpreadsheetWeapon`, fixed slow-zone teardown leaks in `CoolingFluidZone` & `PagerSlowZone`, isolated per-owner Co-op minion caps across all 4 summoner weapons, hardened freed-object loops & `LocherShotgunProjectile` hit damage, tightened Co-op passive ownership, and enforced ADR-3 Reduced Motion / `vfx_disabled()` compliance.
+- **Discovery:**
+  1. **P0 — Frame-0 Null Deref & Silent Damage Skip:**
+     - `FallakteWeapon._ready()` and `SpreadsheetWeapon._ready()` scheduled `_build_visuals()` via `call_deferred`, crashing with a null deref on `_sprite`/`_hitbox` if `_process()` ran before deferred setup.
+     - `LocherShotgunProjectile._on_area_entered()` returned early BEFORE `super._on_area_entered(area)` if `SceneHelper.spawn_into_scene()` returned false, silently skipping projectile damage, and ignored `SettingsManager.vfx_disabled()`. `LocherWeapon._fire_impl()` similarly aborted remaining cone targets on VFX spawn failure.
+  2. **P0 — Slow-Zone Permanent Speed/Anim Leaks & Co-op Single-Player Overwrite:**
+     - `CoolingFluidZone` tracked only a single `_player` reference (overwriting P1 when P2 entered in Co-op!) and lacked `_exit_tree()`, leaving players permanently at `0.65×` speed on early scene exit.
+     - `PagerSlowZone` lacked `_exit_tree()` teardown restoration, used typed `Array[Node]` for `_slowed_enemies` (freed-object crash risk), and mutated enemy speed on Co-op clients.
+  3. **P1 — Co-op `_owner_player` Attribution, Special RPCs, Per-Owner Minion Caps & Passives:**
+     - 12 custom projectile/zone/runner weapons (`buro_tacker`, `kabel_peitsche`/`chain_lightning_runner`, `locher_shotgun`, `papier_shuriken`, `ping`, `powerpoint`, `aktenkoffer`, `gas9`/`gas9_projectile`/`gas9_cloud`, `mikrowelle`/`aoe_zone_base`, `pager_bombe`/`pager_bombe_projectile`/`pager_slow_zone`, `usb_granate`/`usb_granate_projectile`, `spreadsheet`) did not propagate `_owner_player = _owner_body` (or `self` to `apply_status`), breaking P2 kill/damage/passive/upgrade attribution in Co-op.
+     - `KettensaegeWeapon` (block), `SchluesselBandWeapon` (sky-drop slam — also lacked local-player input guard & client damage gate), and `AktenkofferWeapon` (mode toggle) lacked sender-verified Client->Host RPCs.
+     - All 4 summoner weapons (`ausbildungsleiter_weapon`, `automatische_heftmaschine_weapon`, `mainframe_stab_weapon`, `meeting_protokoll_weapon`) counted global group sizes instead of per-owner minions and subscribed to `EventBus.player_leveled_up` without `EventBus.is_event_for_player(_owner_body)`. `AusbildungsleiterWeapon` & `InternMinion` also lacked `get_effective_attack_speed()` + `is_finite()` `NaN` guards.
+     - `Passive404Error` and `PassiveClassifiedIntel` accepted unattributed (`owner_p == null`) `weapon_fired` events even in Co-op; `PassiveRegulatiorisch`, `PassiveBlutrotesBuerokratie`, and `PassiveNotfallBremse` lacked Co-op simulation gates, freed-safe `Variant` loops, or post-hit validity checks.
+  4. **P1/P2 — Godot 4.8 Freed-Object Loops, Orphan Deferred Spawns & ADR-3 Reduced Motion / VFX:**
+     - `Gas9Projectile` and `TackerKlammer` used raw `call_deferred("add_child", ...)` (leaking orphans on scene transition); `TackerKlammer`, `TackerTurret`, `InternMinion`, `MikrowelleZone`, `Co2FeuerloscherWeapon`, `KaffekanneWeapon`, `MegaphonWeapon`, `PresentationWeapon`, `LocherWeapon`, `TaschenmesserWeapon`, `FallakteWeapon`, and `SpreadsheetWeapon` had typed or unsnapshotted freed-object loops.
+     - `ServerProjectileSprite` (16 Hz H/V strobe), `RedactedFileProjectile` (glitch offset jitter), `PagerBombeProjectile`, `PagerSlowZone`, `MikrowelleZone`, `PresentationWeapon`, `PowerpointWeapon`, `PingWeapon`, `SchluesselBandWeapon`, and `SpreadsheetWeapon` (plus cached static `_roi_proc_mat` & ring-bound tween) were brought into full ADR-3 Reduced Motion / `vfx_disabled()` compliance.
+- **Implementation:**
+  - Updated 45 scripts across `meat-machine-cycle/scripts/weapons/` (39 files), `scripts/passives/` (5 files), and `scripts/vfx/chain_lightning_runner.gd`.
+  - Added 25 regression assertions in `_test_imp050_weapons_passives_coop_attribution_and_safety()` (`meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **860 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `passives` (**10/0**), `spreadsheet_weapon` (**20/0**), `weapon_data` (**4/0**), `weapons_softcap` (**6/0**), `projectile_vfx` (**73/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), full-repo `pytest` (**147/0**, 0.96s)
+  - **3/3 ENet Co-op smokes PASS:** `run_projectile_smoke.sh`, `run_passive_repl_smoke.sh`, `run_effect_smoke.sh`
 - **Commit:** *(pending commit)*
+
 
 
 

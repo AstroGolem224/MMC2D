@@ -51,6 +51,8 @@ func _spawn_proj(dir: Vector2, dmg: float, pierce: int, size: float, split: int 
 	if not SceneHelper.spawn_into_scene(get_tree(), proj):
 		return null
 	proj.global_position = global_position
+	if proj is Projectile:
+		(proj as Projectile)._owner_player = _owner_body
 	if proj.has_method("launch"):
 		proj.launch(dir, dmg, weapon_data.projectile_speed, pierce, split, _PROJ, is_crit)
 	if proj.has_method("apply_size_scale"):
@@ -245,6 +247,8 @@ func _spawn_screen_flash(color: Color, duration: float) -> void:
 
 func _flash_enemy_blue(enemy: Node2D) -> void:
 	if not is_instance_valid(enemy):
+		return
+	if SettingsManager and (SettingsManager.vfx_disabled() or SettingsManager.get_reduced_motion()):
 		return
 	var tw := enemy.create_tween()
 	tw.tween_property(enemy, "modulate", Color(0.35, 0.55, 2.2, 1.0), 0.07)

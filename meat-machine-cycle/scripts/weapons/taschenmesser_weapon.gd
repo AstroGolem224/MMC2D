@@ -56,7 +56,10 @@ func _fire_impl(direction: Vector2) -> void:
 	_draw_slash_vfx(direction, eff_range, eff_arc)
 	var enemies := _get_enemies_in_cone(direction, eff_arc, eff_range)
 	var st = _owner_body.get("stats")
-	for e: Node2D in enemies:
+	for e_raw: Variant in enemies:
+		if not is_instance_valid(e_raw) or not (e_raw is Node2D):
+			continue
+		var e := e_raw as Node2D
 		var hurtbox: Node = e.get_node_or_null("Hurtbox")
 		if not hurtbox or not hurtbox.has_method("receive_hit"):
 			continue
@@ -67,7 +70,8 @@ func _fire_impl(direction: Vector2) -> void:
 			enemy_vel = (e as CharacterBody2D).velocity
 		# SWARM-BUG-54: Vorzeichen war invertiert — Backstab nur, wenn der Gegner
 		# sich VOM Spieler WEG bewegt (velocity · (player→enemy) > BACKSTAB_DOT).
-		var away_from_player := _owner_body.global_position.direction_to(e.global_position)
+		var hit_pos := e.global_position
+		var away_from_player := _owner_body.global_position.direction_to(hit_pos)
 		var backstab := enemy_vel.length() > 5.0 and enemy_vel.normalized().dot(away_from_player) > BACKSTAB_DOT
 		if backstab:
 			base_crit = minf(1.0, base_crit + 0.50)
@@ -80,6 +84,6 @@ func _fire_impl(direction: Vector2) -> void:
 			)
 			effective_dmg = result["damage"]
 			is_crit = bool(result["is_crit"])
-		var dir := _owner_body.global_position.direction_to(e.global_position)
+		var dir := _owner_body.global_position.direction_to(hit_pos)
 		hurtbox.receive_hit(effective_dmg, KNOCKBACK, dir, self, is_crit)
-		_spawn_melee_impact(e.global_position, e)
+		_spawn_melee_impact(hit_pos, e if is_instance_valid(e) else null)

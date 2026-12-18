@@ -13,6 +13,7 @@ const JUMP_RADIUS: float = 220.0
 const JUMP_RADIUS_SQ: float = JUMP_RADIUS * JUMP_RADIUS
 
 var is_player_projectile: bool = true
+var _owner_player: Node = null
 
 
 ## Startet die Kette. initial_target = bereits getroffener Start-Gegner (Sprung 1 sucht ab hier).
@@ -64,9 +65,10 @@ func start(initial_target: Node2D, jumps: int, dmg_per_jump: float, is_crit: boo
 func _find_nearest_other(from_pos: Vector2, exclude: Node) -> Node2D:
 	var best: Node2D = null
 	var best_d := JUMP_RADIUS_SQ + 1.0
-	for e in EnemyQueryCache.get_enemy_nodes_2d():
-		if e == exclude or not is_instance_valid(e):
+	for e_raw: Variant in EnemyQueryCache.get_enemy_nodes_2d():
+		if not is_instance_valid(e_raw) or not (e_raw is Node2D) or e_raw == exclude:
 			continue
+		var e := e_raw as Node2D
 		var d := e.global_position.distance_squared_to(from_pos)
 		if d < best_d:
 			best_d = d

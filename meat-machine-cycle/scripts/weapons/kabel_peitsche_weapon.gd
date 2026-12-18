@@ -85,6 +85,7 @@ func _fire_impl(direction: Vector2) -> void:
 			proj.launch(dir, dmg, weapon_data.projectile_speed, 10, split, _PROJ, is_crit)
 		if proj is Projectile:
 			var p := proj as Projectile
+			p._owner_player = _owner_body
 			p.armor_pierce = weapon_data.armor_pierce
 			# SHOCK + 1-DPS-DOT bei jedem direkten Treffer (Chance 1.0).
 			p.set_status(SHOCK_DATA, 1.0)
@@ -114,6 +115,8 @@ func _on_overclock_projectile_hit(pos: Vector2) -> void:
 		return
 
 	var runner := _CHAIN_RUNNER.instantiate() as Node2D
+	if runner is ChainLightningRunner:
+		(runner as ChainLightningRunner)._owner_player = _owner_body if is_instance_valid(_owner_body) else null
 	scene.add_child(runner)
 	runner.global_position = pos
 	if runner.has_method("start"):
@@ -134,6 +137,8 @@ func _on_proc_chain_hit(pos: Vector2, hit_dmg: float, is_crit: bool) -> void:
 	if not scene:
 		return
 	var runner := _CHAIN_RUNNER.instantiate() as Node2D
+	if runner is ChainLightningRunner:
+		(runner as ChainLightningRunner)._owner_player = _owner_body if is_instance_valid(_owner_body) else null
 	scene.add_child(runner)
 	runner.global_position = pos
 	if runner.has_method("start"):
@@ -143,9 +148,10 @@ func _on_proc_chain_hit(pos: Vector2, hit_dmg: float, is_crit: bool) -> void:
 func _find_enemy_near(pos: Vector2) -> Node2D:
 	var best: Node2D = null
 	var best_d := CHAIN_START_DETECT_RADIUS_SQ + 1.0
-	for e in EnemyQueryCache.get_enemy_nodes_2d():
-		if not is_instance_valid(e):
+	for e_raw: Variant in EnemyQueryCache.get_enemy_nodes_2d():
+		if not is_instance_valid(e_raw) or not (e_raw is Node2D):
 			continue
+		var e := e_raw as Node2D
 		var d := e.global_position.distance_squared_to(pos)
 		if d < best_d:
 			best_d = d

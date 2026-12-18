@@ -26,10 +26,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	# SWARM-UX-12: Action-basiert (gamepad-fähig) statt hartem Rechtsklick.
 	if WeaponBase.is_weapon_special_pressed(event):
 		_try_block()
+		if CoopManager.is_coop() and not CoopManager.is_host() and is_inside_tree():
+			rpc_id(1, "_rpc_try_block")
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_try_block() -> void:
+	if not CoopManager.is_host():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if is_instance_valid(_owner_body):
+		var owner_pid: Variant = _owner_body.get("_coop_peer_id")
+		if owner_pid is int and int(owner_pid) != sender:
+			return
+	_try_block()
 
 
 func _try_block() -> void:
-	if _block_cooldown_left > 0.0 or not _owner_body:
+	if _block_cooldown_left > 0.0 or not is_instance_valid(_owner_body):
 		return
 	_block_cooldown_left = BLOCK_COOLDOWN
 	if _owner_body.has_method("start_invincibility"):
@@ -75,9 +89,12 @@ func _fire_impl(direction: Vector2) -> void:
 	_draw_swing_vfx(direction, eff_range, eff_arc)
 	var enemies := _get_enemies_in_cone(direction, eff_arc, eff_range)
 	var st = _owner_body.get("stats")
-	for e: Node2D in enemies:
+	for e_raw: Variant in enemies:
+		if not is_instance_valid(e_raw) or not (e_raw is Node2D):
+			continue
+		var e := e_raw as Node2D
 		var hurtbox: Node = e.get_node_or_null("Hurtbox")
-		if not hurtbox or not hurtbox.has_method("receive_hit"):
+		if not is_instance_valid(hurtbox) or not hurtbox.has_method("receive_hit"):
 			continue
 		var effective_dmg := weapon_data.damage
 		var is_crit := false
@@ -89,12 +106,14 @@ func _fire_impl(direction: Vector2) -> void:
 			effective_dmg = result["damage"]
 			is_crit = bool(result["is_crit"])
 		var dir := _owner_body.global_position.direction_to(e.global_position)
+		var hit_pos := e.global_position
 		hurtbox.receive_hit(effective_dmg, KNOCKBACK, dir, self, is_crit)
-		_spawn_melee_impact(e.global_position, e)
+		if is_instance_valid(e):
+			_spawn_melee_impact(e.global_position, e)
 		if SettingsManager and SettingsManager.vfx_disabled():
 			continue
 		var svfx := _HIT_VFX.new()
 		svfx.setup(_SCHROTT_TEX, 42.0)
-		svfx.global_position = e.global_position
+		svfx.global_position = hit_pos
 		if not SceneHelper.spawn_into_scene(get_tree(), svfx):
 			return  # R3-STAB-02: Szenenwechsel-sicher

@@ -127,13 +127,13 @@ func _update_target() -> void:
 	var positions := EnemyQueryCache.get_enemy_positions()
 	var my_pos := global_position
 	for i in range(mini(enemies.size(), positions.size())):
-		var e: Node2D = enemies[i]
-		if not is_instance_valid(e):
+		var e_raw: Variant = enemies[i]
+		if not is_instance_valid(e_raw) or not (e_raw is Node2D):
 			continue
 		var d_sq := my_pos.distance_squared_to(positions[i])
 		if d_sq < closest_dist_sq:
 			closest_dist_sq = d_sq
-			closest = e
+			closest = e_raw as Node2D
 	_target = closest
 
 
@@ -195,9 +195,10 @@ func _trigger_stapled(enemy: Node2D) -> void:
 func _deal_aoe(radius: float, damage: float) -> void:
 	if not CoopManager.should_simulate() or not is_finite(damage) or damage <= 0.0:
 		return
-	for enemy: Node2D in EnemyQueryCache.get_enemy_nodes_2d().duplicate():
-		if not is_instance_valid(enemy):
+	for enemy_raw: Variant in EnemyQueryCache.get_enemy_nodes_2d().duplicate():
+		if not is_instance_valid(enemy_raw) or not (enemy_raw is Node2D):
 			continue
+		var enemy := enemy_raw as Node2D
 		if global_position.distance_squared_to(enemy.global_position) > radius * radius:
 			continue
 		var hurtbox: Node = enemy.get_node_or_null("Hurtbox")

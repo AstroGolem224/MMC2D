@@ -36,10 +36,12 @@ var _col_shape: CircleShape2D
 
 func _ready() -> void:
 	auto_fire = false
-	call_deferred("_build_visuals")
+	_build_visuals()
 
 
 func _build_visuals() -> void:
+	if _sprite:
+		return
 	_sprite = Sprite2D.new()
 	_sprite.texture = _SPRITE_TEX
 	_sprite.scale = Vector2(_SPRITE_SCALE, _SPRITE_SCALE)
@@ -122,11 +124,14 @@ func _update_spiral(delta: float, atk_speed: float, aoe_scale: float) -> void:
 		var world_pos := _owner_body.global_position + Vector2(cos(a), sin(a)) * _current_radius
 		if i == 0:
 			global_position = world_pos
-			_sprite.rotation = a + PI * 0.5
+			if _sprite and is_instance_valid(_sprite):
+				_sprite.rotation = a + PI * 0.5
 		else:
 			var fld: Dictionary = _extra_folders[i - 1]
-			(fld["node"] as Node2D).global_position = world_pos
-			(fld["sprite"] as Sprite2D).rotation = a + PI * 0.5
+			if is_instance_valid(fld["node"]):
+				(fld["node"] as Node2D).global_position = world_pos
+			if is_instance_valid(fld["sprite"]):
+				(fld["sprite"] as Sprite2D).rotation = a + PI * 0.5
 
 
 func _sync_folders(wanted: int) -> void:
@@ -168,9 +173,13 @@ func _apply_proj_size(sc: float) -> void:
 	var s := maxf(sc, 0.1)
 	if _col_shape:
 		_col_shape.radius = _COLLISION_RADIUS * s
-	_sprite.scale = Vector2(_SPRITE_SCALE, _SPRITE_SCALE) * s
+	if _sprite and is_instance_valid(_sprite):
+		_sprite.scale = Vector2(_SPRITE_SCALE, _SPRITE_SCALE) * s
 	for fld in _extra_folders:
-		(fld["sprite"] as Sprite2D).scale = Vector2(_SPRITE_SCALE, _SPRITE_SCALE) * s
+		if is_instance_valid(fld["sprite"]):
+			(fld["sprite"] as Sprite2D).scale = Vector2(_SPRITE_SCALE, _SPRITE_SCALE) * s
+		if not is_instance_valid(fld["hitbox"]):
+			continue
 		for child in (fld["hitbox"] as Area2D).get_children():
 			if child is CollisionShape2D:
 				var cs := (child as CollisionShape2D).shape
@@ -190,18 +199,20 @@ func _tick_contact(delta: float) -> void:
 
 	var st = _owner_body.get("stats") if _owner_body else null
 	_hitboxes_cache.clear()
-	if _hitbox:
+	if _hitbox and is_instance_valid(_hitbox):
 		_hitboxes_cache.append(_hitbox)
 	for fld in _extra_folders:
-		_hitboxes_cache.append(fld["hitbox"] as Area2D)
+		if is_instance_valid(fld["hitbox"]):
+			_hitboxes_cache.append(fld["hitbox"] as Area2D)
 	for hb: Area2D in _hitboxes_cache:
 		if not is_instance_valid(hb) or not hb.monitoring:
 			continue
-		for area in hb.get_overlapping_areas():
-			if not (area is Hurtbox):
+		for area_raw: Variant in hb.get_overlapping_areas().duplicate():
+			if not is_instance_valid(area_raw) or not (area_raw is Hurtbox):
 				continue
+			var area := area_raw as Hurtbox
 			var enemy := area.get_parent()
-			if not is_instance_valid(enemy):
+			if not is_instance_valid(enemy) or not (enemy is Node2D):
 				continue
 			var enemy_id := enemy.get_instance_id()
 			if enemy_id in _contact_timers:
@@ -214,14 +225,15 @@ func _tick_contact(delta: float) -> void:
 					0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 				dmg = result["damage"]
 				is_crit = bool(result["is_crit"])
-			(area as Hurtbox).receive_hit(dmg, 10.0,
-				(enemy.global_position - global_position).normalized(), self, is_crit)
+			area.receive_hit(dmg, 10.0,
+				((enemy as Node2D).global_position - global_position).normalized(), self, is_crit)
 			_contact_timers[enemy_id] = CONTACT_COOLDOWN
 
 	var radius_sq := _COLLISION_RADIUS * _COLLISION_RADIUS
-	for deco: Node2D in DecorationQueryCache.get_decorations():
-		if not is_instance_valid(deco):
+	for deco_raw: Variant in DecorationQueryCache.get_decorations().duplicate():
+		if not is_instance_valid(deco_raw) or not (deco_raw is Node2D):
 			continue
+		var deco := deco_raw as Node2D
 		var deco_id := deco.get_instance_id()
 		if deco_id in _contact_timers:
 			continue

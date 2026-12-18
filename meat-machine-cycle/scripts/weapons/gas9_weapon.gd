@@ -32,6 +32,8 @@ func _fire_impl(direction: Vector2) -> void:
 		if not SceneHelper.spawn_into_scene(get_tree(), proj):
 			continue
 		proj.global_position = global_position
+		if proj is Gas9Projectile:
+			(proj as Gas9Projectile)._owner_player = _owner_body
 		if proj.has_method("launch"):
 			proj.launch(dir, dmg, weapon_data.projectile_speed, pierce, st.projectile_split if st else 0, _PROJ, is_crit)
 			if proj is Projectile:

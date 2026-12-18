@@ -36,21 +36,24 @@ func _on_player_damaged(_amount: float, _source: Node) -> void:
 
 
 func _trigger_aoe() -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	if not controller or not is_instance_valid(controller):
 		return
 	var origin := controller.global_position
 	var slowed := _SLOWED_DATA.duplicate() as StatusEffectData
 	slowed.duration = SLOW_DURATION
 
-	for enemy: Node2D in EnemyQueryCache.get_enemy_nodes_2d().duplicate():
-		if not is_instance_valid(enemy):
+	for enemy_raw: Variant in EnemyQueryCache.get_enemy_nodes_2d().duplicate():
+		if not is_instance_valid(enemy_raw) or not (enemy_raw is Node2D):
 			continue
+		var enemy := enemy_raw as Node2D
 		if origin.distance_to(enemy.global_position) > AOE_RADIUS:
 			continue
 		var hurtbox: Hurtbox = enemy.get_node_or_null("Hurtbox") as Hurtbox
 		if hurtbox:
 			hurtbox.receive_hit(AOE_DAMAGE, 0.0, Vector2.ZERO, controller)
-		if enemy.has_method("apply_status"):
+		if is_instance_valid(enemy) and enemy.has_method("apply_status"):
 			enemy.apply_status(slowed, controller)
 
 	# Host/SP zeigt lokal an, Koop repliziert an Clients (rein visuell).

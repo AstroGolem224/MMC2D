@@ -18,6 +18,8 @@ func _ready() -> void:
 
 
 func _on_player_leveled_up(new_level: int) -> void:
+	if EventBus and not EventBus.is_event_for_player(_owner_body):
+		return
 	_current_level = new_level
 
 
@@ -38,21 +40,33 @@ func _process(delta: float) -> void:
 
 
 func _get_spawn_interval() -> float:
-	var st = _owner_body.get("stats") if _owner_body else null
-	var atk_spd: float = st.attack_speed_multiplier if st else 1.0
+	var st = _owner_body.get("stats") if (_owner_body and is_instance_valid(_owner_body)) else null
+	var atk_spd: float = st.get_effective_attack_speed() if (st is CharacterStats) else 1.0
+	if not is_finite(atk_spd):
+		atk_spd = 1.0
 	return SPAWN_INTERVAL_BASE / maxf(0.1, atk_spd)
 
 
 func _get_max_interns() -> int:
-	var st = _owner_body.get("stats") if _owner_body else null
-	var extra: int = (st.projectile_count - 1) if st else 0
+	var st = _owner_body.get("stats") if (_owner_body and is_instance_valid(_owner_body)) else null
+	var extra: int = maxi(0, (st.projectile_count - 1) if st else 0)
 	return MAX_INTERNS_BASE + extra
+
+
+func _count_owned_interns() -> int:
+	var count := 0
+	for m_raw: Variant in get_tree().get_nodes_in_group("intern_minion"):
+		if not is_instance_valid(m_raw):
+			continue
+		if m_raw.get("_owner_player") == _owner_body:
+			count += 1
+	return count
 
 
 func _try_spawn_intern() -> void:
 	if not _owner_body or not is_instance_valid(_owner_body):
 		return
-	var current := get_tree().get_nodes_in_group("intern_minion").size()
+	var current := _count_owned_interns()
 	if current >= _get_max_interns():
 		return
 	var intern := _INTERN_SCENE.instantiate() as InternMinion
