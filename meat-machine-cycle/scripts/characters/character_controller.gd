@@ -615,6 +615,8 @@ func _on_hit_received(damage: float, knockback_force: float, direction: Vector2,
 	if _try_revive_on_lethal(final_damage, knockback_force, direction):
 		return
 
+	if RunManager:
+		RunManager.record_damage_source(source)
 	if health_component:
 		health_component.take_damage(final_damage, source)
 	apply_knockback(knockback_force, direction)
@@ -789,6 +791,8 @@ func take_damage(amount: float, source: Node = null, is_dot: bool = false) -> vo
 	if _try_revive_on_lethal(final_damage, 0.0, Vector2.ZERO):
 		return
 
+	if RunManager:
+		RunManager.record_damage_source(source)
 	if health_component:
 		health_component.take_damage(final_damage, source)
 	if not is_dot:

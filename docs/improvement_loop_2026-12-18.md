@@ -89,5 +89,24 @@
   - `tests/server_boss/run_tests.gd`: **30 passed, 0 failed**
   - `tests/vfx/test_entity_proportions.tscn`: **89 passed, 0 failed**
   - `tests/swarm_bosses_regressions.py`: **PASS**
+- **Commit:** `fa1d866`
+
+### Loop 3 — `IMP-003` Lethal Death-Source Attribution Ordering & BugReporter Per-Signal Coalescing + Death-Trace Preservation (`2026-12-18 14:11 CET`)
+- **Category:** Stability / Performance / UX (Bug #43) / Diagnostics
+- **Discovery:**
+  1. **Lethal-hit attribution race (`character_controller.gd:619,793`):** `health_component.take_damage()` fired `died` → `EventBus.player_died` → `Telemetry._on_player_died()` synchronously *before* `EventBus.player_damaged.emit()` updated `RunManager.last_damage_source`, causing telemetry and death listeners to see stale/empty killers on one-shots or killer swaps.
+  2. **Source-name gaps (`run_manager.gd:276-288`):** `RunManager` did not listen to `player_killed_by`, did not walk up from `Hitbox` children to their parent enemy's `enemy_data.display_name`, and could expose raw Godot internal names like `@Area2D@103` on the Death Screen.
+  3. **`BugReporter` hot-signal churn & ring-buffer flooding (`bug_reporter.gd:55-112`):** Connected to all 53 EventBus signals including per-hit micro-signals (`player_enemy_damage_context`, `damage_dealt`, `enemy_damaged`), and `_try_coalesce()` only checked `last_idx`. Interleaved combat signals never coalesced → allocated fresh `[a, b]`/`[a, b, c]` arrays per hit, held raw `Node` refs (producing `<Freed Object>`), and overwrote all 256 diagnostic trace slots in <0.5s.
+  4. **Bug #43 Death-Screen empty trace:** Reporting a bug >10s after death produced an empty trace and omitted `death_source`.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/core/run_manager.gd`: Added `resolve_damage_source_name()` (supports `source_name` meta/prop, `enemy_data.display_name` on source or parent, filters `@...@` & scene names, friendly `"Enemy Projectile"` fallback), `record_damage_source()`, and connected `EventBus.player_killed_by`.
+  - `meat-machine-cycle/scripts/characters/character_controller.gd`: Called `RunManager.record_damage_source(source)` immediately before `health_component.take_damage()` in both `_on_hit_received()` and `take_damage()`.
+  - `meat-machine-cycle/scripts/core/bug_reporter.gd`: Added O(1) `_last_slot_by_sig` per-signal coalescing, excluded noisy per-hit micro-signals (`player_enemy_damage_context`, `damage_dealt`, `enemy_damaged`), eagerly sanitized `Node`/`Resource` args to lightweight strings on record, and captured `_death_trace_snapshot` + `death_source` on `player_died` with automatic fallback when the live 10s window expires.
+  - Added 8 behavioral assertions to `tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `tests/improvement_loop/test_imp_regressions.tscn`: **33 passed, 0 failed**
+  - `tests/test_killed_by_dot.tscn`: **RESULT: 0 failures**
+  - `tests/ui/test_result_screens.tscn`: **85 passed, 0 failed**
+
 
 

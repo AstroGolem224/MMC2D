@@ -208,6 +208,8 @@ func _ready() -> void:
 			EventBus.event_room_complete.connect(_on_event_room_complete)
 		if not EventBus.player_damaged.is_connected(_on_player_damaged):
 			EventBus.player_damaged.connect(_on_player_damaged)
+		if not EventBus.player_killed_by.is_connected(_on_player_killed_by):
+			EventBus.player_killed_by.connect(_on_player_killed_by)
 
 
 func _exit_tree() -> void:
@@ -233,6 +235,8 @@ func _exit_tree() -> void:
 			EventBus.event_room_complete.disconnect(_on_event_room_complete)
 		if EventBus.player_damaged.is_connected(_on_player_damaged):
 			EventBus.player_damaged.disconnect(_on_player_damaged)
+		if EventBus.player_killed_by.is_connected(_on_player_killed_by):
+			EventBus.player_killed_by.disconnect(_on_player_killed_by)
 
 
 ## character_id wird von den Call-Sites injiziert (GameManager-Zugriff gehört auf
@@ -273,19 +277,50 @@ func _on_boss_died() -> void:
 func _on_damage_dealt(amount: float, _pos: Vector2, _is_crit: bool) -> void:
 	total_damage_dealt += amount
 
-func _on_player_damaged(_amount: float, source: Node) -> void:
-	# NOTE: This tracks the last damage source, not necessarily the lethal hit.
+## Resolves a human-readable killer/damage source name from an enemy, hitbox child,
+## projectile, or hazard node (ignoring auto-generated @Node@1234 names).
+func resolve_damage_source_name(source: Node) -> String:
 	if not source or not is_instance_valid(source):
-		return
-	var enemy_data = source.get("enemy_data")
-	# Object.get() takes exactly 1 arg — no default; check != null manually.
-	if enemy_data != null and (enemy_data is Resource or enemy_data is Dictionary):
-		var dname = enemy_data.get("display_name") if enemy_data is Dictionary \
-				else enemy_data.get("display_name")
-		if dname != null and str(dname) != "":
-			last_damage_source = str(dname)
-	elif enemy_data == null and source.name != "":
-		last_damage_source = str(source.name)
+		return ""
+	# Check source and (if it's a Hitbox/component child) its parent for metadata or enemy_data
+	var candidates: Array[Node] = [source]
+	var parent_node := source.get_parent()
+	if is_instance_valid(parent_node):
+		candidates.append(parent_node)
+	for cand in candidates:
+		if cand.has_meta("source_name"):
+			var meta_name := str(cand.get_meta("source_name", "")).strip_edges()
+			if not meta_name.is_empty():
+				return meta_name
+		var explicit_name = cand.get("source_name")
+		if explicit_name != null and str(explicit_name).strip_edges() != "":
+			return str(explicit_name).strip_edges()
+		var ed = cand.get("enemy_data")
+		if ed != null and (ed is Resource or ed is Dictionary):
+			var dname = ed.get("display_name")
+			if dname != null and str(dname).strip_edges() != "":
+				return str(dname).strip_edges()
+	var raw_name := str(source.name).strip_edges()
+	if not raw_name.is_empty() and not raw_name.begins_with("@") and raw_name != "Hitbox":
+		return raw_name
+	if is_instance_valid(parent_node) and (raw_name == "Hitbox" or parent_node.is_in_group("enemy") or parent_node.is_in_group("boss")):
+		var p_name := str(parent_node.name).strip_edges()
+		if not p_name.is_empty() and not p_name.begins_with("@") and p_name != "Room" and p_name != "root":
+			return p_name
+	if source is Projectile:
+		return "Enemy Projectile"
+	return ""
+
+func record_damage_source(source: Node) -> void:
+	var resolved := resolve_damage_source_name(source)
+	if not resolved.is_empty():
+		last_damage_source = resolved
+
+func _on_player_damaged(_amount: float, source: Node) -> void:
+	record_damage_source(source)
+
+func _on_player_killed_by(killer: Node) -> void:
+	record_damage_source(killer)
 
 func advance_to_next_room() -> void:
 	current_room_index += 1

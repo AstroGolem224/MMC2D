@@ -12,10 +12,19 @@ const SCREENSHOT_DIR_USER := "user://bug_screenshots/"
 const REPORTS_FILE_RES := "res://docs/bug_reports/bug_reports.md"
 const SCREENSHOT_DIR_RES := "res://docs/bug_reports/screenshots/"
 
+## Per-hit combat micro-signals that flood the 256-slot trace ring in <0.5s and add
+## unnecessary per-hit GDScript callback churn without helping bug diagnosis.
+const _IGNORED_HOT_SIGNALS: Dictionary = {
+	"player_enemy_damage_context": true,
+	"damage_dealt": true,
+	"enemy_damaged": true,
+}
+
 var _ring_ts: PackedInt64Array
 var _ring_sig: PackedInt32Array
 var _ring_args: Array
 var _ring_count: PackedInt32Array
+var _last_slot_by_sig: PackedInt32Array
 var _head: int = 0
 var _filled: int = 0
 
@@ -30,6 +39,8 @@ var _last_biome_index: int = -1
 var _pending_screenshot: Image = null
 var _frozen_trace: Array[String] = []
 var _frozen_snapshot: Dictionary = {}
+var _death_trace_snapshot: Array[String] = []
+var _last_death_source: String = ""
 
 
 func _ready() -> void:
@@ -46,10 +57,12 @@ func _init_ring() -> void:
 	_ring_ts.resize(RING_SIZE)
 	_ring_sig = PackedInt32Array()
 	_ring_sig.resize(RING_SIZE)
+	_ring_sig.fill(-1)
 	_ring_count = PackedInt32Array()
 	_ring_count.resize(RING_SIZE)
 	_ring_args = []
 	_ring_args.resize(RING_SIZE)
+	_last_slot_by_sig = PackedInt32Array()
 
 
 func _connect_event_bus() -> void:
@@ -57,10 +70,13 @@ func _connect_event_bus() -> void:
 		var sig_name: String = sig_dict["name"]
 		if sig_name.begins_with("_") or sig_name in ["script_changed", "property_list_changed"]:
 			continue
+		if _IGNORED_HOT_SIGNALS.has(sig_name):
+			continue
 		var arity: int = (sig_dict.get("args", []) as Array).size()
 		var sig_id := _signal_names.size()
 		_signal_names.append(sig_name)
 		_signal_arity.append(arity)
+		_last_slot_by_sig.append(-1)
 		match arity:
 			0: EventBus.connect(sig_name, _rec0.bind(sig_id))
 			1: EventBus.connect(sig_name, _rec1.bind(sig_id))
@@ -69,33 +85,63 @@ func _connect_event_bus() -> void:
 			_: EventBus.connect(sig_name, _rec_n.bind(sig_id))
 
 
-func _rec0(sig_id: int) -> void: _record(sig_id, null)
-func _rec1(a, sig_id: int) -> void: _record(sig_id, a)
+func _rec0(sig_id: int) -> void:
+	if _try_coalesce(sig_id):
+		return
+	_record_new(sig_id, null)
+
+func _rec1(a, sig_id: int) -> void:
+	if _try_coalesce(sig_id):
+		return
+	_record_new(sig_id, _sanitize_arg(a))
+
 func _rec2(a, b, sig_id: int) -> void:
-	# Coalesce ZUERST prüfen — bei hochfrequenten Wiederholungen (z.B. enemy_killed)
+	# Coalesce ZUERST prüfen — bei hochfrequenten Wiederholungen (z.B. enemy_killed, weapon_fired)
 	# kein frisches [a, b]-Array pro Emission allozieren (GC-Churn, auch im Release).
 	if _try_coalesce(sig_id):
 		return
-	_record(sig_id, [a, b])
+	_record_new(sig_id, [_sanitize_arg(a), _sanitize_arg(b)])
+
 func _rec3(a, b, c, sig_id: int) -> void:
 	if _try_coalesce(sig_id):
 		return
-	_record(sig_id, [a, b, c])
-func _rec_n(sig_id: int) -> void: _record(sig_id, null)
+	_record_new(sig_id, [_sanitize_arg(a), _sanitize_arg(b), _sanitize_arg(c)])
+
+func _rec_n(sig_id: int) -> void:
+	if _try_coalesce(sig_id):
+		return
+	_record_new(sig_id, null)
 
 
-## Prüft, ob diese Emission in den jüngsten Ring-Eintrag koalesziert (gleiche sig_id
-## innerhalb des Coalesce-Fensters). Wenn ja: Counter erhöhen, Timestamp auffrischen,
-## true zurückgeben — der Aufrufer alloziert dann KEIN Arg-Array. Wenn nein: false,
-## der Aufrufer ruft _record() mit (ggf. frisch alloziertem) args auf.
+## Konvertiert flüchtige Node-Referenzen direkt beim Aufzeichnen in leichtgewichtige
+## Namen — verhindert "<Freed Object>" im Trace und vermeidet gehaltene Node-Referenzen.
+func _sanitize_arg(v: Variant) -> Variant:
+	if v == null:
+		return null
+	if v is Object:
+		if not is_instance_valid(v):
+			return "<freed>"
+		if v is Node:
+			return str((v as Node).name)
+		if v is Resource:
+			var r := v as Resource
+			return r.resource_path.get_file() if r.resource_path != "" else "Resource"
+	return v
+
+
+## Per-Signal O(1)-Coalescing innerhalb des Coalesce-Fensters — funktioniert auch wenn
+## mehrere hochfrequente Signale (z.B. weapon_fired, enemy_killed, xp_gem_collected)
+## alternierend feuern, statt bei jedem Wechsel den Ring-Buffer zu fluten.
 func _try_coalesce(sig_id: int) -> bool:
-	if _filled == 0:
+	if _filled == 0 or sig_id < 0 or sig_id >= _last_slot_by_sig.size():
 		return false
-	var last_idx := (_head - 1 + RING_SIZE) % RING_SIZE
+	var slot: int = _last_slot_by_sig[sig_id]
+	if slot < 0 or _ring_sig[slot] != sig_id:
+		return false
 	var now := Time.get_ticks_msec()
-	if _ring_sig[last_idx] == sig_id and now - _ring_ts[last_idx] <= COALESCE_WINDOW_MS:
-		_ring_count[last_idx] += 1
-		_ring_ts[last_idx] = now
+	if now - _ring_ts[slot] <= COALESCE_WINDOW_MS:
+		_ring_count[slot] += 1
+		_ring_ts[slot] = now
 		return true
 	return false
 
@@ -103,10 +149,16 @@ func _try_coalesce(sig_id: int) -> bool:
 func _record(sig_id: int, args: Variant) -> void:
 	if _try_coalesce(sig_id):
 		return
+	_record_new(sig_id, args)
+
+
+func _record_new(sig_id: int, args: Variant) -> void:
 	_ring_ts[_head] = Time.get_ticks_msec()
 	_ring_sig[_head] = sig_id
 	_ring_args[_head] = args
 	_ring_count[_head] = 1
+	if sig_id >= 0 and sig_id < _last_slot_by_sig.size():
+		_last_slot_by_sig[sig_id] = _head
 	_head = (_head + 1) % RING_SIZE
 	_filled = min(_filled + 1, RING_SIZE)
 
@@ -114,12 +166,20 @@ func _record(sig_id: int, args: Variant) -> void:
 func _connect_run_hooks() -> void:
 	EventBus.run_started.connect(_on_run_started)
 	EventBus.room_entered.connect(_on_room_entered)
+	EventBus.player_died.connect(_on_player_died)
 
 
 func _on_run_started() -> void:
 	_run_started_at_msec = Time.get_ticks_msec()
 	_biome_started_at_msec = _run_started_at_msec
 	_last_biome_index = -1
+	_death_trace_snapshot.clear()
+	_last_death_source = ""
+
+
+func _on_player_died() -> void:
+	_last_death_source = RunManager.last_damage_source if RunManager else ""
+	_death_trace_snapshot = _dump_trace(false)
 
 
 func _on_room_entered(room_index: int, _room_type: String) -> void:
@@ -194,6 +254,10 @@ func _collect_snapshot() -> Dictionary:
 	snap["xp_level"] = RunManager.get("xp_level") if RunManager else 0
 	snap["xp_current"] = RunManager.get("xp_current") if RunManager else 0
 	snap["scrap"] = RunManager.get("scrap") if RunManager else 0
+	var dsrc: String = str(RunManager.last_damage_source) if RunManager else ""
+	if dsrc.is_empty():
+		dsrc = _last_death_source
+	snap["death_source"] = dsrc
 
 	var p: Node2D = PlayerQueryCache.get_player()
 	if p:
@@ -266,24 +330,27 @@ func _collect_passives(player: Node) -> Array[String]:
 ## ─────────────────────────────────────────────────────────────────
 
 ## Liefert die Events der letzten TRACE_WINDOW_MS als formatierte Strings.
-func _dump_trace() -> Array[String]:
+func _dump_trace(allow_death_fallback: bool = true) -> Array[String]:
 	var out: Array[String] = []
-	if _filled == 0:
-		return out
-	var now := Time.get_ticks_msec()
-	for i in _filled:
-		var idx := (_head - 1 - i + RING_SIZE) % RING_SIZE
-		var ts: int = _ring_ts[idx]
-		var age_ms: int = now - ts
-		if age_ms > TRACE_WINDOW_MS:
-			break
-		var sig_id: int = _ring_sig[idx]
-		var sig_name: String = _signal_names[sig_id] if sig_id < _signal_names.size() else "?"
-		var cnt: int = _ring_count[idx]
-		var args = _ring_args[idx]
-		var args_str := _fmt_args(args)
-		var cnt_str := " ×%d" % cnt if cnt > 1 else ""
-		out.append("- T-%.1fs  %s%s%s" % [age_ms / 1000.0, sig_name, cnt_str, args_str])
+	if _filled > 0:
+		var now := Time.get_ticks_msec()
+		for i in _filled:
+			var idx := (_head - 1 - i + RING_SIZE) % RING_SIZE
+			var ts: int = _ring_ts[idx]
+			var age_ms: int = now - ts
+			if age_ms > TRACE_WINDOW_MS:
+				continue
+			var sig_id: int = _ring_sig[idx]
+			var sig_name: String = _signal_names[sig_id] if sig_id >= 0 and sig_id < _signal_names.size() else "?"
+			var cnt: int = _ring_count[idx]
+			var args = _ring_args[idx]
+			var args_str := _fmt_args(args)
+			var cnt_str := " ×%d" % cnt if cnt > 1 else ""
+			out.append("- T-%.1fs  %s%s%s" % [age_ms / 1000.0, sig_name, cnt_str, args_str])
+	if out.is_empty() and allow_death_fallback and not _death_trace_snapshot.is_empty():
+		var fallback: Array[String] = ["- [Todes-Snapshot — letzte 10 s vor player_died]"]
+		fallback.append_array(_death_trace_snapshot)
+		return fallback
 	return out
 
 
@@ -301,6 +368,8 @@ func _fmt_args(args: Variant) -> String:
 func _short_repr(v: Variant) -> String:
 	if v == null:
 		return "null"
+	if v is Object and not is_instance_valid(v):
+		return "<freed>"
 	if v is Node:
 		return (v as Node).name
 	if v is Resource:
@@ -411,6 +480,9 @@ func _build_markdown(bug_id: int, desc: String, severity: String, snap: Dictiona
 	lines.append("- **Run-Zeit:** %s · **Biom-Zeit:** %s" % [snap["run_time"], snap["biome_time"]])
 	lines.append("- **Char:** %s · **Level:** %d · **XP:** %d" % [snap["character_id"], snap["xp_level"], snap["xp_current"]])
 	lines.append("- **HP:** %s · **Coins:** %d" % [snap["hp"], snap["scrap"]])
+	var dsrc: String = str(snap.get("death_source", ""))
+	if not dsrc.is_empty():
+		lines.append("- **Letzte Schadensquelle / Killer:** %s" % dsrc)
 	var weapons_arr: Array = snap["weapons"]
 	var passives_arr: Array = snap["passives"]
 	lines.append("- **Aktive Waffen:** %s" % (", ".join(weapons_arr) if weapons_arr.size() > 0 else "(keine)"))

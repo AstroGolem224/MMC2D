@@ -30,6 +30,7 @@ class _DummyEnemy extends Node2D:
 func _ready() -> void:
 	await get_tree().process_frame
 	await _test_imp002_hazard_masks_stacking_and_damage_paths()
+	await _test_imp003_death_attribution_and_bug_reporter()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -132,3 +133,58 @@ func _test_imp002_hazard_masks_stacking_and_damage_paths() -> void:
 	p1.free()
 	p2.free()
 	await get_tree().process_frame
+
+
+func _test_imp003_death_attribution_and_bug_reporter() -> void:
+	var saved_source := RunManager.last_damage_source
+	# 1. Parent enemy_data resolution when Hitbox child is passed as damage source
+	var enemy_parent := Node2D.new()
+	enemy_parent.name = "BossNode"
+	enemy_parent.set_meta("source_name", "CEO-Mech Mk.II")
+	var hb := Area2D.new()
+	hb.name = "Hitbox"
+	enemy_parent.add_child(hb)
+	_assert(RunManager.resolve_damage_source_name(hb) == "CEO-Mech Mk.II",
+		"IMP-003: resolve_damage_source_name walks up from Hitbox to parent source_name")
+	hb.free()
+	enemy_parent.free()
+
+	# 2. Auto-generated @Area2D@... node names (assigned by Godot on add_child) are filtered out
+	var anon := Area2D.new()
+	add_child(anon)
+	_assert(str(anon.name).begins_with("@") and RunManager.resolve_damage_source_name(anon) == "",
+		"IMP-003: auto-generated @Area2D@ names do not pollute Death Screen (name=%s)" % str(anon.name))
+	remove_child(anon)
+	anon.free()
+
+	# 3. BugReporter per-signal O(1) coalescing survives interleaved hot signals
+	var before_filled := BugReporter._filled
+	var dummy_w := Node.new()
+	dummy_w.name = "TestWeapon"
+	for i in 12:
+		EventBus.weapon_fired.emit(dummy_w, Vector2.RIGHT)
+		EventBus.xp_gem_collected.emit(5)
+	dummy_w.free()
+	var slots_used := BugReporter._filled - before_filled
+	_assert(slots_used <= 2, "IMP-003: interleaved weapon_fired + xp_gem_collected coalesce to <=2 ring slots (used=%d)" % slots_used)
+
+	# 4. Hot per-hit micro-signals are excluded from BugReporter trace ring
+	_assert(not BugReporter._signal_names.has("damage_dealt"), "IMP-003: damage_dealt excluded from BugReporter ring")
+	_assert(not BugReporter._signal_names.has("player_enemy_damage_context"), "IMP-003: player_enemy_damage_context excluded from BugReporter ring")
+
+	# 5. Death trace snapshot + death_source preserved on player_died
+	RunManager.last_damage_source = "Server-Rack Triplex"
+	EventBus.player_died.emit()
+	var snap := BugReporter._collect_snapshot()
+	_assert(snap.get("death_source", "") == "Server-Rack Triplex", "IMP-003: BugReporter snapshot includes death_source")
+	_assert(not BugReporter._death_trace_snapshot.is_empty(), "IMP-003: BugReporter captures death trace snapshot on player_died")
+	# Simulate live window expiration -> fallback returns preserved death snapshot
+	BugReporter._filled = 0
+	var fallback_trace := BugReporter._dump_trace()
+	_assert(fallback_trace.size() > 1 and str(fallback_trace[0]).contains("Todes-Snapshot"),
+		"IMP-003: BugReporter falls back to death-time trace after 10s on Death Screen")
+
+	# Restore clean state
+	RunManager.last_damage_source = saved_source
+	EventBus.run_started.emit()
+
