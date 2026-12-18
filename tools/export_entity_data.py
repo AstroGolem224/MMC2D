@@ -56,9 +56,11 @@ def parse_tres(path: Path) -> dict:
 
     ext_res: dict[str, str] = {}
     for line in lines:
-        m = re.search(r'\[ext_resource[^\]]*path="([^"]+)"[^\]]*id="([^"]+)"', line)
-        if m:
-            ext_res[m.group(2)] = m.group(1)
+        if line.startswith("[ext_resource"):
+            pm = re.search(r'path="([^"]+)"', line)
+            im = re.search(r'id="([^"]+)"', line)
+            if pm and im:
+                ext_res[im.group(1)] = pm.group(1)
     result["_ext_resources"] = ext_res
 
     in_resource = False
@@ -74,6 +76,18 @@ def parse_tres(path: Path) -> dict:
             result[key.strip()] = value.strip()
 
     return result
+
+
+def _resolve_ext_resource(data: dict, field: str, fallback_id: str) -> str:
+    ext = data.get("_ext_resources", {})
+    raw = data.get(field, "")
+    if raw:
+        m = re.search(r'ExtResource\("([^"]+)"\)', raw)
+        if m:
+            return ext.get(m.group(1), "")
+        if raw == "null":
+            return ""
+    return ext.get(fallback_id, "")
 
 
 def strip_quotes(v: str) -> str:
@@ -97,7 +111,6 @@ def parse_array(v: str) -> str:
 
 
 def tres_to_enemy_row(data: dict, zone: str) -> dict:
-    ext = data.get("_ext_resources", {})
     row: dict[str, str] = {
         "enemy_id": strip_string_name(data.get("enemy_id", "")),
         "display_name": strip_quotes(data.get("display_name", "")),
@@ -111,7 +124,7 @@ def tres_to_enemy_row(data: dict, zone: str) -> dict:
         "experience_value": data.get("experience_value", "0"),
         "loot_weight": data.get("loot_weight", "0.0"),
         "scene_path": strip_quotes(data.get("scene_path", "")),
-        "projectile_scene_path": ext.get("2_proj", ""),
+        "projectile_scene_path": _resolve_ext_resource(data, "projectile_scene", "2_proj"),
     }
     for param in ["heal_amount", "heal_radius", "heal_cooldown", "burst_count",
                   "burst_interval", "projectile_speed", "shield_hp",
@@ -125,11 +138,10 @@ def tres_to_enemy_row(data: dict, zone: str) -> dict:
 
 
 def tres_to_character_row(data: dict) -> dict:
-    ext = data.get("_ext_resources", {})
     return {
         "character_id": strip_quotes(data.get("character_id", "")),
         "character_name": strip_quotes(data.get("character_name", "")),
-        "portrait_path": ext.get("2_portrait", ""),
+        "portrait_path": _resolve_ext_resource(data, "portrait_texture", "2_portrait"),
         "max_health": data.get("max_health", "100"),
         "movement_speed": data.get("movement_speed", "100"),
         "base_damage": data.get("base_damage", "10"),

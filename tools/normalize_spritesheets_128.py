@@ -11,9 +11,10 @@ Ingame-Scale, so dass die On-Screen-Groesse identisch bleibt.
 Aufruf:  python3 normalize_spritesheets_128.py [--apply]   (ohne --apply = Dry-Run)
 """
 import os, re, sys, glob, shutil
+from pathlib import Path
 from PIL import Image
 
-ROOT = "/home/itiger013/Dokumente/Github/MMC/meat-machine-cycle"
+ROOT = str(Path(__file__).resolve().parent.parent / "meat-machine-cycle")
 ARCHIVE = os.path.join(ROOT, "assets", "old_archived", "128px_normalize_2026-06-01")
 APPLY = "--apply" in sys.argv
 LIMIT = 128

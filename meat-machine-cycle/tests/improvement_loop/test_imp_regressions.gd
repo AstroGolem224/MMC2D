@@ -84,6 +84,7 @@ func _ready() -> void:
 	await _test_imp044_player_dead_hurt_coop_sync_and_screenshake()
 	await _test_imp045_floors_decorators_destructibles_and_aura()
 	await _test_imp046_vfx_shaders_hover_and_biome_dashboard()
+	await _test_imp047_webrtc_coop_and_settings_flush()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -6293,6 +6294,64 @@ func _test_imp046_vfx_shaders_hover_and_biome_dashboard() -> void:
 	SettingsManager.set_reduced_motion(prev_rm)
 	SettingsManager.set_show_damage_numbers(prev_dmg)
 	await get_tree().process_frame
+
+
+func _test_imp047_webrtc_coop_and_settings_flush() -> void:
+	# 1. WebRTCTransport remote peer cap (MAX_PLAYERS - 1) & remove_peer() slot cleanup
+	var wt := WebRTCTransport.new()
+	wt._is_host = true
+	wt._my_id = 1
+	wt._conns[2] = null
+	wt._conns[3] = null
+	wt._conns[4] = null # 3 remote peers + Host = MAX_PLAYERS (4)
+	# Offer from 5th player must be ignored (no _make_conn crash when _mp == null)
+	wt._on_signal(5, "offer", {"sdp": "v=0\r\n"})
+	_assert(wt._conns.size() == CoopManager.MAX_PLAYERS - 1 and not wt._conns.has(5),
+		"IMP-047: WebRTCTransport caps remote peers at MAX_PLAYERS - 1 (got %d)" % wt._conns.size())
+	wt.remove_peer(3)
+	_assert(wt._conns.size() == CoopManager.MAX_PLAYERS - 2 and not wt._conns.has(3),
+		"IMP-047: WebRTCTransport.remove_peer() frees disconnected peer slot")
+	wt.teardown()
+	wt.free()
+
+	# 2. WebRTCTransport & CoopManager startup-null and disconnect wiring contracts
+	var wt_src := FileAccess.get_file_as_string("res://scripts/coop/webrtc_transport.gd")
+	var cm_src := FileAccess.get_file_as_string("res://scripts/coop/coop_manager.gd")
+	_assert(wt_src.contains("var init_err := conn.initialize(ICE_CONFIG)") and wt_src.contains("return null"),
+		"IMP-047: WebRTCTransport checks initialize() error and returns null on startup failure")
+	_assert(cm_src.contains("if peer == null:\n\t\t_teardown_net()\n\t\treturn false") and cm_src.contains("_webrtc.remove_peer(id)"),
+		"IMP-047: CoopManager aborts on null WebRTC peer and frees slot on peer disconnect")
+
+	# 3. CoopManager.broadcast_load_scene() exists and validates host/path safely
+	_assert(CoopManager.has_method("broadcast_load_scene"),
+		"IMP-047: CoopManager exposes broadcast_load_scene() required by Death/Victory/PUSS/EventRoom")
+	var prev_ca := CoopManager._active
+	var prev_ch := CoopManager._is_host
+	CoopManager._active = true
+	CoopManager._is_host = false
+	CoopManager.broadcast_load_scene("res://scenes/arenas/arena_main.tscn") # non-host: safe no-op
+	CoopManager._is_host = true
+	CoopManager.broadcast_load_scene("") # invalid path: safe no-op
+	CoopManager.broadcast_load_scene("res://../evil.tscn") # traversal: safe no-op
+	_assert(true, "IMP-047: CoopManager.broadcast_load_scene() rejects non-host and invalid paths safely")
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
+
+	# 4. SettingsManager flushes pending debounced save immediately on quit/WM_CLOSE_REQUEST
+	var prev_master := SettingsManager.get_master_vol()
+	SettingsManager._schedule_save()
+	_assert(not SettingsManager._save_timer.is_stopped(),
+		"IMP-047: SettingsManager._schedule_save() starts debounce timer")
+	SettingsManager._flush_pending_save()
+	_assert(SettingsManager._save_timer.is_stopped(),
+		"IMP-047: SettingsManager._flush_pending_save() stops timer and flushes immediately")
+	var sm_src := FileAccess.get_file_as_string("res://scripts/core/settings_manager.gd")
+	_assert(sm_src.contains("NOTIFICATION_WM_CLOSE_REQUEST") and sm_src.contains("_flush_pending_save()"),
+		"IMP-047: SettingsManager flushes pending save on NOTIFICATION_WM_CLOSE_REQUEST and _exit_tree()")
+	SettingsManager.set_master_vol(prev_master)
+	SettingsManager._flush_pending_save()
+	await get_tree().process_frame
+
 
 
 

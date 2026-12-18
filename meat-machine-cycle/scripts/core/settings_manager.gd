@@ -811,7 +811,19 @@ func _on_viewport_size_changed() -> void:
 		_colorblind_rect.size = vp.get_visible_rect().size
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_flush_pending_save()
+
+
+func _flush_pending_save() -> void:
+	if is_instance_valid(_save_timer) and not _save_timer.is_stopped():
+		_save_timer.stop()
+		save_settings()
+
+
 func _exit_tree() -> void:
+	_flush_pending_save()
 	var vp := get_viewport()
 	if vp and vp.size_changed.is_connected(_on_viewport_size_changed):
 		vp.size_changed.disconnect(_on_viewport_size_changed)

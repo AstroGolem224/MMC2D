@@ -31,6 +31,8 @@ func host(sig: SignalingClient, room: String) -> WebRTCMultiplayerPeer:
 	var err := _mp.create_server()
 	if err != OK:
 		failed.emit("WebRTC create_server err=%d" % err)
+		teardown()
+		return null
 	_sig.signal_received.connect(_on_signal)
 	_sig.start_polling(room, _my_id, 0.3)
 	return _mp
@@ -46,13 +48,20 @@ func join(sig: SignalingClient, room: String) -> WebRTCMultiplayerPeer:
 	var err := _mp.create_client(_my_id)
 	if err != OK:
 		failed.emit("WebRTC create_client err=%d" % err)
+		teardown()
+		return null
 	_sig.signal_received.connect(_on_signal)
 	_sig.start_polling(room, _my_id, 0.3)
 	# Client ist Offerer: Verbindung zum Host (Peer 1) anlegen + Offer erzeugen.
 	var conn := _make_conn(1)
+	if conn == null:
+		teardown()
+		return null
 	var oerr := conn.create_offer()
 	if oerr != OK:
 		failed.emit("WebRTC create_offer err=%d" % oerr)
+		teardown()
+		return null
 	return _mp
 
 ## GC-03: Löst alle in _make_conn() verdrahteten Signal-Verbindungen und leert _conns.
@@ -64,8 +73,21 @@ func _exit_tree() -> void:
 
 
 func teardown() -> void:
-	for remote_id: int in _conns:
-		var conn: WebRTCPeerConnection = _conns[remote_id]
+	for remote_id: int in _conns.keys():
+		remove_peer(remote_id)
+	_conns.clear()
+	if is_instance_valid(_sig) and _sig.signal_received.is_connected(_on_signal):
+		_sig.signal_received.disconnect(_on_signal)
+
+
+## Entfernt einen getrennten Peer sauber aus _conns & _mp, damit der Slot wieder frei wird
+## und keine Signal-Referenzzyklen leaken.
+func remove_peer(remote_id: int) -> void:
+	if not _conns.has(remote_id):
+		return
+	var conn: WebRTCPeerConnection = _conns[remote_id]
+	_conns.erase(remote_id)
+	if conn != null:
 		var session_cb := _on_session.bind(remote_id)
 		if conn.session_description_created.is_connected(session_cb):
 			conn.session_description_created.disconnect(session_cb)
@@ -73,16 +95,30 @@ func teardown() -> void:
 		if conn.ice_candidate_created.is_connected(ice_cb):
 			conn.ice_candidate_created.disconnect(ice_cb)
 		conn.close()
-	_conns.clear()
-	if is_instance_valid(_sig) and _sig.signal_received.is_connected(_on_signal):
-		_sig.signal_received.disconnect(_on_signal)
+	if _mp != null and _mp.has_peer(remote_id):
+		_mp.remove_peer(remote_id)
+
 
 func _make_conn(remote_id: int) -> WebRTCPeerConnection:
 	var conn := WebRTCPeerConnection.new()
-	conn.initialize(ICE_CONFIG)
+	var init_err := conn.initialize(ICE_CONFIG)
+	if init_err != OK:
+		failed.emit("WebRTC initialize err=%d" % init_err)
+		conn.close()
+		return null
 	conn.session_description_created.connect(_on_session.bind(remote_id))
 	conn.ice_candidate_created.connect(_on_ice.bind(remote_id))
-	_mp.add_peer(conn, remote_id)
+	var add_err := _mp.add_peer(conn, remote_id)
+	if add_err != OK:
+		failed.emit("WebRTC add_peer err=%d" % add_err)
+		var session_cb := _on_session.bind(remote_id)
+		if conn.session_description_created.is_connected(session_cb):
+			conn.session_description_created.disconnect(session_cb)
+		var ice_cb := _on_ice.bind(remote_id)
+		if conn.ice_candidate_created.is_connected(ice_cb):
+			conn.ice_candidate_created.disconnect(ice_cb)
+		conn.close()
+		return null
 	_conns[remote_id] = conn
 	return conn
 
@@ -115,9 +151,12 @@ func _on_signal(from_id: int, kind: String, payload: Dictionary) -> void:
 			# set_remote_description("offer") erzeugt automatisch die Answer (session_description_created).
 			var conn: WebRTCPeerConnection = _conns.get(from_id)
 			if conn == null:
-				if _conns.size() >= CoopManager.MAX_PLAYERS:
+				# Host selbst zählt als 1 von MAX_PLAYERS → max. MAX_PLAYERS - 1 Remote-Peers.
+				if _conns.size() >= CoopManager.MAX_PLAYERS - 1:
 					return
 				conn = _make_conn(from_id)
+				if conn == null:
+					return
 			conn.set_remote_description("offer", sdp_offer)
 		"answer":
 			var sdp_answer: String = str(payload.get("sdp", ""))

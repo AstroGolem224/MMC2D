@@ -384,7 +384,11 @@ func host_game_internet(room_code: String) -> bool:
 		return false
 	_setup_net(cfg)
 	_net_room = clean_code
-	_begin_host(_webrtc.host(_signaling, clean_code))
+	var peer := _webrtc.host(_signaling, clean_code)
+	if peer == null:
+		_teardown_net()
+		return false
+	_begin_host(peer)
 	return true
 
 ## Joint einen Internet-Host per room_code (WebRTC, Signaling über Supabase).
@@ -399,7 +403,11 @@ func join_game_internet(room_code: String) -> bool:
 		return false
 	_setup_net(cfg)
 	_net_room = clean_code
-	_begin_client(_webrtc.join(_signaling, clean_code))
+	var peer := _webrtc.join(_signaling, clean_code)
+	if peer == null:
+		_teardown_net()
+		return false
+	_begin_client(peer)
 	_join_attempt_id += 1
 	_awaiting_internet_connect = true
 	_arm_internet_connect_timeout()
@@ -577,6 +585,8 @@ func _on_peer_disconnected(id: int) -> void:
 	_peer_meta.erase(id)
 	_peer_density.erase(id)
 	_player_carry.erase(id)
+	if is_instance_valid(_webrtc):
+		_webrtc.remove_peer(id)
 	# M5 Disconnect: Peer faellt mitten im Spiel weg. Host markiert ihn als arena-ready (blockiert
 	# das Spawn-Gate nicht mehr) UND als down (all-dead-Logik/Spectator zaehlen ihn nicht mehr als
 	# lebend) → der Run laeuft mit den verbleibenden Spielern weiter, der Geister-Spieler ist inert.
@@ -674,6 +684,22 @@ func host_start_session(scene_path: String) -> void:
 			rpc_id(pid, "_rpc_set_acquired_mods", ids)
 	emit_signal("session_started")
 	rpc("_rpc_load_scene", scene_path)
+
+
+## Host-Szenenwechsel aus UI-Screens (Death-Retry, Victory, PUSS-Shop, EventRoom).
+## Validiert Pfad & Host-Rolle, löscht optional Carry-State (z.B. bei Retry) und delegiert
+## an host_start_session(), sodass Roster, Down-State, Ready-Gate und RunState synchron bleiben.
+func broadcast_load_scene(scene_path: String, clear_carry: bool = false) -> void:
+	if not is_host():
+		push_warning("[CoopManager] broadcast_load_scene nur als Host erlaubt")
+		return
+	if scene_path.is_empty() or not scene_path.begins_with("res://") or scene_path.contains(".."):
+		push_warning("[CoopManager] broadcast_load_scene ungültiger Pfad: '%s'" % scene_path)
+		return
+	if clear_carry:
+		_player_carry.clear()
+		_acquired_mods = PackedStringArray()
+	host_start_session(scene_path)
 
 ## M4-D.2: Host re-broadcastet den aktuellen RunManager-State (z.B. nachdem die Arena
 ## enemy_hp_multiplier in _ready berechnet hat). Nur Host.

@@ -5,9 +5,10 @@ Parst alle .tscn-Dateien, findet Nodes mit texture(ExtResource)+hframes+vframes(
 liest die PNG-Dimensionen und berechnet Frame-Groesse sowie On-Screen-Groesse.
 """
 import os, re, sys, glob
+from pathlib import Path
 from PIL import Image
 
-ROOT = "/home/itiger013/Dokumente/Github/MMC/meat-machine-cycle"
+ROOT = str(Path(__file__).resolve().parent.parent / "meat-machine-cycle")
 
 def res_to_abs(path):
     # res://assets/... -> abs

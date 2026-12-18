@@ -192,11 +192,10 @@ def avatar_html(row: dict) -> str:
 
 def portrait_html(row: dict) -> str:
     path = res_to_html(row.get("portrait_path", ""))
-    name = row.get("character_name", "?")
     if path:
         return (f'<img class="portrait" src="{path}" '
                 f"onerror=\"this.style.display='none'\">")
-    return avatar_html(name)
+    return avatar_html(row)
 
 
 def stat_summary(rows: list[dict], col: str) -> tuple[float, float]:

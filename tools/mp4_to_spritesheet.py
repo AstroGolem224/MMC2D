@@ -386,21 +386,28 @@ def process(mp4, sheet_dir, gif_dir, *, grid, hanchor, vanchor, tol,
     with tempfile.TemporaryDirectory() as td:
         frames = extract_frames(mp4, Path(td))
     n = len(frames)
+    if n == 0:
+        raise ValueError(f"Keine Frames aus {mp4} extrahiert — Video leer oder nicht lesbar.")
     key_color = detect_video_key_color(frames) if key_from_border else KEY_COLOR
     if pingpong:
+        half = nframes // 2 + 1
         if start is None:
             # Bestes Ping-Pong-Fenster: minimale Naht diff(s, s+1)
-            g = [np.asarray(Image.fromarray(f).convert("L").resize((160, 90)),
-                            dtype=np.float32) for f in frames]
-            half = nframes // 2 + 1
-            best_s, best_d = 0, 1e18
-            for s in range(n - half):
-                d = float(np.mean((g[s] - g[s + 1]) ** 2))
-                if d < best_d:
-                    best_d, best_s = d, s
-            start = best_s
-        idxs = pingpong_indices(start, nframes)
-        period = nframes // 2 + 1   # nur für Rückgabe-Info
+            if n > half:
+                g = [np.asarray(Image.fromarray(f).convert("L").resize((160, 90)),
+                                dtype=np.float32) for f in frames]
+                best_s, best_d = 0, 1e18
+                for s in range(n - half):
+                    d = float(np.mean((g[s] - g[s + 1]) ** 2))
+                    if d < best_d:
+                        best_d, best_s = d, s
+                start = best_s
+            else:
+                start = 0
+        raw_idxs = pingpong_indices(start, nframes)
+        # Bei kurzen Videos (n < start + half) sauber innerhalb [0, n-1] reflektieren/clampen.
+        idxs = [min(max(0, i), n - 1) for i in raw_idxs]
+        period = half   # nur für Rückgabe-Info
     else:
         if period is None or start is None:
             s, p = find_loop(frames)

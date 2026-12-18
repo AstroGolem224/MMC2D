@@ -1283,6 +1283,31 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **789 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `tests/biome_dashboard/run_tests.gd` (**38/0**), `tests/projectile_vfx/run_tests.tscn` (**73/0**), `tests/vfx/test_pixel_shadows.tscn` (**133/0**), `tests/design_review/run_tests.gd` (**1038/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), full-repo `pytest` (**141/0**, 0.81s)
+- **Commit:** `f58f5b4`
+
+### Loop 47 — `IMP-047` `WebRTCTransport` & `CoopManager` (`broadcast_load_scene` + Internet Mode), `SettingsManager` Exit Flush & Python Tooling (`2026-12-18 21:48 CET`)
+- **Category:** Critical Co-op Crash & Networking / Persistence / Build & Content Tooling (Critical)
+- **Discovery:**
+  1. **CRITICAL — Missing `CoopManager.broadcast_load_scene()` (`coop_manager.gd`):**
+     - `death_screen_controller.gd:554`, `victory_screen_controller.gd:496`, `post_biome_selection_controller.gd:999`, and `event_room_controller.gd:736` all invoked `CoopManager.broadcast_load_scene(...)` when transitioning as Co-op Host — a method that did not exist anywhere on `CoopManager`, causing a guaranteed runtime crash on Co-op Host Retry / Continue!
+  2. **WebRTC Internet Co-op Startup Failure, Off-by-One Peer Cap & Slot Leak (`webrtc_transport.gd`, `coop_manager.gd`):**
+     - `WebRTCTransport` ignored `conn.initialize(ICE_CONFIG)` & `_mp.add_peer()` errors, kept returning broken peers without `teardown()` on `create_server`/`create_client`/`create_offer` failures, allowed `MAX_PLAYERS` (4) remote peers + Host = **5 players**, and never removed disconnected peers from `_conns` (permanently leaking peer slots and reference cycles until session end).
+     - `CoopManager.host_game_internet()`/`join_game_internet()` passed `peer` directly to `_begin_host`/`_begin_client` without checking for `null`.
+  3. **`SettingsManager` Lost Recent Slider Changes on Quit (`settings_manager.gd`):**
+     - `_exit_tree()` stopped `_save_timer` *without* flushing pending debounced saves, so any volume/deadzone/VFX-alpha slider change made `< 0.5s` before closing the game was silently dropped!
+  4. **Python Tooling Bugs (`tools/*.py`):**
+     - `tools/generate_html.py:199` passed `str` `name` to `avatar_html(row: dict)` -> guaranteed `AttributeError` when a character lacked `portrait_path`.
+     - `tools/analyze_spritesheets.py:10` and `tools/normalize_spritesheets_128.py:16` hardcoded an obsolete repo path `/home/itiger013/Dokumente/Github/MMC/meat-machine-cycle`.
+     - `tools/mp4_to_spritesheet.py:387-402` did not guard 0 extracted frames and threw `IndexError` on short `--pingpong` clips (`n <= half`).
+     - `tools/import_entity_data.py` did not escape unescaped quotes/raw newlines in `.tres` strings, and `tools/export_entity_data.py` hardcoded `"2_proj"`/`"2_portrait"` instead of resolving `ExtResource("<id>")` dynamically regardless of attribute order.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/coop/webrtc_transport.gd` & `scripts/coop/coop_manager.gd`: Added `initialize()`/`add_peer()` error checks, `teardown()` + `return null` on startup failure, `null` peer abort in `host_game_internet`/`join_game_internet`, `MAX_PLAYERS - 1` remote peer cap, `WebRTCTransport.remove_peer(peer_id)` wired from `CoopManager._on_peer_disconnected(id)`, and `CoopManager.broadcast_load_scene(scene_path, clear_carry = false)` delegating to `host_start_session()`.
+  - `meat-machine-cycle/scripts/core/settings_manager.gd`: Added `_flush_pending_save()` called from both `_notification(NOTIFICATION_WM_CLOSE_REQUEST)` and `_exit_tree()`.
+  - `tools/{generate_html,analyze_spritesheets,normalize_spritesheets_128,mp4_to_spritesheet,import_entity_data,export_entity_data}.py`: Fixed all 6 Python tool defects (preserving already-escaped `\"` round-trips in `escape_tres_str()`).
+  - Added 9 GDScript assertions in `_test_imp047_webrtc_coop_and_settings_flush()` (`test_imp_regressions.gd`) and 6 Python unit tests in `tools/tests/test_tools_regressions.py`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **798 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `tests/coop/run_tests.tscn` (**50/0**), `tests/design_review/run_tests.gd` (**1038/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), full-repo `pytest` (**147/0**, 0.94s)
 - **Commit:** *(pending commit)*
 
 

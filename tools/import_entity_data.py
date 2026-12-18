@@ -57,10 +57,17 @@ def fmt_int_array(v: str) -> str:
     return f"[{', '.join(items)}]"
 
 
+def escape_tres_str(v: str) -> str:
+    """Escapes raw newlines and unescaped double quotes for Godot .tres strings
+    while preserving already-escaped \\" and \\n sequences from CSV round-trips."""
+    s = v.replace("\r\n", "\\n").replace("\r", "\\n").replace("\n", "\\n")
+    return re.sub(r'(?<!\\)"', r'\"', s)
+
+
 def fmt_string_array(v: str) -> str:
     if not v.strip():
         return "[]"
-    items = [f'"{x.strip()}"' for x in v.split("|") if x.strip()]
+    items = [f'"{escape_tres_str(x.strip())}"' for x in v.split("|") if x.strip()]
     return f"[{', '.join(items)}]"
 
 
@@ -71,7 +78,7 @@ def generate_character_tres(row: dict, uid: Optional[str]) -> str:
         load_steps = 3
         ext_block = (
             f'[ext_resource type="Script" path="{CHARACTER_SCRIPT_PATH}" id="1_script"]\n'
-            f'[ext_resource type="Texture2D" path="{portrait}" id="2_portrait"]'
+            f'[ext_resource type="Texture2D" path="{escape_tres_str(portrait)}" id="2_portrait"]'
         )
         portrait_ref = 'ExtResource("2_portrait")'
     else:
@@ -83,8 +90,8 @@ def generate_character_tres(row: dict, uid: Optional[str]) -> str:
         f'[gd_resource type="Resource" script_class="CharacterData" load_steps={load_steps} format=3{uid_part}]',
         "", ext_block, "", "[resource]",
         'script = ExtResource("1_script")',
-        f'character_name = "{row["character_name"]}"',
-        f'character_id = "{row["character_id"]}"',
+        f'character_name = "{escape_tres_str(row["character_name"])}"',
+        f'character_id = "{escape_tres_str(row["character_id"])}"',
         f'max_health = {int(float(row["max_health"]))}',
         f'movement_speed = {int(float(row["movement_speed"]))}',
         f'base_damage = {int(float(row["base_damage"]))}',
@@ -97,15 +104,15 @@ def generate_character_tres(row: dict, uid: Optional[str]) -> str:
         f'passive_damage_mult = {fmt_float(row.get("passive_damage_mult", "1.0"))}',
         f'passive_luck = {fmt_float(row.get("passive_luck", "0.0"))}',
         f'passive_xp_mult = {fmt_float(row.get("passive_xp_mult", "1.0"))}',
-        f'description = "{row.get("description", "")}"',
-        f'flavor_text = "{row.get("flavor_text", "")}"',
-        f'unlock_requirement = "{row.get("unlock_requirement", "")}"',
+        f'description = "{escape_tres_str(row.get("description", ""))}"',
+        f'flavor_text = "{escape_tres_str(row.get("flavor_text", ""))}"',
+        f'unlock_requirement = "{escape_tres_str(row.get("unlock_requirement", ""))}"',
         f'is_unlocked = {fmt_bool(row.get("is_unlocked", "false"))}',
-        f'scene_path = "{row.get("scene_path", "")}"',
-        f'passive_ability_id = "{row.get("passive_ability_id", "")}"',
-        f'starting_weapon_id = "{row.get("starting_weapon_id", "")}"',
-        f'spritesheet_path = "{row.get("spritesheet_path", "")}"',
-        f'card_sprite_path = "{row.get("card_sprite_path", "")}"',
+        f'scene_path = "{escape_tres_str(row.get("scene_path", ""))}"',
+        f'passive_ability_id = "{escape_tres_str(row.get("passive_ability_id", ""))}"',
+        f'starting_weapon_id = "{escape_tres_str(row.get("starting_weapon_id", ""))}"',
+        f'spritesheet_path = "{escape_tres_str(row.get("spritesheet_path", ""))}"',
+        f'card_sprite_path = "{escape_tres_str(row.get("card_sprite_path", ""))}"',
         f'sprite_hframes = {int(float(row.get("sprite_hframes", "4")))}',
         f'sprite_vframes = {int(float(row.get("sprite_vframes", "4")))}',
         f'sprite_total_frames = {int(float(row.get("sprite_total_frames", "0")))}',
@@ -135,7 +142,7 @@ def generate_enemy_tres(row: dict, uid: Optional[str], is_boss: bool = False) ->
 
     if proj_path:
         load_steps += 1
-        ext_lines.append(f'[ext_resource type="PackedScene" path="{proj_path}" id="2_proj"]')
+        ext_lines.append(f'[ext_resource type="PackedScene" path="{escape_tres_str(proj_path)}" id="2_proj"]')
         proj_ref = 'ExtResource("2_proj")'
 
     behavior_int = BEHAVIOR_TYPE_MAP.get(row.get("behavior_type", "PATROL_CHASE"), 0)
@@ -144,8 +151,8 @@ def generate_enemy_tres(row: dict, uid: Optional[str], is_boss: bool = False) ->
         f'[gd_resource type="Resource" script_class="{script_class}" load_steps={load_steps} format=3{uid_part}]',
         "", "\n".join(ext_lines), "", "[resource]",
         'script = ExtResource("1_script")',
-        f'enemy_id = &"{row["enemy_id"]}"',
-        f'display_name = "{row["display_name"]}"',
+        f'enemy_id = &"{escape_tres_str(row["enemy_id"])}"',
+        f'display_name = "{escape_tres_str(row["display_name"])}"',
         f'behavior_type = {behavior_int}',
         f'max_health = {fmt_float(row["max_health"])}',
         f'damage_on_contact = {fmt_float(row["damage_on_contact"])}',
@@ -168,7 +175,7 @@ def generate_enemy_tres(row: dict, uid: Optional[str], is_boss: bool = False) ->
         lines.append("is_elite = true")
 
     if scene_path:
-        lines.append(f'scene_path = "{scene_path}"')
+        lines.append(f'scene_path = "{escape_tres_str(scene_path)}"')
     else:
         lines.append('scene_path = ""')
     lines.append(f'projectile_scene = {proj_ref}')
@@ -189,15 +196,15 @@ def generate_enemy_tres(row: dict, uid: Optional[str], is_boss: bool = False) ->
             f'enrage_speed_mult = {_float_field("enrage_speed_mult", "1.5")}',
             f'enrage_damage_mult = {_float_field("enrage_damage_mult", "1.5")}',
             f'special_ability_ids = {fmt_string_array(row.get("special_ability_ids", ""))}',
-            f'intro_dialog_id = "{row.get("intro_dialog_id", "")}"',
-            f'death_dialog_id = "{row.get("death_dialog_id", "")}"',
+            f'intro_dialog_id = "{escape_tres_str(row.get("intro_dialog_id", ""))}"',
+            f'death_dialog_id = "{escape_tres_str(row.get("death_dialog_id", ""))}"',
         ])
 
-    # Documentation-Felder verbatim (CSV haelt bereits die .tres-innere Form).
+    # Documentation-Felder verbatim (CSV haelt bereits die .tres-innere Form; rohe Quotes/Newlines escapen).
     for doc_field in ["description", "spec_stats"]:
         doc_val = row.get(doc_field, "")
         if doc_val and doc_val.strip():
-            lines.append(f'{doc_field} = "{doc_val}"')
+            lines.append(f'{doc_field} = "{escape_tres_str(doc_val)}"')
 
     return "\n".join(lines) + "\n"
 
