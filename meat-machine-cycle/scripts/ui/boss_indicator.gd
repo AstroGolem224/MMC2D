@@ -117,7 +117,7 @@ func _draw() -> void:
 	var cam_pos := camera.get_screen_center_position()
 	var center := viewport_size * 0.5
 	var screen_box := Rect2(Vector2.ONE * 24.0, viewport_size - Vector2.ONE * 48.0)
-	var player: Node2D = PlayerQueryCache.get_player() if PlayerQueryCache else null
+	var player: Node2D = PlayerQueryCache.get_local_player() if PlayerQueryCache else null
 	var boss_label := Loc.t("ROOM_BOSS")
 	# Pulse zwischen 0.55 und 1.0 — aggressiver als der ruhige Enemy-Indicator (ADR-3: statisch bei Reduced Motion)
 	var reduced_motion: bool = SettingsManager != null and SettingsManager.get_reduced_motion()

@@ -56,7 +56,7 @@ func _exit_tree() -> void:
 
 
 func _on_poi_spawned(poi: Node, type: int) -> void:
-	if poi is Node2D and type >= 0 and type < LABELS.size():
+	if is_instance_valid(poi) and poi is Node2D and type >= 0 and type < LABELS.size():
 		_active_poi = poi as Node2D
 		_active_type = type
 		_redraw_acc = 0.0
@@ -92,14 +92,19 @@ static func bob_lift(t: float) -> float:
 
 
 func _followed_player() -> Node2D:
-	if CoopManager and CoopManager.is_coop() and PlayerQueryCache:
-		for p in PlayerQueryCache.get_players():
-			if p.get("_coop_peer_id") == CoopManager.local_peer_id():
-				return p as Node2D
 	if PlayerQueryCache:
-		return PlayerQueryCache.get_player()
-	var players := get_tree().get_nodes_in_group("player")
-	return players[0] as Node2D if players.size() > 0 and players[0] is Node2D else null
+		var lp := PlayerQueryCache.get_local_player()
+		if is_instance_valid(lp):
+			return lp
+	var tree := get_tree()
+	if not tree:
+		return null
+	var players := tree.get_nodes_in_group("player")
+	if players.size() > 0:
+		var p0: Variant = players[0]
+		if is_instance_valid(p0) and p0 is Node2D:
+			return p0 as Node2D
+	return null
 
 
 func _player_in_zone() -> bool:
@@ -134,10 +139,13 @@ func _avoid_hud_corners(edge_pos: Vector2, viewport_size: Vector2) -> Vector2:
 	var p := edge_pos
 	var mm: WrapMinimap = _minimap
 	if not is_instance_valid(mm):
-		var mms := get_tree().get_nodes_in_group("wrap_minimap")
-		if not mms.is_empty() and mms[0] is WrapMinimap:
-			mm = mms[0] as WrapMinimap
-			_minimap = mm
+		var tree := get_tree()
+		var mms := tree.get_nodes_in_group("wrap_minimap") if tree else []
+		if not mms.is_empty():
+			var m0: Variant = mms[0]
+			if is_instance_valid(m0) and m0 is WrapMinimap:
+				mm = m0 as WrapMinimap
+				_minimap = mm
 	if is_instance_valid(mm):
 		var mm_rect := mm.get_hud_rect().grow(22.0)
 		if mm_rect.has_point(p):
@@ -182,7 +190,9 @@ func _draw() -> void:
 		var lift := BOB_LIFT if reduced_motion else bob_lift(_bob_t)
 		var tip := screen - Vector2(0.0, lift)
 		_draw_pointer(tip, PI * 0.5, color, alpha)
-		_draw_tag(Loc.t(LABELS[_active_type]), tip - Vector2(0.0, 62.0), color, alpha)
+		var label_key := str(LABELS[_active_type])
+		var tag_txt := Loc.t(label_key) if Loc else label_key
+		_draw_tag(tag_txt, tip - Vector2(0.0, 62.0), color, alpha)
 		return
 
 	var center := viewport_size * 0.5
@@ -196,7 +206,7 @@ func _draw() -> void:
 	var edge_pos := _avoid_hud_corners(_clamp_to_edge(aim_screen, viewport_size), viewport_size)
 	if get_tree().get_node_count_in_group("boss") > 0:
 		for boss in get_tree().get_nodes_in_group("boss"):
-			if not (boss is Node2D):
+			if not is_instance_valid(boss) or not (boss is Node2D):
 				continue
 			var boss_screen := _world_to_screen((boss as Node2D).global_position, camera, viewport_size)
 			if Rect2(Vector2.ONE * 24.0, viewport_size - Vector2.ONE * 48.0).has_point(boss_screen):
@@ -213,7 +223,9 @@ func _draw() -> void:
 	var tag_center := edge_pos + Vector2(-ARROW_SIZE * 2.0, 0.0).rotated(label_angle)
 	tag_center.x = clampf(tag_center.x, 56.0, viewport_size.x - 56.0)
 	tag_center.y = clampf(tag_center.y, 28.0, viewport_size.y - 28.0)
-	_draw_tag(Loc.t(LABELS[_active_type]), tag_center, color, alpha)
+	var edge_label_key := str(LABELS[_active_type])
+	var edge_tag_txt := Loc.t(edge_label_key) if Loc else edge_label_key
+	_draw_tag(edge_tag_txt, tag_center, color, alpha)
 
 
 func _draw_pointer(tip: Vector2, angle: float, color: Color, alpha: float) -> void:

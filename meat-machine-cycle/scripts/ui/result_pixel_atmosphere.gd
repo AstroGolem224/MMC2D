@@ -152,7 +152,11 @@ static func get_biome_subtitle(index: int) -> String:
 
 
 static func resolve_character_info() -> Dictionary:
-	var char_id := String(RunManager.selected_character_id) if RunManager else ""
+	var char_id := ""
+	if CoopManager and CoopManager.is_coop() and not String(CoopManager.local_character_id).is_empty():
+		char_id = String(CoopManager.local_character_id)
+	elif RunManager:
+		char_id = String(RunManager.selected_character_id)
 	var char_data: CharacterData = null
 	for cd: CharacterData in ArenaBootstrap.ALL_CHARACTER_DATA:
 		if cd != null and String(cd.character_id) == char_id:

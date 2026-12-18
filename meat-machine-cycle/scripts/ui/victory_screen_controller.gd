@@ -317,13 +317,21 @@ func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, endl
 			q_box.add_child(q_lbl)
 
 	# Continue Button (PixelMenuStyle)
+	var is_coop_client := CoopManager != null and CoopManager.is_coop() and not CoopManager.is_host()
 	_continue_btn = Button.new()
 	_continue_btn.name = "ContinueButton"
-	_continue_btn.text = "ABSPANN" if _is_final else Loc.t("VIC_BTN_NEXT")
+	if _is_final:
+		_continue_btn.text = "ABSPANN"
+	elif is_coop_client:
+		_continue_btn.text = Loc.t("COOP_STATUS_CONNECTED_WAIT") if Loc else "Auf Host warten..."
+		_continue_btn.disabled = true
+	else:
+		_continue_btn.text = Loc.t("VIC_BTN_NEXT")
 	PixelMenuStyle.apply_pixel_button(_continue_btn, &"amber", 22, 66.0)
 	_continue_btn.pressed.connect(_on_continue_pressed)
 	tv.add_child(_continue_btn)
-	_continue_btn.grab_focus.call_deferred()
+	if not _continue_btn.disabled:
+		_continue_btn.grab_focus.call_deferred()
 
 	# ── Rechte Seite: Offene Biom-Buehne + schwebende Sektor-Freigabe ──
 	# 1) Oben rechts: Mitarbeiter & Etagen-Freigabe-Plakette
@@ -561,8 +569,14 @@ func _show_credits_confirm() -> void:
 			_continue_btn.grab_focus.call_deferred())
 	row.add_child(no)
 
-	yes.focus_neighbor_right = no.get_path()
-	no.focus_neighbor_left = yes.get_path()
+	yes.focus_neighbor_top = yes.get_path_to(yes)
+	yes.focus_neighbor_bottom = yes.get_path_to(yes)
+	yes.focus_neighbor_left = yes.get_path_to(no)
+	yes.focus_neighbor_right = yes.get_path_to(no)
+	no.focus_neighbor_top = no.get_path_to(no)
+	no.focus_neighbor_bottom = no.get_path_to(no)
+	no.focus_neighbor_left = no.get_path_to(yes)
+	no.focus_neighbor_right = no.get_path_to(yes)
 	yes.grab_focus.call_deferred()
 
 

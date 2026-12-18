@@ -121,14 +121,14 @@ func _coop_connect_local_player() -> void:
 	var tree := get_tree()
 	if not tree:
 		return
-	for p in tree.get_nodes_in_group("player"):
-		if p.has_method("_is_my_coop_player") and p._is_my_coop_player():
-			_coop_local_player = p
+	for p: Variant in tree.get_nodes_in_group("player"):
+		if is_instance_valid(p) and p is Node and (p as Node).has_method("_is_my_coop_player") and bool((p as Node).call("_is_my_coop_player")):
+			_coop_local_player = p as Node
 			break
-	if _coop_local_player and _coop_local_player.has_signal("coop_upgrade_offered"):
+	if is_instance_valid(_coop_local_player) and _coop_local_player.has_signal("coop_upgrade_offered"):
 		if not _coop_local_player.coop_upgrade_offered.is_connected(_on_coop_upgrade_offered):
 			_coop_local_player.coop_upgrade_offered.connect(_on_coop_upgrade_offered)
-	if _coop_local_player and _coop_local_player.has_signal("coop_weapon_offered"):
+	if is_instance_valid(_coop_local_player) and _coop_local_player.has_signal("coop_weapon_offered"):
 		if not _coop_local_player.coop_weapon_offered.is_connected(_on_coop_weapon_offered):
 			_coop_local_player.coop_weapon_offered.connect(_on_coop_weapon_offered)
 

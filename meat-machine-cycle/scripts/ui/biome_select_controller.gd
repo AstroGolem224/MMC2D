@@ -282,6 +282,7 @@ func _build_ui() -> void:
 
 	var back_btn := Button.new()
 	back_btn.name = "BackButton"
+	back_btn.focus_mode = Control.FOCUS_NONE
 	back_btn.text = Loc.t("BIOME_SELECT_BACK") if Loc else "ZURÜCK"
 	back_btn.custom_minimum_size = Vector2(240, 56)
 	back_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -295,6 +296,7 @@ func _build_ui() -> void:
 
 	_start_btn = Button.new()
 	_start_btn.name = "StartButton"
+	_start_btn.focus_mode = Control.FOCUS_NONE
 	_start_btn.text = Loc.t("BIOME_SELECT_START") if Loc else "START"
 	_start_btn.custom_minimum_size = Vector2(280, 58)
 	_start_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER

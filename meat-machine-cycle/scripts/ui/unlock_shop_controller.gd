@@ -210,6 +210,7 @@ var _items_vbox: VBoxContainer = null
 var _scroll: ScrollContainer = null
 var _back_button: Button = null
 var _title_label: Label = null
+var _banner_tween: Tween = null
 
 
 func _ready() -> void:
@@ -221,9 +222,14 @@ func _ready() -> void:
 	_build_ui()
 	_switch_tab(0, false)
 	_update_coins_label()
+	if not _tab_buttons.is_empty() and is_instance_valid(_tab_buttons[0]):
+		_tab_buttons[0].grab_focus.call_deferred()
 
 
 func _exit_tree() -> void:
+	if is_instance_valid(_banner_tween):
+		_banner_tween.kill()
+		_banner_tween = null
 	if SettingsManager:
 		SettingsManager.restore_user_fps()
 	if MMCFxOverlay and MMCFxOverlay.has_method("set_menu_mode"):
@@ -423,9 +429,11 @@ func _switch_tab(tab_index: int, play_sfx: bool = true) -> void:
 	if play_sfx and SFX:
 		SFX.play("menu_select", -8.0)
 	_update_tab_styles()
-	_rebuild_items()
+	_rebuild_items(false)
 	if _scroll:
 		_scroll.scroll_vertical = 0
+	if _current_tab >= 0 and _current_tab < _tab_buttons.size() and is_instance_valid(_tab_buttons[_current_tab]):
+		_tab_buttons[_current_tab].grab_focus.call_deferred()
 
 
 func _update_tab_styles() -> void:
@@ -477,15 +485,61 @@ func _apply_tab_style(btn: Button, selected: bool) -> void:
 	btn.add_theme_color_override("font_focus_color", Color.WHITE if selected else PixelMenuStyle.COL_CYAN_BRIGHT)
 
 
-func _rebuild_items() -> void:
+func _collect_focusable_buttons(node: Node, out: Array[Button]) -> void:
+	if node is Button:
+		var b := node as Button
+		if b.visible and not b.disabled and b.focus_mode != Control.FOCUS_NONE:
+			out.append(b)
+	for c in node.get_children():
+		_collect_focusable_buttons(c, out)
+
+
+func _rebuild_items(preserve_focus: bool = true) -> void:
 	if not _items_vbox:
 		return
+	var had_item_focus := false
+	var prev_card_idx := -1
+	var prev_btn_idx := 0
+	var vp := get_viewport()
+	if preserve_focus and vp != null:
+		var focus_owner := vp.gui_get_focus_owner()
+		if is_instance_valid(focus_owner) and _items_vbox.is_ancestor_of(focus_owner):
+			had_item_focus = true
+			var old_cards := _items_vbox.get_children()
+			for ci in old_cards.size():
+				var card: Node = old_cards[ci]
+				if card == focus_owner or card.is_ancestor_of(focus_owner):
+					prev_card_idx = ci
+					var btns: Array[Button] = []
+					_collect_focusable_buttons(card, btns)
+					var bi := btns.find(focus_owner)
+					if bi >= 0:
+						prev_btn_idx = bi
+					break
 	for child: Node in _items_vbox.get_children():
+		_items_vbox.remove_child(child)
 		child.queue_free()
 	var items: Array = _get_items_for_tab(_current_tab).duplicate()
 	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a.label) < str(b.label))
 	for item: Dictionary in items:
 		_items_vbox.add_child(_make_item_card(item))
+	if had_item_focus:
+		var new_cards := _items_vbox.get_children()
+		var target_btn: Button = null
+		if prev_card_idx >= 0 and prev_card_idx < new_cards.size():
+			var btns: Array[Button] = []
+			_collect_focusable_buttons(new_cards[prev_card_idx], btns)
+			if not btns.is_empty():
+				target_btn = btns[clampi(prev_btn_idx, 0, btns.size() - 1)]
+		if target_btn == null:
+			var all_btns: Array[Button] = []
+			_collect_focusable_buttons(_items_vbox, all_btns)
+			if not all_btns.is_empty():
+				target_btn = all_btns[0]
+		if target_btn != null:
+			target_btn.grab_focus.call_deferred()
+		elif _current_tab >= 0 and _current_tab < _tab_buttons.size() and is_instance_valid(_tab_buttons[_current_tab]):
+			_tab_buttons[_current_tab].grab_focus.call_deferred()
 
 
 func _get_items_for_tab(tab: int) -> Array:
@@ -919,6 +973,9 @@ var _active_banner: PanelContainer = null
 
 
 func _flash_banner(txt: String, col: Color) -> void:
+	if is_instance_valid(_banner_tween):
+		_banner_tween.kill()
+		_banner_tween = null
 	if is_instance_valid(_active_banner):
 		_active_banner.queue_free()
 		_active_banner = null
@@ -950,9 +1007,16 @@ func _flash_banner(txt: String, col: Color) -> void:
 	badge.add_child(lbl)
 
 	host.add_child(badge)
+	var reduced_motion: bool = SettingsManager != null and SettingsManager.has_method("get_reduced_motion") and SettingsManager.get_reduced_motion()
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(badge, "modulate:a", 0.0, 1.35)
+	_banner_tween = tw
+	if reduced_motion:
+		tw.tween_interval(1.35)
+	else:
+		tw.tween_property(badge, "modulate:a", 0.0, 1.35)
 	tw.tween_callback(func() -> void:
+		if _banner_tween == tw:
+			_banner_tween = null
 		if _active_banner == badge:
 			_active_banner = null
 		if is_instance_valid(badge):

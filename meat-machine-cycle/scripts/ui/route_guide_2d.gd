@@ -124,7 +124,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_poi_spawned(poi: Node, type: int) -> void:
-	if poi is Node2D:
+	if is_instance_valid(poi) and poi is Node2D:
 		_active_poi = poi as Node2D
 		_active_poi_type = type
 		if _enabled:
@@ -162,19 +162,20 @@ func _adopt_existing_poi() -> void:
 func _followed_player() -> Node2D:
 	if is_instance_valid(_player):
 		return _player
-	if CoopManager and CoopManager.is_coop() and PlayerQueryCache:
-		for p in PlayerQueryCache.get_players():
-			if p.get("_coop_peer_id") == CoopManager.local_peer_id():
-				_player = p as Node2D
-				return _player
 	if PlayerQueryCache:
-		_player = PlayerQueryCache.get_player()
-		if is_instance_valid(_player):
+		var lp := PlayerQueryCache.get_local_player()
+		if is_instance_valid(lp):
+			_player = lp
 			return _player
-	var players := get_tree().get_nodes_in_group("player")
-	if not players.is_empty() and players[0] is Node2D:
-		_player = players[0] as Node2D
-		return _player
+	var tree := get_tree()
+	if not tree:
+		return null
+	var players := tree.get_nodes_in_group("player")
+	if not players.is_empty():
+		var p0: Variant = players[0]
+		if is_instance_valid(p0) and p0 is Node2D:
+			_player = p0 as Node2D
+			return _player
 	return null
 
 

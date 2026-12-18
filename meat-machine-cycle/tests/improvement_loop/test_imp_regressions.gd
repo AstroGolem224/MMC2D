@@ -85,6 +85,7 @@ func _ready() -> void:
 	await _test_imp045_floors_decorators_destructibles_and_aura()
 	await _test_imp046_vfx_shaders_hover_and_biome_dashboard()
 	await _test_imp047_webrtc_coop_and_settings_flush()
+	await _test_imp048_ui_coop_npcs_focus_and_modals()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -3205,6 +3206,8 @@ func _test_imp027_hotpath_consolidation_and_culling() -> void:
 	wma.queue_free()
 
 	# 5. CyberSlider & CyberToggle stay idle (is_processing() == false) when settled
+	var prev_rm_027: bool = SettingsManager.get_reduced_motion()
+	SettingsManager.set_reduced_motion(false)
 	var cs := CyberSlider.new()
 	var ct := CyberToggle.new()
 	add_child(cs)
@@ -3216,6 +3219,7 @@ func _test_imp027_hotpath_consolidation_and_culling() -> void:
 	_assert(ct.is_processing(), "IMP-027: CyberToggle wakes _process when toggled")
 	cs.queue_free()
 	ct.queue_free()
+	SettingsManager.set_reduced_motion(prev_rm_027)
 
 	# 6. EnemySupportHeal, EnemyTankChase, EnemyAttackMelee, CubicleDroneWobble contracts
 	var esh_src := FileAccess.get_file_as_string("res://scripts/enemies/states/enemy_support_heal.gd")
@@ -6350,6 +6354,216 @@ func _test_imp047_webrtc_coop_and_settings_flush() -> void:
 		"IMP-047: SettingsManager flushes pending save on NOTIFICATION_WM_CLOSE_REQUEST and _exit_tree()")
 	SettingsManager.set_master_vol(prev_master)
 	SettingsManager._flush_pending_save()
+	await get_tree().process_frame
+
+
+func _test_imp048_ui_coop_npcs_focus_and_modals() -> void:
+	var prev_ca: bool = CoopManager._active
+	var prev_ch: bool = CoopManager._is_host
+	var prev_rm: bool = SettingsManager.get_reduced_motion()
+	var prev_opt_vis: bool = OptionsMenu.visible
+	var prev_gm_state: GameManager.GameState = GameManager.current_state
+	GameManager.current_state = GameManager.GameState.RUN_ACTIVE
+	get_tree().paused = false
+
+	# 1. PlayerQueryCache.get_local_player() resolves local Co-op peer & survives freed entries
+	var p_remote := Node2D.new()
+	var rem_scr := GDScript.new()
+	rem_scr.source_code = "extends Node2D\nvar _coop_peer_id: int = 2\nfunc _is_my_coop_player() -> bool:\n\treturn false\n"
+	rem_scr.reload()
+	p_remote.set_script(rem_scr)
+	p_remote.add_to_group(&"player")
+	add_child(p_remote)
+
+	CoopManager._active = true
+	PlayerQueryCache.invalidate()
+	_assert(PlayerQueryCache.get_local_player() == null,
+		"IMP-048: PlayerQueryCache.get_local_player() returns null when only remote peer exists in Co-op")
+
+	var p_local := Node2D.new()
+	var loc_scr := GDScript.new()
+	loc_scr.source_code = "extends Node2D\nvar _coop_peer_id: int = 1\nfunc _is_my_coop_player() -> bool:\n\treturn true\n"
+	loc_scr.reload()
+	p_local.set_script(loc_scr)
+	p_local.add_to_group(&"player")
+	add_child(p_local)
+	PlayerQueryCache.invalidate()
+	_assert(PlayerQueryCache.get_local_player() == p_local,
+		"IMP-048: PlayerQueryCache.get_local_player() selects local Co-op peer over earlier remote peer")
+	remove_child(p_remote)
+	p_remote.free()
+	remove_child(p_local)
+	p_local.free()
+	PlayerQueryCache.invalidate()
+	_assert(PlayerQueryCache.get_local_player() == null,
+		"IMP-048: PlayerQueryCache.get_local_player() handles freed peers cleanly")
+	CoopManager._active = prev_ca
+
+	# 2. FirstRunOverlay registered in GameManager.has_blocking_modal() & preserves external pause
+	var fro_scr := load("res://scripts/ui/first_run_overlay.gd") as GDScript
+	if fro_scr:
+		var fro := fro_scr.new() as CanvasLayer
+		add_child(fro)
+		await get_tree().process_frame
+		_assert(fro.name == &"FirstRunOverlay" and GameManager.has_blocking_modal(),
+			"IMP-048: FirstRunOverlay is recognized as blocking modal by GameManager")
+		OptionsMenu.visible = true
+		get_tree().paused = true
+		var t_before: float = float(fro.get("_timer"))
+		fro._process(0.5)
+		_assert(is_equal_approx(float(fro.get("_timer")), t_before),
+			"IMP-048: FirstRunOverlay freezes countdown timer while external pause owner (OptionsMenu) is active")
+		fro.call("_dismiss")
+		_assert(get_tree().paused,
+			"IMP-048: FirstRunOverlay._dismiss() does NOT unpause tree while OptionsMenu is open")
+		OptionsMenu.visible = false
+		get_tree().paused = false
+		await get_tree().process_frame
+		if is_instance_valid(fro):
+			fro.free()
+
+	# 3. PostBiomeSelectionController._do_weiter() on Co-op Client does NOT set _leaving = true
+	var puss := PostBiomeSelectionController.new()
+	add_child(puss)
+	await get_tree().process_frame
+	CoopManager._active = true
+	CoopManager._is_host = false
+	puss._leaving = false
+	puss._do_weiter()
+	_assert(not puss._leaving,
+		"IMP-048: PostBiomeSelectionController._do_weiter() avoids permanent _leaving softlock on Co-op Client")
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
+	remove_child(puss)
+	puss.free()
+
+	# 4. DeathScreenController & VictoryScreenController Co-op Client buttons & focus traps
+	var death_ps := load("res://scenes/ui/death_screen.tscn") as PackedScene
+	if death_ps:
+		CoopManager._active = true
+		CoopManager._is_host = false
+		var ds := death_ps.instantiate()
+		add_child(ds)
+		await get_tree().process_frame
+		var retry_btn: Button = ds.get("_retry_btn") as Button
+		_assert(retry_btn != null and retry_btn.disabled,
+			"IMP-048: DeathScreenController disables Retry button for Co-op Client")
+		remove_child(ds)
+		ds.free()
+		CoopManager._active = prev_ca
+		CoopManager._is_host = prev_ch
+	var death_src := FileAccess.get_file_as_string("res://scripts/ui/death_screen_controller.gd")
+	_assert(death_src.contains("broadcast_load_scene(target_scene, true)"),
+		"IMP-048: DeathScreenController Host Retry broadcasts load_scene with clear_carry = true")
+
+	var vic_ps := load("res://scenes/ui/victory_screen.tscn") as PackedScene
+	if vic_ps:
+		CoopManager._active = true
+		CoopManager._is_host = false
+		RunManager.arena_index = 0
+		var vs := vic_ps.instantiate()
+		add_child(vs)
+		await get_tree().process_frame
+		var cont_btn: Button = vs.get("_continue_btn") as Button
+		_assert(cont_btn != null and cont_btn.disabled,
+			"IMP-048: VictoryScreenController disables non-final Continue button for Co-op Client")
+		remove_child(vs)
+		vs.free()
+		CoopManager._active = prev_ca
+		CoopManager._is_host = prev_ch
+
+	# 5. PauseMenuController hides/blocks Restart in Co-op & cleans confirm dialog on unpause
+	var pm_ps := load("res://scenes/ui/pause_menu.tscn") as PackedScene
+	if pm_ps:
+		var pm := pm_ps.instantiate()
+		add_child(pm)
+		await get_tree().process_frame
+		CoopManager._active = true
+		CoopManager._is_host = false
+		pm.call("_wire_focus_chain")
+		var rbtn := pm.get("_restart_btn") as Button
+		_assert(rbtn != null and not rbtn.visible and rbtn.disabled,
+			"IMP-048: PauseMenuController hides and disables Restart button in Co-op")
+		pm.call("_on_quit_to_menu_pressed")
+		_assert(is_instance_valid(pm.get("_active_confirm_dialog")),
+			"IMP-048: PauseMenuController spawns confirm dialog on quit-to-menu")
+		pm.call("_on_pause_toggled", false)
+		_assert(pm.get("_active_confirm_dialog") == null,
+			"IMP-048: PauseMenuController cleans up confirm dialog when unpaused")
+		CoopManager._active = prev_ca
+		CoopManager._is_host = prev_ch
+		remove_child(pm)
+		pm.free()
+
+	# 6. NpcBase (HannaNpc): PROCESS_MODE_ALWAYS, SP pause, Co-op no-pause, ui_cancel closes dialog
+	var hanna := HannaNpc.new()
+	add_child(hanna)
+	await get_tree().process_frame
+	_assert(hanna.process_mode == Node.PROCESS_MODE_ALWAYS,
+		"IMP-048: NpcBase uses PROCESS_MODE_ALWAYS so ui_cancel can close paused dialogs")
+	CoopManager._active = false
+	hanna._show_dialog()
+	_assert(hanna._is_dialog_open() and get_tree().paused,
+		"IMP-048: NpcBase pauses SceneTree in SP when dialog opens")
+	var cancel_ev := InputEventAction.new()
+	cancel_ev.action = &"ui_cancel"
+	cancel_ev.pressed = true
+	hanna._unhandled_input(cancel_ev)
+	_assert(not hanna._is_dialog_open() and not get_tree().paused,
+		"IMP-048: NpcBase closes dialog and releases SP pause on ui_cancel")
+	CoopManager._active = true
+	hanna._show_dialog()
+	_assert(hanna._is_dialog_open() and not get_tree().paused,
+		"IMP-048: NpcBase does NOT pause SceneTree in Co-op")
+	hanna._close_dialog()
+	CoopManager._active = prev_ca
+	remove_child(hanna)
+	hanna.free()
+
+	# 7. WeaponSwapPanel guards OptionsMenu.visible & kills _fade_tween on _exit_tree
+	var wsp := WeaponSwapPanel.new()
+	add_child(wsp)
+	await get_tree().process_frame
+	OptionsMenu.visible = true
+	var handled_other: bool = wsp._other_modal_visible()
+	_assert(handled_other,
+		"IMP-048: WeaponSwapPanel detects OptionsMenu.visible as blocking modal")
+	OptionsMenu.visible = false
+	remove_child(wsp)
+	wsp.free()
+
+	# 8. CyberToggle honors Reduced Motion without bright flicker flash
+	SettingsManager.set_reduced_motion(true)
+	var ct := CyberToggle.new()
+	add_child(ct)
+	ct.button_pressed = true
+	_assert(is_equal_approx(ct._flicker_t, 0.0) and is_equal_approx(ct._anim_t, 1.0) and not ct.is_processing(),
+		"IMP-048: CyberToggle snaps immediately without flicker flash under Reduced Motion")
+	remove_child(ct)
+	ct.free()
+	SettingsManager.set_reduced_motion(prev_rm)
+
+	# 9. UnlockShopController & MMCOptions focus restoration & tween cleanup
+	var shop := UnlockShopController.new()
+	add_child(shop)
+	await get_tree().process_frame
+	shop.call("_flash_banner", "OK", Color.GREEN)
+	var b_tw: Tween = shop.get("_banner_tween") as Tween
+	remove_child(shop)
+	_assert(b_tw == null or not b_tw.is_valid(),
+		"IMP-048: UnlockShopController._exit_tree() kills active _banner_tween")
+	shop.free()
+
+	var opt_src := FileAccess.get_file_as_string("res://options/MMCOptions.gd")
+	_assert(opt_src.contains("if is_instance_valid(_toast_tween):") and opt_src.contains("_collect_focusable_controls"),
+		"IMP-048: MMCOptions cleans up _toast_tween/_fade_tween and preserves focus across _rebuild_rows()")
+
+	OptionsMenu.visible = prev_opt_vis
+	SettingsManager.set_reduced_motion(prev_rm)
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
+	GameManager.current_state = prev_gm_state
+	get_tree().paused = false
 	await get_tree().process_frame
 
 

@@ -15,6 +15,7 @@ var _paused_tree: bool = false
 
 
 func _ready() -> void:
+	name = "FirstRunOverlay"
 	layer = 8
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
@@ -24,16 +25,37 @@ func _ready() -> void:
 		_paused_tree = true
 
 
+func _has_external_pause_owner() -> bool:
+	if OptionsMenu and OptionsMenu.visible:
+		return true
+	if GameManager:
+		if GameManager.is_paused:
+			return true
+		if GameManager.current_state in [
+			GameManager.GameState.UPGRADE_SELECTION,
+			GameManager.GameState.SHOP,
+		]:
+			return true
+	var tree := get_tree()
+	var scene := tree.current_scene if tree else null
+	if is_instance_valid(scene):
+		for modal_name: String in ["UpgradeSelection", "WeaponSwapPanel", "PauseMenu"]:
+			var modal := scene.find_child(modal_name, true, false) as CanvasItem
+			if modal != null and modal.is_visible_in_tree():
+				return true
+	return false
+
+
 func _exit_tree() -> void:
 	if not _dismissed and _paused_tree and get_tree():
 		_dismissed = true
 		_paused_tree = false
-		if not (OptionsMenu and OptionsMenu.visible):
+		if not _has_external_pause_owner():
 			get_tree().paused = false
 
 
 func _process(delta: float) -> void:
-	if _dismissed:
+	if _dismissed or _has_external_pause_owner():
 		return
 	_timer += delta
 	if _bar:
@@ -45,7 +67,7 @@ func _process(delta: float) -> void:
 ## Dismiss nur auf explizites Bestaetigen/Abbrechen/Pause/Mausklick — instinktives WASD beim
 ## Run-Start darf das Briefing nicht ungelesen wegdruecken.
 func _unhandled_input(event: InputEvent) -> void:
-	if _dismissed or (OptionsMenu and OptionsMenu.visible):
+	if _dismissed or _has_external_pause_owner():
 		return
 	if event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause"):
 		_dismiss()
@@ -63,7 +85,7 @@ func _dismiss() -> void:
 		_dimmer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if _paused_tree and get_tree():
 		_paused_tree = false
-		if not (OptionsMenu and OptionsMenu.visible):
+		if not _has_external_pause_owner():
 			get_tree().paused = false
 	if _panel and not (SettingsManager and SettingsManager.get_reduced_motion()):
 		var tween := create_tween()

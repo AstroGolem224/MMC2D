@@ -1308,6 +1308,37 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **798 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `tests/coop/run_tests.tscn` (**50/0**), `tests/design_review/run_tests.gd` (**1038/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), full-repo `pytest` (**147/0**, 0.94s)
+- **Commit:** `40e3a83`
+
+---
+
+### Loop 48 (`IMP-048`) — Critical UI/Co-op Softlocks, Safe-Zone NPCs, Gamepad Focus Restoration, `PlayerQueryCache` & Modals
+- **Scope:** Full UI/UX/NPC/Modal pass covering Co-op client softlocks and scene ownership, Safe-Zone NPC pause/input handling, gamepad focus traps and rebuild focus preservation, `PlayerQueryCache.get_local_player()` freed-object safety, and ADR-3 Reduced Motion polish.
+- **Discovery:**
+  1. **P0 Co-op Client Softlocks & Unilateral Scene Loads:**
+     - `PostBiomeSelectionController._do_weiter()` set `_leaving = true` *before* checking Host authority, permanently locking Co-op Clients out of the PUSS Shop UI if they clicked Continue!
+     - `DeathScreenController` left Retry enabled and focused on Co-op Clients and forgot `clear_carry = true` on Host Retry; `VictoryScreenController` left inter-arena Continue enabled for Co-op Clients; `PauseMenuController` exposed Restart in Co-op (allowing unilateral local scene reloads) and leaked open `ConfirmationDialog`s on unpause/exit.
+     - `CoopLobbyController` lacked a `_starting` re-entrancy guard, skipped `RunManager.force_reset_run()` before `start_run()`, and didn't sync Host `GameManager.selected_character`.
+  2. **Safe-Zone NPC Pause Deadlocks & Co-op Pause Desync (`npc_base.gd`, `hanna_npc.gd`, `kiosk_npc.gd`, `papierlose_npc.gd`):**
+     - `NpcBase` inherited default `PROCESS_MODE_INHERIT`, so once an NPC paused `SceneTree` in SP, `ui_cancel`/Esc/B couldn't close the dialog; in Co-op, NPCs paused the local `SceneTree` causing network desync; proximity tracking didn't filter to local Co-op player; post-buy disabled buttons stranded gamepad focus; and `KioskNpc` queried `get_first_node_in_group("player")` instead of the local peer.
+  3. **Blocking Modal & Pause-Ownership Races (`first_run_overlay.gd`, `game_manager.gd`, `weapon_swap_panel.gd`):**
+     - `FirstRunOverlay` was absent from `GameManager._BLOCKING_MODAL_NAMES`, didn't freeze its auto-dismiss countdown when `OptionsMenu`/Pause opened on top, and unpaused the tree over active external pause owners.
+     - `WeaponSwapPanel` didn't check `OptionsMenu.visible` in `_input()`/`_other_modal_visible()`, didn't validate `is_instance_valid` on weapon entries, and didn't kill `_fade_tween` on exit.
+  4. **Gamepad Focus Traps, Rebuild Focus Loss & Co-op Wrong-Peer Tracking:**
+     - `UnlockShopController._rebuild_items()` and `MMCOptions._rebuild_rows()` / `_switch_tab_relative()` destroyed the focused control without restoring focus to the corresponding row/card/tab.
+     - `CharacterSelectNewController` & `BiomeSelectController` footer buttons could steal carousel `ui_left`/`ui_right`/`ui_accept`; `VictoryScreenController` `CreditsConfirm` and `PostBiomeSelectionController` `PussConfirmOverlay` lacked locked focus neighbors.
+     - `BossIndicator`, `RouteGuide2D`, `WrapMinimap`, `QuestIndicator`, `PauseMenuController`, `MMCHud`, `UpgradeSelectionController`, and `ResultPixelAtmosphere` either picked P1 instead of the local Co-op peer or cast freed entries before `is_instance_valid()`.
+     - `CyberToggle` flashed bright for 80ms even under Reduced Motion; `RunStatsBar`, `UnlockShopController`, and `MMCOptions` leaked/untracked transient tweens or missed Reduced Motion & post-`await` guards.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/core/player_query_cache.gd`: Added Godot 4.8 freed-check ordering + `PlayerQueryCache.get_local_player()` matching local Co-op peer (`_is_my_coop_player()`, `_coop_peer_id`, `coop_peer_id`).
+  - `meat-machine-cycle/scripts/core/game_manager.gd` & `scripts/ui/first_run_overlay.gd`: Registered `"FirstRunOverlay"` in `_BLOCKING_MODAL_NAMES` with `CanvasLayer` `visible and not _dismissed` detection; added `_has_external_pause_owner()` (checking only genuine pause owners, never `DEAD`/`VICTORY`) to freeze countdown and guard unpause.
+  - `meat-machine-cycle/scripts/ui/{post_biome_selection_controller,death_screen_controller,victory_screen_controller,coop_lobby_controller,pause_menu_controller}.gd`: Fixed Co-op Client `_leaving` softlock, disabled/relabeled Client Retry/Continue buttons, passed `clear_carry = true` on Death Host Retry, locked confirm-dialog focus neighbors, hid/blocked Pause Restart in Co-op, cleaned confirm dialogs on unpause/`_exit_tree()`, and added lobby `_starting` guard + `RunManager.force_reset_run()`.
+  - `meat-machine-cycle/scripts/npcs/{npc_base,hanna_npc,kiosk_npc,papierlose_npc}.gd`: Set `PROCESS_MODE_ALWAYS` on `NpcBase`, added `ui_cancel`/`pause`/`interact` dismissal, local-player proximity tracking, SP-only `_acquire_npc_pause()`/`_release_npc_pause()` with `_has_external_pause_owner()`, gamepad initial/post-buy focus recovery, and `PlayerQueryCache.get_local_player()` in `KioskNpc`.
+  - `meat-machine-cycle/scripts/ui/{unlock_shop_controller,character_select_new_controller,biome_select_controller,weapon_swap_panel,result_pixel_atmosphere,boss_indicator,route_guide_2d,wrap_minimap,quest_indicator,upgrade_selection_controller,run_stats_bar}.gd`, `options/MMCOptions.gd`, `hud/MMCHud.gd`, `ui/cyber/CyberToggle.gd`: Preserved focus across shop & options rebuilds, prevented carousel focus steal, added `OptionsMenu.visible` & `Loc`/freed-node guards, wired `PlayerQueryCache.get_local_player()`, tracked & killed `_banner_tween`/`_fade_tween`/`_toast_tween`/`_flash_tween`, added post-`await` guards in `MMCOptions._on_db_status_toggle()`, and honored Reduced Motion in `CyberToggle`, `RunStatsBar`, `UnlockShopController`, and `MMCOptions`.
+  - Added 21 regression assertions in `_test_imp048_ui_coop_npcs_focus_and_modals()` and isolated `reduced_motion = false` in `IMP-027` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **819 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `test_puss_shop` (**160/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `test_shop_char_biome_and_fixes` (**34/0**), `test_result_screens` (**85/0**), `test_minimap_and_routes` (**153/0**), `tests/coop/run_tests.tscn` (**50/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/design_review/run_tests.gd` (**1038/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), `soak_transitions` (**49/0**, `orphans=0`), full-repo `pytest` (**147/0**, 0.93s)
 - **Commit:** *(pending commit)*
 
 

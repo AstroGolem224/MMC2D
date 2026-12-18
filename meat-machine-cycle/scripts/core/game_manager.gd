@@ -37,7 +37,7 @@ var _loading_overlay: CanvasLayer = null   # lebt auf dem Autoload, überlebt Sz
 var _loading_label: Label = null
 var _loading_bar: ProgressBar = null
 
-const _BLOCKING_MODAL_NAMES: Array[String] = ["UpgradeSelection", "WeaponSwapPanel"]
+const _BLOCKING_MODAL_NAMES: Array[String] = ["UpgradeSelection", "WeaponSwapPanel", "FirstRunOverlay"]
 
 func _ready() -> void:
 	# Immer laufen lassen, damit Pause-Menü und Spielzustand auch bei get_tree().paused=true reagieren
@@ -78,8 +78,10 @@ func has_blocking_modal() -> bool:
 	var scene := tree.current_scene if tree else null
 	if scene != null and is_instance_valid(scene):
 		for modal_name: String in _BLOCKING_MODAL_NAMES:
-			var modal := scene.find_child(modal_name, true, false) as CanvasItem
-			if modal != null and modal.is_visible_in_tree():
+			var modal := scene.find_child(modal_name, true, false)
+			if modal is CanvasItem and (modal as CanvasItem).is_visible_in_tree():
+				return true
+			if modal is CanvasLayer and (modal as CanvasLayer).visible and not bool(modal.get("_dismissed")):
 				return true
 	return false
 

@@ -55,6 +55,9 @@ func _ready() -> void:
 
 ## STAB-101: EventBus (Autoload) überlebt diese szenengebundene Leiste.
 func _exit_tree() -> void:
+	if is_instance_valid(_flash_tween):
+		_flash_tween.kill()
+		_flash_tween = null
 	if EventBus:
 		if EventBus.scrap_gained.is_connected(_on_scrap_changed):
 			EventBus.scrap_gained.disconnect(_on_scrap_changed)
@@ -73,10 +76,14 @@ func refresh() -> void:
 ## Kurzes rotes Aufblitzen des Scrap-Chips (Kauf ohne Guthaben).
 func flash_scrap_insufficient() -> void:
 	var chip: Control = _chips.get("scrap")
-	if chip == null:
+	if not is_instance_valid(chip):
 		return
 	if _flash_tween and is_instance_valid(_flash_tween):
 		_flash_tween.kill()
+		_flash_tween = null
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		chip.modulate = Color.WHITE
+		return
 	chip.modulate = Color(1.0, 0.3, 0.3, 1.0)
 	_flash_tween = create_tween()
 	_flash_tween.tween_property(chip, "modulate", Color.WHITE, 0.35)

@@ -63,8 +63,10 @@ func _ready() -> void:
 			_add_record_badge(_stat_labels["damage"])
 
 	_wire_focus_chain()
-	if is_instance_valid(_retry_btn):
+	if is_instance_valid(_retry_btn) and not _retry_btn.disabled:
 		_retry_btn.grab_focus.call_deferred()
+	elif is_instance_valid(_quit_btn):
+		_quit_btn.grab_focus.call_deferred()
 
 
 func _exit_tree() -> void:
@@ -80,8 +82,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not (event as InputEventKey).echo:
 		var kc := (event as InputEventKey).keycode
 		if kc == KEY_W or kc == KEY_UP or kc == KEY_A or kc == KEY_LEFT:
-			if is_instance_valid(_retry_btn):
+			if is_instance_valid(_retry_btn) and not _retry_btn.disabled:
 				_retry_btn.grab_focus()
+				get_viewport().set_input_as_handled()
+			elif is_instance_valid(_quit_btn):
+				_quit_btn.grab_focus()
 				get_viewport().set_input_as_handled()
 		elif kc == KEY_S or kc == KEY_DOWN or kc == KEY_D or kc == KEY_RIGHT:
 			if is_instance_valid(_quit_btn):
@@ -275,9 +280,14 @@ func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, ncpf
 	btn_box.size_flags_vertical = Control.SIZE_SHRINK_END
 	tv.add_child(btn_box)
 
+	var is_coop_client := CoopManager != null and CoopManager.is_coop() and not CoopManager.is_host()
 	_retry_btn = Button.new()
 	_retry_btn.name = "RetryButton"
-	_retry_btn.text = Loc.t("DEATH_BTN_RETRY")
+	if is_coop_client:
+		_retry_btn.text = Loc.t("COOP_STATUS_CONNECTED_WAIT") if Loc else "Auf Host warten..."
+		_retry_btn.disabled = true
+	else:
+		_retry_btn.text = Loc.t("DEATH_BTN_RETRY")
 	PixelMenuStyle.apply_pixel_button(_retry_btn, &"amber", 20, 62.0)
 	_retry_btn.pressed.connect(_on_retry_pressed)
 	btn_box.add_child(_retry_btn)
@@ -551,7 +561,7 @@ func _on_retry_pressed() -> void:
 	if GameManager:
 		GameManager.set_state(GameManager.GameState.RUN_ACTIVE)
 	if CoopManager and CoopManager.is_coop() and CoopManager.is_host():
-		CoopManager.broadcast_load_scene(target_scene)
+		CoopManager.broadcast_load_scene(target_scene, true)
 		return
 	if GameManager:
 		# LOAD-401: Retry laedt eine schwere Arena -> threaded mit Loading-Overlay.

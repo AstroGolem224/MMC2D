@@ -626,10 +626,10 @@ func _reset_combo_count() -> void:
 func _coop_connect_local_xp() -> void:
 	if not is_inside_tree():
 		return
-	for p in get_tree().get_nodes_in_group("player"):
-		if p.has_method("_is_my_coop_player") and p._is_my_coop_player() and \
-				p.has_method("get_coop_xp_manager"):
-			var xpm = p.get_coop_xp_manager()
+	for p: Variant in get_tree().get_nodes_in_group("player"):
+		if is_instance_valid(p) and p is Node and (p as Node).has_method("_is_my_coop_player") and bool((p as Node).call("_is_my_coop_player")) and \
+				(p as Node).has_method("get_coop_xp_manager"):
+			var xpm = (p as Node).call("get_coop_xp_manager")
 			if xpm == null:
 				break
 			_connect_external_signal(xpm, &"xp_changed_local", _on_xp_changed)

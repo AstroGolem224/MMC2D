@@ -79,11 +79,35 @@ func _show_dialog() -> void:
 		vbox.add_child(row)
 
 	var btn_close := _build_button(Loc.t("NPC_CLOSE"), Color(0.5, 0.5, 0.5))
+	btn_close.name = "CloseButton"
 	btn_close.pressed.connect(_close_dialog)
 	vbox.add_child(btn_close)
 
 	add_child(_dialog_panel)
-	get_tree().paused = true
+	_acquire_npc_pause()
+	_focus_first_available_button(btn_close)
+
+
+func _is_dialog_open() -> bool:
+	return is_instance_valid(_dialog_panel)
+
+
+func _close_dialog_from_cancel() -> void:
+	_close_dialog()
+
+
+func _focus_first_available_button(fallback: Button = null) -> void:
+	for entry: Dictionary in _item_buttons:
+		var b: Button = entry.get("btn") as Button
+		if is_instance_valid(b) and not b.disabled:
+			b.grab_focus.call_deferred()
+			return
+	if is_instance_valid(fallback):
+		fallback.grab_focus.call_deferred()
+	elif is_instance_valid(_dialog_panel):
+		var close_btn := _dialog_panel.find_child("CloseButton", true, false) as Button
+		if is_instance_valid(close_btn):
+			close_btn.grab_focus.call_deferred()
 
 
 func _build_item_row(item: Dictionary, scrap_lbl: Label) -> HBoxContainer:
@@ -129,6 +153,7 @@ func _on_buy_item(item_id: String, cost: int, btn: Button, scrap_lbl: Label) -> 
 	if scrap_lbl:
 		scrap_lbl.text = Loc.t("NPC_KIOSK_SCRAP") % (RunManager.scrap if RunManager else 0)
 	_refresh_button_states()
+	_focus_first_available_button()
 
 	# Item-Effekt anwenden
 	_apply_item_effect(item_id)
@@ -144,8 +169,8 @@ func _refresh_button_states() -> void:
 
 
 func _apply_item_effect(item_id: String) -> void:
-	var player := PlayerQueryCache.get_player()
-	if not player:
+	var player: Node2D = PlayerQueryCache.get_local_player() if PlayerQueryCache else null
+	if not is_instance_valid(player):
 		return
 
 	match item_id:
@@ -160,18 +185,22 @@ func _apply_item_effect(item_id: String) -> void:
 
 
 func _apply_granate(player: Node) -> void:
+	if not is_instance_valid(player) or not (player is Node2D):
+		return
+	var p2d := player as Node2D
 	# AOE-Schaden um den Spieler (Radius 120, 40 Dmg) — .duplicate() schuetzt vor Live-Cache-Mutation
 	var enemies := EnemyQueryCache.get_enemies().duplicate()
-	for enemy: Node in enemies:
-		if not is_instance_valid(enemy):
+	for enemy_raw: Variant in enemies:
+		if not is_instance_valid(enemy_raw) or not (enemy_raw is Node2D):
 			continue
+		var enemy := enemy_raw as Node2D
 		# Opt: Use squared distance to avoid expensive square root calculation in hot loop
-		var dist: float = (enemy as Node2D).global_position.distance_squared_to((player as Node2D).global_position)
+		var dist: float = enemy.global_position.distance_squared_to(p2d.global_position)
 		if dist <= 14400.0 and enemy.has_method("take_damage"):
-			enemy.take_damage(40.0, player)
+			enemy.take_damage(40.0, p2d)
 	# Visuelles Feedback via EventBus
 	if EventBus:
-		EventBus.damage_dealt.emit(40.0, (player as Node2D).global_position, false)
+		EventBus.damage_dealt.emit(40.0, p2d.global_position, false)
 
 
 func _apply_schild(player: Node) -> void:
@@ -225,13 +254,14 @@ func _apply_pille(player: Node) -> void:
 func _exit_tree() -> void:
 	if _dialog_panel and is_instance_valid(_dialog_panel):
 		_close_dialog()
+	else:
+		_release_npc_pause()
 
 
 func _close_dialog() -> void:
-	var tree := get_tree()
-	if tree:
-		tree.paused = false
-	if _dialog_panel and is_instance_valid(_dialog_panel):
+	var was_open := _dialog_panel != null and is_instance_valid(_dialog_panel)
+	_release_npc_pause(was_open)
+	if was_open:
 		_dialog_panel.queue_free()
 		_dialog_panel = null
 	_item_buttons.clear()

@@ -33,15 +33,39 @@ func _exit_tree() -> void:
 ## Gibt den gecachten Spieler-Node fuer dieses Frame zurueck (oder null).
 func get_player() -> Node2D:
 	_refresh()
-	if _cache_player != null and not is_instance_valid(_cache_player):
+	if not is_instance_valid(_cache_player):
 		_cache_player = null
 	return _cache_player
+
+
+## Gibt im Koop den Spieler-Node des lokalen Peers zurueck (oder null, wenn noch nicht gespawnt).
+## Im SP identisch zu get_player().
+func get_local_player() -> Node2D:
+	_refresh()
+	if CoopManager and CoopManager.is_coop():
+		var my_id: int = CoopManager.local_peer_id() if CoopManager.has_method("local_peer_id") else (multiplayer.get_unique_id() if multiplayer and multiplayer.has_multiplayer_peer() else 1)
+		for raw: Variant in _cached_nodes:
+			if not is_instance_valid(raw) or not (raw is Node2D):
+				continue
+			var p := raw as Node2D
+			if p.is_queued_for_deletion():
+				continue
+			if p.has_method("_is_my_coop_player") and bool(p.call("_is_my_coop_player")):
+				return p
+			var pid: Variant = p.get("_coop_peer_id")
+			if pid is int and int(pid) == my_id:
+				return p
+			var pid2: Variant = p.get("coop_peer_id")
+			if pid2 is int and int(pid2) == my_id:
+				return p
+		return null
+	return get_player()
 
 
 ## Gibt alle Spieler-Nodes fuer dieses Frame zurueck (SP: O(1) Cache, Koop: 1x/Frame).
 func get_players() -> Array:
 	_refresh()
-	if _cached_nodes.is_empty() and _cache_player != null and is_instance_valid(_cache_player):
+	if _cached_nodes.is_empty() and is_instance_valid(_cache_player):
 		return [_cache_player]
 	return _cached_nodes
 
@@ -54,30 +78,40 @@ func invalidate() -> void:
 func _refresh() -> void:
 	var frame := Engine.get_physics_frames()
 	if frame == _last_frame:
-		if _cache_player == null or (is_instance_valid(_cache_player) and not _cache_player.is_queued_for_deletion()):
+		if not is_instance_valid(_cache_player):
+			_cache_player = null
+		elif not _cache_player.is_queued_for_deletion():
+			return
+		elif _cached_nodes.is_empty():
 			return
 	_last_frame = frame
 	var tree := get_tree()
 	# In Koop koennen mehrere Spieler existieren -> einmal pro Frame Gruppen-Snapshot holen.
 	if CoopManager and CoopManager.is_coop():
-		_cached_nodes = tree.get_nodes_in_group(&"player") if tree else []
+		var raw_nodes: Array = tree.get_nodes_in_group(&"player") if tree else []
+		_cached_nodes = []
 		_cache_player = null
-		for p: Node in _cached_nodes:
-			if p is Node2D and is_instance_valid(p) and not p.is_queued_for_deletion():
-				_cache_player = p as Node2D
-				break
+		for raw: Variant in raw_nodes:
+			if is_instance_valid(raw) and raw is Node2D and not (raw as Node2D).is_queued_for_deletion():
+				var p := raw as Node2D
+				_cached_nodes.append(p)
+				if _cache_player == null:
+					_cache_player = p
 		return
 	# SP: Spieler ist pro Run ein Singleton — O(1)-Fastpath solange Node gueltig bleibt
 	# und Gruppenanzahl stabil (fuer Tests mit temporaer gespawnten Test-Spielern).
-	if _cache_player != null and is_instance_valid(_cache_player) and not _cache_player.is_queued_for_deletion() \
+	if is_instance_valid(_cache_player) and not _cache_player.is_queued_for_deletion() \
 			and tree and tree.get_node_count_in_group(&"player") == _cached_nodes.size():
 		return
 	_cache_player = null
-	_cached_nodes = tree.get_nodes_in_group(&"player") if tree else []
-	for p: Node in _cached_nodes:
-		if p is Node2D and is_instance_valid(p) and not p.is_queued_for_deletion():
-			_cache_player = p as Node2D
-			break
+	var sp_raw: Array = tree.get_nodes_in_group(&"player") if tree else []
+	_cached_nodes = []
+	for raw: Variant in sp_raw:
+		if is_instance_valid(raw) and raw is Node2D and not (raw as Node2D).is_queued_for_deletion():
+			var p := raw as Node2D
+			_cached_nodes.append(p)
+			if _cache_player == null:
+				_cache_player = p
 
 
 func _on_run_boundary() -> void:

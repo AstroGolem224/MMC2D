@@ -34,10 +34,16 @@ func _ready() -> void:
 	text = ""
 	focus_mode = Control.FOCUS_ALL
 	_anim_t = 1.0 if button_pressed else 0.0
-	toggled.connect(func(_on):
-		_flicker_t = 0.08
-		set_process(true)
-		queue_redraw()
+	toggled.connect(func(on: bool):
+		if SettingsManager and SettingsManager.get_reduced_motion():
+			_anim_t = 1.0 if on else 0.0
+			_flicker_t = 0.0
+			set_process(false)
+			queue_redraw()
+		else:
+			_flicker_t = 0.08
+			set_process(true)
+			queue_redraw()
 	)
 	resized.connect(queue_redraw)
 	set_process(false)

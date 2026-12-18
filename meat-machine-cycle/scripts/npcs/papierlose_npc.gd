@@ -93,11 +93,24 @@ func _show_dialog() -> void:
 		_buy_btn = btn_buy
 
 	var btn_close := _build_button(Loc.t("NPC_CLOSE"), Color(0.5, 0.5, 0.5))
+	btn_close.name = "CloseButton"
 	btn_close.pressed.connect(_close_dialog)
 	btn_row.add_child(btn_close)
 
 	add_child(_dialog_panel)
-	get_tree().paused = true
+	_acquire_npc_pause()
+	if _buy_btn != null and not _buy_btn.disabled:
+		_buy_btn.grab_focus.call_deferred()
+	else:
+		btn_close.grab_focus.call_deferred()
+
+
+func _is_dialog_open() -> bool:
+	return is_instance_valid(_dialog_panel)
+
+
+func _close_dialog_from_cancel() -> void:
+	_close_dialog()
 
 
 func _on_buy_pressed(msg: Label, hint: String) -> void:
@@ -112,19 +125,24 @@ func _on_buy_pressed(msg: Label, hint: String) -> void:
 	if msg and is_instance_valid(msg):
 		msg.text = Loc.t("NPC_PAPIER_HINT_PREFIX") + hint
 		msg.add_theme_color_override("font_color", NPC_COLOR)
+	if is_instance_valid(_dialog_panel):
+		var close_btn := _dialog_panel.find_child("CloseButton", true, false) as Button
+		if is_instance_valid(close_btn):
+			close_btn.grab_focus.call_deferred()
 
 
 func _exit_tree() -> void:
 	if _dialog_panel and is_instance_valid(_dialog_panel):
 		_close_dialog()
+	else:
+		_release_npc_pause()
 
 
 func _close_dialog() -> void:
-	var tree := get_tree()
-	if tree:
-		tree.paused = false
+	var was_open := _dialog_panel != null and is_instance_valid(_dialog_panel)
+	_release_npc_pause(was_open)
 	_buy_btn = null
-	if _dialog_panel and is_instance_valid(_dialog_panel):
+	if was_open:
 		_dialog_panel.queue_free()
 		_dialog_panel = null
 

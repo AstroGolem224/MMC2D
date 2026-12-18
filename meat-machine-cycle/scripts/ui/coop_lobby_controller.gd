@@ -369,8 +369,13 @@ func _on_host() -> void:
 	_refresh()
 
 
+var _starting: bool = false
+
+
 func _on_join() -> void:
 	if SFX: SFX.play("menu_select", -6.0)
+	if CoopManager.is_coop():
+		return
 	if _internet_mode:
 		var code := _ip_edit.text.strip_edges().to_upper()
 		if code.is_empty():
@@ -384,6 +389,7 @@ func _on_join() -> void:
 			ip = "127.0.0.1"
 		_status.text = _t("COOP_STATUS_JOINING_LAN", "Verbinde zu %s …") % ip
 		CoopManager.join_game(ip)
+	_refresh()
 
 
 func _on_connected() -> void:
@@ -392,6 +398,7 @@ func _on_connected() -> void:
 
 
 func _on_failed(reason: String) -> void:
+	_starting = false
 	_is_ready = false
 	if is_instance_valid(_ready_btn):
 		_ready_btn.text = _t("COOP_BTN_READY", "BEREIT")
@@ -400,6 +407,7 @@ func _on_failed(reason: String) -> void:
 
 
 func _on_session_ended(reason: String) -> void:
+	_starting = false
 	_is_ready = false
 	if is_instance_valid(_ready_btn):
 		_ready_btn.text = _t("COOP_BTN_READY", "BEREIT")
@@ -416,12 +424,24 @@ func _on_ready() -> void:
 
 
 func _on_start() -> void:
+	if _starting:
+		return
 	if SFX: SFX.play("menu_select", -4.0)
 	# Phase 3.3: echter Kampagnen-Start (statt Spielwiese). Host startet den Run + laedt arena[0].
 	if not CoopManager.is_host():
 		return
-	if RunManager and not RunManager._run_active:
-		RunManager.start_run(StringName(CoopManager.local_character_id))
+	_starting = true
+	if is_instance_valid(_start_btn):
+		_start_btn.disabled = true
+	var cid := String(CoopManager.local_character_id)
+	if GameManager:
+		for cd: CharacterData in ArenaBootstrap.ALL_CHARACTER_DATA:
+			if cd != null and String(cd.character_id) == cid:
+				GameManager.selected_character = cd
+				break
+	if RunManager:
+		RunManager.force_reset_run()
+		RunManager.start_run(StringName(cid))
 	var first: String = RunManager.get_next_arena_scene() if RunManager else ""
 	if first.is_empty():
 		first = "res://scenes/arenas/arena_main.tscn"
@@ -429,6 +449,7 @@ func _on_start() -> void:
 
 
 func _on_back() -> void:
+	_starting = false
 	if SFX: SFX.play("menu_select", -6.0)
 	CoopManager.leave()
 	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")

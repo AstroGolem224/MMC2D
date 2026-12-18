@@ -75,6 +75,7 @@ var listening_key: String = ""
 var _listening_btn: Button = null
 var _is_closing: bool = false
 var _fade_tween: Tween = null
+var _toast_tween: Tween = null
 var _nav_buttons: Array[Button] = []
 
 ## Mapping MMCOptions-Key-IDs → InputMap-Actions (Keybind-Persistenz via SettingsManager).
@@ -115,8 +116,17 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if is_instance_valid(_fade_tween):
+		_fade_tween.kill()
+		_fade_tween = null
+	if is_instance_valid(_toast_tween):
+		_toast_tween.kill()
+		_toast_tween = null
 	if Loc and Loc.language_changed.is_connected(_on_language_changed):
 		Loc.language_changed.disconnect(_on_language_changed)
+	var uploader := get_node_or_null("/root/BugUploader")
+	if uploader != null and uploader.has_signal("upload_finished") and uploader.upload_finished.is_connected(_on_bug_upload_finished):
+		uploader.upload_finished.disconnect(_on_bug_upload_finished)
 
 
 func _apply_pixelart_chrome() -> void:
@@ -252,6 +262,8 @@ func _switch_tab_relative(step: int) -> void:
 	if SFX:
 		SFX.play("menu_select", -14.0)
 	set_tab(TABS[next_i].id)
+	if next_i >= 0 and next_i < _nav_buttons.size() and is_instance_valid(_nav_buttons[next_i]):
+		_nav_buttons[next_i].grab_focus.call_deferred()
 
 
 func _input(event: InputEvent) -> void:
@@ -603,7 +615,43 @@ func _subheader_for(id: String) -> String:
 # ════════════════════════════════════════════════════════════════════
 # ROW BUILDING
 # ════════════════════════════════════════════════════════════════════
+func _collect_focusable_controls(node: Node, out: Array[Control]) -> void:
+	if node is Control:
+		var ctrl := node as Control
+		var is_disabled := bool(ctrl.get("disabled")) if "disabled" in ctrl else false
+		if ctrl.visible and not is_disabled and ctrl.focus_mode != Control.FOCUS_NONE:
+			out.append(ctrl)
+	for c in node.get_children():
+		_collect_focusable_controls(c, out)
+
+
+func _active_nav_button() -> Button:
+	for b in _nav_buttons:
+		if is_instance_valid(b) and str(b.get_meta("tab_id", "")) == current_tab:
+			return b
+	return _nav_buttons[0] if not _nav_buttons.is_empty() and is_instance_valid(_nav_buttons[0]) else null
+
+
 func _rebuild_rows() -> void:
+	var had_row_focus := false
+	var prev_row_idx := -1
+	var prev_ctrl_idx := 0
+	var vp := get_viewport()
+	if visible and vp != null:
+		var focus_owner := vp.gui_get_focus_owner()
+		if is_instance_valid(focus_owner) and rows.is_ancestor_of(focus_owner):
+			had_row_focus = true
+			var old_rows := rows.get_children()
+			for ri in old_rows.size():
+				var rnode: Node = old_rows[ri]
+				if rnode == focus_owner or rnode.is_ancestor_of(focus_owner):
+					prev_row_idx = ri
+					var ctrls: Array[Control] = []
+					_collect_focusable_controls(rnode, ctrls)
+					var ci := ctrls.find(focus_owner)
+					if ci >= 0:
+						prev_ctrl_idx = ci
+					break
 	for c in rows.get_children():
 		rows.remove_child(c)
 		c.queue_free()
@@ -614,6 +662,25 @@ func _rebuild_rows() -> void:
 		"gameplay":      _build_gameplay()
 		"accessibility": _build_accessibility()
 		"bugreport":     _build_bugreport()
+	if had_row_focus:
+		var new_rows := rows.get_children()
+		var target_ctrl: Control = null
+		if prev_row_idx >= 0 and prev_row_idx < new_rows.size():
+			var ctrls: Array[Control] = []
+			_collect_focusable_controls(new_rows[prev_row_idx], ctrls)
+			if not ctrls.is_empty():
+				target_ctrl = ctrls[clampi(prev_ctrl_idx, 0, ctrls.size() - 1)]
+		if target_ctrl == null:
+			var all_ctrls: Array[Control] = []
+			_collect_focusable_controls(rows, all_ctrls)
+			if not all_ctrls.is_empty():
+				target_ctrl = all_ctrls[0]
+		if target_ctrl != null:
+			target_ctrl.grab_focus.call_deferred()
+		else:
+			var nav_btn := _active_nav_button()
+			if nav_btn != null:
+				nav_btn.grab_focus.call_deferred()
 
 
 func _build_audio() -> void:
@@ -1350,6 +1417,9 @@ func _on_bug_submit_pressed() -> void:
 func _on_bug_upload_finished(ok: bool) -> void:
 	if not is_instance_valid(_bug_toast):
 		return
+	if is_instance_valid(_toast_tween):
+		_toast_tween.kill()
+		_toast_tween = null
 	if ok:
 		_bug_toast.text = Loc.t("OPT_BUG_SENT")
 		_bug_toast.add_theme_color_override("font_color", Color(0.2, 0.95, 0.4))
@@ -1357,10 +1427,15 @@ func _on_bug_upload_finished(ok: bool) -> void:
 		_bug_toast.text = Loc.t("OPT_BUG_QUEUED")
 		_bug_toast.add_theme_color_override("font_color", Color(0.95, 0.7, 0.2))
 	_bug_toast.modulate.a = 1.0
+	var reduced_motion: bool = SettingsManager != null and SettingsManager.has_method("get_reduced_motion") and SettingsManager.get_reduced_motion()
 	var tween := create_tween()
+	_toast_tween = tween
 	tween.tween_interval(4.0)
-	tween.tween_property(_bug_toast, "modulate:a", 0.0, 0.6)
+	if not reduced_motion:
+		tween.tween_property(_bug_toast, "modulate:a", 0.0, 0.6)
 	tween.tween_callback(func():
+		if _toast_tween == tween:
+			_toast_tween = null
 		if is_instance_valid(_bug_toast):
 			_bug_toast.text = ""
 			_bug_toast.modulate.a = 1.0
@@ -1618,6 +1693,8 @@ func _on_db_status_toggle(id: String, current: String) -> void:
 		return
 	var new_status := "fixed" if current == "open" else "open"
 	var ok: bool = await fetcher.set_status(id, new_status)
+	if not is_instance_valid(self) or not is_inside_tree() or not visible or current_tab != "bugreport":
+		return
 	if ok:
 		_on_bug_pull_pressed()
 

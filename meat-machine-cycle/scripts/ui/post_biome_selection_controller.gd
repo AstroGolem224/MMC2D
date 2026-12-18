@@ -966,6 +966,8 @@ func _on_quit_clicked() -> void:
 func _do_weiter() -> void:
 	if _leaving:
 		return
+	if CoopManager and CoopManager.is_coop() and not CoopManager.is_host():
+		return
 	_leaving = true
 	if RunManager:
 		# Alle Drops dieses Bioms vollständig abziehen, dann jedes gekaufte mit genau 1 Stack wieder eintragen.
@@ -1100,6 +1102,15 @@ func _show_confirm_modal(title_text: String, body_text: String, ok_text: String,
 	cancel_btn.add_theme_stylebox_override("focus", _pixel_box(COL_ROW_FOCUS, COL_CYAN, 3, 18, 8))
 	cancel_btn.pressed.connect(_close_confirm_modal)
 	btn_row.add_child(cancel_btn)
+
+	ok_btn.focus_neighbor_top = ok_btn.get_path_to(ok_btn)
+	ok_btn.focus_neighbor_bottom = ok_btn.get_path_to(ok_btn)
+	ok_btn.focus_neighbor_left = ok_btn.get_path_to(cancel_btn)
+	ok_btn.focus_neighbor_right = ok_btn.get_path_to(cancel_btn)
+	cancel_btn.focus_neighbor_top = cancel_btn.get_path_to(cancel_btn)
+	cancel_btn.focus_neighbor_bottom = cancel_btn.get_path_to(cancel_btn)
+	cancel_btn.focus_neighbor_left = cancel_btn.get_path_to(ok_btn)
+	cancel_btn.focus_neighbor_right = cancel_btn.get_path_to(ok_btn)
 
 	ok_btn.grab_focus.call_deferred()
 

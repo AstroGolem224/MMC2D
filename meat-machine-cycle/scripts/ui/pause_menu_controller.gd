@@ -63,6 +63,10 @@ func _ready() -> void:
 ## STAB-101: EventBus + Loc (Autoloads) ueberleben dieses szenengebundene Menue —
 ## Connections beim Szenenwechsel trennen.
 func _exit_tree() -> void:
+	if is_instance_valid(_active_confirm_dialog):
+		_active_confirm_dialog.hide()
+		_active_confirm_dialog.queue_free()
+		_active_confirm_dialog = null
 	if EventBus and EventBus.pause_toggled.is_connected(_on_pause_toggled):
 		EventBus.pause_toggled.disconnect(_on_pause_toggled)
 	if Loc and Loc.language_changed.is_connected(_on_language_changed):
@@ -143,9 +147,13 @@ func _style_quit_buttons() -> void:
 
 
 func _wire_focus_chain() -> void:
+	var in_coop: bool = CoopManager != null and CoopManager.is_coop()
+	if _restart_btn:
+		_restart_btn.visible = not in_coop
+		_restart_btn.disabled = in_coop
 	_ordered_buttons = []
 	for b: Button in [_resume_btn, _restart_btn, _options_btn, _quit_btn, _quit_desktop_btn]:
-		if b != null:
+		if b != null and b.visible and not b.disabled:
 			_ordered_buttons.append(b)
 	var n: int = _ordered_buttons.size()
 	for i: int in range(n):
@@ -290,12 +298,18 @@ func _refresh_loc() -> void:
 
 func _on_pause_toggled(is_paused: bool) -> void:
 	visible = is_paused
-	if is_paused:
-		_update_stats()
-		_update_char_stats()
-		_update_context_and_weapons()
-		if _resume_btn:
-			_resume_btn.grab_focus()
+	if not is_paused:
+		if is_instance_valid(_active_confirm_dialog):
+			_active_confirm_dialog.hide()
+			_active_confirm_dialog.queue_free()
+			_active_confirm_dialog = null
+		return
+	_wire_focus_chain()
+	_update_stats()
+	_update_char_stats()
+	_update_context_and_weapons()
+	if _resume_btn:
+		_resume_btn.grab_focus()
 
 
 func _on_options_closed() -> void:
@@ -349,6 +363,7 @@ func _show_pause() -> void:
 	visible = true
 	if GameManager:
 		GameManager.pause_game()
+	_wire_focus_chain()
 	_update_stats()
 	_update_char_stats()
 	_update_context_and_weapons()
@@ -373,8 +388,20 @@ func _update_stats() -> void:
 
 
 func _update_context_and_weapons() -> void:
+	var player: Node = _get_local_player()
 	var char_name := "—"
-	if GameManager and GameManager.selected_character != null:
+	if CoopManager and CoopManager.is_coop() and not CoopManager.local_character_id.is_empty():
+		var local_cid := str(CoopManager.local_character_id)
+		var cdata: Variant = player.get("character_data") if is_instance_valid(player) else null
+		if cdata != null and cdata is Resource and str(cdata.get("character_name")) != "":
+			char_name = str(cdata.get("character_name")).to_upper()
+		elif GameManager and GameManager.selected_character != null and str(GameManager.selected_character.character_id) == local_cid:
+			char_name = GameManager.selected_character.character_name.to_upper()
+		else:
+			var loc_key := "CHAR_NAME_%s" % local_cid.to_upper()
+			var tr_name := Loc.t(loc_key) if Loc else loc_key
+			char_name = (local_cid.replace("_", " ") if tr_name == loc_key else tr_name).to_upper()
+	elif GameManager and GameManager.selected_character != null:
 		char_name = GameManager.selected_character.character_name.to_upper()
 	var biome_name := ""
 	if RunManager and RunManager.has_method("get_current_arena_name"):
@@ -394,8 +421,7 @@ func _update_context_and_weapons() -> void:
 		child.queue_free()
 
 	var weapon_ids: Array[StringName] = []
-	var player: Node = _get_local_player()
-	if player:
+	if is_instance_valid(player):
 		var wm := player.get_node_or_null("WeaponManager")
 		if wm and wm.has_method("get_weapon_ids"):
 			weapon_ids = wm.get_weapon_ids()
@@ -454,10 +480,13 @@ func _update_context_and_weapons() -> void:
 
 
 func _get_local_player() -> Node:
+	if PlayerQueryCache and PlayerQueryCache.has_method("get_local_player"):
+		return PlayerQueryCache.get_local_player()
 	if CoopManager and CoopManager.is_coop():
 		for p in get_tree().get_nodes_in_group("player"):
 			if is_instance_valid(p) and p.has_method("_is_my_coop_player") and bool(p.call("_is_my_coop_player")):
 				return p
+		return null
 	return get_tree().get_first_node_in_group("player")
 
 
@@ -470,11 +499,11 @@ func _update_char_stats() -> void:
 	var hp_current := 0.0
 	var hp_max     := 0.0
 
-	if player:
+	if is_instance_valid(player):
 		## get() nötig da CharacterController kein statisch bekannter Typ hier — verhindert false-positive Typfehler
 		stats = player.get("stats") as CharacterStats
 		var hc := player.get_node_or_null("HealthComponent")
-		if hc:
+		if is_instance_valid(hc):
 			hp_current = hc.current_hp
 			hp_max     = hc.max_hp
 
@@ -527,6 +556,9 @@ func _on_resume_pressed() -> void:
 
 
 func _on_restart_pressed() -> void:
+	# IMP-048: Restart ist im Koop deaktiviert — Clients duerfen die Szene nicht einseitig wechseln.
+	if CoopManager and CoopManager.is_coop():
+		return
 	if SFX: SFX.play("menu_select", -5.0)
 	visible = false
 	if GameManager:

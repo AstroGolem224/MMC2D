@@ -206,6 +206,8 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if not visible or _buttons.is_empty():
 		return
+	if OptionsMenu and OptionsMenu.visible:
+		return
 	if not event.is_pressed() or event.is_echo():
 		return
 	var is_prev := event.is_action_pressed(&"ui_up") or event.is_action_pressed(&"ui_left") \
@@ -256,6 +258,15 @@ func _localized_weapon_title(data: WeaponData) -> String:
 	return data.weapon_name
 
 
+var _fade_tween: Tween = null
+
+
+func _kill_fade_tween() -> void:
+	if is_instance_valid(_fade_tween):
+		_fade_tween.kill()
+	_fade_tween = null
+
+
 func _try_show_next() -> void:
 	if not is_node_ready() or visible or _pending_offers.is_empty() or _other_modal_visible():
 		return
@@ -273,12 +284,15 @@ func _try_show_next() -> void:
 
 	var manager := _player.get_node_or_null("WeaponManager") if is_instance_valid(_player) else null
 	if manager:
-		var weapons: Array = manager.get("_weapons")
-		# Slot 0 = starter weapon (protected), only offer Slot 1+ for replacement.
-		for index in range(1, weapons.size()):
-			var data: WeaponData = weapons[index].weapon_data
-			var wname: String = _localized_weapon_title(data) if data else ((Loc.t("SWAP_WEAPON_FALLBACK") if Loc else "Waffe %d") % (index + 1))
-			_add_option(Loc.t("SWAP_REPLACE") % wname, index, COLOR_CYAN)
+		var raw_weapons: Variant = manager.get("_weapons")
+		if raw_weapons is Array:
+			var weapons: Array = raw_weapons
+			# Slot 0 = starter weapon (protected), only offer Slot 1+ for replacement.
+			for index in range(1, weapons.size()):
+				var w_raw: Variant = weapons[index]
+				var data: WeaponData = w_raw.weapon_data if (is_instance_valid(w_raw) and "weapon_data" in w_raw) else null
+				var wname: String = _localized_weapon_title(data) if data else ((Loc.t("SWAP_WEAPON_FALLBACK") if Loc else "Waffe %d") % (index + 1))
+				_add_option(Loc.t("SWAP_REPLACE") % wname, index, COLOR_CYAN)
 	_add_option(Loc.t("SWAP_DECLINE"), -1, COLOR_GOLD)
 
 	for index in _buttons.size():
@@ -289,13 +303,14 @@ func _try_show_next() -> void:
 
 	_input_delay = INPUT_DELAY
 	show()
+	_kill_fade_tween()
 	if SettingsManager and SettingsManager.get_reduced_motion():
 		modulate.a = 1.0
 	else:
 		modulate.a = 0.0
-		var tw := create_tween()
-		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-		tw.tween_property(self, "modulate:a", 1.0, 0.16).set_ease(Tween.EASE_OUT)
+		_fade_tween = create_tween()
+		_fade_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		_fade_tween.tween_property(self, "modulate:a", 1.0, 0.16).set_ease(Tween.EASE_OUT)
 	if CoopManager == null or not CoopManager.is_coop():
 		_owns_pause = true
 		get_tree().paused = true
@@ -323,6 +338,7 @@ func _on_choice(index: int) -> void:
 		return
 	if index != -1 and (index < 1 or index >= _buttons.size()):
 		return
+	_kill_fade_tween()
 	_active_offer = null
 	hide()
 	_release_pause()
@@ -332,6 +348,8 @@ func _on_choice(index: int) -> void:
 
 
 func _other_modal_visible() -> bool:
+	if OptionsMenu and OptionsMenu.visible:
+		return true
 	if GameManager and GameManager.is_paused:
 		return true
 	var scope := get_parent()
@@ -351,6 +369,7 @@ func _release_pause() -> void:
 
 
 func cancel_all() -> void:
+	_kill_fade_tween()
 	_pending_offers.clear()
 	_active_offer = null
 	hide()

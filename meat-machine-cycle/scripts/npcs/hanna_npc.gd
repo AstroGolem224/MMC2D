@@ -79,7 +79,19 @@ func _show_dialog() -> void:
 	btn_row.add_child(btn_close)
 
 	add_child(_dialog_panel)
-	get_tree().paused = true
+	_acquire_npc_pause()
+	if not btn_reroll.disabled:
+		btn_reroll.grab_focus.call_deferred()
+	else:
+		btn_close.grab_focus.call_deferred()
+
+
+func _is_dialog_open() -> bool:
+	return is_instance_valid(_dialog_panel)
+
+
+func _close_dialog_from_cancel() -> void:
+	_close_dialog()
 
 
 func _on_reroll_pressed() -> void:
@@ -99,13 +111,14 @@ func _on_reroll_pressed() -> void:
 func _exit_tree() -> void:
 	if _dialog_panel and is_instance_valid(_dialog_panel):
 		_close_dialog()
+	else:
+		_release_npc_pause()
 
 
 func _close_dialog() -> void:
-	var tree := get_tree()
-	if tree:
-		tree.paused = false
-	if _dialog_panel and is_instance_valid(_dialog_panel):
+	var was_open := _dialog_panel != null and is_instance_valid(_dialog_panel)
+	_release_npc_pause(was_open)
+	if was_open:
 		_dialog_panel.queue_free()
 		_dialog_panel = null
 
