@@ -26,6 +26,7 @@ func _ready() -> void:
 	_wander_dir = Vector2(randf_range(-1, 1), randf_range(-1, 1)).normalized()
 	_wander_timer = randf_range(0.5, WANDER_INTERVAL)
 	if _contact_area:
+		_contact_area.collision_mask = 2
 		_contact_area.body_entered.connect(_on_contact_body)
 
 
@@ -50,30 +51,50 @@ func _on_contact_body(body: Node) -> void:
 func _scatter_trays() -> void:
 	if not get_parent() or not is_instance_valid(self):
 		return
+	var tray_dmg := TRAY_DAMAGE * outgoing_damage_multiplier
 	for i in 8:
 		var angle := i * TAU / 8.0 + randf_range(-0.25, 0.25)
 		var dir := Vector2(cos(angle), sin(angle))
 		var tray := Area2D.new()
+		tray.name = "Tablett-Splitter"
 		var col := CollisionShape2D.new()
 		var shape := CircleShape2D.new()
 		shape.radius = TRAY_RADIUS
 		col.shape = shape
 		tray.add_child(col)
+		var vis := Polygon2D.new()
+		vis.polygon = PackedVector2Array([Vector2(-12, -7), Vector2(12, -7), Vector2(12, 7), Vector2(-12, 7)])
+		vis.color = Color(0.86, 0.90, 0.96, 0.95)
+		var rim := Polygon2D.new()
+		rim.polygon = PackedVector2Array([Vector2(-9, -4), Vector2(9, -4), Vector2(9, 4), Vector2(-9, 4)])
+		rim.color = Color(1.0, 0.35, 0.20, 0.85)
+		vis.add_child(rim)
+		tray.add_child(vis)
 		tray.collision_layer = 0
-		tray.collision_mask = 1
+		tray.collision_mask = 3  # Layer 1 (World/map_wall) + Layer 2 (PlayerBody)
 		tray.monitoring = true
+		tray.monitorable = false
 		tray.global_position = global_position
 		var _hit_used := [false]
 		tray.body_entered.connect(func(body: Node) -> void:
-			if _hit_used[0] or not body.is_in_group("player"):
+			if _hit_used[0] or not is_instance_valid(tray):
+				return
+			if body.is_in_group("map_wall"):
+				_hit_used[0] = true
+				tray.queue_free()
+				return
+			if not body.is_in_group("player"):
 				return
 			_hit_used[0] = true
 			## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
 			if body.has_method("take_damage"):
-				body.take_damage(TRAY_DAMAGE, self)
+				body.take_damage(tray_dmg, tray)
+			tray.queue_free()
 		)
 		get_parent().add_child(tray)
 		var tween := tray.create_tween()
 		var end_pos := global_position + dir * TRAY_RANGE
+		tween.set_parallel(true)
 		tween.tween_property(tray, "global_position", end_pos, TRAY_TRAVEL_TIME)
-		tween.tween_callback(tray.queue_free)
+		tween.tween_property(vis, "rotation", angle + TAU * 1.5, TRAY_TRAVEL_TIME)
+		tween.chain().tween_callback(tray.queue_free)

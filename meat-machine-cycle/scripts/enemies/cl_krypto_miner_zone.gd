@@ -6,18 +6,26 @@ extends Area2D
 
 const DURATION: float = 3.5
 const SLOW_FACTOR: float = 0.4
+const _DASH_LOCK_META: StringName = &"_krypto_dash_locks"
 
-var _player: Node = null
-var _orig_speed: float = 0.0
+var _affected_players: Array[Node] = []
 var _timer: float = DURATION
 
 
 func _ready() -> void:
 	z_as_relative = false
 	z_index = -4095
+	collision_layer = 0
+	collision_mask = 2  # Layer 2: PlayerBody
+	monitoring = true
+	monitorable = false
 	body_entered.connect(_on_body_entered)
 	body_exited.connect(_on_body_exited)
 	_start_fade_out()
+
+
+func _exit_tree() -> void:
+	_release_player()
 
 
 func _process(delta: float) -> void:
@@ -28,29 +36,40 @@ func _process(delta: float) -> void:
 
 
 func _on_body_entered(body: Node) -> void:
-	if body.is_in_group("player"):
-		_player = body
-		var st: CharacterStats = body.get("stats") as CharacterStats
-		if st:
-			_orig_speed = st.move_speed
-			st.move_speed = _orig_speed * SLOW_FACTOR
-			body.set("dash_disabled", true)
+	if not body.is_in_group("player") or body in _affected_players:
+		return
+	_affected_players.append(body)
+	var st: CharacterStats = body.get("stats") as CharacterStats
+	if st:
+		st.move_speed *= SLOW_FACTOR
+	var locks: int = int(body.get_meta(_DASH_LOCK_META, 0)) + 1
+	body.set_meta(_DASH_LOCK_META, locks)
+	body.set("dash_disabled", true)
 
 
 func _on_body_exited(body: Node) -> void:
-	if body == _player:
-		_release_player()
+	if body not in _affected_players:
+		return
+	_release_single_player(body)
+	_affected_players.erase(body)
+
+
+func _release_single_player(p: Node) -> void:
+	if not is_instance_valid(p):
+		return
+	var st: CharacterStats = p.get("stats") as CharacterStats
+	if st:
+		st.move_speed /= SLOW_FACTOR
+	var locks: int = maxi(0, int(p.get_meta(_DASH_LOCK_META, 1)) - 1)
+	p.set_meta(_DASH_LOCK_META, locks)
+	if locks == 0:
+		p.set("dash_disabled", false)
 
 
 func _release_player() -> void:
-	if not is_instance_valid(_player):
-		_player = null
-		return
-	var st: CharacterStats = _player.get("stats") as CharacterStats
-	if st:
-		st.move_speed = _orig_speed
-	_player.set("dash_disabled", false)
-	_player = null
+	for p in _affected_players:
+		_release_single_player(p)
+	_affected_players.clear()
 
 
 func _start_fade_out() -> void:

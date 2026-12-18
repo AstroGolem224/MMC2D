@@ -18,7 +18,8 @@ var _radius: float = 30.0
 var _lifetime: float = 3.0
 var _elapsed: float = 0.0
 var _tick: float = 0.0
-var _player_inside: Node = null
+var _redraw_accum: float = 0.0
+var _players_inside: Array[Node] = []
 var _visual: Node2D = null
 
 
@@ -38,6 +39,7 @@ func setup(p_dps: float, p_radius: float, p_lifetime: float) -> void:
 
 
 func _ready() -> void:
+	name = "Saeure-Pfuetze"
 	# Direkt ueber den Floor-Tiles (z=-4096), unter allen Gegnern/Effekten.
 	z_as_relative = false
 	z_index = -4095
@@ -51,6 +53,8 @@ func _ready() -> void:
 func _setup_collision() -> void:
 	collision_layer = 0
 	collision_mask = 1 << 1  # Layer 2: Player Body
+	monitoring = true
+	monitorable = false
 	var shape := CircleShape2D.new()
 	shape.radius = _radius
 	var col := CollisionShape2D.new()
@@ -68,25 +72,33 @@ func _process(delta: float) -> void:
 	var t := _elapsed / _lifetime
 	if _visual:
 		_visual.modulate.a = clampf((1.0 - t) / 0.25, 0.0, 1.0) if t > 0.75 else 1.0
-		_visual.queue_redraw()
-	if not _player_inside or not is_instance_valid(_player_inside):
+		_redraw_accum += delta
+		if _redraw_accum >= 0.05:
+			_redraw_accum = 0.0
+			_visual.queue_redraw()
+	if _players_inside.is_empty():
 		return
 	_tick += delta
 	if _tick >= TICK_INTERVAL:
 		_tick = 0.0
-		var hc := _player_inside.get_node_or_null("HealthComponent") as HealthComponent
-		if hc:
-			hc.take_damage(_dps * TICK_INTERVAL)
+		var dmg := _dps * TICK_INTERVAL
+		var idx := _players_inside.size() - 1
+		while idx >= 0:
+			var p := _players_inside[idx]
+			if not is_instance_valid(p):
+				_players_inside.remove_at(idx)
+			elif p.has_method("take_damage"):
+				p.take_damage(dmg, self, true)
+			idx -= 1
 
 
 func _on_body_entered(body: Node) -> void:
-	if body.is_in_group("player"):
-		_player_inside = body
+	if body.is_in_group("player") and body not in _players_inside:
+		_players_inside.append(body)
 
 
 func _on_body_exited(body: Node) -> void:
-	if body == _player_inside:
-		_player_inside = null
+	_players_inside.erase(body)
 
 
 class _PuddleVisual:

@@ -65,4 +65,29 @@
   - `tests/coop/run_tests.tscn`: **PASS 50 / FAIL 0** with **0 `ERROR:` lines** (was 4 engine errors)
   - `tests/upgrades/test_selection_unlocks_and_merge.tscn`: **79 passed, 0 failed** with **0 `CanvasItem` RID leaks** (was 2 leaked)
   - All 35 Godot test suites (15 script + 20 scene) are now **100% GREEN**.
+- **Commit:** `c397ea5`
+
+### Loop 2 — `IMP-002` Enemy Hazard & Boss Projectile Collision Masks, Visuals, Stacking & Damage-Path Fixes (`2026-12-18 14:07 CET`)
+- **Category:** Gameplay / Combat / Stability / Co-op / Performance
+- **Discovery:** Full scene + script audit of `Area2D` `collision_mask` values and `take_damage` paths revealed 5 real broken enemy/boss mechanics across Biomes 4, 5, 8, and 9:
+  1. `kantine_tablett_traeger.tscn:56` (`ContactArea`) and `kantine_tablett_traeger.gd:63` (`tray`) both used `collision_mask = 1` (World) while the player is on layer 2 (`PlayerBody`, bitmask `2`) — the entire Tablett-Träger scatter hazard never triggered and scattered trays could never hit the player, had zero visual representation, did not scale with `outgoing_damage_multiplier`, and passed a potentially-freed `self` as damage source.
+  2. `der_fitnessinstruktor_boss.gd:92`: Boss kettlebells used `collision_mask = 1` (never hit the player), had no visible sprite/polygon, destroyed themselves on any non-wall collider, lacked death cleanup, and `_process()` lacked an `is_instance_valid(_instruktor)` guard.
+  3. `gym_perf_zone.gd:25`: Used `collision_mask = 3` (`World | PlayerBody`) instead of `6` (`PlayerBody | EnemyBody`), adding walls to `_buffed_bodies` and never buffing enemies, plus lacked `_exit_tree()` restoration.
+  4. `cl_krypto_miner_zone.tscn:10` & `cl_krypto_miner_zone.gd`: Used `collision_mask = 1` (never detected the player at all!), and overwrote `st.move_speed = _orig_speed` instead of multiplicative stacking (overlapping zones or upgrades while inside would permanently corrupt player speed, and single `_player` broke in Co-op).
+  5. `acid_puddle.gd:79`: Bypassed `player.take_damage()` with raw `hc.take_damage()` (skipping armor/dodge/i-frames/HUD feedback/death-screen attribution), only tracked 1 player in Co-op, and called `_visual.queue_redraw()` every single render frame instead of 20 Hz.
+  6. `kantine_reinigungskraft.gd:149`: `SLAM_DAMAGE` bypassed `outgoing_damage_multiplier`.
+- **Implementation:**
+  - `kantine_tablett_traeger.tscn` / `.gd`: Fixed `ContactArea` mask=`2`, tray mask=`3` (`World | PlayerBody`), added spinning metallic tray visuals, `map_wall` stopping, `outgoing_damage_multiplier` scaling, and `"Tablett-Splitter"` source attribution.
+  - `der_fitnessinstruktor_boss.gd`: Fixed kettlebell mask=`3`, added spinning neon-orange kettlebell visuals, `"Kettlebell"` source name, `map_wall`-only world stops, `_cleanup_kettlebells()` on death/`_exit_tree()`, and `is_instance_valid(_instruktor)` guards.
+  - `gym_perf_zone.gd` / `.tscn`: Fixed mask=`6` (`PlayerBody | EnemyBody`), filtered `_on_body_entered` to `player`/`enemy`, added `_exit_tree()` restore.
+  - `cl_krypto_miner_zone.gd` / `.tscn`: Fixed mask=`2`, converted to Co-op-safe `_affected_players` array with multiplicative slow (`*= 0.4` / `/= 0.4`), ref-counted `_krypto_dash_locks` meta for `dash_disabled`, and `_exit_tree()` cleanup.
+  - `acid_puddle.gd`: Routed damage via `p.take_damage(dmg, self, true)` with `"Saeure-Pfuetze"` name, Co-op `_players_inside` tracking, and 20 Hz redraw throttling.
+  - `kantine_reinigungskraft.gd`: Applied `outgoing_damage_multiplier` to `SLAM_DAMAGE`.
+  - Added permanent regression suite `tests/improvement_loop/test_imp_regressions.{tscn,gd}` (25 behavioral assertions).
+- **Verification:**
+  - `tests/improvement_loop/test_imp_regressions.tscn`: **25 passed, 0 failed**
+  - `tests/server_boss/run_tests.gd`: **30 passed, 0 failed**
+  - `tests/vfx/test_entity_proportions.tscn`: **89 passed, 0 failed**
+  - `tests/swarm_bosses_regressions.py`: **PASS**
+
 

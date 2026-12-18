@@ -28,6 +28,7 @@ const GROUNDWAVE_KNOCKBACK: float = 400.0
 
 var _phase_timer: float = 0.0
 var _fast_mode: bool = false  ## Activated at 50% HP
+var _active_kettlebells: Array[Node] = []
 
 
 func _ready() -> void:
@@ -40,7 +41,21 @@ func _ready() -> void:
 	_begin_cardio()
 
 
+func _exit_tree() -> void:
+	_cleanup_kettlebells()
+
+
+func _cleanup_kettlebells() -> void:
+	for kb in _active_kettlebells:
+		if is_instance_valid(kb):
+			kb.queue_free()
+	_active_kettlebells.clear()
+
+
 func _process(delta: float) -> void:
+	if not is_instance_valid(_instruktor):
+		set_process(false)
+		return
 	_tick_sprite_anim(delta)
 	if _instruktor.get("_maximalpuls_active"):
 		return  ## Maximalpuls handles itself
@@ -75,6 +90,8 @@ func _begin_morph(next_phase: GymFitnessinstruktor.Phase) -> void:
 
 
 func _on_kettlebell_fired(target_pos: Vector2) -> void:
+	if not is_instance_valid(_instruktor):
+		return
 	for i in range(KETTLEBELL_COUNT):
 		var spread := (float(i) - 1.0) * 0.35
 		var base_dir := (_instruktor.global_position.direction_to(target_pos)).rotated(spread)
@@ -83,34 +100,62 @@ func _on_kettlebell_fired(target_pos: Vector2) -> void:
 
 func _spawn_kettlebell(dir: Vector2) -> void:
 	var kb := Area2D.new()
+	kb.name = "Kettlebell"
 	var shape := CircleShape2D.new()
 	shape.radius = 14.0
 	var col := CollisionShape2D.new()
 	col.shape = shape
 	kb.add_child(col)
+	# Visible spinning neon-orange kettlebell visual so players can telegraph & dodge it
+	var vis := Node2D.new()
+	var body_poly := Polygon2D.new()
+	body_poly.polygon = PackedVector2Array([
+		Vector2(-10, -4), Vector2(-7, -11), Vector2(7, -11), Vector2(10, -4),
+		Vector2(11, 5), Vector2(6, 12), Vector2(-6, 12), Vector2(-11, 5),
+	])
+	body_poly.color = Color(0.18, 0.20, 0.26, 0.98)
+	var glow_ring := Polygon2D.new()
+	glow_ring.polygon = PackedVector2Array([
+		Vector2(-7, -2), Vector2(0, -8), Vector2(7, -2), Vector2(0, 8),
+	])
+	glow_ring.color = Color(1.0, 0.42, 0.12, 0.95)
+	vis.add_child(body_poly)
+	vis.add_child(glow_ring)
+	kb.add_child(vis)
 	kb.collision_layer = 0
-	kb.collision_mask = 1
+	kb.collision_mask = 3  # Layer 1 (World/map_wall) + Layer 2 (PlayerBody)
+	kb.monitoring = true
+	kb.monitorable = false
 	var vel := dir * KETTLEBELL_SPEED
 	kb.set_meta("velocity", vel)
 	kb.set_meta("damage", KETTLEBELL_DAMAGE * _instruktor.outgoing_damage_multiplier)
 	if not EnemyBase.spawn_into_scene(get_tree(), kb):
 		return
 	kb.global_position = _instruktor.global_position
+	_active_kettlebells.append(kb)
 	kb.body_entered.connect(func(body: Node) -> void:
+		if not is_instance_valid(kb):
+			return
 		if body.is_in_group("player"):
 			## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
 			if body.has_method("take_damage"):
 				body.take_damage(kb.get_meta("damage"), kb)
-		kb.queue_free()
+			kb.queue_free()
+		elif body.is_in_group("map_wall"):
+			kb.queue_free()
 	)
 	## Move kettlebell via script tween
+	var travel_time := 800.0 / KETTLEBELL_SPEED
 	var tween := kb.create_tween()
-	tween.tween_property(kb, "global_position",
-		kb.global_position + dir * 800.0, 800.0 / KETTLEBELL_SPEED)
-	tween.tween_callback(kb.queue_free)
+	tween.set_parallel(true)
+	tween.tween_property(kb, "global_position", kb.global_position + dir * 800.0, travel_time)
+	tween.tween_property(vis, "rotation", TAU * 3.0, travel_time)
+	tween.chain().tween_callback(kb.queue_free)
 
 
 func _on_groundwave_triggered() -> void:
+	if not is_instance_valid(_instruktor):
+		return
 	var player := PlayerQueryCache.get_player()
 	if not player:
 		return
@@ -132,6 +177,7 @@ func _on_health_changed(_old: float, current: float, max_hp: float) -> void:
 
 
 func _on_instruktor_died() -> void:
+	_cleanup_kettlebells()
 	EventBus.boss_died.emit()
 	queue_free()
 

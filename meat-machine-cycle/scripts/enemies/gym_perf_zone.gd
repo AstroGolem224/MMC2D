@@ -22,7 +22,7 @@ func _ready() -> void:
 	col.shape = shape
 	add_child(col)
 	collision_layer = 0
-	collision_mask = 3  ## player (1) + enemies (2)
+	collision_mask = 6  ## Layer 2 (PlayerBody=2) + Layer 3 (EnemyBody=4)
 	# Boden-Zone: absolut unter allen y-sortierten Entities, ueber Floor-Tiles.
 	z_as_relative = false
 	z_index = -4093
@@ -33,6 +33,13 @@ func _ready() -> void:
 	_zone_sprite.z_index = -1
 	_zone_sprite.scale = Vector2.ONE * (ZONE_RADIUS * 2.0 / 237.0)
 	add_child(_zone_sprite)
+
+
+func _exit_tree() -> void:
+	for body in _buffed_bodies:
+		if is_instance_valid(body):
+			_apply_buff(body, false)
+	_buffed_bodies.clear()
 
 
 func _process(delta: float) -> void:
@@ -58,6 +65,8 @@ func _draw() -> void:
 
 func _on_body_entered(body: Node) -> void:
 	if body in _buffed_bodies:
+		return
+	if not body.is_in_group("player") and not body.is_in_group("enemy"):
 		return
 	_buffed_bodies.append(body)
 	_apply_buff(body, true)

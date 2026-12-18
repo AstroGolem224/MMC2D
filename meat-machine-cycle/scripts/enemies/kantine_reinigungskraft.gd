@@ -146,7 +146,7 @@ func _do_wischeimer_slam() -> void:
 		if global_position.distance_to(body.global_position) <= SLAM_RADIUS:
 			## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
 			if body.has_method("take_damage"):
-				body.take_damage(SLAM_DAMAGE, self)
+				body.take_damage(SLAM_DAMAGE * outgoing_damage_multiplier, self)
 			var kb_dir: Vector2 = (body.global_position - global_position).normalized()
 			if body.get("knockback_velocity") != null:
 				body.set("knockback_velocity", kb_dir * 600.0)
