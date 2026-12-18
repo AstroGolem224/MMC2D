@@ -368,9 +368,10 @@ func update_active_colliders(player_pos: Vector2) -> void:
 				if is_finite(gp.x) and is_finite(gp.y) and gp.distance_squared_to(player_pos) > 16.0:
 					extra_positions.append(gp)
 
+	var count := mini(_tile_origins.size(), _tile_collider_active.size())
 	var px := player_pos.x
 	var py := player_pos.y
-	for i in _tile_origins.size():
+	for i in count:
 		var orig := _tile_origins[i]
 		var was_active := _tile_collider_active[i] != 0
 		var lim_x := off_x if was_active else on_x
@@ -390,11 +391,11 @@ func update_active_colliders(player_pos: Vector2) -> void:
 		_tile_collider_active[i] = 1 if want_active else 0
 		var layer := 1 if want_active else 0
 		var target_space := space if want_active else RID()
-		var wb := _tile_wall_bodies[i]
+		var wb := _tile_wall_bodies[i] if i < _tile_wall_bodies.size() else null
 		if is_instance_valid(wb):
 			wb.collision_layer = layer
 			PhysicsServer2D.body_set_space(wb.get_rid(), target_space)
-		var pb := _tile_prop_bodies[i]
+		var pb := _tile_prop_bodies[i] if i < _tile_prop_bodies.size() else null
 		if is_instance_valid(pb):
 			pb.collision_layer = layer
 			PhysicsServer2D.body_set_space(pb.get_rid(), target_space)

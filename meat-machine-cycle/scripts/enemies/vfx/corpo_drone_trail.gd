@@ -72,6 +72,7 @@ func _physics_process(_delta: float) -> void:
 		return
 	if not _line.visible:
 		_line.visible = true
+	_line.modulate.a = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
 	var pos: Vector2 = _parent_node.global_position
 	var dsq := pos.distance_squared_to(_last_pos)
 	if dsq < SAMPLE_DIST_SQ:

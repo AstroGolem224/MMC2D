@@ -16,6 +16,7 @@ const COLLECT_DISTANCE: float = 20.0
 var _being_magnetized: bool = false
 var _being_collected: bool = false
 var _target: Node2D = null
+var _spawn_tween: Tween = null
 
 
 func _ready() -> void:
@@ -29,8 +30,8 @@ func _ready() -> void:
 
 	body_entered.connect(_on_body_entered)
 
-	var tween := create_tween()
-	tween.tween_property(self, "scale", Vector2.ONE, 0.25).from(Vector2(0.2, 0.2)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	_spawn_tween = create_tween()
+	_spawn_tween.tween_property(self, "scale", Vector2.ONE, 0.25).from(Vector2(0.2, 0.2)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 	position += Vector2(randf_range(-20, 20), randf_range(-20, 20))
 	set_physics_process(false)
@@ -112,6 +113,8 @@ func _collect() -> void:
 		return
 	_being_collected = true
 	set_physics_process(false)
+	if _spawn_tween and _spawn_tween.is_valid():
+		_spawn_tween.kill()
 	var healer: Node2D = _target
 	if not _is_live_player(healer):
 		healer = PlayerQueryCache.get_player()
@@ -134,10 +137,10 @@ static func try_drop(parent: Node, pos: Vector2, luck: float = 0.0) -> void:
 	if randf() > chance:
 		return
 	var pickup := HealthPickup.new()
-	pickup.global_position = pos
 	(func() -> void:
 		if is_instance_valid(parent) and parent.is_inside_tree():
 			parent.add_child(pickup)
+			pickup.global_position = pos
 		elif is_instance_valid(pickup):
 			pickup.queue_free()
 	).call_deferred()

@@ -63,9 +63,9 @@ func _scan_initial_pickups() -> void:
 	var parent_node := get_parent()
 	if not _is_owner_eligible(parent_node):
 		return
-	for area: Area2D in get_overlapping_areas():
-		if is_instance_valid(area) and area.has_method("start_magnetize"):
-			area.start_magnetize(parent_node)
+	for area_raw: Variant in get_overlapping_areas().duplicate():
+		if is_instance_valid(area_raw) and (area_raw is Area2D) and area_raw.has_method("start_magnetize"):
+			(area_raw as Area2D).start_magnetize(parent_node)
 	_sweep_pickups_by_distance(parent_node as Node2D)
 
 
@@ -89,10 +89,13 @@ func _sweep_pickups_by_distance(owner_node: Node2D) -> void:
 	if not is_finite(ppos.x) or not is_finite(ppos.y):
 		return
 	var radius_sq := magnet_radius * magnet_radius
-	for p: Node in tree.get_nodes_in_group(&"pickup"):
-		if not is_instance_valid(p) or not (p is Node2D) or p.is_queued_for_deletion():
+	for p_raw: Variant in tree.get_nodes_in_group(&"pickup").duplicate():
+		if not is_instance_valid(p_raw) or not (p_raw is Node2D):
 			continue
-		var pos := (p as Node2D).global_position
+		var p := p_raw as Node2D
+		if p.is_queued_for_deletion():
+			continue
+		var pos := p.global_position
 		if not is_finite(pos.x) or not is_finite(pos.y):
 			continue
 		if pos.distance_squared_to(ppos) > radius_sq:

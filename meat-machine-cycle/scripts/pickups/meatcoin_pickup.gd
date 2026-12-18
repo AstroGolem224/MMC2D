@@ -44,8 +44,8 @@ var _pooled: bool = false
 static func acquire(scene: PackedScene) -> MeatcoinPickup:
 	var coin: MeatcoinPickup = null
 	while coin == null and not _pool.is_empty():
-		var candidate: Object = _pool.pop_back()
-		if candidate is MeatcoinPickup and is_instance_valid(candidate):
+		var candidate: Variant = _pool.pop_back()
+		if is_instance_valid(candidate) and (candidate is MeatcoinPickup):
 			coin = candidate as MeatcoinPickup
 	if coin == null:
 		coin = scene.instantiate() as MeatcoinPickup
@@ -87,8 +87,8 @@ static func clear_pool() -> void:
 	## → _notification ruft _pool.erase(self) — würde sonst mitten in dieser Iteration laufen.
 	var snapshot: Array = _pool.duplicate()
 	_pool.clear()
-	for candidate: Object in snapshot:
-		if candidate is Node and is_instance_valid(candidate):
+	for candidate: Variant in snapshot:
+		if is_instance_valid(candidate) and (candidate is Node):
 			(candidate as Node).free()
 
 
@@ -223,6 +223,8 @@ func _collect() -> void:
 	_kill_tween(_burst_tween)
 	if MetaProgression:
 		MetaProgression.add_dropped_meat_coins(COIN_VALUE)
+	if CoopManager and CoopManager.is_coop() and CoopManager.is_host():
+		CoopManager.broadcast_dropped_meat_coins(COIN_VALUE)
 	set_deferred("monitoring", false)
 	_kill_tween(_collect_tween)
 	_collect_tween = create_tween()

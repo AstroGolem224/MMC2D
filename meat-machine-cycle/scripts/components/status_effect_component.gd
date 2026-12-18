@@ -103,7 +103,9 @@ func _resolve_status_duration_mult(source: Node) -> float:
 		return 1.0
 	var st = player_node.get("stats")
 	if st != null and "status_duration_multiplier" in st:
-		return maxf(0.1, float(st.status_duration_multiplier))
+		var mult := float(st.status_duration_multiplier)
+		if is_finite(mult):
+			return clampf(mult, 0.1, 10.0)
 	return 1.0
 
 
@@ -125,7 +127,10 @@ func _resolve_player_from_source(source: Node) -> Node:
 			return null
 	if EventBus and is_instance_valid(EventBus.active_event_player) and EventBus.active_event_player is Node:
 		return EventBus.active_event_player as Node
-	# Fallback fuer spielerseitige Effekte ohne direkten Spieler-Verweis (z.B. Projectile mit source=null)
+	# Fallback fuer spielerseitige Effekte ohne direkten Spieler-Verweis (nur Singleplayer —
+	# im Koop darf P1s Status-Dauer-Multiplikator nicht P2-Effekte verfaelschen).
+	if CoopManager and CoopManager.is_coop():
+		return null
 	if _enemy != null and is_instance_valid(_enemy) and is_inside_tree():
 		var pqc := get_node_or_null("/root/PlayerQueryCache")
 		if pqc != null and pqc.has_method("get_player"):
@@ -154,7 +159,8 @@ func apply_effect(data: StatusEffectData, source: Node = null) -> void:
 			var resolved_p := EventBus.resolve_player_from_source(source)
 			if is_instance_valid(resolved_p):
 				_dot_player = resolved_p
-	var eff_duration: float = data.duration * _resolve_status_duration_mult(source)
+	var base_dur: float = maxf(0.05, data.duration) if is_finite(data.duration) else 1.0
+	var eff_duration: float = base_dur * _resolve_status_duration_mult(source)
 	var stype: int = data.status_type
 	if stype in _active:
 		var state: Dictionary = _active[stype]
@@ -305,6 +311,8 @@ func _process(delta: float) -> void:
 
 	# Inline CONFUSED glitch tick (zero looping Tween allocations).
 	if StatusEffectData.StatusType.CONFUSED in _active:
+		if _overclock_flash_t > 0.0:
+			_overclock_flash_t = maxf(0.0, _overclock_flash_t - delta)
 		_glitch_accum += delta
 		if _glitch_accum >= _GLITCH_INTERVAL:
 			_glitch_accum -= _GLITCH_INTERVAL
@@ -355,9 +363,12 @@ func _apply_dot(data: StatusEffectData, stacks: int) -> void:
 
 ## Berechnet den aktuellen Ziel-Status-Tint ohne ihn direkt zu schreiben (fuer Hit-Flash-Harmonie).
 func get_current_tint() -> Color:
+	var reduced := SettingsManager != null and SettingsManager.get_reduced_motion()
 	for stype: int in TINT_PRIORITY:
 		if stype in _active:
 			var color: Color = TINT_COLORS[stype]
+			if reduced:
+				return Color.WHITE.lerp(color, 0.6)
 			var freq: float  = TINT_FREQ[stype]
 			var t: float = absf(sin(_tint_elapsed * freq)) if freq > 0.0 else 1.0
 			return Color.WHITE.lerp(color, lerpf(0.4, 0.85, t))
@@ -471,13 +482,14 @@ func _nearest_other_enemy() -> Node2D:
 		return null
 	var nearest: Node2D = null
 	var nearest_dist: float = INF
-	for node: Node in EnemyQueryCache.get_enemies():
-		if not is_instance_valid(node) or node == _enemy or not node is Node2D:
+	for node_raw: Variant in EnemyQueryCache.get_enemies():
+		if not is_instance_valid(node_raw) or node_raw == _enemy or not (node_raw is Node2D):
 			continue
-		var d := _enemy.global_position.distance_squared_to((node as Node2D).global_position)
+		var node := node_raw as Node2D
+		var d := _enemy.global_position.distance_squared_to(node.global_position)
 		if d < nearest_dist:
 			nearest_dist = d
-			nearest = node as Node2D
+			nearest = node
 	return nearest
 
 

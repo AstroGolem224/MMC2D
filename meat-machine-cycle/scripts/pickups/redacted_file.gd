@@ -13,6 +13,7 @@ const COLLECT_DISTANCE: float = 20.0
 var _being_magnetized: bool = false
 var _being_collected: bool = false
 var _target: Node2D = null
+var _spawn_tween: Tween = null
 
 
 func _ready() -> void:
@@ -27,8 +28,8 @@ func _ready() -> void:
 
 	position += Vector2(randf_range(-20.0, 20.0), randf_range(-20.0, 20.0))
 	set_physics_process(false)
-	var tween := create_tween()
-	tween.tween_property(self, "scale", Vector2.ONE, 0.2).from(Vector2(0.3, 0.3)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	_spawn_tween = create_tween()
+	_spawn_tween.tween_property(self, "scale", Vector2.ONE, 0.2).from(Vector2(0.3, 0.3)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 
 func _is_live_player(node: Node) -> bool:
@@ -121,8 +122,13 @@ func _collect() -> void:
 		return
 	_being_collected = true
 	set_physics_process(false)
+	if _spawn_tween and _spawn_tween.is_valid():
+		_spawn_tween.kill()
 	if EventBus:
+		var prev_ep := EventBus.active_event_player
+		EventBus.active_event_player = _target if _is_live_player(_target) else null
 		EventBus.scrap_gained.emit(SCRAP_VALUE)
+		EventBus.active_event_player = prev_ep
 	var tween := create_tween()
 	tween.tween_property(self, "scale", Vector2(0.1, 0.1), 0.12)
 	tween.tween_callback(queue_free)

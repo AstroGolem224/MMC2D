@@ -27,7 +27,7 @@ func _ready() -> void:
 				_needs_process = true
 			if st.wants_input():
 				_needs_input = true
-	state = initial_state if initial_state else get_child(0) as State
+	state = initial_state if initial_state else (get_child(0) as State if get_child_count() > 0 else null)
 	set_process(_needs_process)
 	set_process_unhandled_input(_needs_input)
 	# Deferred, damit _ready aller Children abgeschlossen ist
@@ -89,8 +89,10 @@ func transition_to(target_state_path: String, data: Dictionary = {}) -> void:
 func _transition_to(target_state_path: String, data: Dictionary = {}) -> void:
 	if not has_node(target_state_path):
 		return  # State nicht vorhanden — im aktuellen State bleiben
-	var previous_name := state.name
-	state.exit()
-	state = get_node(target_state_path)
+	var previous_name: String = str(state.name) if state else ""
+	if state:
+		state.exit()
+	state = get_node(target_state_path) as State
 	# data ermoeglicht Uebergaben (z.B. Hurt: direction, force) ohne globale Variablen
-	state.enter(previous_name, data)
+	if state:
+		state.enter(previous_name, data)

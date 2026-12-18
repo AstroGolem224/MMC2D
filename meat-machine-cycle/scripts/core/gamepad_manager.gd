@@ -81,8 +81,8 @@ func _process(_delta: float) -> void:
 	else:
 		right_stick = Vector2.ZERO
 	
-	# Input-Modus erkennen: wenn Maus/Tastatur benutzt wird → Mouse-Modus
-	if Input.get_last_mouse_velocity().length() > 10.0:
+	# Input-Modus erkennen: wenn Maus benutzt wird waehrend Gamepad aktiv → Mouse-Modus
+	if is_gamepad_active and Input.get_last_mouse_velocity().length() > 10.0:
 		_set_gamepad_active(false)
 
 
@@ -95,25 +95,37 @@ func _exit_tree() -> void:
 		Input.joy_connection_changed.disconnect(_on_joy_connection_changed)
 
 
-func _unhandled_input(event: InputEvent) -> void:
+## _input() (nicht _unhandled_input): erkennt Gamepad<->Maus/Tastatur-Wechsel auch in
+## offenen Menues/Modals, deren UI-Controls Tasten/Buttons bereits konsumieren.
+func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton:
-		if not (event as InputEventJoypadButton).pressed:
+		var jb := event as InputEventJoypadButton
+		if not jb.pressed:
 			return
-		if active_device < 0 and Input.get_connected_joypads().size() > 0:
+		if active_device != jb.device and jb.device >= 0:
+			active_device = jb.device
+		elif active_device < 0 and Input.get_connected_joypads().size() > 0:
 			_activate_gamepad(Input.get_connected_joypads()[0])
 		_set_gamepad_active(true)
 	elif event is InputEventJoypadMotion:
-		if absf((event as InputEventJoypadMotion).axis_value) <= _sanitize_deadzone(aim_deadzone):
+		var jm := event as InputEventJoypadMotion
+		if absf(jm.axis_value) <= _sanitize_deadzone(aim_deadzone):
 			return
-		if active_device < 0 and Input.get_connected_joypads().size() > 0:
+		if active_device != jm.device and jm.device >= 0:
+			active_device = jm.device
+		elif active_device < 0 and Input.get_connected_joypads().size() > 0:
 			_activate_gamepad(Input.get_connected_joypads()[0])
 		_set_gamepad_active(true)
-	elif event is InputEventKey or event is InputEventMouseButton or event is InputEventMouseMotion:
-		if (event as InputEventMouseMotion) != null:
-			var mm := event as InputEventMouseMotion
-			if mm.relative.length() > 5.0:
-				_set_gamepad_active(false)
-		else:
+	elif event is InputEventKey:
+		if not (event as InputEventKey).pressed:
+			return
+		_set_gamepad_active(false)
+	elif event is InputEventMouseButton:
+		if not (event as InputEventMouseButton).pressed:
+			return
+		_set_gamepad_active(false)
+	elif event is InputEventMouseMotion:
+		if (event as InputEventMouseMotion).relative.length() > 5.0:
 			_set_gamepad_active(false)
 
 

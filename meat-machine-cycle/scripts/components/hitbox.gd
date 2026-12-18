@@ -58,10 +58,10 @@ func _physics_process(delta: float) -> void:
 		return
 	_tick_accum = 0.0
 	var found_hurtbox := false
-	for area in get_overlapping_areas().duplicate():
-		if is_instance_valid(area) and area is Hurtbox:
+	for area_raw: Variant in get_overlapping_areas().duplicate():
+		if is_instance_valid(area_raw) and (area_raw is Hurtbox):
 			found_hurtbox = true
-			_deal_hit(area as Hurtbox)
+			_deal_hit(area_raw as Hurtbox)
 	if not found_hurtbox:
 		_hurtbox_overlaps = 0
 		set_physics_process(false)
@@ -70,7 +70,7 @@ func _physics_process(delta: float) -> void:
 func _on_area_entered(area: Area2D) -> void:
 	if not _active or not CoopManager.should_simulate():
 		return
-	if area is Hurtbox:
+	if is_instance_valid(area) and (area is Hurtbox):
 		if source_is_player == (area as Hurtbox).is_player:
 			return
 		# Tick-Akku zurücksetzen, damit der Nachprüf-Tick nicht direkt nach dem
@@ -83,7 +83,7 @@ func _on_area_entered(area: Area2D) -> void:
 
 
 func _on_area_exited(area: Area2D) -> void:
-	if area is Hurtbox:
+	if is_instance_valid(area) and (area is Hurtbox):
 		_hurtbox_overlaps = maxi(0, _hurtbox_overlaps - 1)
 		if _hurtbox_overlaps == 0:
 			set_physics_process(false)

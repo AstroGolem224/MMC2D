@@ -762,6 +762,25 @@ func _rpc_load_scene(scene_path: String) -> void:
 		tree.paused = false
 		tree.change_scene_to_file(scene_path)
 
+
+## Host -> Clients: repliziert gedroppte Meatcoin-Pickups (Elite/Boss-Piñata), damit
+## Co-op-Clients ebenfalls ihren Meta-Fortschritt erhalten.
+func broadcast_dropped_meat_coins(n: int) -> void:
+	if not _active or not _is_host or n <= 0:
+		return
+	if multiplayer == null or multiplayer.multiplayer_peer == null:
+		return
+	rpc("_rpc_dropped_meat_coins", clampi(n, 1, 100))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_dropped_meat_coins(n: int) -> void:
+	if _is_host:
+		return
+	var safe_n := clampi(n, 0, 100)
+	if safe_n > 0 and MetaProgression:
+		MetaProgression.add_dropped_meat_coins(safe_n)
+
 # ── Roster-Helfer (Spawn-Slot-Logik, headless testbar) ──────────────────────
 ## Aktuelle geordnete Peer-Liste (Kopie). Slot-Index = Position in dieser Liste.
 func get_roster() -> Array[int]:

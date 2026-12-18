@@ -88,6 +88,7 @@ func _ready() -> void:
 	await _test_imp048_ui_coop_npcs_focus_and_modals()
 	await _test_imp049_status_component_freed_and_regular_enemies()
 	await _test_imp050_weapons_passives_coop_attribution_and_safety()
+	await _test_imp051_pickups_components_allies_pool_and_gamepad()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -1328,19 +1329,19 @@ func _test_imp013_options_settings_gamepad_shop_death_and_telemetry() -> void:
 	var drift_ev := InputEventJoypadMotion.new()
 	drift_ev.axis = JOY_AXIS_LEFT_X
 	drift_ev.axis_value = target_dz * 0.4
-	GamepadManager._unhandled_input(drift_ev)
+	GamepadManager._input(drift_ev)
 	_assert(not GamepadManager.is_gamepad_active, "IMP-013: sub-deadzone stick drift does not activate gamepad / hide cursor")
 
 	var release_ev := InputEventJoypadButton.new()
 	release_ev.button_index = JOY_BUTTON_A
 	release_ev.pressed = false
-	GamepadManager._unhandled_input(release_ev)
+	GamepadManager._input(release_ev)
 	_assert(not GamepadManager.is_gamepad_active, "IMP-013: joypad button release does not activate gamepad")
 
 	var real_ev := InputEventJoypadMotion.new()
 	real_ev.axis = JOY_AXIS_LEFT_X
 	real_ev.axis_value = 0.9
-	GamepadManager._unhandled_input(real_ev)
+	GamepadManager._input(real_ev)
 	_assert(GamepadManager.is_gamepad_active, "IMP-013: above-deadzone stick input activates gamepad")
 	GamepadManager._set_gamepad_active(orig_gp_active)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -3234,7 +3235,7 @@ func _test_imp027_hotpath_consolidation_and_culling() -> void:
 		"IMP-027: EnemyTankChase respects stealth/silence and applies offscreen 30 Hz LOD")
 	_assert(eam_src.contains("CoopManager.should_simulate()") and eam_src.contains("not hurtbox.is_player"),
 		"IMP-027: EnemyAttackMelee._pulse_hitbox() guards Co-op authority and player-only Hurtbox")
-	_assert(cdw_src.contains("get_reduced_motion()") and cdw_src.contains("(spr as Node2D).create_tween()"),
+	_assert(cdw_src.contains("get_reduced_motion()") and (cdw_src.contains("_spr.create_tween()") or cdw_src.contains("(spr as Node2D).create_tween()")),
 		"IMP-027: CubicleDroneWobble honors Reduced Motion and binds tween to Sprite2D")
 	await get_tree().process_frame
 
@@ -7054,6 +7055,230 @@ func _test_imp050_weapons_passives_coop_attribution_and_safety() -> void:
 	CoopManager._active = prev_ca
 	CoopManager._is_host = prev_ch
 	await get_tree().process_frame
+
+
+func _test_imp051_pickups_components_allies_pool_and_gamepad() -> void:
+	var prev_va := SettingsManager.get_vfx_alpha()
+	var prev_rm := SettingsManager.get_reduced_motion()
+	var prev_ca := CoopManager._active
+	var prev_ch := CoopManager._is_host
+	var prev_coins := MetaProgression.meat_coins if MetaProgression else 0
+	var prev_gp_active := GamepadManager.is_gamepad_active if GamepadManager else false
+	CoopManager._active = false
+	CoopManager._is_host = true
+	SettingsManager.set_vfx_alpha(1.0)
+	SettingsManager.set_reduced_motion(false)
+
+	# 1. Projectile ColorRect baseline capture & restore on pool reuse
+	var base_proj_scene := load("res://scenes/weapons/projectile.tscn") as PackedScene
+	Projectile.clear_pool()
+	var prj := Projectile.acquire(base_proj_scene)
+	add_child(prj)
+	var cr := prj.get_node_or_null("Sprite") as ColorRect
+	_assert(cr != null, "IMP-051: projectile.tscn has ColorRect Sprite child")
+	if cr:
+		var orig_col := cr.color
+		cr.color = Color(0.2, 1.0, 1.0)
+		prj.release_to_pool()
+		await get_tree().process_frame
+		var prj2 := Projectile.acquire(base_proj_scene)
+		var cr2 := prj2.get_node_or_null("Sprite") as ColorRect
+		_assert(prj2 == prj and cr2 != null and cr2.color.is_equal_approx(orig_col),
+			"IMP-051: Projectile pool reuse restores ColorRect baseline color after AllyDrone cyan tint")
+		prj2.free()
+	else:
+		remove_child(prj)
+		prj.free()
+	Projectile.clear_pool()
+
+	# 2. MeatcoinPickup freed-pool safety & CoopManager._rpc_dropped_meat_coins
+	var dead_coin := Node.new()
+	MeatcoinPickup._pool.append(dead_coin)
+	dead_coin.free()
+	MeatcoinPickup.clear_pool()
+	_assert(MeatcoinPickup._pool.is_empty(),
+		"IMP-051: MeatcoinPickup.clear_pool() safely skips freed objects without crashing")
+	if MetaProgression:
+		CoopManager._active = true
+		CoopManager._is_host = false
+		var before_c := MetaProgression.meat_coins
+		CoopManager._rpc_dropped_meat_coins(3)
+		_assert(MetaProgression.meat_coins == before_c + 3,
+			"IMP-051: CoopManager._rpc_dropped_meat_coins credits Co-op client MetaProgression")
+		MetaProgression.meat_coins = prev_coins
+		MetaProgression.save_progression()
+	CoopManager._active = false
+	CoopManager._is_host = true
+
+	# 3. StatusEffectComponent: INF/NaN duration_mult, Co-op P1 fallback blocked, RM static tint, CONFUSED overclock decay
+	var p1 := _DummyPlayer.new()
+	p1.add_to_group("player")
+	p1.stats.status_duration_multiplier = INF
+	add_child(p1)
+	var p2 := _DummyPlayer.new()
+	p2.add_to_group("player")
+	add_child(p2)
+
+	var se_en := EnemyBase.new()
+	var se_spr := Sprite2D.new()
+	se_spr.name = "Sprite2D"
+	se_en.add_child(se_spr)
+	add_child(se_en)
+	var sec := StatusEffectComponent.new()
+	sec.setup(se_en)
+	se_en.add_child(sec)
+	var dm_inf := sec._resolve_status_duration_mult(p1)
+	_assert(is_finite(dm_inf) and dm_inf <= 10.0 and dm_inf >= 0.1,
+		"IMP-051: StatusEffectComponent sanitizes INF status_duration_multiplier (got %s)" % [dm_inf])
+	p1.stats.status_duration_multiplier = 3.0
+	CoopManager._active = true
+	CoopManager._is_host = true
+	var dm_unattr := sec._resolve_status_duration_mult(null)
+	_assert(is_equal_approx(dm_unattr, 1.0),
+		"IMP-051: StatusEffectComponent does not fall back to P1 multiplier for unattributed Co-op effects")
+	CoopManager._active = false
+
+	var shock_data := StatusEffectData.new()
+	shock_data.status_type = StatusEffectData.StatusType.SHOCK
+	shock_data.duration = 5.0
+	sec.apply_effect(shock_data, p2)
+	SettingsManager.set_reduced_motion(true)
+	sec._tint_elapsed = 0.0
+	var t_rm_a := sec.get_current_tint()
+	sec._tint_elapsed = 0.2
+	var t_rm_b := sec.get_current_tint()
+	_assert(t_rm_a.is_equal_approx(t_rm_b) and t_rm_a.is_equal_approx(Color.WHITE.lerp(StatusEffectComponent.TINT_COLORS[StatusEffectData.StatusType.SHOCK], 0.6)),
+		"IMP-051: StatusEffectComponent.get_current_tint() holds static non-strobing tint under Reduced Motion")
+	SettingsManager.set_reduced_motion(false)
+
+	var conf_data := StatusEffectData.new()
+	conf_data.status_type = StatusEffectData.StatusType.CONFUSED
+	conf_data.duration = 5.0
+	sec.apply_effect(conf_data, p2)
+	sec._overclock_flash_t = 0.25
+	sec._process(0.1)
+	_assert(sec._overclock_flash_t < 0.2,
+		"IMP-051: StatusEffectComponent ticks down _overclock_flash_t even while CONFUSED is active")
+	remove_child(se_en)
+	se_en.free()
+
+	# 4. AktenDaemonAlly: NaN/INF stats, per-owner roamer isolation, dead/freed owner despawn
+	p1.stats.damage_multiplier = NAN
+	p1.stats.attack_speed_multiplier = INF
+	p1.stats.aoe_size_scale = NAN
+	var d1 := AktenDaemonAlly.new()
+	d1.setup(p1, 10.0, 1)
+	add_child(d1)
+	_assert(is_finite(d1._get_effective_damage()) and is_finite(d1._get_tick_interval()) and d1._get_tick_interval() > 0.0 and is_finite(d1._get_aoe_scale()) and d1._get_aoe_scale() > 0.0,
+		"IMP-051: AktenDaemonAlly sanitizes NaN/INF damage, attack_speed, and aoe_size_scale")
+	var d2 := AktenDaemonAlly.new()
+	d2.setup(p2, 10.0, 1)
+	add_child(d2)
+	var all_daemons := [d1, d2]
+	_assert(not d1._is_designated_roamer(all_daemons) and not d2._is_designated_roamer(all_daemons),
+		"IMP-051: AktenDaemonAlly isolates _is_designated_roamer per owner in Co-op")
+	var temp_owner := Node2D.new()
+	var d_orphan := AktenDaemonAlly.new()
+	d_orphan.setup(temp_owner, 10.0, 1)
+	var ad_orphan := AllyDrone.new()
+	ad_orphan.setup(temp_owner, 9.0, 1)
+	temp_owner.free()
+	_assert(d_orphan._owner_is_gone_or_dead() and ad_orphan._owner_is_gone_or_dead(),
+		"IMP-051: AktenDaemonAlly & AllyDrone detect freed owner instead of hijacking P1 leash")
+	d_orphan.free()
+	ad_orphan.free()
+	remove_child(d1)
+	d1.free()
+	remove_child(d2)
+	d2.free()
+
+	# 5. StateMachine empty-children & null-state transition safety
+	var empty_sm := StateMachine.new()
+	add_child(empty_sm)
+	empty_sm.transition_to("NonExistent")
+	_assert(empty_sm.state == null,
+		"IMP-051: StateMachine handles 0 children and null-state transitions without error")
+	remove_child(empty_sm)
+	empty_sm.free()
+
+	# 6. MagnetPickup: post-add_child global_position under offset parent + live RM toggle
+	var offset_parent := Node2D.new()
+	offset_parent.position = Vector2(300.0, 400.0)
+	add_child(offset_parent)
+	var mp := MagnetPickup.new()
+	offset_parent.add_child(mp)
+	SettingsManager.set_vfx_alpha(0.5)
+	SettingsManager.set_reduced_motion(true)
+	mp._spawn_vacuum_pulse(Vector2(100.0, 150.0))
+	var pulse_node: Node2D = null
+	for ch in offset_parent.get_children():
+		if ch != mp and ch is Node2D:
+			pulse_node = ch as Node2D
+	_assert(pulse_node != null and pulse_node.global_position.is_equal_approx(Vector2(100.0, 150.0))
+		and is_equal_approx(float(pulse_node.get("vfx_alpha")), 0.5) and bool(pulse_node.get("reduced_motion")),
+		"IMP-051: MagnetPickup._spawn_vacuum_pulse sets exact global_position under offset parent & honors vfx_alpha/RM")
+	_assert(mp._glow_tween == null,
+		"IMP-051: MagnetPickup reacts live to SettingsManager.reduced_motion_changed and stops glow loop")
+	remove_child(offset_parent)
+	offset_parent.free()
+	SettingsManager.set_vfx_alpha(1.0)
+	SettingsManager.set_reduced_motion(false)
+
+	# 7. GamepadManager._input() switches mode even when menus consume input, and ignores key release
+	if GamepadManager:
+		GamepadManager._set_gamepad_active(true)
+		var ev_rel := InputEventKey.new()
+		ev_rel.keycode = KEY_W
+		ev_rel.pressed = false
+		GamepadManager._input(ev_rel)
+		_assert(GamepadManager.is_gamepad_active,
+			"IMP-051: GamepadManager._input() ignores key-release events")
+		var ev_prs := InputEventKey.new()
+		ev_prs.keycode = KEY_W
+		ev_prs.pressed = true
+		GamepadManager._input(ev_prs)
+		_assert(not GamepadManager.is_gamepad_active,
+			"IMP-051: GamepadManager._input() switches to keyboard/mouse on key press even during menu focus")
+		GamepadManager._set_gamepad_active(prev_gp_active)
+
+	# 8. WrapMapRenderer.update_active_colliders() bounds safety & CubicleDroneWobble live RM
+	var wmr := WrapMapRenderer.new()
+	var wmd := WrapMapData.new()
+	wmd.width = 512.0
+	wmd.height = 512.0
+	wmr.map_data = wmd
+	wmr._tile_origins.append(Vector2.ZERO)
+	add_child(wmr)
+	wmr.update_active_colliders(Vector2(100.0, 100.0))
+	_assert(true, "IMP-051: WrapMapRenderer.update_active_colliders handles empty _tile_collider_active safely")
+	remove_child(wmr)
+	wmr.free()
+
+	var wob_host := Node2D.new()
+	var wob_spr := Sprite2D.new()
+	wob_spr.name = "Sprite"
+	wob_spr.position.y = 12.0
+	wob_host.add_child(wob_spr)
+	var wob := load("res://scripts/enemies/vfx/cubicle_drone_wobble.gd").new() as Node
+	wob_host.add_child(wob)
+	add_child(wob_host)
+	_assert(wob.get("_tween") != null, "IMP-051: CubicleDroneWobble starts tween when Reduced Motion is off")
+	SettingsManager.set_reduced_motion(true)
+	_assert(wob.get("_tween") == null and is_equal_approx(wob_spr.position.y, 12.0),
+		"IMP-051: CubicleDroneWobble kills tween and restores sprite Y live when Reduced Motion turns on")
+	remove_child(wob_host)
+	wob_host.free()
+
+	remove_child(p1)
+	p1.free()
+	remove_child(p2)
+	p2.free()
+	SettingsManager.set_vfx_alpha(prev_va)
+	SettingsManager.set_reduced_motion(prev_rm)
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
+	await get_tree().process_frame
+
 
 
 

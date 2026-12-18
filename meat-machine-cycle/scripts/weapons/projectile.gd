@@ -116,6 +116,9 @@ var _baseline_sprite_scale: Vector2 = Vector2.ONE
 ## per get_node_or_null aufzulösen. Der "Sprite"-Node ist ein Scene-Child und überlebt das
 ## Pool-Reuse (Node wird beim Parken nicht freigegeben/neu erzeugt) → ein _ready()-Cache reicht.
 var _sprite: Sprite2D = null
+var _color_rect: ColorRect = null
+var _baseline_color_rect_captured: bool = false
+var _baseline_color_rect_color: Color = Color.WHITE
 
 ## ─── Kinetik-VFX Laufzeit-State ───────────────────────────────────────────
 ## Lazy gebaute VFX-Nodes (überleben Pool-Reuse, werden nur einmal erzeugt).
@@ -149,8 +152,8 @@ static func acquire(scene: PackedScene) -> Projectile:
 	var proj: Projectile = null
 	var bucket: Array = _pool.get(path, [])
 	while proj == null and not bucket.is_empty():
-		var candidate: Object = bucket.pop_back()
-		if candidate is Projectile and is_instance_valid(candidate):
+		var candidate: Variant = bucket.pop_back()
+		if is_instance_valid(candidate) and (candidate is Projectile):
 			proj = candidate as Projectile
 	if proj == null:
 		proj = scene.instantiate() as Projectile
@@ -256,11 +259,22 @@ func _reset_for_reuse() -> void:
 	## Sprite-Eigenzustand (Spin/Wobble/Offset) zurücksetzen, falls ein Sprite-Child existiert.
 	## PERF-206: gecachte Referenz nutzen; beim ALLERERSTEN acquire() läuft _reset_for_reuse
 	## evtl. vor _ready() → dann ist _sprite noch null, Fallback auf get_node_or_null.
-	if _sprite == null:
-		_sprite = get_node_or_null("Sprite") as Sprite2D
+	if _sprite == null and _color_rect == null:
+		var spr_node := get_node_or_null("Sprite")
+		if spr_node == null:
+			spr_node = get_node_or_null("Sprite2D")
+		if spr_node is Sprite2D:
+			_sprite = spr_node as Sprite2D
+		elif spr_node is ColorRect:
+			_color_rect = spr_node as ColorRect
+			if not _baseline_color_rect_captured:
+				_baseline_color_rect_captured = true
+				_baseline_color_rect_color = _color_rect.color
 	if _sprite:
 		_sprite.position = Vector2.ZERO
 		_sprite.rotation = 0.0
+	if _color_rect and _baseline_color_rect_captured:
+		_color_rect.color = _baseline_color_rect_color
 	## Re-aktivieren (Gegenstück zu release_to_pool's Disable).
 	monitoring = true
 	monitorable = true
@@ -364,7 +378,13 @@ func _ready() -> void:
 	var spr_node := get_node_or_null("Sprite")
 	if spr_node == null:
 		spr_node = get_node_or_null("Sprite2D")
-	_sprite = spr_node as Sprite2D
+	if spr_node is Sprite2D:
+		_sprite = spr_node as Sprite2D
+	elif spr_node is ColorRect:
+		_color_rect = spr_node as ColorRect
+		if not _baseline_color_rect_captured:
+			_baseline_color_rect_captured = true
+			_baseline_color_rect_color = _color_rect.color
 	area_entered.connect(_on_area_entered)
 	body_entered.connect(_on_body_entered)
 	_apply_vfx_alpha(SettingsManager.get_vfx_alpha() if SettingsManager else 1.0)

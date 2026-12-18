@@ -608,10 +608,15 @@ func set_corruption(level: float) -> void:
 
 
 var _last_reduced_motion: bool = false
+var _settings_mgr: Node = null
+var _settings_mgr_checked: bool = false
 
 
 func _process(delta: float) -> void:
-	var reduced_motion: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
+	if not _settings_mgr_checked:
+		_settings_mgr_checked = true
+		_settings_mgr = get_node_or_null("/root/SettingsManager")
+	var reduced_motion: bool = _settings_mgr != null and is_instance_valid(_settings_mgr) and bool(_settings_mgr.call("get_reduced_motion"))
 	var rm_changed: bool = reduced_motion != _last_reduced_motion
 	_last_reduced_motion = reduced_motion
 	if not reduced_motion:

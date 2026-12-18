@@ -24,6 +24,7 @@ var _level: int = 1
 var _move_speed: float = MOVE_SPEED_BASE
 var _ranged_mode: bool = false
 var _owner_player: Node2D
+var _had_owner: bool = false
 var _lifetime: float = LIFETIME
 var _contact_cd: float = 0.0
 var _shoot_timer: float = 0.0
@@ -39,6 +40,7 @@ const LEASH_RADIUS: float = 700.0
 
 func setup(player: Node2D, dmg: float, level: int = 1) -> void:
 	_owner_player = player
+	_had_owner = player != null
 	_level = maxi(1, level)
 	var safe_dmg: float = maxf(0.0, dmg) if is_finite(dmg) else 9.0
 	damage = safe_dmg * (1.0 + _level * DAMAGE_MULT_PER_LEVEL)
@@ -89,9 +91,14 @@ func _build_hitbox() -> void:
 func _process(delta: float) -> void:
 	if _dead:
 		return
+	if _owner_is_gone_or_dead():
+		_die()
+		return
 	_lifetime -= delta
 	if _lifetime <= 0.0:
 		_die()
+		return
+	if not CoopManager.should_simulate():
 		return
 	_contact_cd = maxf(0.0, _contact_cd - delta)
 	_retarget_timer += delta
@@ -106,7 +113,10 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if _dead:
+	if _dead or not CoopManager.should_simulate():
+		return
+	if _owner_is_gone_or_dead():
+		_die()
 		return
 	if _target and is_instance_valid(_target):
 		var dist := global_position.distance_to(_target.global_position)
@@ -123,10 +133,23 @@ func _physics_process(_delta: float) -> void:
 		_check_contact()
 
 
+func _owner_is_gone_or_dead() -> bool:
+	if not _had_owner:
+		return false
+	if not is_instance_valid(_owner_player):
+		return true
+	var hc: Variant = _owner_player.get("health_component")
+	if is_instance_valid(hc) and bool(hc.get("is_dead")):
+		return true
+	return false
+
+
 ## Harte Positions-Klammer: nie weiter als LEASH_RADIUS vom Spieler entfernt.
 func _clamp_to_leash() -> void:
-	var owner: Node2D = _owner_player if (_owner_player and is_instance_valid(_owner_player)) else null
+	var owner: Node2D = _owner_player if (_owner_player != null and is_instance_valid(_owner_player)) else null
 	if not owner:
+		if CoopManager and CoopManager.is_coop():
+			return
 		owner = PlayerQueryCache.get_player()
 		if not owner:
 			return
@@ -145,27 +168,30 @@ func _update_target() -> void:
 	var closest_dist_sq := INF
 	var my_pos := global_position
 	for i in range(mini(enemies.size(), positions.size())):
-		var e: Node2D = enemies[i]
-		if not is_instance_valid(e):
+		var e_raw: Variant = enemies[i]
+		if not is_instance_valid(e_raw) or not (e_raw is Node2D):
 			continue
 		var d_sq := my_pos.distance_squared_to(positions[i])
 		if d_sq < closest_dist_sq:
 			closest_dist_sq = d_sq
-			closest = e
+			closest = e_raw as Node2D
 	_target = closest
 
 
 func _check_contact() -> void:
 	if not CoopManager.should_simulate() or not is_instance_valid(_hitbox):
 		return
-	for area in _hitbox.get_overlapping_areas():
-		if not (area is Hurtbox):
+	for area_raw: Variant in _hitbox.get_overlapping_areas().duplicate():
+		if not is_instance_valid(area_raw) or not (area_raw is Hurtbox):
+			continue
+		var area := area_raw as Hurtbox
+		if area.is_player:
 			continue
 		var enemy := area.get_parent()
 		if not is_instance_valid(enemy) or not (enemy is Node2D):
 			continue
 		var dir := ((enemy as Node2D).global_position - global_position).normalized()
-		(area as Hurtbox).receive_hit(damage, 80.0, dir, self)
+		area.receive_hit(damage, 80.0, dir, self)
 		_contact_cd = CONTACT_COOLDOWN
 		break
 

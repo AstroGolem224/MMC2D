@@ -1394,7 +1394,45 @@
   - `test_imp_regressions --verbose`: **860 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `passives` (**10/0**), `spreadsheet_weapon` (**20/0**), `weapon_data` (**4/0**), `weapons_softcap` (**6/0**), `projectile_vfx` (**73/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), full-repo `pytest` (**147/0**, 0.96s)
   - **3/3 ENet Co-op smokes PASS:** `run_projectile_smoke.sh`, `run_passive_repl_smoke.sh`, `run_effect_smoke.sh`
+- **Commit:** `59e2210`
+
+---
+
+### Loop 51 (`IMP-051`) — Pickups, Components, Allies, Projectile Pool, Gamepad Menu Mode & 4th-Pass Profiling/Soak/UI Audit
+- **Scope:** Eliminated freed-object crashes across `AllyDrone`, `AktenDaemonAlly`, `StatusEffectComponent`, `Hitbox`, `MagnetArea`, `MeatcoinPickup`, and `Projectile.acquire()`, fixed Co-op Meatcoin Client sync (`CoopManager.broadcast_dropped_meat_coins`), stopped dead-owner minion P1 leash hijacks & per-owner roamer conflicts, restored `ColorRect` baseline color on `Projectile` pool reuse, switched `GamepadManager` mode detection to `_input()` for menu/modal responsiveness, enforced ADR-3 Reduced Motion / `vfx_alpha` on `StatusEffectComponent`, `MagnetPickup`, `CubicleDroneWobble`, and `CorpoDroneTrail`, guarded `StateMachine` empty/null states and `WrapMapRenderer`/`WrapMapAnimator` bounds/`--script` safety, and completed a 4th-pass performance benchmark + 9/9 biome soak + 19-screen×4-aspect UI audit.
+- **Discovery:**
+  1. **P0 — Godot 4.8 Freed-Object Typed Loops & Reversed `is`/`is_instance_valid`:**
+     - `AllyDrone._update_target()`, `AktenDaemonAlly` (4 loops), `StatusEffectComponent._nearest_other_enemy()`, `MagnetArea` (`_scan_initial_pickups`/`_sweep_pickups_by_distance`), `MagnetPickup._collect()`, `MeatcoinPickup` (`acquire`/`clear_pool`), `Projectile.acquire()`, and `Hitbox` (`_on_area_entered`/`_on_area_exited`) bound typed loop vars or tested `is` before `is_instance_valid()`.
+     - `WrapMapRenderer.update_active_colliders()` indexed `_tile_collider_active[i]` without checking `_tile_collider_active.size()`; `WrapMapAnimator._process()` referenced bare `SettingsManager` which failed `--script` compilation.
+  2. **P1 — Co-op Parity, Minion Lifecycle, Pickups & `NaN`/`INF` Validation:**
+     - `MeatcoinPickup._collect()` credited only the Host's `MetaProgression`, giving Co-op Clients 0 dropped Meatcoins.
+     - `AktenDaemonAlly` and `AllyDrone` fell back to P1's leash on freed/dead owner (`_had_owner` + `not is_instance_valid` required under Godot 4.8 `freed == null` semantics!), lacked `CoopManager.should_simulate()` gates, and `AktenDaemonAlly` shared a global roamer slot & target table across P1 and P2 and skipped `is_instance_valid(enemy)` after `receive_hit()` before `apply_status()`.
+     - `StatusEffectComponent._resolve_status_duration_mult()` and `AktenDaemonAlly` lacked `is_finite()`/clamp guards on `status_duration_multiplier`, `damage_multiplier`, `attack_speed_multiplier`, and `aoe_size_scale`; unattributed Co-op status effects fell back to P1's duration multiplier.
+     - `MagnetPickup` (`_spawn_vacuum_pulse`, `try_drop`) and `HealthPickup` (`try_drop`) set `global_position` *before* `add_child()`, shifting positions under offset parents; `RedactedFile._collect()` lacked `EventBus.active_event_player` attribution.
+     - `GamepadManager` used `_unhandled_input()`, which GUI menus consume before reaching the autoload, leaving mouse cursor hidden or input mode stuck when switching devices inside menus/modals.
+     - `StateMachine._ready()` called `get_child(0)` on 0-child machines and `_transition_to()` dereferenced `state.name` when `state == null`.
+  3. **P2 — Pool Contamination, ADR-3 Reduced Motion, Tween Races & Hot-Path Allocations:**
+     - `AllyDrone._try_shoot()` mutated pooled `projectile.tscn`'s `ColorRect.color` to cyan without `Projectile._reset_for_reuse()` restoring the baseline color.
+     - `StatusEffectComponent.get_current_tint()` pulsed at 4–8 Hz (`SHOCK`/`BURNING`/`CORRUPTED`) under Reduced Motion, and `CONFUSED`'s early return starved `_overclock_flash_t`.
+     - `MagnetPickup`, `HealthPickup`, and `RedactedFile` had untracked spawn-scale tweens fighting `_collect()` scale tweens; `MagnetPickup` `_VacuumPulse` ignored `vfx_alpha`/`reduced_motion`, and `MagnetPickup` + `CubicleDroneWobble` did not subscribe to live `reduced_motion_changed`; `CorpoDroneTrail` ignored `vfx_alpha`.
+     - `AktenDaemonAlly._update_target()` allocated fresh `bosses`/`taken` containers every `0.3s` per daemon.
+- **Implementation:**
+  - Updated 17 scripts: `ally_drone.gd`, `akten_daemon_ally.gd`, `status_effect_component.gd`, `hitbox.gd`, `state_machine.gd`, `magnet_area.gd`, `magnet_pickup.gd`, `health_pickup.gd`, `meatcoin_pickup.gd`, `redacted_file.gd`, `coop_manager.gd`, `projectile.gd`, `gamepad_manager.gd`, `wrap_map_renderer.gd`, `wrap_map_animator.gd`, `cubicle_drone_wobble.gd`, and `corpo_drone_trail.gd`.
+  - Updated `IMP-013`/`IMP-027` hooks and added 17 regression assertions in `_test_imp051_pickups_components_allies_pool_and_gamepad()` (`test_imp_regressions.gd`).
+- **4th-Pass Benchmarks, Soaks & Multi-Res UI Audit:**
+  - `bench_gameplay` (`arena_main.tscn`, 90 enemies): `proc=0.75ms`, `phys=2.68ms (max 2.81ms)`, `1% low=105.7 FPS`, `0 spikes > 16ms`
+  - `bench_gameplay` (`arena_main.tscn`, 240 enemies): `proc=1.07ms` (`-58.4%` vs Loop 0), `phys=4.72ms (max 5.51ms)`, `1% low=84.2 FPS`, `0 spikes > 16ms`
+  - `bench_entity_density` (0..480 enemies + 200 proj): **`orphans=0` across all 6 phases**, `physics-cb avg=3.265ms @ 240`, `8.925ms @ 480`
+  - **9/9 true biome arena soaks (`soak_biome.tscn`):** **ALL 9/9 PASS (`passed=8 failed=0` each)**, 0 `SCRIPT ERROR`s, 0 real leaks
+  - **`soak_transitions.tscn`:** **49/0 PASS** (`nodes=226/226/226`, `orphans=0`, `autoload_signals=189` constant)
+  - **19-screen × 4-aspect UI audit (`audit_ui_resolutions.gd`):** **0 clipping, 0 tiny, 0 overlaps** across all 18 non-scrolling screens × 4 aspects (`16:9`, `21:9`, `16:10`, `4:3`)
+- **Verification:**
+  - `test_imp_regressions --verbose`: **877 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `test_pickup_stability_and_magnet` (**39/0**), `test_killed_by_dot` (**PASS**), `coop` (**50/0**), `features` (**101/0**), `wrap_map` (**184/0**), `perf_stability_r5` (**179/0**), `design_review` (**1038/0**), `pytest` (**147/0**, 0.95s)
+  - Full standalone sweep (pre-commit on `59e2210`): `upgrades` (**4/0**), `save_management` (**19/0**), `meta_unlocks` (**67/0**), `biome_dashboard` (**38/0**), `time_scaling` (**47/0**), `server_boss` (**30/0**), `perf_stability_r3` (**14/0**), `test_character_sprites_v2` (**654/0**), `test_entity_proportions` (**89/0**), `test_pixel_shadows` (**133/0**), `test_enemy_wayfinding` (**87/0**), `test_map_quests` (**163/0**), `test_puss_shop` (**160/0**), `test_minimap_and_routes` (**153/0**), `test_pixel_menus` (**PASS**), `test_remaining_menus` (**66/0**), `test_shop_char_biome_and_fixes` (**PASS**), `test_result_screens` (**85/0**)
+  - **2/2 ENet Co-op smokes PASS:** `run_progression_xp_smoke.sh`, `run_projectile_smoke.sh`
 - **Commit:** *(pending commit)*
+
 
 
 
