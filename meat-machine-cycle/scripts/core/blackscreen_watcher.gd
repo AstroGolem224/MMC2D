@@ -39,7 +39,8 @@ func _recover() -> void:
 			(node as Node2D).queue_redraw()
 
 	## Player-Sichtbarkeit prüfen und ggf. wiederherstellen.
-	for node in tree.get_nodes_in_group("player"):
+	var players: Array = PlayerQueryCache.get_players() if PlayerQueryCache != null else tree.get_nodes_in_group("player")
+	for node in players:
 		if not is_instance_valid(node):
 			continue
 		var p := node as Node2D

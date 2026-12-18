@@ -96,6 +96,8 @@ var _hover_probe: Node2D
 
 
 func _ready() -> void:
+	if SettingsManager:
+		SettingsManager.restore_user_fps()
 	# Phase 3.4: Arena in Gruppe "wave_arena" → Death-Spawn-Mobs/Split-Bosse finden sie für die
 	# Koop-Klon-Replikation (_coop_spawn_split_boss).
 	add_to_group("wave_arena")

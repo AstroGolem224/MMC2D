@@ -27,6 +27,14 @@ func get_player() -> Node2D:
 	return _cache_player
 
 
+## Gibt alle Spieler-Nodes fuer dieses Frame zurueck (SP: O(1) Cache, Koop: 1x/Frame).
+func get_players() -> Array:
+	_refresh()
+	if _cached_nodes.is_empty() and _cache_player and is_instance_valid(_cache_player):
+		return [_cache_player]
+	return _cached_nodes
+
+
 func invalidate() -> void:
 	super.invalidate()
 	_cache_player = null
@@ -37,14 +45,23 @@ func _refresh() -> void:
 	if frame == _last_frame:
 		return
 	_last_frame = frame
-	# Spieler ist pro Run ein Singleton: ist der gecachte Node noch gültig (und nicht
-	# zum Free vorgemerkt), überspringen wir den Group-Walk komplett — der eigentliche
-	# O(1)-Gewinn ggü. EnemyQueryCache (das jeden Frame neu walkt). Re-Walk nur nach
-	# Tod/queue_free oder Run-Grenze (invalidate via run_started/run_ended).
-	if _cache_player and is_instance_valid(_cache_player) and not _cache_player.is_queued_for_deletion():
+	# In Koop koennen mehrere Spieler existieren -> einmal pro Frame Gruppen-Snapshot holen.
+	if CoopManager and CoopManager.is_coop():
+		_cached_nodes = get_tree().get_nodes_in_group(&"player")
+		_cache_player = null
+		for p: Node in _cached_nodes:
+			if p is Node2D and is_instance_valid(p) and not p.is_queued_for_deletion():
+				_cache_player = p as Node2D
+				break
+		return
+	# SP: Spieler ist pro Run ein Singleton — O(1)-Fastpath solange Node gueltig bleibt
+	# und Gruppenanzahl stabil (fuer Tests mit temporaer gespawnten Test-Spielern).
+	var tree := get_tree()
+	if _cache_player and is_instance_valid(_cache_player) and not _cache_player.is_queued_for_deletion() \
+			and tree and tree.get_node_count_in_group(&"player") == _cached_nodes.size():
 		return
 	_cache_player = null
-	_cached_nodes = get_tree().get_nodes_in_group(&"player")
+	_cached_nodes = tree.get_nodes_in_group(&"player") if tree else []
 	for p: Node in _cached_nodes:
 		if p is Node2D and is_instance_valid(p) and not p.is_queued_for_deletion():
 			_cache_player = p as Node2D

@@ -9,6 +9,7 @@ const _USB_TEX := preload("res://assets/weapons/sliced_projectiles/p1_buero/wpn_
 const _VFX_SHEET := preload("res://assets/sfx/vfx_USB_and_pager.png")
 const _PIXEL_EXPLODE_TEX := preload("res://assets/weapons/sliced_projectiles/vfx_pixel_explosion.png")
 const _HIT_VFX := preload("res://scripts/vfx/sprite_hit_vfx.gd")
+const _ADDITIVE_MAT := preload("res://assets/shaders/additive_canvas_mat.tres")
 
 @export var is_player_projectile: bool = true
 
@@ -107,14 +108,12 @@ func _explode() -> void:
 	if _proj_sprite:
 		_proj_sprite.visible = false
 	# Explosions-VFX: Additive Blend, Scale-Pop 0.05→1 in 0.1s, dann Alpha-Fade
-	var exp_mat := CanvasItemMaterial.new()
-	exp_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	var exp_spr := Sprite2D.new()
 	exp_spr.texture = _VFX_SHEET
 	exp_spr.hframes = 2
 	exp_spr.vframes = 2
 	exp_spr.frame = 0
-	exp_spr.material = exp_mat
+	exp_spr.material = _ADDITIVE_MAT
 	var radius_vis := EXPLOSION_RADIUS * _size_scale * _aoe_scale
 	exp_spr.scale = Vector2.ONE * ((radius_vis * 2.0) / (float(_VFX_SHEET.get_width()) / 2.0))
 	exp_spr.z_index = 4

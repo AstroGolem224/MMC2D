@@ -73,7 +73,7 @@ func _scatter_trays() -> void:
 				body.take_damage(TRAY_DAMAGE, self)
 		)
 		get_parent().add_child(tray)
-		var tween := get_tree().create_tween()
+		var tween := tray.create_tween()
 		var end_pos := global_position + dir * TRAY_RANGE
 		tween.tween_property(tray, "global_position", end_pos, TRAY_TRAVEL_TIME)
 		tween.tween_callback(tray.queue_free)

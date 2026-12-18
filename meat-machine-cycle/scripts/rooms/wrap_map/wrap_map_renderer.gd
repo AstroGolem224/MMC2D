@@ -5,6 +5,7 @@ class_name WrapMapRenderer
 extends Node2D
 
 const _VIEW_CULL_PADDING: float = 220.0
+const _PLANT_CULL_PAD: float = 28.0
 const _DOOR_ENEMY_INTERVAL: float = 1.0 / 15.0
 
 var map_data: WrapMapData = null
@@ -13,9 +14,17 @@ var _animators: Array[WrapMapAnimator] = []
 var _tile_sprites: Array[Sprite2D] = []
 var _tile_origins: Array[Vector2] = []
 var _tile_plants: Array[Array] = []
+var _tile_plant_bounds: Array[Array] = []
 var _tile_visible: PackedByteArray = PackedByteArray()
+var _tile_wall_bodies: Array[StaticBody2D] = []
+var _tile_prop_bodies: Array[StaticBody2D] = []
+var _tile_collider_active: PackedByteArray = PackedByteArray()
 var _corruption_level: float = 0.0
 var _linear_filter: bool = false
+
+## Shared collision shapes across all 3x3 / 3x1 wrap tiles (avoids 9x duplicate RectangleShape2D).
+var _wall_shapes: Array[RectangleShape2D] = []
+var _low_prop_shapes: Array[RectangleShape2D] = []
 
 ## Synchronized proximity sliding doors (0.0 closed -> 1.0 open) across all wrap copies.
 var _door_centers: Array[Vector2] = []
@@ -24,11 +33,14 @@ var _door_open: PackedFloat32Array = PackedFloat32Array()
 var _door_moving: PackedByteArray = PackedByteArray()
 var _door_enemy_near: PackedByteArray = PackedByteArray()
 var _door_enemy_accum: float = _DOOR_ENEMY_INTERVAL
+var _prev_any_door_moving: bool = true
 
-## Synchronized swaying plant foliage materials (shared across all 9 wrap tiles per plant).
+## Synchronized swaying plant foliage: ONE shared ShaderMaterial + per-instance shader parameters.
 var _plant_shader: Shader = null
+var _plant_shared_mat: ShaderMaterial = null
 var _plant_tex_cache: Dictionary = {}
-var _plant_materials: Array[ShaderMaterial] = []
+var _plant_sway_params: Array[Vector4] = []
+var _plant_sprites_by_idx: Array[Array] = []
 var _plant_centers: Array[Vector2] = []
 var _plant_rustle: PackedFloat32Array = PackedFloat32Array()
 var _plant_rustle_dir: PackedFloat32Array = PackedFloat32Array()
@@ -41,6 +53,7 @@ var _slippery_blend: float = 0.0
 func setup_from_data(data: WrapMapData) -> void:
 	map_data = data
 	if not map_data:
+		set_physics_process(false)
 		return
 	add_to_group("arena_floor")
 	add_to_group("wrap_map_renderer")
@@ -48,6 +61,7 @@ func setup_from_data(data: WrapMapData) -> void:
 	z_index = -4096
 	_linear_filter = (map_data.texture_filter_mode == "linear")
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if _linear_filter else CanvasItem.TEXTURE_FILTER_NEAREST
+	set_physics_process(not map_data.slippery_rects.is_empty())
 
 	_base_tex = _load_texture(map_data.base_texture_path)
 	if not _base_tex:
@@ -56,6 +70,7 @@ func setup_from_data(data: WrapMapData) -> void:
 
 	_init_door_state()
 	_init_plant_materials()
+	_init_shared_shapes()
 
 	var y_offsets: Array[int] = []
 	if map_data.wrap_y:
@@ -66,7 +81,11 @@ func setup_from_data(data: WrapMapData) -> void:
 
 	_tile_origins.clear()
 	_tile_plants.clear()
+	_tile_plant_bounds.clear()
 	_tile_visible.clear()
+	_tile_wall_bodies.clear()
+	_tile_prop_bodies.clear()
+	_tile_collider_active.clear()
 
 	for oy in y_offsets:
 		for ox in x_offsets:
@@ -76,6 +95,22 @@ func setup_from_data(data: WrapMapData) -> void:
 	# Keep DecorationQueryCache aware of newly added low_prop ("decoration") bodies
 	if DecorationQueryCache:
 		DecorationQueryCache.invalidate()
+
+
+func _init_shared_shapes() -> void:
+	_wall_shapes.clear()
+	_wall_shapes.resize(map_data.wall_rects.size())
+	for i in map_data.wall_rects.size():
+		var shape := RectangleShape2D.new()
+		shape.size = map_data.wall_rects[i].size
+		_wall_shapes[i] = shape
+
+	_low_prop_shapes.clear()
+	_low_prop_shapes.resize(map_data.low_prop_rects.size())
+	for i in map_data.low_prop_rects.size():
+		var shape := RectangleShape2D.new()
+		shape.size = map_data.low_prop_rects[i].size
+		_low_prop_shapes[i] = shape
 
 
 func _init_door_state() -> void:
@@ -95,29 +130,33 @@ func _init_door_state() -> void:
 		_door_moving[i] = 0
 		_door_enemy_near[i] = 0
 	_door_enemy_accum = _DOOR_ENEMY_INTERVAL
+	_prev_any_door_moving = true
 
 
 func _init_plant_materials() -> void:
-	_plant_materials.clear()
+	_plant_shared_mat = null
+	_plant_sway_params.clear()
+	_plant_sprites_by_idx.clear()
 	_plant_centers.clear()
-	_plant_rustle.resize(map_data.swaying_plants.size())
-	_plant_rustle_dir.resize(map_data.swaying_plants.size())
-	if map_data.swaying_plants.is_empty():
+	var n := map_data.swaying_plants.size()
+	_plant_rustle.resize(n)
+	_plant_rustle_dir.resize(n)
+	if n == 0:
 		return
 	if ResourceLoader.exists("res://shaders/plant_sway.gdshader"):
 		_plant_shader = ResourceLoader.load("res://shaders/plant_sway.gdshader") as Shader
-	for i in map_data.swaying_plants.size():
+	if _plant_shader:
+		_plant_shared_mat = ShaderMaterial.new()
+		_plant_shared_mat.shader = _plant_shader
+	for i in n:
 		var p: Dictionary = map_data.swaying_plants[i]
-		var mat := ShaderMaterial.new()
-		if _plant_shader:
-			mat.shader = _plant_shader
-			mat.set_shader_parameter("anchor_y", float(p.get("anchor_y", 0.64)))
-			mat.set_shader_parameter("phase_offset", float(p.get("phase", float(i) * 1.37)))
-			mat.set_shader_parameter("sway_speed", float(p.get("speed", 1.45)))
-			mat.set_shader_parameter("sway_amp", float(p.get("amp", 4.2)))
-			mat.set_shader_parameter("rustle_strength", 0.0)
-			mat.set_shader_parameter("rustle_dir", 0.0)
-		_plant_materials.append(mat)
+		_plant_sway_params.append(Vector4(
+			float(p.get("anchor_y", 0.64)),
+			float(p.get("phase", float(i) * 1.37)),
+			float(p.get("speed", 1.45)),
+			float(p.get("amp", 4.2))
+		))
+		_plant_sprites_by_idx.append([])
 		_plant_centers.append(Vector2(
 			float(p.get("x", 0.0)) + float(p.get("w", 64.0)) * 0.5,
 			float(p.get("y", 0.0)) + float(p.get("h", 64.0)) * 0.5
@@ -177,8 +216,9 @@ func _build_tile_instance(origin: Vector2, ox: int, oy: int) -> void:
 		add_child(anim)
 		_animators.append(anim)
 
-	# 2b) Swaying plant foliage sprites (sharing per-plant ShaderMaterial across all 9 wrap copies)
+	# 2b) Swaying plant foliage sprites (ONE shared ShaderMaterial + instance uniforms for GPU batching)
 	var plants_in_tile: Array = []
+	var bounds_in_tile: Array = []
 	if not map_data.swaying_plants.is_empty():
 		for i in map_data.swaying_plants.size():
 			var p: Dictionary = map_data.swaying_plants[i]
@@ -189,53 +229,110 @@ func _build_tile_instance(origin: Vector2, ox: int, oy: int) -> void:
 			ps.name = "Plant_%d_%d_%d" % [ox, oy, i]
 			ps.texture = tex
 			ps.centered = false
-			ps.position = origin + Vector2(float(p.get("x", 0.0)), float(p.get("y", 0.0)))
+			var px := origin.x + float(p.get("x", 0.0))
+			var py := origin.y + float(p.get("y", 0.0))
 			var tw := maxf(1.0, tex.get_size().x)
 			var th := maxf(1.0, tex.get_size().y)
-			ps.scale = Vector2(float(p.get("w", tw)) / tw, float(p.get("h", th)) / th)
+			var pw := float(p.get("w", tw))
+			var ph := float(p.get("h", th))
+			ps.position = Vector2(px, py)
+			ps.scale = Vector2(pw / tw, ph / th)
 			ps.texture_filter = filt
 			ps.z_index = 0
-			if i < _plant_materials.size():
-				ps.material = _plant_materials[i]
+			if _plant_shared_mat:
+				ps.material = _plant_shared_mat
+				ps.set_instance_shader_parameter(&"sway_params", _plant_sway_params[i])
+				ps.set_instance_shader_parameter(&"rustle_params", Vector2.ZERO)
 			add_child(ps)
 			plants_in_tile.append(ps)
+			bounds_in_tile.append(Rect2(px, py, pw, ph).grow(_PLANT_CULL_PAD))
+			_plant_sprites_by_idx[i].append(ps)
 	_tile_plants.append(plants_in_tile)
+	_tile_plant_bounds.append(bounds_in_tile)
 
 	# 3) Solid architectural walls -> Layer 1, group "map_wall" (blocks player, enemies, bosses, AND ALL projectiles!)
+	#    Direct shape_owners avoid creating 9x ~75 CollisionShape2D child nodes with 100% identical Physics2D shapes.
+	var wall_body: StaticBody2D = null
 	if not map_data.wall_rects.is_empty():
-		var wall_body := StaticBody2D.new()
+		wall_body = StaticBody2D.new()
 		wall_body.name = "Walls_%d_%d" % [ox, oy]
 		wall_body.position = origin
 		wall_body.collision_layer = 1
 		wall_body.collision_mask = 0
 		wall_body.add_to_group("map_wall")
-		for r in map_data.wall_rects:
-			var col := CollisionShape2D.new()
-			var shape := RectangleShape2D.new()
-			shape.size = r.size
-			col.shape = shape
-			col.position = r.position + r.size * 0.5
-			wall_body.add_child(col)
+		for i in map_data.wall_rects.size():
+			var r: Rect2 = map_data.wall_rects[i]
+			var oid := wall_body.create_shape_owner(wall_body)
+			wall_body.shape_owner_set_transform(oid, Transform2D(0.0, r.position + r.size * 0.5))
+			wall_body.shape_owner_add_shape(oid, _wall_shapes[i])
 		add_child(wall_body)
+	_tile_wall_bodies.append(wall_body)
 
 	# 4) Low baked-in props -> Layer 1, groups "low_prop" + "decoration"
 	#    Blocks player & enemy movement; bosses pass at 50% speed; ALL projectiles fly cleanly OVER them!
+	var prop_body: StaticBody2D = null
 	if not map_data.low_prop_rects.is_empty():
-		var prop_body := StaticBody2D.new()
+		prop_body = StaticBody2D.new()
 		prop_body.name = "LowProps_%d_%d" % [ox, oy]
 		prop_body.position = origin
 		prop_body.collision_layer = 1
 		prop_body.collision_mask = 0
 		prop_body.add_to_group("low_prop")
 		prop_body.add_to_group("decoration")
-		for r in map_data.low_prop_rects:
-			var col := CollisionShape2D.new()
-			var shape := RectangleShape2D.new()
-			shape.size = r.size
-			col.shape = shape
-			col.position = r.position + r.size * 0.5
-			prop_body.add_child(col)
+		for i in map_data.low_prop_rects.size():
+			var r: Rect2 = map_data.low_prop_rects[i]
+			var oid := prop_body.create_shape_owner(prop_body)
+			prop_body.shape_owner_set_transform(oid, Transform2D(0.0, r.position + r.size * 0.5))
+			prop_body.shape_owner_add_shape(oid, _low_prop_shapes[i])
 		add_child(prop_body)
+	_tile_prop_bodies.append(prop_body)
+	_tile_collider_active.append(1)
+
+
+## Removes mathematically unreachable outer wrap tiles (5-8 of 9 on Torus, 1-2 of 3 on Tube)
+## from the Physics2D broadphase BVH via body_set_space + collision_layer, with 7px hysteresis.
+func update_active_colliders(player_pos: Vector2) -> void:
+	if map_data == null or _tile_origins.is_empty() or not is_inside_tree():
+		return
+	if not is_finite(player_pos.x) or not is_finite(player_pos.y):
+		return
+	var w2d := get_world_2d()
+	if w2d == null:
+		return
+	var space := w2d.space
+	var w := map_data.width
+	var h := map_data.height
+	var wrap_y := map_data.wrap_y
+	var px := player_pos.x
+	var py := player_pos.y
+	var on_x := w * 0.5 - 8.0
+	var off_x := w * 0.5 - 1.0
+	var on_y := h * 0.5 - 8.0
+	var off_y := h * 0.5 - 1.0
+
+	for i in _tile_origins.size():
+		var orig := _tile_origins[i]
+		var dx := maxf(0.0, maxf(orig.x - px, px - (orig.x + w)))
+		var dy := maxf(0.0, maxf(orig.y - py, py - (orig.y + h))) if wrap_y else 0.0
+		var was_active := _tile_collider_active[i] != 0
+		var want_active: bool
+		if was_active:
+			want_active = (dx < off_x) and (not wrap_y or dy < off_y)
+		else:
+			want_active = (dx < on_x) and (not wrap_y or dy < on_y)
+		if want_active == was_active:
+			continue
+		_tile_collider_active[i] = 1 if want_active else 0
+		var layer := 1 if want_active else 0
+		var target_space := space if want_active else RID()
+		var wb := _tile_wall_bodies[i]
+		if is_instance_valid(wb):
+			wb.collision_layer = layer
+			PhysicsServer2D.body_set_space(wb.get_rid(), target_space)
+		var pb := _tile_prop_bodies[i]
+		if is_instance_valid(pb):
+			pb.collision_layer = layer
+			PhysicsServer2D.body_set_space(pb.get_rid(), target_space)
 
 
 func get_door_open_amount(index: int) -> float:
@@ -276,6 +373,12 @@ func _ensure_player() -> bool:
 	return false
 
 
+var _cull_cache_valid: bool = false
+var _last_cull_center: Vector2 = Vector2.ZERO
+var _last_cull_vp_size: Vector2 = Vector2.ZERO
+var _last_cull_zoom: Vector2 = Vector2.ZERO
+
+
 func _update_frustum_culling() -> void:
 	var vp := get_viewport()
 	if vp == null:
@@ -283,13 +386,15 @@ func _update_frustum_culling() -> void:
 	var cam := vp.get_camera_2d()
 	var tile_size := Vector2(map_data.width, map_data.height)
 	if cam == null:
+		_cull_cache_valid = false
 		for i in _tile_sprites.size():
 			if _tile_visible[i] == 0:
 				_tile_visible[i] = 1
 				if is_instance_valid(_tile_sprites[i]):
 					_tile_sprites[i].visible = true
+			if i < _tile_plants.size():
 				for ps in _tile_plants[i]:
-					if is_instance_valid(ps):
+					if is_instance_valid(ps) and not (ps as Sprite2D).visible:
 						(ps as Sprite2D).visible = true
 		for anim in _animators:
 			if is_instance_valid(anim):
@@ -297,11 +402,19 @@ func _update_frustum_culling() -> void:
 		return
 
 	var vp_size := vp.get_visible_rect().size
-	var zx := maxf(0.1, cam.zoom.x)
-	var zy := maxf(0.1, cam.zoom.y)
+	var cam_zoom := cam.zoom
+	var cam_center := cam.get_screen_center_position()
+	if _cull_cache_valid and cam_center.distance_squared_to(_last_cull_center) < 144.0 and vp_size == _last_cull_vp_size and cam_zoom == _last_cull_zoom:
+		return
+	_cull_cache_valid = true
+	_last_cull_center = cam_center
+	_last_cull_vp_size = vp_size
+	_last_cull_zoom = cam_zoom
+
+	var zx := maxf(0.1, cam_zoom.x)
+	var zy := maxf(0.1, cam_zoom.y)
 	var half_w := (vp_size.x * 0.5) / zx + _VIEW_CULL_PADDING
 	var half_h := (vp_size.y * 0.5) / zy + _VIEW_CULL_PADDING
-	var cam_center := cam.get_screen_center_position()
 	var view_rect := Rect2(cam_center.x - half_w, cam_center.y - half_h, half_w * 2.0, half_h * 2.0)
 
 	for i in _tile_origins.size():
@@ -312,10 +425,19 @@ func _update_frustum_culling() -> void:
 			var show := (vis != 0)
 			if i < _tile_sprites.size() and is_instance_valid(_tile_sprites[i]):
 				_tile_sprites[i].visible = show
-			if i < _tile_plants.size():
+			if not show and i < _tile_plants.size():
 				for ps in _tile_plants[i]:
-					if is_instance_valid(ps):
-						(ps as Sprite2D).visible = show
+					if is_instance_valid(ps) and (ps as Sprite2D).visible:
+						(ps as Sprite2D).visible = false
+		if vis != 0 and i < _tile_plants.size():
+			var plants: Array = _tile_plants[i]
+			var bounds: Array = _tile_plant_bounds[i]
+			for j in plants.size():
+				var ps := plants[j] as Sprite2D
+				if is_instance_valid(ps):
+					var p_vis: bool = view_rect.intersects(bounds[j] as Rect2)
+					if ps.visible != p_vis:
+						ps.visible = p_vis
 
 	for anim in _animators:
 		if is_instance_valid(anim):
@@ -437,9 +559,11 @@ func _process(delta: float) -> void:
 				any_moving = true
 			_door_open[i] = nxt
 
-		for anim in _animators:
-			if is_instance_valid(anim):
-				anim.update_door_states(_door_open, any_moving, _door_moving)
+		if any_moving or _prev_any_door_moving:
+			_prev_any_door_moving = any_moving
+			for anim in _animators:
+				if is_instance_valid(anim):
+					anim.update_door_states(_door_open, any_moving, _door_moving)
 
 	# 2) Subtle interactive plant rustle when player brushes past a planter
 	if has_plants and has_player:
@@ -475,9 +599,11 @@ func _process(delta: float) -> void:
 				r_cur = maxf(0.0, r_cur - delta * 2.4)
 			if absf(r_cur - r_prev) > 0.002 or (r_cur == 0.0 and r_prev > 0.0):
 				_plant_rustle[i] = r_cur
-				if i < _plant_materials.size():
-					_plant_materials[i].set_shader_parameter("rustle_strength", r_cur)
-					_plant_materials[i].set_shader_parameter("rustle_dir", _plant_rustle_dir[i])
+				if i < _plant_sprites_by_idx.size():
+					var rp := Vector2(r_cur, _plant_rustle_dir[i])
+					for ps in _plant_sprites_by_idx[i]:
+						if is_instance_valid(ps):
+							(ps as Sprite2D).set_instance_shader_parameter(&"rustle_params", rp)
 
 
 func _physics_process(delta: float) -> void:

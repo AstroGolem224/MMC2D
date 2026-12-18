@@ -18,8 +18,8 @@ const PROP_MARGIN: float = 16.0      # Clearance around plants, desks, racks, ta
 const DIRECT_CLOSE_SQ: float = 24.0 * 24.0
 const DIRECT_LOS_MAX_SQ: float = 760.0 * 760.0
 const LOS_STEP: float = 24.0
-const UPDATE_MIN_INTERVAL: float = 0.14
-const SWEEP_CELL_BUDGET: int = 2200  # Max popped cells per physics tick (~0.35 ms, finishes 96x96 in ~3-4 ticks)
+const UPDATE_MIN_INTERVAL: float = 0.24
+const SWEEP_CELL_BUDGET: int = 900   # Max popped cells per physics tick (~0.14 ms, spreads sweep smoothly)
 const INF_DIST: int = 0x3fffffff
 
 const CELL_FREE: int = 0
@@ -147,16 +147,93 @@ func _build_grid() -> void:
 	_best_nbr_normal.fill(-1)
 	_best_nbr_boss.fill(-1)
 
-	for cy in grid_h:
-		var wy := (float(cy) + 0.5) * CELL_SIZE
-		var row_off := cy * grid_w
-		for cx in grid_w:
-			var wx := (float(cx) + 0.5) * CELL_SIZE
-			_cell_type[row_off + cx] = _classify_point(Vector2(wx, wy))
+	_cell_type.fill(CELL_FREE)
+	if not _wrap_y:
+		for cy in grid_h:
+			var wy := (float(cy) + 0.5) * CELL_SIZE
+			if wy < WALL_MARGIN or wy > _map_h - WALL_MARGIN:
+				var row_off := cy * grid_w
+				for cx in grid_w:
+					_cell_type[row_off + cx] = CELL_WALL
+
+	# Rasterize non-chasm low props first (CELL_PROP), then void_chasm & walls (CELL_WALL)
+	# so CELL_WALL always takes priority over CELL_PROP (exact match to _classify_point()).
+	var low_rects := map_data.low_prop_rects
+	var low_kinds := map_data.low_prop_kinds
+	var low_kinds_sz := low_kinds.size()
+	for i in low_rects.size():
+		var kind := low_kinds[i] if i < low_kinds_sz else "prop"
+		if kind != "void_chasm":
+			_rasterize_rect(low_rects[i], PROP_MARGIN, CELL_PROP, true)
+	for i in low_rects.size():
+		var kind := low_kinds[i] if i < low_kinds_sz else "prop"
+		if kind == "void_chasm":
+			_rasterize_rect(low_rects[i], WALL_MARGIN, CELL_WALL, false)
+	for r in map_data.wall_rects:
+		_rasterize_rect(r, WALL_MARGIN, CELL_WALL, false)
 
 	_build_adjacency(CELL_FREE, _adj_n_start, _adj_n_ortho_end, _adj_n_nbrs, _adj_obs_n)
 	_build_adjacency(CELL_PROP, _adj_b_start, _adj_b_ortho_end, _adj_b_nbrs, _adj_obs_b)
 	_build_wall_rect_grid()
+
+
+## Exact half-open [pos, end) rasterization matching WrapMapData._rect_contains_wrapped().
+func _rasterize_rect(r: Rect2, margin: float, cell_val: int, only_if_free: bool) -> void:
+	var x_min_f := r.position.x - margin
+	var x_max_f := r.end.x + margin
+	var y_min_f := r.position.y - margin
+	var y_max_f := r.end.y + margin
+
+	var cx_min := int(ceilf(x_min_f * INV_CELL_SIZE - 0.5))
+	var cx_max := int(ceilf(x_max_f * INV_CELL_SIZE - 0.5)) - 1
+	while (float(cx_min) + 0.5) * CELL_SIZE < x_min_f:
+		cx_min += 1
+	while (float(cx_min - 1) + 0.5) * CELL_SIZE >= x_min_f:
+		cx_min -= 1
+	while (float(cx_max) + 0.5) * CELL_SIZE >= x_max_f:
+		cx_max -= 1
+	while (float(cx_max + 1) + 0.5) * CELL_SIZE < x_max_f:
+		cx_max += 1
+	if cx_min > cx_max:
+		return
+
+	var cy_min := int(ceilf(y_min_f * INV_CELL_SIZE - 0.5))
+	var cy_max := int(ceilf(y_max_f * INV_CELL_SIZE - 0.5)) - 1
+	while (float(cy_min) + 0.5) * CELL_SIZE < y_min_f:
+		cy_min += 1
+	while (float(cy_min - 1) + 0.5) * CELL_SIZE >= y_min_f:
+		cy_min -= 1
+	while (float(cy_max) + 0.5) * CELL_SIZE >= y_max_f:
+		cy_max -= 1
+	while (float(cy_max + 1) + 0.5) * CELL_SIZE < y_max_f:
+		cy_max += 1
+	if not _wrap_y:
+		cy_min = maxi(0, cy_min)
+		cy_max = mini(grid_h - 1, cy_max)
+	if cy_min > cy_max:
+		return
+
+	var w := grid_w
+	var h := grid_h
+	var wy_wrap := _wrap_y
+	if cx_max - cx_min + 1 >= w:
+		cx_min = 0
+		cx_max = w - 1
+	if wy_wrap and cy_max - cy_min + 1 >= h:
+		cy_min = 0
+		cy_max = h - 1
+
+	for cy_raw in range(cy_min, cy_max + 1):
+		var cy := posmod(cy_raw, h) if wy_wrap else cy_raw
+		var row_off := cy * w
+		if only_if_free:
+			for cx_raw in range(cx_min, cx_max + 1):
+				var idx := row_off + posmod(cx_raw, w)
+				if _cell_type[idx] == CELL_FREE:
+					_cell_type[idx] = cell_val
+		else:
+			for cx_raw in range(cx_min, cx_max + 1):
+				_cell_type[row_off + posmod(cx_raw, w)] = cell_val
 
 
 func _build_adjacency(max_type: int, out_start: PackedInt32Array, out_ortho_end: PackedInt32Array, out_nbrs: PackedInt32Array, out_obs: PackedByteArray) -> void:
@@ -311,13 +388,25 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var pcell := world_to_cell(_player.global_position)
-	if _dirty or (pcell != _last_player_cell and _update_accum >= UPDATE_MIN_INTERVAL):
+	if _dirty:
 		_last_player_cell = pcell
 		_update_accum = 0.0
 		_dirty = false
 		_boss_dirty = true
 		_begin_incremental_sweep(1, pcell)
 		_step_incremental_sweep(SWEEP_CELL_BUDGET)
+	elif _update_accum >= UPDATE_MIN_INTERVAL and pcell != _last_player_cell:
+		var dx := absi(pcell.x - _last_player_cell.x)
+		dx = mini(dx, grid_w - dx)
+		var dy := absi(pcell.y - _last_player_cell.y)
+		if _wrap_y:
+			dy = mini(dy, grid_h - dy)
+		if maxi(dx, dy) >= 2:
+			_last_player_cell = pcell
+			_update_accum = 0.0
+			_boss_dirty = true
+			_begin_incremental_sweep(1, pcell)
+			_step_incremental_sweep(SWEEP_CELL_BUDGET)
 
 
 func _has_active_boss() -> bool:

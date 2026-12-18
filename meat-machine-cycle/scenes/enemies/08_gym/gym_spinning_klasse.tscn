@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/enemies/gym_spinning_klasse.gd" id="1_gsk"]
 [ext_resource type="Resource" path="res://resources/enemies/08_gym/gym_spinning_klasse_data.tres" id="2_gsk"]
 
-[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/tiles/slices/gym_spinning_klasse.png" id="tex_sprite"]
+[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/decorations/decoration_gym_spinning_bike.png" id="tex_sprite"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="hc_script"]
 [ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="hb_gsk"]
 

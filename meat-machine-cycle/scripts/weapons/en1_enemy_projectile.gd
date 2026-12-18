@@ -18,9 +18,7 @@ func _ready() -> void:
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_configure_vfx()
 	if sprite_frame == 15 and spr:
-		var mat := CanvasItemMaterial.new()
-		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-		spr.material = mat
+		spr.material = _ADDITIVE_MAT
 	super._ready()
 
 

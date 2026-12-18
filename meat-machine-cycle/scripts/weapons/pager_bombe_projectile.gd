@@ -7,6 +7,7 @@ const SLOW_ZONE_RADIUS: float = 95.0
 const _SLOW_ZONE := preload("res://scenes/weapons/pager_slow_zone.tscn")
 const _BOMB_TEX := preload("res://assets/weapons/sliced_projectiles/p2_matrix_a/wpn_proj_pager.png")
 const _VFX_SHEET := preload("res://assets/sfx/vfx_USB_and_pager.png")
+const _ADDITIVE_MAT := preload("res://assets/shaders/additive_canvas_mat.tres")
 
 var _bomb_sprite: Sprite2D = null
 var _direction: Vector2 = Vector2.RIGHT
@@ -110,14 +111,12 @@ func _explode() -> void:
 	if not is_inside_tree():
 		return
 	# Explosions-VFX: Additive Blend, Scale-Pop 0.05→1 in 0.1s, dann Alpha-Fade
-	var exp_mat := CanvasItemMaterial.new()
-	exp_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	var exp_spr := Sprite2D.new()
 	exp_spr.texture = _VFX_SHEET
 	exp_spr.hframes = 2
 	exp_spr.vframes = 2
 	exp_spr.frame = 2
-	exp_spr.material = exp_mat
+	exp_spr.material = _ADDITIVE_MAT
 	var radius_vis := SLOW_ZONE_RADIUS * _size_scale * _aoe_scale
 	exp_spr.scale = Vector2.ONE * ((radius_vis * 2.0) / (float(_VFX_SHEET.get_width()) / 2.0))
 	exp_spr.z_index = 4

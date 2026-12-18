@@ -1,6 +1,7 @@
 ## Floating Damage Number — spawnt an Position, schwebt hoch, faded aus.
 ## Crit-Hits sind groeßer und orange. Normale Hits weiß.
-## Pool: bis zu _POOL_MAX Nodes werden wiederverwendet statt freed+neu allokiert.
+## Batched Single-Canvas Renderer: 1 Node2D pro Szene rendert alle aktiven Zahlen
+## direkt via draw_string/draw_string_outline (0 Label-Nodes, 0 Tree-Churn im Kampf).
 
 class_name DamageNumber
 extends Node2D
@@ -12,37 +13,75 @@ const SPREAD_Y: float = 10.0
 const CUSTOM_FONT_SIZE: int = 26
 const GLITCH_JITTER_PX: float = 5.0
 const _POOL_MAX: int = 40
+const _MAX_ACTIVE: int = 96
+const _CULL_MARGIN: float = 64.0
+
+const _COL_NORMAL := Color(1.0, 1.0, 1.0, 0.95)
+const _COL_CRIT := Color(1.0, 0.55, 0.0, 1.0)
+const _COL_OUTLINE := Color(0.0, 0.0, 0.0, 0.8)
+const _COL_OUTLINE_CUSTOM := Color(0.0, 0.0, 0.0, 0.9)
 
 static var _pool: Array[DamageNumber] = []
+static var _active_overlay: DamageNumber = null
 static var _BOLD_FONT: Font = preload("res://assets/fonts/orbitron_bold.woff2")
 
-var _label: Label
-var _timer: float = 0.0
-var _glitch_jitter: bool = false
-var _base_label_position: Vector2 = Vector2.ZERO
-var _style_mode: int = 0   # 0=unset, 1=normal, 2=crit, 3=custom
-var _pop_from: float = 0.5
-var _pop_to: float = 1.0
-var _pop_dur: float = 0.1
+var _count: int = 0
+var _pos: PackedVector2Array = PackedVector2Array()
+var _text: PackedStringArray = PackedStringArray()
+var _color: PackedColorArray = PackedColorArray()
+var _outline_color: PackedColorArray = PackedColorArray()
+var _font_size: PackedInt32Array = PackedInt32Array()
+var _outline_size: PackedInt32Array = PackedInt32Array()
+var _use_bold: PackedByteArray = PackedByteArray()
+var _jitter: PackedByteArray = PackedByteArray()
+var _timer: PackedFloat32Array = PackedFloat32Array()
+var _pop_from: PackedFloat32Array = PackedFloat32Array()
+var _pop_to: PackedFloat32Array = PackedFloat32Array()
+var _pop_dur: PackedFloat32Array = PackedFloat32Array()
+var _half_w: PackedFloat32Array = PackedFloat32Array()
+var _ascent_half: PackedFloat32Array = PackedFloat32Array()
 
 
 func _ready() -> void:
-	_label = Label.new()
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(_label)
+	name = "DamageNumberOverlay"
+	z_as_relative = false
+	z_index = 4096
+	set_process(false)
+
+
+func _exit_tree() -> void:
+	_count = 0
+	if _active_overlay == self:
+		_active_overlay = null
 
 
 static func spawn(parent: Node, pos: Vector2, amount: float, is_crit: bool = false) -> void:
 	if SettingsManager and not SettingsManager.get_show_damage_numbers():
 		return
-	## LOAD-401: current_scene ist beim threaded Szenenwechsel 1 Frame lang null —
-	## Guard VOR _acquire(), sonst leakt die Pool-Instanz.
+	## LOAD-401 / SWARM-BUG-19: current_scene ist beim threaded Szenenwechsel 1 Frame lang null —
+	## Guard VOR _acquire(), sonst leakt die Instanz.
 	if not is_instance_valid(parent):
 		return
 	var instance := _acquire()
-	parent.add_child(instance)
-	instance.global_position = pos + Vector2(randf_range(-SPREAD_X, SPREAD_X), randf_range(-SPREAD_Y, SPREAD_Y))
-	instance._setup(amount, is_crit)
+	if instance.get_parent() != parent:
+		if instance.get_parent() != null:
+			instance.get_parent().remove_child(instance)
+		parent.add_child(instance)
+	var spawn_pos := pos + Vector2(randf_range(-SPREAD_X, SPREAD_X), randf_range(-SPREAD_Y, SPREAD_Y))
+	var txt := (str(roundi(amount)) + "!") if is_crit else str(roundi(amount))
+	instance._push_entry(
+		spawn_pos,
+		txt,
+		_COL_CRIT if is_crit else _COL_NORMAL,
+		_COL_OUTLINE,
+		22 if is_crit else 14,
+		2,
+		is_crit,
+		false,
+		0.5,
+		1.0,
+		0.1
+	)
 
 
 static func spawn_custom(parent: Node, pos: Vector2, text: String, color: Color,
@@ -52,104 +91,210 @@ static func spawn_custom(parent: Node, pos: Vector2, text: String, color: Color,
 	if not is_instance_valid(parent):
 		return
 	var instance := _acquire()
-	parent.add_child(instance)
-	instance.global_position = pos + Vector2(randf_range(-SPREAD_X, SPREAD_X), randf_range(-SPREAD_Y, SPREAD_Y))
-	instance._setup_custom(text, color, target_scale, glitch_jitter)
+	if instance.get_parent() != parent:
+		if instance.get_parent() != null:
+			instance.get_parent().remove_child(instance)
+		parent.add_child(instance)
+	var spawn_pos := pos + Vector2(randf_range(-SPREAD_X, SPREAD_X), randf_range(-SPREAD_Y, SPREAD_Y))
+	instance._push_entry(
+		spawn_pos,
+		text,
+		color,
+		_COL_OUTLINE_CUSTOM,
+		CUSTOM_FONT_SIZE,
+		4,
+		true,
+		glitch_jitter,
+		0.35,
+		target_scale,
+		0.16
+	)
 
 
 static func _acquire() -> DamageNumber:
+	if is_instance_valid(_active_overlay) and not _active_overlay.is_queued_for_deletion():
+		_active_overlay.visible = true
+		return _active_overlay
 	if not _pool.is_empty():
 		var n: DamageNumber = _pool.pop_back() as DamageNumber
-		n.visible = true
-		return n
-	return DamageNumber.new()
+		if is_instance_valid(n) and not n.is_queued_for_deletion():
+			n.visible = true
+			_active_overlay = n
+			return n
+	var ov := DamageNumber.new()
+	_active_overlay = ov
+	return ov
 
 
-func _setup(amount: float, is_crit: bool) -> void:
-	_timer = 0.0
-	_glitch_jitter = false
-	modulate.a = 1.0
-	_label.position = Vector2(-20, -10)
-	_base_label_position = Vector2.ZERO
-	_label.text = (str(roundi(amount)) + "!") if is_crit else str(roundi(amount))
-	var target_mode := 2 if is_crit else 1
-	if _style_mode != target_mode:
-		_style_mode = target_mode
-		if is_crit:
-			_label.add_theme_font_override("font", _BOLD_FONT)
-			_label.add_theme_font_size_override("font_size", 22)
-			_label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.0))
-			_label.add_theme_constant_override("outline_size", 2)
-			_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-		else:
-			_label.remove_theme_font_override("font")
-			_label.add_theme_font_size_override("font_size", 14)
-			_label.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.95))
-			_label.add_theme_constant_override("outline_size", 2)
-			_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	_pop_from = 0.5
-	_pop_to = 1.0
-	_pop_dur = 0.1
-	scale = Vector2(0.5, 0.5)
+func _ensure_buffers() -> void:
+	if _pos.size() >= _MAX_ACTIVE:
+		return
+	_pos.resize(_MAX_ACTIVE)
+	_text.resize(_MAX_ACTIVE)
+	_color.resize(_MAX_ACTIVE)
+	_outline_color.resize(_MAX_ACTIVE)
+	_font_size.resize(_MAX_ACTIVE)
+	_outline_size.resize(_MAX_ACTIVE)
+	_use_bold.resize(_MAX_ACTIVE)
+	_jitter.resize(_MAX_ACTIVE)
+	_timer.resize(_MAX_ACTIVE)
+	_pop_from.resize(_MAX_ACTIVE)
+	_pop_to.resize(_MAX_ACTIVE)
+	_pop_dur.resize(_MAX_ACTIVE)
+	_half_w.resize(_MAX_ACTIVE)
+	_ascent_half.resize(_MAX_ACTIVE)
 
 
-func _setup_custom(text: String, color: Color, target_scale: float, glitch_jitter: bool) -> void:
-	_timer = 0.0
-	_glitch_jitter = glitch_jitter
-	modulate.a = 1.0
-	_label.position = Vector2(-28, -14)
-	_base_label_position = _label.position
-	_label.text = text
-	if _style_mode != 3:
-		_style_mode = 3
-		_label.add_theme_font_override("font", _BOLD_FONT)
-		_label.add_theme_font_size_override("font_size", CUSTOM_FONT_SIZE)
-		_label.add_theme_constant_override("outline_size", 4)
-		_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	_label.add_theme_color_override("font_color", color)
-	_pop_from = 0.35
-	_pop_to = target_scale
-	_pop_dur = 0.16
-	scale = Vector2(0.35, 0.35)
+func _push_entry(
+	p: Vector2,
+	txt: String,
+	col: Color,
+	ocol: Color,
+	fsize: int,
+	osize: int,
+	bold: bool,
+	jit: bool,
+	p_from: float,
+	p_to: float,
+	p_dur: float
+) -> void:
+	_ensure_buffers()
+	var slot: int
+	if _count < _MAX_ACTIVE:
+		slot = _count
+		_count += 1
+	else:
+		# Overwrite oldest active entry when at cap
+		slot = 0
+		var max_t := _timer[0]
+		for i in range(1, _MAX_ACTIVE):
+			if _timer[i] > max_t:
+				max_t = _timer[i]
+				slot = i
+	var font: Font = _BOLD_FONT if bold else ThemeDB.fallback_font
+	var sz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize)
+	_pos[slot] = p
+	_text[slot] = txt
+	_color[slot] = col
+	_outline_color[slot] = ocol
+	_font_size[slot] = fsize
+	_outline_size[slot] = osize
+	_use_bold[slot] = 1 if bold else 0
+	_jitter[slot] = 1 if jit else 0
+	_timer[slot] = 0.0
+	_pop_from[slot] = p_from
+	_pop_to[slot] = p_to
+	_pop_dur[slot] = p_dur
+	_half_w[slot] = sz.x * 0.5
+	_ascent_half[slot] = font.get_ascent(fsize) * 0.35
+	if not is_processing():
+		set_process(true)
+	queue_redraw()
 
 
 func _process(delta: float) -> void:
-	_timer += delta
-	position.y -= FLOAT_SPEED * delta
-	if _timer < _pop_dur:
-		var u := _timer / _pop_dur
-		# Ease-out Back curve matching Tween.TRANS_BACK (c1=1.70158)
-		var um := u - 1.0
-		var eased := 1.0 + 2.70158 * um * um * um + 1.70158 * um * um
-		var sc := _pop_from + (_pop_to - _pop_from) * eased
-		scale = Vector2(sc, sc)
-	elif scale.x != _pop_to:
-		scale = Vector2(_pop_to, _pop_to)
-	if _glitch_jitter and _label:
-		_label.position = _base_label_position + Vector2(
-			randf_range(-GLITCH_JITTER_PX, GLITCH_JITTER_PX),
-			randf_range(-2.0, 2.0)
-		)
-	modulate.a = 1.0 - (_timer / DURATION)
-	if _timer >= DURATION:
-		_return_to_pool()
+	if _count <= 0:
+		set_process(false)
+		queue_redraw()
+		return
+	var dy := FLOAT_SPEED * delta
+	var i := 0
+	while i < _count:
+		var t := _timer[i] + delta
+		if t >= DURATION:
+			_count -= 1
+			if i != _count:
+				_pos[i] = _pos[_count]
+				_text[i] = _text[_count]
+				_color[i] = _color[_count]
+				_outline_color[i] = _outline_color[_count]
+				_font_size[i] = _font_size[_count]
+				_outline_size[i] = _outline_size[_count]
+				_use_bold[i] = _use_bold[_count]
+				_jitter[i] = _jitter[_count]
+				_timer[i] = _timer[_count]
+				_pop_from[i] = _pop_from[_count]
+				_pop_to[i] = _pop_to[_count]
+				_pop_dur[i] = _pop_dur[_count]
+				_half_w[i] = _half_w[_count]
+				_ascent_half[i] = _ascent_half[_count]
+			continue
+		_timer[i] = t
+		var p := _pos[i]
+		p.y -= dy
+		_pos[i] = p
+		i += 1
+	if _count <= 0:
+		set_process(false)
+	queue_redraw()
+
+
+func _draw() -> void:
+	if _count <= 0:
+		return
+	var has_cull := false
+	var min_x := -INF
+	var max_x := INF
+	var min_y := -INF
+	var max_y := INF
+	var vp := get_viewport()
+	if vp != null:
+		var cam := vp.get_camera_2d()
+		if cam != null:
+			var vp_sz := vp.get_visible_rect().size
+			var hw := (vp_sz.x * 0.5) / maxf(0.1, cam.zoom.x) + _CULL_MARGIN
+			var hh := (vp_sz.y * 0.5) / maxf(0.1, cam.zoom.y) + _CULL_MARGIN
+			var c := cam.get_screen_center_position()
+			min_x = c.x - hw
+			max_x = c.x + hw
+			min_y = c.y - hh
+			max_y = c.y + hh
+			has_cull = true
+
+	var fallback_font := ThemeDB.fallback_font
+	for i in _count:
+		var p := _pos[i]
+		if has_cull and (p.x < min_x or p.x > max_x or p.y < min_y or p.y > max_y):
+			continue
+		var t := _timer[i]
+		var alpha := clampf(1.0 - t / DURATION, 0.0, 1.0)
+		if alpha <= 0.01:
+			continue
+		var p_dur := _pop_dur[i]
+		var sc: float
+		if t < p_dur:
+			# Ease-out Back curve matching Tween.TRANS_BACK (c1=1.70158)
+			var u := t / p_dur
+			var um := u - 1.0
+			var eased := 1.0 + 2.70158 * um * um * um + 1.70158 * um * um
+			sc = _pop_from[i] + (_pop_to[i] - _pop_from[i]) * eased
+		else:
+			sc = _pop_to[i]
+		if _jitter[i] != 0:
+			p += Vector2(randf_range(-GLITCH_JITTER_PX, GLITCH_JITTER_PX), randf_range(-2.0, 2.0))
+		var font: Font = _BOLD_FONT if _use_bold[i] != 0 else fallback_font
+		var fsize := _font_size[i]
+		var osize := _outline_size[i]
+		var txt := _text[i]
+		var col := _color[i]
+		var font_outline_color := _outline_color[i]
+		var draw_pos := Vector2(-_half_w[i], _ascent_half[i])
+		draw_set_transform(p, 0.0, Vector2(sc, sc))
+		draw_string_outline(font, draw_pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, osize, Color(font_outline_color.r, font_outline_color.g, font_outline_color.b, font_outline_color.a * alpha))
+		draw_string(font, draw_pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(col.r, col.g, col.b, col.a * alpha))
+	draw_set_transform(Vector2.ZERO)
 
 
 ## STAB-103: geparkte DamageNumbers sind parentlos und werden bei Quit/Reset NICHT
 ## zuverlässig vom Tree mitgefreet → Orphans/Leak über Run-Grenzen. clear_pool() gibt
 ## alle geparkten Nodes explizit frei (free() korrekt, da parentlos).
 static func clear_pool() -> void:
+	if is_instance_valid(_active_overlay):
+		_active_overlay._count = 0
+		if _active_overlay.get_parent() == null:
+			_active_overlay.free()
+		_active_overlay = null
 	for candidate: Object in _pool:
 		if candidate is Node and is_instance_valid(candidate):
 			(candidate as Node).free()
 	_pool.clear()
-
-
-func _return_to_pool() -> void:
-	visible = false
-	if get_parent():
-		get_parent().remove_child(self)
-	if DamageNumber._pool.size() < _POOL_MAX:
-		DamageNumber._pool.append(self)
-	else:
-		queue_free()

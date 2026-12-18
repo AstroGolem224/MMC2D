@@ -9,6 +9,7 @@ const ZONE_DAMAGE: float = 2.0
 
 var _elapsed: float = 0.0
 var _tick_timer: float = 0.0
+var _redraw_accum: float = 0.0
 var _status_effect: StatusEffectData = null
 var _glow: Sprite2D = null
 var _visual_radius: float = 45.0
@@ -51,12 +52,15 @@ func setup(status: StatusEffectData) -> void:
 func _process(delta: float) -> void:
 	_elapsed += delta
 	_tick_timer += delta
-	var t := clampf(_elapsed / LIFETIME, 0.0, 1.0)
-	var fade := 1.0 if t < 0.65 else clampf((1.0 - t) / 0.35, 0.0, 1.0)
-	if _glow:
-		var pulse := 0.92 + 0.08 * sin(_elapsed * 7.5)
-		_glow.modulate.a = 0.82 * fade * pulse
-	queue_redraw()
+	_redraw_accum += delta
+	if _redraw_accum >= 0.05:
+		_redraw_accum = 0.0
+		var t := clampf(_elapsed / LIFETIME, 0.0, 1.0)
+		var fade := 1.0 if t < 0.65 else clampf((1.0 - t) / 0.35, 0.0, 1.0)
+		if _glow:
+			var pulse := 0.92 + 0.08 * sin(_elapsed * 7.5)
+			_glow.modulate.a = 0.82 * fade * pulse
+		queue_redraw()
 	if _tick_timer >= TICK_INTERVAL:
 		_tick_timer = 0.0
 		_apply_tick()

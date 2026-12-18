@@ -78,6 +78,7 @@ var _extra_orbiters: Array = []
 var _sprite: Sprite2D
 var _hitbox: Area2D
 var _col_shape: CircleShape2D
+var _hologram_mat: CanvasItemMaterial = null
 var _last_proj_size: float = -1.0
 # R3-PERF-02: wiederverwendete Container statt Alloc/Frame.
 var _snap := {"atk_speed": 1.0, "aoe_scale": 1.0, "proj_count": 1, "proj_size": 1.0, "has_stats": false}
@@ -117,10 +118,14 @@ func _build_visuals() -> void:
 
 ## Gemeinsames Sheet-Setup für Haupt- und Extra-Orbiter.
 func _setup_sheet_sprite(spr: Sprite2D) -> void:
+	if _hologram_mat == null:
+		_hologram_mat = CanvasItemMaterial.new()
+		_hologram_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	spr.texture = _SPRITE_TEX
 	spr.hframes = _SHEET_HFRAMES
 	spr.vframes = _SHEET_VFRAMES
 	spr.frame = _sprite.frame if (_sprite and spr != _sprite) else 0
+	spr.material = _hologram_mat
 
 
 func _process(delta: float) -> void:
@@ -521,9 +526,8 @@ func _build_roi_burst() -> GPUParticles2D:
 	mat.scale_min = 1.5
 	mat.scale_max = 2.5
 	p.process_material = mat
-	var add := CanvasItemMaterial.new()
-	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	p.material = add
+	const _ADD_MAT := preload("res://assets/shaders/additive_canvas_mat.tres")
+	p.material = _ADD_MAT
 	return p
 
 

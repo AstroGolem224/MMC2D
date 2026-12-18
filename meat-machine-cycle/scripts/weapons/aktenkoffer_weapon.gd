@@ -72,7 +72,7 @@ func _process(delta: float) -> void:
 		if _ranged_cd <= 0.0:
 			var nearest := _find_nearest_enemy()
 			if nearest and is_instance_valid(nearest):
-				if _owner_body.global_position.distance_to(nearest.global_position) <= RANGED_RANGE:
+				if _owner_body.global_position.distance_squared_to(nearest.global_position) <= RANGED_RANGE * RANGED_RANGE:
 					_fire_ranged()
 					_ranged_cd = RANGED_COOLDOWN
 
@@ -93,18 +93,25 @@ func _do_melee_swing(direction: Vector2) -> void:
 				WeaponBase.get_effective_damage_multiplier(st), 0.0, st.get_effective_crit_chance(), st.crit_multiplier)
 		dmg = r["damage"]
 	var origin := _owner_body.global_position
-	for e in EnemyQueryCache.get_enemies():
-		if not is_instance_valid(e) or not e is Node2D:
+	var range_sq := _current_melee_range * _current_melee_range
+	const COS_ARC_HALF := 0.5  # cos(PI / 3.0) == 0.5 (exact)
+	var dir_n := direction.normalized()
+	for e in EnemyQueryCache.get_enemy_nodes_2d():
+		if not is_instance_valid(e):
 			continue
-		var ep := (e as Node2D).global_position
-		if origin.distance_to(ep) > _current_melee_range:
+		var diff := (e as Node2D).global_position - origin
+		var dsq := diff.length_squared()
+		if dsq > range_sq:
 			continue
-		var to_enemy := origin.direction_to(ep)
-		if absf(direction.angle_to(to_enemy)) > MELEE_ARC_HALF:
-			continue
-		var hb := (e as Node2D).get_node_or_null("Hurtbox")
-		if hb is Hurtbox:
-			(hb as Hurtbox).receive_hit(dmg, MELEE_KNOCKBACK, to_enemy, self)
+		var to_enemy := Vector2.RIGHT
+		if dsq > 0.0001:
+			var inv_d := 1.0 / sqrt(dsq)
+			to_enemy = diff * inv_d
+			if dir_n.dot(to_enemy) < COS_ARC_HALF:
+				continue
+		var hb: Hurtbox = (e as EnemyBase).hurtbox if e is EnemyBase else (e as Node2D).get_node_or_null("Hurtbox") as Hurtbox
+		if hb != null:
+			hb.receive_hit(dmg, MELEE_KNOCKBACK, to_enemy, self)
 			_spawn_melee_impact((e as Node2D).global_position, e as Node2D)
 	_play_swing_anim(direction, _current_melee_range)
 

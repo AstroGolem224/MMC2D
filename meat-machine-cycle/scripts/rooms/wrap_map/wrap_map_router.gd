@@ -70,16 +70,74 @@ func build(p_data: WrapMapData) -> void:
 	_came_from.resize(total)
 	_closed.resize(total)
 
-	for cy in grid_h:
-		var wy := (float(cy) + 0.5) * CELL_SIZE
-		var row_off := cy * grid_w
-		for cx in grid_w:
-			var wx := (float(cx) + 0.5) * CELL_SIZE
-			var walkable := map_data.is_point_walkable(Vector2(wx, wy), OBSTACLE_MARGIN)
-			_blocked[row_off + cx] = 0 if walkable else 1
+	_blocked.fill(0)
+	if not _wrap_y:
+		for cy in grid_h:
+			var wy := (float(cy) + 0.5) * CELL_SIZE
+			if wy < OBSTACLE_MARGIN or wy > _map_h - OBSTACLE_MARGIN:
+				var row_off := cy * grid_w
+				for cx in grid_w:
+					_blocked[row_off + cx] = 1
+	for r in map_data.wall_rects:
+		_rasterize_blocked(r, OBSTACLE_MARGIN)
+	for r in map_data.low_prop_rects:
+		_rasterize_blocked(r, OBSTACLE_MARGIN)
 
 	_build_adjacency()
 	_build_obstacle_spatial_grid()
+
+
+## Exact half-open [pos, end) rasterization matching WrapMapData.is_point_walkable().
+func _rasterize_blocked(r: Rect2, margin: float) -> void:
+	var x_min_f := r.position.x - margin
+	var x_max_f := r.end.x + margin
+	var y_min_f := r.position.y - margin
+	var y_max_f := r.end.y + margin
+
+	var cx_min := int(ceilf(x_min_f * INV_CELL_SIZE - 0.5))
+	var cx_max := int(ceilf(x_max_f * INV_CELL_SIZE - 0.5)) - 1
+	while (float(cx_min) + 0.5) * CELL_SIZE < x_min_f:
+		cx_min += 1
+	while (float(cx_min - 1) + 0.5) * CELL_SIZE >= x_min_f:
+		cx_min -= 1
+	while (float(cx_max) + 0.5) * CELL_SIZE >= x_max_f:
+		cx_max -= 1
+	while (float(cx_max + 1) + 0.5) * CELL_SIZE < x_max_f:
+		cx_max += 1
+	if cx_min > cx_max:
+		return
+
+	var cy_min := int(ceilf(y_min_f * INV_CELL_SIZE - 0.5))
+	var cy_max := int(ceilf(y_max_f * INV_CELL_SIZE - 0.5)) - 1
+	while (float(cy_min) + 0.5) * CELL_SIZE < y_min_f:
+		cy_min += 1
+	while (float(cy_min - 1) + 0.5) * CELL_SIZE >= y_min_f:
+		cy_min -= 1
+	while (float(cy_max) + 0.5) * CELL_SIZE >= y_max_f:
+		cy_max -= 1
+	while (float(cy_max + 1) + 0.5) * CELL_SIZE < y_max_f:
+		cy_max += 1
+	if not _wrap_y:
+		cy_min = maxi(0, cy_min)
+		cy_max = mini(grid_h - 1, cy_max)
+	if cy_min > cy_max:
+		return
+
+	var w := grid_w
+	var h := grid_h
+	var wy_wrap := _wrap_y
+	if cx_max - cx_min + 1 >= w:
+		cx_min = 0
+		cx_max = w - 1
+	if wy_wrap and cy_max - cy_min + 1 >= h:
+		cy_min = 0
+		cy_max = h - 1
+
+	for cy_raw in range(cy_min, cy_max + 1):
+		var cy := posmod(cy_raw, h) if wy_wrap else cy_raw
+		var row_off := cy * w
+		for cx_raw in range(cx_min, cx_max + 1):
+			_blocked[row_off + posmod(cx_raw, w)] = 1
 
 
 func _build_adjacency() -> void:

@@ -55,6 +55,7 @@ window/size/viewport_height=1315
 window/size/mode=2
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+display_server/driver.linuxbsd="wayland"
 
 [editor_plugins]
 
@@ -162,6 +163,10 @@ toggle_map={
 2d_physics/layer_5="EnemyHurtbox"
 2d_physics/layer_6="PlayerHitbox"
 2d_physics/layer_7="EnemyHitbox"
+
+[physics]
+
+common/max_physics_steps_per_frame=4
 
 [rendering]
 

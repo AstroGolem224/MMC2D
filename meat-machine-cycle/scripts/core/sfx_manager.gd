@@ -127,11 +127,15 @@ const _SFX_ALIASES: Dictionary = {
 var _path_map: Dictionary = {}
 var _sounds: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
+var _death_players: Array[AudioStreamPlayer] = []
+var _last_play_ms: Dictionary = {}
 var _steal_index: int = 0
-const MAX_PLAYERS := 8  # max simultaneous sounds
+const MAX_PLAYERS := 12       # max simultaneous general SFX
+const MAX_DEATH_PLAYERS := 5  # dedicated pooled slots for enemy death SFX
+const _MIN_RETRIGGER_MS := 28 # prevents identical SFX stacking/clipping in the same tick
 
 ## Häufige/frühe SFX, die wir warm halten, damit ihr Erst-Play keinen Load-Hitch hat.
-## Bewusst kleine, explizite Allowlist — kein Over-Engineering.
+## Bewusst kleine, explizite Allowlist — deckt Menü + erste Sekunden im Gefecht ab.
 const _EAGER_KEYS: Array[String] = [
 	"click_1",
 	"click_2",
@@ -139,19 +143,46 @@ const _EAGER_KEYS: Array[String] = [
 	"menu_confirm",
 	"hit_enemy",
 	"hit_player",
+	"enemy_death",
+	"pickup_xp",
+	"pickup_health",
+	"dash",
+	"levelup",
+	"crystal_collection",
 ]
 
 func _ready() -> void:
-	# Create audio player pool
+	# Create general SFX pool
 	for i in MAX_PLAYERS:
 		var player := AudioStreamPlayer.new()
 		player.bus = "SFX"
 		add_child(player)
 		_players.append(player)
+	# Dedicated death-SFX pool (replaces per-kill AudioStreamPlayer.new()/queue_free())
+	for i in MAX_DEATH_PLAYERS:
+		var dp := AudioStreamPlayer.new()
+		dp.bus = "SFX"
+		add_child(dp)
+		_death_players.append(dp)
 
 	_build_path_map()
 	_warm_eager_keys()
 	print("[SFX] Registered %d sounds (lazy), %d preloaded" % [_path_map.size(), _sounds.size()])
+
+
+func _exit_tree() -> void:
+	for player in _players:
+		if is_instance_valid(player):
+			player.stop()
+			player.stream = null
+	for dp in _death_players:
+		if is_instance_valid(dp):
+			dp.stop()
+			dp.stream = null
+	_players.clear()
+	_death_players.clear()
+	_sounds.clear()
+	_last_play_ms.clear()
 
 
 ## Baut key -> Pfad. Lädt NICHTS — nur String-Mapping (Boot bleibt billig).
@@ -187,10 +218,15 @@ func _ensure_loaded(key: String) -> AudioStream:
 ## Play a sound by name (without extension)
 func play(sound_name: String, volume_db: float = -6.0, pitch_scale: float = 1.0) -> void:
 	var resolved_name := _resolve_sound_name(sound_name)
+	var now_ms := Time.get_ticks_msec()
+	var prev_ms: int = int(_last_play_ms.get(resolved_name, -9999))
+	if now_ms - prev_ms < _MIN_RETRIGGER_MS:
+		return
 	var stream := _ensure_loaded(resolved_name)
 	if stream == null:
 		push_warning("[SFX] Sound not found: " + sound_name)
 		return
+	_last_play_ms[resolved_name] = now_ms
 
 	# Find free player
 	for player in _players:
@@ -208,6 +244,27 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_scale: float = 1.0)
 	_players[_steal_index].volume_db = volume_db
 	_players[_steal_index].pitch_scale = pitch_scale
 	_players[_steal_index].play()
+
+
+## Pooled playback for direct AudioStream resources (e.g. enemy death sounds) — zero per-kill node allocations.
+func play_stream(stream: AudioStream, volume_db: float = -3.0, pitch_scale: float = 1.0, max_concurrent: int = MAX_DEATH_PLAYERS) -> void:
+	if stream == null:
+		return
+	var limit := mini(max_concurrent, _death_players.size())
+	var free_player: AudioStreamPlayer = null
+	var active := 0
+	for i in limit:
+		var dp := _death_players[i]
+		if dp.playing:
+			active += 1
+		elif free_player == null:
+			free_player = dp
+	if free_player == null or active >= limit:
+		return
+	free_player.stream = stream
+	free_player.volume_db = volume_db
+	free_player.pitch_scale = pitch_scale
+	free_player.play()
 
 
 ## Play with random pitch variation (retro feel).

@@ -22,12 +22,12 @@ const XP_VALUES: Dictionary = {
 	GemSize.HUGE:   19,
 }
 
-## Einzel-Textur pro Tier
+## Einzel-Textur pro Tier (4 AtlasTexture-Regionen auf 1 geteiltem GPU-Atlas -> 1 Draw-Call fuer alle Gems)
 const GEM_TEX: Dictionary = {
-	GemSize.SMALL:  preload("res://assets/pickups/xp_chip/xp_chip_a_blue.png"),
-	GemSize.MEDIUM: preload("res://assets/pickups/xp_chip/xp_chip_b_green.png"),
-	GemSize.LARGE:  preload("res://assets/pickups/xp_chip/xp_chip_c_green_cube.png"),
-	GemSize.HUGE:   preload("res://assets/pickups/xp_chip/xp_chip_d_yellow_cube.png"),
+	GemSize.SMALL:  preload("res://assets/pickups/xp_chip/xp_chip_a_atlas.tres"),
+	GemSize.MEDIUM: preload("res://assets/pickups/xp_chip/xp_chip_b_atlas.tres"),
+	GemSize.LARGE:  preload("res://assets/pickups/xp_chip/xp_chip_c_atlas.tres"),
+	GemSize.HUGE:   preload("res://assets/pickups/xp_chip/xp_chip_d_atlas.tres"),
 }
 
 ## Render-Größe in Pixel (scale = target / texture.get_width())
@@ -41,6 +41,7 @@ const GEM_SIZES: Dictionary = {
 const MAGNET_SPEED: float = 400.0
 const COLLECT_DISTANCE: float = 20.0
 const DROP_SPREAD: float = 30.0
+const GROUND_Z_INDEX: int = -4090  # Direkt ueber PixelShadow (-4091), unter Actors -> 100+ Gems in 1 Batch
 
 const _PULSE_MAT := preload("res://shaders/xp_gem_pulse.tres")
 
@@ -66,6 +67,8 @@ var _collision_shape: CollisionShape2D = null
 var _spawn_tween: Tween = null
 var _glow_tween: Tween = null
 var _collect_tween: Tween = null
+var _anim_mode: int = 0   # 0=idle, 1=spawn pop (0.2s), 2=collect shrink (0.1s)
+var _anim_t: float = 0.0
 
 
 ## ─── Pool-API ─────────────────────────────────────────────────────────────
@@ -96,6 +99,8 @@ func release_to_pool() -> void:
 	_being_magnetized = false
 	_being_collected = false
 	_target = null
+	_anim_mode = 0
+	_anim_t = 0.0
 	monitoring = false
 	monitorable = false
 	set_process(false)
@@ -135,6 +140,8 @@ func _reset_for_reuse(size: GemSize) -> void:
 	_being_magnetized = false
 	_being_collected = false
 	_target = null
+	_anim_mode = 0
+	_anim_t = 0.0
 	## Textur + Collision-Größe an size anpassen (kann zwischen Reuses variieren).
 	if _sprite:
 		var tex: Texture2D = GEM_TEX.get(size, GEM_TEX[GemSize.SMALL])
@@ -161,10 +168,10 @@ func _ready() -> void:
 	collision_mask = 2  # Player layer
 	add_to_group("xp_gem")
 	add_to_group("pickup")
-	## R3 Bug#38: Gems in den Y-Sort einklinken (wie enemy_base). Ohne das bleibt der
-	## z_index fix bei 0 → die Chips liegen je nach y im Vordergrund statt am Boden.
+	## Fester Ground-Layer direkt ueber PixelShadow (-4091) und unter allen Actors:
+	## Chips liegen sauber am Boden UND alle 100+ Gems batchen in 1 GPU-Draw-Call.
 	z_as_relative = false
-	set_notify_transform(true)
+	z_index = GROUND_Z_INDEX
 	_xp_value = XP_VALUES.get(gem_size, 1)
 	if not _visuals_built:
 		_create_visual()
@@ -189,15 +196,8 @@ func _enter_tree() -> void:
 		_start_spawn_effects()
 
 
-## R3 Bug#38: Y-Sort identisch zu enemy_base — z_index folgt global_position.y, damit die
-## Gems korrekt am Boden zwischen den Entities einsortieren statt im Vordergrund zu kleben.
-## Feuert beim Spawn-Positionieren und während des Magnet-Flugs (nicht im Idle).
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_TRANSFORM_CHANGED:
-		var new_z := clampi(int(global_position.y * 0.25), -4095, 4096)
-		if new_z != z_index:
-			z_index = new_z
-	elif what == NOTIFICATION_PREDELETE:
+	if what == NOTIFICATION_PREDELETE:
 		## R3 Root-Cause-Fix: Wird ein Gem freigegeben (Szenen-Teardown / queue_free / clear_pool),
 		## MÜSSEN alle Referenzen aus dem statischen Pool raus. Sonst poppt acquire() später eine
 		## freed instance → "Trying to assign invalid previously freed instance" bzw. acquire liefert
@@ -212,8 +212,35 @@ func _apply_spawn_spread() -> void:
 
 func _start_spawn_effects() -> void:
 	_kill_tween(_spawn_tween)
-	_spawn_tween = create_tween()
-	_spawn_tween.tween_property(self, "scale", Vector2.ONE, 0.2).from(Vector2(0.5, 0.5)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	scale = Vector2(0.5, 0.5)
+	_anim_mode = 1
+	_anim_t = 0.0
+	set_process(true)
+
+
+func _process(delta: float) -> void:
+	if _anim_mode == 1:
+		_anim_t += delta
+		var u := minf(_anim_t / 0.2, 1.0)
+		var um := u - 1.0
+		var eased := 1.0 + 2.70158 * um * um * um + 1.70158 * um * um
+		var sc := 0.5 + 0.5 * eased
+		scale = Vector2(sc, sc)
+		if u >= 1.0:
+			scale = Vector2.ONE
+			_anim_mode = 0
+			set_process(false)
+	elif _anim_mode == 2:
+		_anim_t += delta
+		var u := minf(_anim_t / 0.1, 1.0)
+		var sc := lerpf(1.0, 0.1, u)
+		scale = Vector2(sc, sc)
+		if u >= 1.0:
+			_anim_mode = 0
+			set_process(false)
+			release_to_pool()
+	else:
+		set_process(false)
 
 
 func _start_glow_loop() -> void:
@@ -229,7 +256,7 @@ func _scale_for(size: GemSize, tex: Texture2D) -> Vector2:
 	return Vector2(sc, sc)
 
 
-## Visual: Einzel-PNG-Textur pro Tier
+## Visual: Atlas-Region pro Tier auf gemeinsamem 4-Chip-GPU-Atlas
 func _create_visual() -> void:
 	var tex: Texture2D = GEM_TEX.get(gem_size, GEM_TEX[GemSize.SMALL])
 
@@ -301,9 +328,9 @@ func _collect(collector: Node = null) -> void:
 			EventBus.xp_gem_collected.emit(_xp_value)
 	set_deferred("monitoring", false)
 	_kill_tween(_collect_tween)
-	_collect_tween = create_tween()
-	_collect_tween.tween_property(self, "scale", Vector2(0.1, 0.1), 0.1)
-	_collect_tween.tween_callback(release_to_pool)
+	_anim_mode = 2
+	_anim_t = 0.0
+	set_process(true)
 
 
 ## ─── Tween-Helfer ────────────────────────────────────────────────────────

@@ -51,6 +51,9 @@ var _wrap_router: WrapMapRouter = null
 var _route_guide: RouteGuide2D = null
 var _wrap_minimap: WrapMinimap = null
 var _quest_spawner: MapQuestSpawner = null
+var _loaded_scene_cache: Dictionary = {}
+var _enemy_scene_keys: Array = []
+var _enemy_scene_keys_count: int = -1
 
 @onready var player: CharacterBody2D = $Room/Player
 @onready var room: Node2D = $Room
@@ -123,6 +126,8 @@ func _get_next_boss_time() -> float:
 ## ─── Setup ───
 
 func _ready() -> void:
+	if SettingsManager:
+		SettingsManager.restore_user_fps()
 	# Phase 3.4: Arena in Gruppe "wave_arena" → aufteilende Bosse/Death-Spawn-Mobs finden sie für
 	# die Koop-Klon-Replikation (_coop_spawn_split_boss). Idempotent (CEO fügt sie auch in _on_arena_ready).
 	add_to_group("wave_arena")
@@ -229,6 +234,18 @@ func _exit_tree() -> void:
 		CoopManager.all_players_down.disconnect(_on_player_died)
 	if CoopManager.session_ended.is_connected(_on_coop_session_ended):
 		CoopManager.session_ended.disconnect(_on_coop_session_ended)
+	_loaded_scene_cache.clear()
+	_enemy_scene_keys.clear()
+	_enemy_scene_keys_count = -1
+
+
+func _load_packed_scene(scene_path: String) -> PackedScene:
+	if _loaded_scene_cache.has(scene_path):
+		return _loaded_scene_cache[scene_path] as PackedScene
+	var scene := load(scene_path) as PackedScene
+	if scene != null:
+		_loaded_scene_cache[scene_path] = scene
+	return scene
 
 
 ## M5 Disconnect: Koop-Session beendet (Host weg / Verbindung verloren) → zurück ins Hauptmenü.
@@ -544,8 +561,10 @@ func _spawn_enemy(_progress: float) -> void:
 	var scenes := _get_enemy_scenes()
 	if scenes.is_empty():
 		return
-	var keys: Array = scenes.keys()
-	var type_name: String = keys[randi() % keys.size()]
+	if _enemy_scene_keys_count != scenes.size():
+		_enemy_scene_keys = scenes.keys()
+		_enemy_scene_keys_count = scenes.size()
+	var type_name: String = _enemy_scene_keys[randi() % _enemy_scene_keys.size()]
 	# M4-D.3: Im Koop delegiert der Host an _spawn_enemy_coop (RPC + deterministischer Name).
 	# Clients kommen hier nie an (D.2-Gate in _process).
 	if CoopManager.is_coop():
@@ -614,7 +633,7 @@ func _rpc_spawn_enemy_scene(scene_path: String, pos: Vector2, seq: int) -> void:
 
 
 func _instantiate_synced_enemy_scene(scene_path: String, pos: Vector2, seq: int) -> Node:
-	var scene := load(scene_path) as PackedScene
+	var scene := _load_packed_scene(scene_path)
 	if scene == null:
 		return null
 	var enemy: Node = scene.instantiate()
@@ -711,7 +730,7 @@ func _rpc_spawn_split_boss(scene_path: String, pos: Vector2, seq: int, init_prop
 ## Baut den Klon auf JEDEM Peer identisch: Klon-State (init_props) VOR add_child, Name Enemy_<seq>,
 ## Synchronizer, an room gehängt, Position. KEIN register_extra_boss (nur Host trackt Victory).
 func _instantiate_split_boss(scene_path: String, pos: Vector2, seq: int, init_props: Dictionary) -> Node:
-	var scene := load(scene_path) as PackedScene
+	var scene := _load_packed_scene(scene_path)
 	if scene == null:
 		return null
 	var clone: Node = scene.instantiate()
@@ -744,7 +763,7 @@ func _coop_spawn_projectile(scene_path: String, pos: Vector2, dir: Vector2, spee
 
 @rpc("authority", "call_remote", "unreliable")
 func _rpc_spawn_projectile(scene_path: String, pos: Vector2, dir: Vector2, speed: float, size_scale: float) -> void:
-	var scene := load(scene_path) as PackedScene
+	var scene := _load_packed_scene(scene_path)
 	if scene == null:
 		return
 	var proj: Node = scene.instantiate()
@@ -773,7 +792,7 @@ func _coop_spawn_effect(scene_path: String, pos: Vector2, init_props: Dictionary
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_spawn_effect(scene_path: String, pos: Vector2, init_props: Dictionary) -> void:
-	var scene := load(scene_path) as PackedScene
+	var scene := _load_packed_scene(scene_path)
 	if scene == null:
 		return
 	var fx: Node = scene.instantiate()
@@ -1235,7 +1254,7 @@ func _rpc_spawn_quest_elite(scene_path: String, pos: Vector2, seq: int) -> void:
 
 
 func _instantiate_quest_elite(scene_path: String, pos: Vector2, seq: int) -> Node:
-	var scene := load(scene_path) as PackedScene
+	var scene := _load_packed_scene(scene_path)
 	if scene == null:
 		return null
 	var enemy := scene.instantiate() as EnemyBase

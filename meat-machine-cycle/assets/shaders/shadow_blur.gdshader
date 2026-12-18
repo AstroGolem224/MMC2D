@@ -34,32 +34,26 @@ uniform float peak_alpha  : hint_range(0.0, 1.0) = 0.94; // Zentrum-Schwarzwert
 uniform float radial_inner: hint_range(0.0, 0.5) = 0.30; // Mitte: voll schwarz
 uniform float radial_outer: hint_range(0.1, 1.0) = 0.55; // Rand: voll transparent
 
-// 1D-Gauss-Gewicht [1,2,1] über den Tap-Index −1..1 (3-Tap, σ≈0.85).
-// Separabel: das 3×3-2D-Kernel ist das äußere Produkt [1,2,1]⊗[1,2,1]
-// = [[1,2,1],[2,4,2],[1,2,1]] (Summe 16) — der klassische glatte Gauss-Blur.
-float gw(int i) {
-	return (i == 0) ? 2.0 : 1.0;
-}
-
 void fragment() {
-	// ── 1) Frame-relativer 3×3-Gauss-Blur der Silhouette (9 Taps) ──
-	vec2 step_uv = frame_uv * spread;
-	float a = 0.0;
-	float wsum = 0.0;
-	for (int y = -1; y <= 1; y++) {
-		for (int x = -1; x <= 1; x++) {
-			float w = gw(x) * gw(y);
-			a += texture(TEXTURE, UV + vec2(float(x), float(y)) * step_uv).a * w;
-			wsum += w;
-		}
-	}
-	a /= wsum;
-
-	// ── 2) Radialer Gradient, zentriert auf den aktuellen Frame ────
+	// ── 1) Radialer Gradient zuerst — transparente Ecken überspringen alle 9 Texture-Lookups ──
 	vec2 local = fract(UV / frame_uv);
 	float r = length(local - vec2(0.5));
 	float radial = 1.0 - smoothstep(radial_inner, radial_outer, r);
-
-	// ── 3) Kombination: Silhouette × Radial × Peak ─────────────────
-	COLOR = vec4(0.0, 0.0, 0.0, a * radial * peak_alpha);
+	if (radial <= 0.001) {
+		COLOR = vec4(0.0);
+	} else {
+		// ── 2) Entrollter 3×3-Gauss-Blur [1,2,1]⊗[1,2,1] / 16 (9 Taps, 0 Loop-Overhead) ──
+		vec2 s = frame_uv * spread;
+		float a =
+			texture(TEXTURE, UV + vec2(-s.x, -s.y)).a +
+			texture(TEXTURE, UV + vec2( 0.0, -s.y)).a * 2.0 +
+			texture(TEXTURE, UV + vec2( s.x, -s.y)).a +
+			texture(TEXTURE, UV + vec2(-s.x,  0.0)).a * 2.0 +
+			texture(TEXTURE, UV).a * 4.0 +
+			texture(TEXTURE, UV + vec2( s.x,  0.0)).a * 2.0 +
+			texture(TEXTURE, UV + vec2(-s.x,  s.y)).a +
+			texture(TEXTURE, UV + vec2( 0.0,  s.y)).a * 2.0 +
+			texture(TEXTURE, UV + vec2( s.x,  s.y)).a;
+		COLOR = vec4(0.0, 0.0, 0.0, (a * 0.0625) * radial * peak_alpha);
+	}
 }

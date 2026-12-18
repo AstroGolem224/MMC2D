@@ -159,6 +159,10 @@ func consume_overclocked() -> float:
 
 
 var _to_remove_cache: Array = []
+var _overclock_flash_t: float = 0.0
+const _OVERCLOCK_FLASH_DUR: float = 0.25
+var _glitch_accum: float = 0.0
+const _GLITCH_INTERVAL: float = 0.07
 
 func _process(delta: float) -> void:
 	_tint_elapsed += delta
@@ -212,9 +216,35 @@ func _process(delta: float) -> void:
 		_rebuild_icons()
 
 	if _active.is_empty():
+		_overclock_flash_t = 0.0
 		_reset_tint()
 		queue_free()
-	elif _has_animated_tint:
+		return
+
+	var hit_flashing := _enemy != null and is_instance_valid(_enemy) and _enemy.is_hit_flashing()
+
+	# Inline CONFUSED glitch tick (zero looping Tween allocations).
+	if StatusEffectData.StatusType.CONFUSED in _active:
+		_glitch_accum += delta
+		if _glitch_accum >= _GLITCH_INTERVAL:
+			_glitch_accum -= _GLITCH_INTERVAL
+			_tick_confusion_glitch(_active[StatusEffectData.StatusType.CONFUSED], hit_flashing)
+		return
+
+	# Inline OVERCLOCKED flash fade (zero Tween allocations).
+	if _overclock_flash_t > 0.0:
+		_overclock_flash_t = maxf(0.0, _overclock_flash_t - delta)
+		if not hit_flashing and _enemy and is_instance_valid(_enemy) and _enemy.sprite:
+			var base_col := get_current_tint()
+			if _overclock_flash_t <= 0.0:
+				_enemy.sprite.modulate = base_col
+			else:
+				var u := _overclock_flash_t / _OVERCLOCK_FLASH_DUR
+				var oc: Color = TINT_COLORS[StatusEffectData.StatusType.OVERCLOCKED]
+				_enemy.sprite.modulate = base_col.lerp(oc, u * u)
+		return
+
+	if _has_animated_tint and not hit_flashing:
 		_update_tint()
 	# Static tints are applied once in _rebuild_icons() — no per-frame work needed
 
@@ -235,16 +265,23 @@ func _apply_dot(data: StatusEffectData, stacks: int) -> void:
 			dmg, false)
 
 
-func _update_tint() -> void:
-	if not _enemy or not _enemy.sprite:
-		return
+## Berechnet den aktuellen Ziel-Status-Tint ohne ihn direkt zu schreiben (fuer Hit-Flash-Harmonie).
+func get_current_tint() -> Color:
 	for stype: int in TINT_PRIORITY:
 		if stype in _active:
 			var color: Color = TINT_COLORS[stype]
 			var freq: float  = TINT_FREQ[stype]
 			var t: float = absf(sin(_tint_elapsed * freq)) if freq > 0.0 else 1.0
-			_enemy.sprite.modulate = Color.WHITE.lerp(color, lerpf(0.4, 0.85, t))
-			return
+			return Color.WHITE.lerp(color, lerpf(0.4, 0.85, t))
+	return Color.WHITE
+
+
+func _update_tint() -> void:
+	if not _enemy or not _enemy.sprite:
+		return
+	if _enemy.is_hit_flashing():
+		return
+	_enemy.sprite.modulate = get_current_tint()
 
 
 ## Loopendes Flammen-VFX am Gegner anhängen, solange BURNING aktiv ist.
@@ -280,14 +317,13 @@ func _refresh_animated_tint_flag() -> void:
 func _flash_overclocked() -> void:
 	if not _enemy or not _enemy.sprite:
 		return
-	var color := TINT_COLORS[StatusEffectData.StatusType.OVERCLOCKED]
-	_enemy.sprite.modulate = color
-	var tw := _enemy.create_tween()
-	tw.tween_property(_enemy.sprite, "modulate", Color.WHITE, 0.25).set_ease(Tween.EASE_OUT)
+	_overclock_flash_t = _OVERCLOCK_FLASH_DUR
+	if not _enemy.is_hit_flashing():
+		_enemy.sprite.modulate = TINT_COLORS[StatusEffectData.StatusType.OVERCLOCKED]
 
 
 func _reset_tint() -> void:
-	if _enemy and _enemy.sprite:
+	if _enemy and _enemy.sprite and not _enemy.is_hit_flashing():
 		_enemy.sprite.modulate = Color.WHITE
 
 
@@ -375,39 +411,28 @@ const _GLITCH_CYAN := Color(0.05, 0.95, 1.0,  1.0)
 func _start_glitch(state: Dictionary) -> void:
 	if not _enemy or not is_instance_valid(_enemy) or not _enemy.sprite:
 		return
-	var old_tw = state.get("glitch_tween", null)
-	if old_tw and (old_tw as Tween).is_valid():
-		(old_tw as Tween).kill()
+	if not state.has("orig_pos"):
+		state["orig_pos"] = (_enemy.sprite as Node2D).position
+	_glitch_accum = _GLITCH_INTERVAL
+
+
+func _tick_confusion_glitch(state: Dictionary, hit_flashing: bool) -> void:
+	if not _enemy or not is_instance_valid(_enemy) or not _enemy.sprite:
+		return
 	var sprite: Node2D = _enemy.sprite
-	var orig_pos := sprite.position
-	state["orig_pos"] = orig_pos
-	var tw := _enemy.create_tween().set_loops()
-	tw.tween_callback(func() -> void:
-		if not is_instance_valid(sprite) or not (StatusEffectData.StatusType.CONFUSED in _active):
-			tw.kill()
-			if is_instance_valid(sprite):
-				sprite.position = orig_pos
-			return
-		var roll := randf()
-		if roll < 0.5:
-			sprite.modulate = _GLITCH_PINK
-		else:
-			sprite.modulate = _GLITCH_CYAN
-		if randf() < 0.35:
-			sprite.position = orig_pos + Vector2(randf_range(-4.0, 4.0), randf_range(-2.0, 2.0))
-		else:
-			sprite.position = orig_pos
-	).set_delay(0.07)
-	state["glitch_tween"] = tw
+	var orig_pos: Vector2 = state.get("orig_pos", Vector2.ZERO)
+	if not hit_flashing:
+		sprite.modulate = _GLITCH_PINK if randf() < 0.5 else _GLITCH_CYAN
+	if randf() < 0.35:
+		sprite.position = orig_pos + Vector2(randf_range(-4.0, 4.0), randf_range(-2.0, 2.0))
+	else:
+		sprite.position = orig_pos
 
 
 ## CONFUSED abgelaufen: Original-Target wiederherstellen.
 func _clear_confusion(state: Dictionary) -> void:
 	if not _enemy or not is_instance_valid(_enemy):
 		return
-	var tw = state.get("glitch_tween", null)
-	if tw and (tw as Tween).is_valid():
-		(tw as Tween).kill()
 	if _enemy.sprite and is_instance_valid(_enemy.sprite):
 		_enemy.sprite.position = state.get("orig_pos", Vector2.ZERO)
 	var original: Node2D = state.get("original_target", null)
@@ -421,6 +446,9 @@ func _exit_tree() -> void:
 	# Alle Boni sauber zuruecksetzen wenn Komponente entfernt wird
 	if not _enemy or not is_instance_valid(_enemy):
 		return
+	if StatusEffectData.StatusType.CONFUSED in _active and _enemy.sprite and is_instance_valid(_enemy.sprite):
+		var cstate: Dictionary = _active[StatusEffectData.StatusType.CONFUSED]
+		_enemy.sprite.position = cstate.get("orig_pos", Vector2.ZERO)
 	for stype: int in _active:
 		if STATUS_GROUPS.has(stype):
 			_enemy.remove_from_group(STATUS_GROUPS[stype])

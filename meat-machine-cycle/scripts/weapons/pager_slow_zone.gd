@@ -22,14 +22,13 @@ func _ready() -> void:
 func configure(p_dps: float, p_radius: float, p_size_scale: float = 1.0) -> void:
 	super.setup(p_dps, p_radius, 3.5, p_size_scale, _SLOWED)
 	## z_index kommt aus AOEZoneBase._ready (-4095, absolut).
-	var zone_mat := CanvasItemMaterial.new()
-	zone_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	const _ADD_MAT := preload("res://assets/shaders/additive_canvas_mat.tres")
 	_zone_sprite = Sprite2D.new()
 	_zone_sprite.texture = _VFX_SHEET
 	_zone_sprite.hframes = 2
 	_zone_sprite.vframes = 2
 	_zone_sprite.frame = 3
-	_zone_sprite.material = zone_mat
+	_zone_sprite.material = _ADD_MAT
 	_zone_sprite.modulate.a = 0.25
 	var diam := radius * 2.0
 	_base_zone_scale = diam / (float(_VFX_SHEET.get_width()) / 2.0)

@@ -33,18 +33,21 @@ func _process(delta: float) -> void:
 
 
 func _update_tether_targets() -> void:
+	var break_sq := (TETHER_RANGE * 1.15) * (TETHER_RANGE * 1.15)
 	# Tote/entfernte/zu weit weg gelaufene Ziele loesen
 	for enemy in _tethers.keys():
 		if not is_instance_valid(enemy):
 			_drop_dead_tether(enemy)
-		elif enemy.global_position.distance_to(global_position) > TETHER_RANGE * 1.15:
+		elif enemy.global_position.distance_squared_to(global_position) > break_sq:
 			_release_tether(enemy, false)
 	# Freie Slots mit naechsten Trash-Mobs fuellen
 	var free_slots := MAX_TETHERS - _tethers.size()
 	if free_slots <= 0:
 		return
+	var range_sq := TETHER_RANGE * TETHER_RANGE
+	var enemies: Array = EnemyQueryCache.get_enemy_nodes_2d() if EnemyQueryCache else get_tree().get_nodes_in_group("enemy")
 	var candidates: Array = []
-	for enemy in get_tree().get_nodes_in_group("enemy"):
+	for enemy in enemies:
 		if enemy == self or _tethers.has(enemy):
 			continue
 		if not is_instance_valid(enemy) or not (enemy is EnemyBase):
@@ -53,9 +56,9 @@ func _update_tether_targets() -> void:
 		# Nur Trash: keine Bosse, keine anderen Elites
 		if eb.is_in_group("boss") or (eb.enemy_data and eb.enemy_data.is_elite):
 			continue
-		var dist := eb.global_position.distance_to(global_position)
-		if dist <= TETHER_RANGE:
-			candidates.append({"enemy": eb, "dist": dist})
+		var dist_sq := eb.global_position.distance_squared_to(global_position)
+		if dist_sq <= range_sq:
+			candidates.append({"enemy": eb, "dist": dist_sq})
 	candidates.sort_custom(func(a, b): return a["dist"] < b["dist"])
 	for i in range(mini(free_slots, candidates.size())):
 		_attach_tether(candidates[i]["enemy"])

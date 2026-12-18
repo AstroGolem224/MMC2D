@@ -28,6 +28,7 @@ func setup(texture: Texture2D, norm_scale: float, drop_type: DropType, on_destro
 
 	var sprite := Sprite2D.new()
 	sprite.texture = texture
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sprite.scale = Vector2(norm_scale, norm_scale)
 	add_child(sprite)
 

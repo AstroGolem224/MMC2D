@@ -24,9 +24,40 @@ var _run_t: float = 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	if EventBus:
-		EventBus.weapon_fired.connect(func(_w, _d): _fired += 1)
-		EventBus.enemy_killed.connect(func(_e, _p): _killed += 1)
+	set_process(false)
+
+
+func _exit_tree() -> void:
+	_disconnect_bus()
+	if _file:
+		_file.close()
+		_file = null
+
+
+func _on_weapon_fired(_w: Variant, _d: Variant) -> void:
+	_fired += 1
+
+
+func _on_enemy_killed(_e: Variant, _p: Variant) -> void:
+	_killed += 1
+
+
+func _connect_bus() -> void:
+	if not EventBus:
+		return
+	if not EventBus.weapon_fired.is_connected(_on_weapon_fired):
+		EventBus.weapon_fired.connect(_on_weapon_fired)
+	if not EventBus.enemy_killed.is_connected(_on_enemy_killed):
+		EventBus.enemy_killed.connect(_on_enemy_killed)
+
+
+func _disconnect_bus() -> void:
+	if not EventBus:
+		return
+	if EventBus.weapon_fired.is_connected(_on_weapon_fired):
+		EventBus.weapon_fired.disconnect(_on_weapon_fired)
+	if EventBus.enemy_killed.is_connected(_on_enemy_killed):
+		EventBus.enemy_killed.disconnect(_on_enemy_killed)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -55,7 +86,9 @@ func start(scenario: String) -> void:
 	_file = FileAccess.open(path, FileAccess.WRITE)
 	if _file:
 		_file.store_line(csv_header())
+	_connect_bus()
 	_active = true
+	set_process(true)
 	print("[ProfilingProbe] START '%s' → %s (F9 zum Stoppen)" % [scenario, path])
 
 
@@ -64,6 +97,8 @@ func stop() -> void:
 	if not _active:
 		return
 	_active = false
+	set_process(false)
+	_disconnect_bus()
 	var s := summarize(_samples)
 	if _file:
 		_file.store_line("# SUMMARY " + JSON.stringify(s))
@@ -74,6 +109,7 @@ func stop() -> void:
 
 func _process(delta: float) -> void:
 	if not _active:
+		set_process(false)
 		return
 	_run_t += delta
 	_accum += delta

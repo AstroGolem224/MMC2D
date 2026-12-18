@@ -6,14 +6,13 @@ extends EnemyBase
 
 const ZONE_INTERVAL: float = 5.0
 const ZONE_SCENE: String = "res://scenes/enemies/09_cloud/cl_krypto_miner_zone.tscn"
+const _ZONE_PACKED: PackedScene = preload("res://scenes/enemies/09_cloud/cl_krypto_miner_zone.tscn")
 
 var _zone_timer: float = ZONE_INTERVAL * 0.5
-var _zone_packed: PackedScene = null
 
 
 func _ready() -> void:
 	super._ready()
-	_zone_packed = load(ZONE_SCENE) as PackedScene
 
 
 func _process(delta: float) -> void:
@@ -24,8 +23,8 @@ func _process(delta: float) -> void:
 
 
 func _drop_zone() -> void:
-	if not _zone_packed:
+	if not _ZONE_PACKED:
 		return
-	var zone: Node2D = _zone_packed.instantiate()
+	var zone: Node2D = _ZONE_PACKED.instantiate()
 	get_parent().call_deferred("add_child", zone)
 	zone.set_deferred("global_position", global_position)

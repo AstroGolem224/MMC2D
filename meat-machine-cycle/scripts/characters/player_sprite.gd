@@ -20,47 +20,65 @@ extends Sprite2D
 @export var reverse_walk: bool = false
 
 var _frame_timer: float = 0.0
+var _frame_dt: float = 0.125
 var _current_row: int = 0
 var _current_frame: int = 0
 var _animating: bool = false
 var _walk_col: int = 0
+var _parent_body: CharacterBody2D = null
+var _shadow: PixelShadow = null
+var _shadow_checked: bool = false
 
 
 func _ready() -> void:
 	# Bodenschatten wird zentral ueber PixelShadow am CharacterController-Root erzeugt.
-	pass
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_frame_dt = 1.0 / maxf(0.01, fps)
+	var parent := get_parent()
+	if parent is CharacterBody2D:
+		_parent_body = parent as CharacterBody2D
 
 
 func _process(delta: float) -> void:
-	var parent := get_parent()
-	if not parent or not parent is CharacterBody2D:
-		return
-	var body := parent as CharacterBody2D
-	var vel := body.velocity
+	if _parent_body == null:
+		var parent := get_parent()
+		if parent is CharacterBody2D:
+			_parent_body = parent as CharacterBody2D
+		else:
+			return
+	var vel := _parent_body.velocity
+	var prev_flip := flip_h
 
-	if vel.length() > 10.0:
+	if vel.length_squared() > 100.0:
 		var was_animating := _animating
 		_animating = true
 		if total_frames <= 0:
-			var angle := vel.angle()
-			if angle > -PI / 4.0 and angle <= PI / 4.0:
+			var ax := absf(vel.x)
+			var ay := absf(vel.y)
+			if ax >= ay:
 				_current_row = row_east
-				flip_h = false if faces_right else (default_flip_h != true)
-			elif angle > PI / 4.0 and angle <= 3.0 * PI / 4.0:
+				if vel.x >= 0.0:
+					flip_h = false if faces_right else (default_flip_h != true)
+				else:
+					flip_h = true if faces_right else (default_flip_h != false)
+			elif vel.y > 0.0:
 				_current_row = row_south
 				flip_h = false if faces_right else (default_flip_h != (vel.x > 10.0))
-			elif angle > -3.0 * PI / 4.0 and angle <= -PI / 4.0:
+			else:
 				_current_row = row_north
 				flip_h = false if faces_right else (default_flip_h != (vel.x > 10.0))
-			else:
-				_current_row = row_east
-				flip_h = true if faces_right else (default_flip_h != false)
 			if not was_animating:
 				_walk_col = 1 if (has_idle_column and hframes > 1) else 0
 				_frame_timer = 0.0
 				frame = _current_row * hframes + _walk_col
 		else:
 			flip_h = default_flip_h != (vel.x > 10.0)
+		if flip_h != prev_flip:
+			if not _shadow_checked:
+				_shadow = _parent_body.get_node_or_null("PixelShadow") as PixelShadow
+				_shadow_checked = true
+			if _shadow != null:
+				_shadow.sync_flip(flip_h)
 	else:
 		_animating = false
 
@@ -68,8 +86,8 @@ func _process(delta: float) -> void:
 		# Non-directional sheet: nur beim Bewegen zyklen, sonst auf Frame 0 stehen
 		if _animating:
 			_frame_timer += delta
-			if _frame_timer >= 1.0 / fps:
-				_frame_timer -= 1.0 / fps
+			if _frame_timer >= _frame_dt:
+				_frame_timer -= _frame_dt
 				var step: int = -1 if reverse_walk else 1
 				_current_frame = (_current_frame + step + total_frames) % total_frames
 				frame = _current_frame
@@ -83,8 +101,8 @@ func _process(delta: float) -> void:
 		if _walk_col < first_col or _walk_col >= hframes:
 			_walk_col = first_col
 		_frame_timer += delta
-		if _frame_timer >= 1.0 / fps:
-			_frame_timer -= 1.0 / fps
+		if _frame_timer >= _frame_dt:
+			_frame_timer -= _frame_dt
 			var step_dir: int = -1 if reverse_walk else 1
 			var rel := posmod((_walk_col - first_col) + step_dir, walk_count)
 			_walk_col = first_col + rel

@@ -22,6 +22,7 @@ const DEATH_AOE_DAMAGE_ENEMY: float = 12.5  # half of player damage
 
 var _frame_timer: float = 0.0
 var _explosion_spawned: bool = false
+var _enemy_parent: EnemyBase = null
 
 
 func _ready() -> void:
@@ -29,11 +30,15 @@ func _ready() -> void:
 	vframes = ROWS
 	frame = 0
 	var parent := get_parent()
+	if parent is EnemyBase:
+		_enemy_parent = parent as EnemyBase
 	if parent and not parent.tree_exiting.is_connected(_on_parent_exiting):
 		parent.tree_exiting.connect(_on_parent_exiting)
 
 
 func _physics_process(delta: float) -> void:
+	if _enemy_parent != null and not _enemy_parent.is_on_screen_cached():
+		return
 	_frame_timer += delta
 	if _frame_timer < _FRAME_DUR:
 		return

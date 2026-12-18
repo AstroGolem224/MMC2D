@@ -9,18 +9,40 @@ const HIT_FADE_TIME := 0.28
 
 @onready var sprite := $Sprite as Sprite2D
 
+var _elapsed: float = 0.0
+var _active: bool = false
+
+
+func _ready() -> void:
+	set_process(false)
+
+
 func play(enemy: Node2D) -> void:
 	global_position = enemy.global_position
 	z_index = HIT_Z_INDEX
 
 	var size := _get_enemy_visual_size(enemy)
 	var hit_tex_size := sprite.texture.get_size()
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sprite.scale = Vector2.ONE * (size / maxf(hit_tex_size.x, hit_tex_size.y)) * OVERLAY_SCALE_FACTOR
+	sprite.modulate.a = 1.0
+	_elapsed = 0.0
+	_active = true
+	set_process(true)
 
-	var tween := create_tween()
-	tween.tween_interval(HIT_HOLD_TIME)
-	tween.tween_property(sprite, "modulate:a", 0.0, HIT_FADE_TIME).set_trans(Tween.TRANS_SINE)
-	tween.tween_callback(queue_free)
+
+func _process(delta: float) -> void:
+	if not _active:
+		set_process(false)
+		return
+	_elapsed += delta
+	if _elapsed <= HIT_HOLD_TIME:
+		return
+	var fade_t := (_elapsed - HIT_HOLD_TIME) / HIT_FADE_TIME
+	if fade_t >= 1.0:
+		queue_free()
+		return
+	sprite.modulate.a = cos(fade_t * PI * 0.5)
 
 
 func _get_enemy_visual_size(enemy: Node2D) -> float:

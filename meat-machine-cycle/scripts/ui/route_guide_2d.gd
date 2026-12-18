@@ -34,13 +34,20 @@ var _phase_px: float = 0.0
 var _rebuild_acc: float = 0.0
 var _redraw_acc: float = 0.0
 var _last_player_pos: Vector2 = Vector2.INF
-var _scratch_chev: PackedVector2Array = PackedVector2Array()
+var _seg_lens: PackedFloat32Array = PackedFloat32Array()
+var _tri_pts: PackedVector2Array = PackedVector2Array()
+var _tri_cols: PackedColorArray = PackedColorArray()
+var _tri_idx: PackedInt32Array = PackedInt32Array()
+var _tri_vc: int = 0
+var _tri_ic: int = 0
+var _tri_vcap: int = 0
+var _tri_icap: int = 0
 
 const REDRAW_INTERVAL: float = 1.0 / 30.0
 
 
 func _init() -> void:
-	_scratch_chev.resize(6)
+	pass
 
 
 func _ready() -> void:
@@ -294,6 +301,8 @@ func _draw() -> void:
 			view_rect = Rect2(c.x - half_w, c.y - half_h, half_w * 2.0, half_h * 2.0)
 			has_cull = true
 
+	_tri_vc = 0
+	_tri_ic = 0
 	for idx in routes.size():
 		var route: Dictionary = routes[idx]
 		var pts: PackedVector2Array = route["points"]
@@ -301,16 +310,25 @@ func _draw() -> void:
 		var stagger := (0.5 * CHEVRON_EVERY) if (idx % 2 == 1) else 0.0
 		_draw_route_chevrons(pts, col, alpha, stagger, has_cull, view_rect)
 
+	if _tri_ic > 0:
+		RenderingServer.canvas_item_add_triangle_array(
+			get_canvas_item(),
+			_tri_idx.slice(0, _tri_ic),
+			_tri_pts.slice(0, _tri_vc),
+			_tri_cols.slice(0, _tri_vc)
+		)
+
 
 func _draw_route_chevrons(pts: PackedVector2Array, color: Color, alpha: float, stagger: float, has_cull: bool, view_rect: Rect2) -> void:
-	if pts.size() < 2:
+	var seg_count := pts.size() - 1
+	if seg_count < 1:
 		return
+	if _seg_lens.size() < seg_count:
+		_seg_lens.resize(seg_count)
 	var total_len := 0.0
-	var seg_lens := PackedFloat32Array()
-	seg_lens.resize(pts.size() - 1)
-	for i in range(pts.size() - 1):
+	for i in range(seg_count):
 		var l := pts[i].distance_to(pts[i + 1])
-		seg_lens[i] = l
+		_seg_lens[i] = l
 		total_len += l
 	if total_len <= START_CLEARANCE + END_CLEARANCE + 8.0:
 		return
@@ -326,10 +344,10 @@ func _draw_route_chevrons(pts: PackedVector2Array, color: Color, alpha: float, s
 	var seg_i := 0
 	var seg_start_d := 0.0
 	while dist < usable_end:
-		while seg_i < seg_lens.size() - 1 and seg_start_d + seg_lens[seg_i] < dist:
-			seg_start_d += seg_lens[seg_i]
+		while seg_i < seg_count - 1 and seg_start_d + _seg_lens[seg_i] < dist:
+			seg_start_d += _seg_lens[seg_i]
 			seg_i += 1
-		var seg_l := seg_lens[seg_i]
+		var seg_l := _seg_lens[seg_i]
 		if seg_l > 0.01:
 			var local_t := clampf((dist - seg_start_d) / seg_l, 0.0, 1.0)
 			var pos := pts[seg_i].lerp(pts[seg_i + 1], local_t)
@@ -341,32 +359,59 @@ func _draw_route_chevrons(pts: PackedVector2Array, color: Color, alpha: float, s
 		dist += CHEVRON_EVERY
 
 
+func _ensure_tri_cap(add_v: int, add_i: int) -> void:
+	if _tri_vc + add_v > _tri_vcap:
+		_tri_vcap = maxi(_tri_vcap * 2, maxi(192, _tri_vc + add_v))
+		_tri_pts.resize(_tri_vcap)
+		_tri_cols.resize(_tri_vcap)
+	if _tri_ic + add_i > _tri_icap:
+		_tri_icap = maxi(_tri_icap * 2, maxi(384, _tri_ic + add_i))
+		_tri_idx.resize(_tri_icap)
+
+
 func _draw_chevron(center: Vector2, dir: Vector2, color: Color, main_col: Color, core_col: Color, alpha: float) -> void:
 	var perp := Vector2(-dir.y, dir.x)
-
-	_fill_chevron_polygon(center, dir, perp, 1.24, 2.5)
-	draw_colored_polygon(_scratch_chev, Color(color.r, color.g, color.b, alpha * 0.24))
-
-	_fill_chevron_polygon(center, dir, perp, 1.16, 1.2)
-	draw_colored_polygon(_scratch_chev, Color(COLOR_INK.r, COLOR_INK.g, COLOR_INK.b, alpha * 0.92))
-
-	_fill_chevron_polygon(center, dir, perp, 1.0, 0.0)
-	draw_colored_polygon(_scratch_chev, Color(main_col.r, main_col.g, main_col.b, alpha * 0.96))
-
-	_fill_chevron_polygon(center + dir * 2.0, dir, perp, 0.54, 0.0)
-	draw_colored_polygon(_scratch_chev, Color(core_col.r, core_col.g, core_col.b, alpha * 0.68))
+	_ensure_tri_cap(24, 48)
+	_push_chevron_layer(center, dir, perp, 1.24, 2.5, Color(color.r, color.g, color.b, alpha * 0.24))
+	_push_chevron_layer(center, dir, perp, 1.16, 1.2, Color(COLOR_INK.r, COLOR_INK.g, COLOR_INK.b, alpha * 0.92))
+	_push_chevron_layer(center, dir, perp, 1.0, 0.0, Color(main_col.r, main_col.g, main_col.b, alpha * 0.96))
+	_push_chevron_layer(center + dir * 2.0, dir, perp, 0.54, 0.0, Color(core_col.r, core_col.g, core_col.b, alpha * 0.68))
 
 
-func _fill_chevron_polygon(center: Vector2, dir: Vector2, perp: Vector2, scale_k: float, pad: float) -> void:
+func _push_chevron_layer(center: Vector2, dir: Vector2, perp: Vector2, scale_k: float, pad: float, col: Color) -> void:
 	var tip := 21.0 * scale_k + pad
 	var wing_x := -10.0 * scale_k - pad * 0.4
 	var wing_y := 22.0 * scale_k + pad
 	var back_x := -21.0 * scale_k - pad
 	var back_y := 14.5 * scale_k + pad * 0.5
 	var notch := 4.5 * scale_k - pad * 0.6
-	_scratch_chev[0] = center + dir * tip
-	_scratch_chev[1] = center + dir * wing_x + perp * wing_y
-	_scratch_chev[2] = center + dir * back_x + perp * back_y
-	_scratch_chev[3] = center + dir * notch
-	_scratch_chev[4] = center + dir * back_x - perp * back_y
-	_scratch_chev[5] = center + dir * wing_x - perp * wing_y
+	var v0 := _tri_vc
+	_tri_pts[v0] = center + dir * tip
+	_tri_pts[v0 + 1] = center + dir * wing_x + perp * wing_y
+	_tri_pts[v0 + 2] = center + dir * back_x + perp * back_y
+	_tri_pts[v0 + 3] = center + dir * notch
+	_tri_pts[v0 + 4] = center + dir * back_x - perp * back_y
+	_tri_pts[v0 + 5] = center + dir * wing_x - perp * wing_y
+	_tri_cols[v0] = col
+	_tri_cols[v0 + 1] = col
+	_tri_cols[v0 + 2] = col
+	_tri_cols[v0 + 3] = col
+	_tri_cols[v0 + 4] = col
+	_tri_cols[v0 + 5] = col
+	_tri_vc = v0 + 6
+	var i0 := _tri_ic
+	# Convex upper wing (0,1,2,3) -> (0,1,3) & (1,2,3); lower wing (0,3,4,5) -> (0,3,5) & (3,4,5)
+	_tri_idx[i0] = v0
+	_tri_idx[i0 + 1] = v0 + 1
+	_tri_idx[i0 + 2] = v0 + 3
+	_tri_idx[i0 + 3] = v0 + 1
+	_tri_idx[i0 + 4] = v0 + 2
+	_tri_idx[i0 + 5] = v0 + 3
+	_tri_idx[i0 + 6] = v0
+	_tri_idx[i0 + 7] = v0 + 3
+	_tri_idx[i0 + 8] = v0 + 5
+	_tri_idx[i0 + 9] = v0 + 3
+	_tri_idx[i0 + 10] = v0 + 4
+	_tri_idx[i0 + 11] = v0 + 5
+	_tri_ic = i0 + 12
+

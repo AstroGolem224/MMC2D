@@ -56,6 +56,8 @@ enum TrailMode { NONE, KINETIC, SMOKE }
 const MAX_CONCURRENT_TRAILS: int = 24
 
 const _IMPACT_VFX := preload("res://scenes/vfx/impact_vfx.tscn")
+const _ADDITIVE_MAT := preload("res://assets/shaders/additive_canvas_mat.tres")
+const _TRAIL_WIDTH_CURVE := preload("res://assets/shaders/trail_width_curve.tres")
 
 ## ─── PERF-204: Pooling-Konfiguration ──────────────────────────────────────
 ## Rollback-Flag: false => Projektile werden wie früher per instantiate()/queue_free()
@@ -543,14 +545,9 @@ func _ensure_trail_nodes() -> void:
 		line.z_as_relative = false
 		line.z_index = 4095  # knapp unter dem Projektil (4096)
 		line.gradient = _make_trail_gradient()
-		var curve := Curve.new()
-		curve.add_point(Vector2(0.0, 0.12))  # Schwanz dünn
-		curve.add_point(Vector2(1.0, 1.0))   # Kopf voll
-		line.width_curve = curve
+		line.width_curve = _TRAIL_WIDTH_CURVE
 		if trail_additive:
-			var m := CanvasItemMaterial.new()
-			m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-			line.material = m
+			line.material = _ADDITIVE_MAT
 		line.visible = false
 		_trail_line = line
 		add_child(line)
@@ -607,9 +604,7 @@ func _ensure_glow() -> void:
 	s.self_modulate = glow_color
 	s.z_as_relative = false
 	s.z_index = 4095  # knapp unter dem Projektil-Sprite (4096)
-	var m := CanvasItemMaterial.new()
-	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	s.material = m
+	s.material = _ADDITIVE_MAT
 	s.visible = false
 	_glow = s
 	add_child(s)
@@ -628,9 +623,7 @@ func _ensure_sparks() -> void:
 	ps.randomness = 0.6
 	ps.z_as_relative = false
 	ps.z_index = 4095
-	var m := CanvasItemMaterial.new()
-	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	ps.material = m
+	ps.material = _ADDITIVE_MAT
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINT
 	pm.direction = Vector3(0, 1, 0)
@@ -717,11 +710,14 @@ func _append_trail_point() -> void:
 		return
 	var p := global_position
 	var n := _trail_line.get_point_count()
-	if n > 0 and _trail_line.get_point_position(n - 1).distance_to(p) < 1.5:
+	if n > 0 and _trail_line.get_point_position(n - 1).distance_squared_to(p) < 2.25:
 		return
 	_trail_line.add_point(p)
-	while _trail_line.get_point_count() > _trail_max_points():
+	var max_pts := _trail_max_points()
+	var count := n + 1
+	while count > max_pts:
 		_trail_line.remove_point(0)
+		count -= 1
 
 
 func _physics_process(delta: float) -> void:

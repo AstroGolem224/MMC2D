@@ -228,9 +228,16 @@ func _position_clear_physics(pos: Vector2, clearance: float) -> bool:
 	return world.direct_space_state.intersect_shape(params, 1).is_empty()
 
 
+const _POI_SCENES: Array[PackedScene] = [
+	preload("res://scenes/weapons/zone_capture_poi.tscn"),
+	preload("res://scenes/weapons/chest_poi.tscn"),
+	preload("res://scenes/weapons/elite_trigger_poi.tscn"),
+]
+
+
 func _replace_poi(quest_type: int, pos: Vector2, seq: int, visual_only: bool, force_golden: bool = false) -> void:
 	_clear_poi(visual_only)
-	var scene := load(SCENES[quest_type]) as PackedScene
+	var scene: PackedScene = _POI_SCENES[quest_type] if (quest_type >= 0 and quest_type < _POI_SCENES.size()) else null
 	if scene == null:
 		return
 	var poi := scene.instantiate() as Node2D

@@ -146,6 +146,7 @@ func _find_auto_aim_target() -> Node2D:
 func _find_nearest_decoration() -> Node2D:
 	if not _owner_body or not is_instance_valid(_owner_body):
 		return null
+	var origin := _owner_body.global_position
 	var closest: Node2D = null
 	var closest_dist_sq: float = INF
 	for d: Node2D in DecorationQueryCache.get_decorations():
@@ -153,7 +154,7 @@ func _find_nearest_decoration() -> Node2D:
 			continue
 		if not (d is DestructibleDecoration):
 			continue  # nur tatsächlich zerstörbare Nodes targeten
-		var dist_sq := _owner_body.global_position.distance_squared_to(d.global_position)
+		var dist_sq := origin.distance_squared_to(d.global_position)
 		if dist_sq < closest_dist_sq:
 			closest_dist_sq = dist_sq
 			closest = d
@@ -164,21 +165,26 @@ func _find_nearest_decoration() -> Node2D:
 func _find_nearest_enemy(max_range_px: float = INF) -> Node2D:
 	if not _owner_body or not is_instance_valid(_owner_body):
 		return null
+	var origin := _owner_body.global_position
 	var closest: Node2D = null
 	var max_range_sq := max_range_px * max_range_px
 	var closest_dist_sq: float = max_range_sq
 	for enemy: Node2D in _snapshot_enemies():
 		if not is_instance_valid(enemy):
 			continue
-		var dist_sq := _owner_body.global_position.distance_squared_to(enemy.global_position)
+		var dist_sq := origin.distance_squared_to(enemy.global_position)
 		if dist_sq < closest_dist_sq:
 			closest_dist_sq = dist_sq
 			closest = enemy
 	return closest
 
 
+const _SPREAD_ANGLE_RAD: float = deg_to_rad(SPREAD_ANGLE_DEG)
+
+
 func _fire_impl(direction: Vector2) -> void:
-	if not weapon_data.projectile_scene:
+	var p_scene := weapon_data.projectile_scene
+	if not p_scene:
 		return
 	var count: int = 1
 	var pierce_count: int = 0
@@ -199,46 +205,67 @@ func _fire_impl(direction: Vector2) -> void:
 		)
 		effective_dmg = result["damage"]
 		_is_crit = result["is_crit"]
-	var scene_root := get_tree().current_scene if get_tree() else null
+	var tree := get_tree()
+	var scene_root := tree.current_scene if tree else null
 	if not scene_root:
 		return
 	var accuracy_malus: float = deg_to_rad(st.accuracy_malus_deg) if st else 0.0
+	var spawn_pos := global_position
+	var proj_speed := weapon_data.projectile_speed
+	var status_eff := weapon_data.status_effect
+	var status_ch := weapon_data.status_chance
+	var armor_p := weapon_data.armor_pierce
+	var size_sc: float = st.projectile_size_scale if st else 1.0
+	var aoe_sc: float = st.aoe_size_scale if st else 1.0
 	for i in range(count):
 		var spread_angle: float = 0.0
 		if i > 0:
 			var side := 1 if (i % 2 == 1) else -1
 			var tier := (i + 1) >> 1
-			spread_angle = side * tier * deg_to_rad(SPREAD_ANGLE_DEG)
+			spread_angle = side * tier * _SPREAD_ANGLE_RAD
 		if accuracy_malus > 0.0:
 			spread_angle += randf_range(-accuracy_malus, accuracy_malus)
 		if not is_instance_valid(scene_root) or not scene_root.is_inside_tree():
 			break
-		var dir := direction.rotated(spread_angle)
+		var dir := direction if spread_angle == 0.0 else direction.rotated(spread_angle)
 		## PERF-204: Projektil aus dem Pool holen (acquire) statt instantiate() — Pool-Pfad
 		## hinter Projectile.USE_PROJECTILE_POOL. acquire ruft _reset_for_reuse(), danach
 		## setzt launch() den restlichen Flugzustand.
-		var proj: Node2D = Projectile.acquire(weapon_data.projectile_scene)
+		var proj: Node2D = Projectile.acquire(p_scene)
 		scene_root.add_child(proj)
-		proj.global_position = global_position
-		if proj.has_method("launch"):
-			proj.launch(dir, effective_dmg, weapon_data.projectile_speed, pierce_count, split_c, weapon_data.projectile_scene, _is_crit)
-		if st and proj.has_method("apply_size_scale"):
-			proj.apply_size_scale(st.projectile_size_scale)
-		if st and proj.has_method("set_aoe_scale"):
-			proj.set_aoe_scale(st.aoe_size_scale)
-		if weapon_data.status_effect and proj.has_method("set_status"):
-			proj.set_status(weapon_data.status_effect, weapon_data.status_chance)
-		if weapon_data.armor_pierce > 0.0 and "armor_pierce" in proj:
-			proj.set("armor_pierce", weapon_data.armor_pierce)
+		proj.global_position = spawn_pos
+		var p := proj as Projectile
+		if p != null:
+			p.launch(dir, effective_dmg, proj_speed, pierce_count, split_c, p_scene, _is_crit)
+			if st:
+				p.apply_size_scale(size_sc)
+				p.set_aoe_scale(aoe_sc)
+			if status_eff:
+				p.set_status(status_eff, status_ch)
+			if armor_p > 0.0:
+				p.armor_pierce = armor_p
+		else:
+			if proj.has_method("launch"):
+				proj.launch(dir, effective_dmg, proj_speed, pierce_count, split_c, p_scene, _is_crit)
+			if st and proj.has_method("apply_size_scale"):
+				proj.apply_size_scale(size_sc)
+			if st and proj.has_method("set_aoe_scale"):
+				proj.set_aoe_scale(aoe_sc)
+			if status_eff and proj.has_method("set_status"):
+				proj.set_status(status_eff, status_ch)
+			if armor_p > 0.0 and "armor_pierce" in proj:
+				proj.set("armor_pierce", armor_p)
 
 ## Spawnt Impact-VFX an der Gegnerposition mit der passenden Kategorie-Farbe.
 func _spawn_melee_impact(pos: Vector2, enemy: Node2D) -> void:
-	var scene_root := get_tree().current_scene if get_tree() else null
+	var tree := get_tree()
+	var scene_root := tree.current_scene if tree else null
 	if not scene_root:
 		return
 	## PERF-205: Impact-VFX aus dem Pool holen (acquire) statt instantiate(). configure()
 	## setzt die treffer-spezifischen Felder VOR add_child, da _enter_tree den Burst zündet.
-	var cat: int = int(enemy.get("enemy_category")) if enemy.get("enemy_category") != null else 1
+	var cat_v: Variant = enemy.get("enemy_category")
+	var cat: int = int(cat_v) if cat_v != null else 1
 	var vfx := ImpactVFX.acquire(_MELEE_IMPACT_VFX)
 	vfx.global_position = pos
 	vfx.configure(
@@ -260,10 +287,11 @@ func _snapshot_enemies() -> Array[Node2D]:
 func _get_enemies_in_radius(radius: float, from_pos: Vector2 = Vector2.INF) -> Array[Node2D]:
 	var result: Array[Node2D] = []
 	var origin := _owner_body.global_position if from_pos == Vector2.INF else from_pos
+	var radius_sq := radius * radius
 	for enemy: Node2D in _snapshot_enemies():
 		if not is_instance_valid(enemy):
 			continue
-		if origin.distance_squared_to(enemy.global_position) <= radius * radius:
+		if origin.distance_squared_to(enemy.global_position) <= radius_sq:
 			result.append(enemy)
 	return result
 
@@ -275,18 +303,26 @@ func _get_enemies_in_cone(direction: Vector2, half_angle_rad: float, range_px: f
 	var result: Array[Node2D] = []
 	if not _owner_body or not is_instance_valid(_owner_body):
 		return result
+	var origin := _owner_body.global_position
 	var dir_norm := direction.normalized()
 	var range_sq := range_px * range_px
+	var cos_half := cos(half_angle_rad)
+	var cos_half_sq := cos_half * cos_half
 	for enemy: Node2D in _snapshot_enemies():
 		if not is_instance_valid(enemy):
 			continue
-		var to_enemy := enemy.global_position - _owner_body.global_position
+		var to_enemy := enemy.global_position - origin
 		var dist_sq := to_enemy.length_squared()
 		if dist_sq > range_sq:
 			continue
 		if dist_sq < 0.0001:
 			result.append(enemy)
 			continue
-		if absf(dir_norm.angle_to(to_enemy.normalized())) <= half_angle_rad:
-			result.append(enemy)
+		var dot := dir_norm.dot(to_enemy)
+		if cos_half >= 0.0:
+			if dot >= 0.0 and dot * dot >= cos_half_sq * dist_sq:
+				result.append(enemy)
+		else:
+			if dot >= 0.0 or dot * dot <= cos_half_sq * dist_sq:
+				result.append(enemy)
 	return result

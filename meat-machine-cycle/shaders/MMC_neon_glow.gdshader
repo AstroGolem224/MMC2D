@@ -26,20 +26,33 @@ uniform float glow_samples   : hint_range(4.0, 32.0) = 12.0;
 
 void fragment() {
     vec2 px = TEXTURE_PIXEL_SIZE;
-    float a = 0.0;
-    float total = 0.0;
-    int samples = int(glow_samples);
+    vec2 r1 = px * (glow_size * 0.55);
+    vec2 r2 = px * (glow_size * 1.30);
+    vec2 d1 = r1 * 0.70710678;
+    vec2 d2 = r2 * 0.70710678;
 
-    // 2 rings (was 4) × 12 samples (was 24) = 24 texture lookups per fragment (was 96).
-    // Weights adjusted to maintain the same weighted falloff as the 4-ring variant.
-    for (int i = 0; i < samples; i++) {
-        float ang = float(i) / float(samples) * 6.2831853;
-        vec2 offset = vec2(cos(ang), sin(ang)) * glow_size * px;
-        a += texture(TEXTURE, UV + offset * 0.55).a * 0.60;
-        a += texture(TEXTURE, UV + offset * 1.30).a * 0.40;
-        total += 1.0;
-    }
-    a /= total;
+    // Unrolled 8-direction × 2-ring kernel: 16 texture fetches (was 24) and 0 cos/sin per pixel.
+    float inner =
+        texture(TEXTURE, UV + vec2( r1.x,  0.0)).a +
+        texture(TEXTURE, UV + vec2(-r1.x,  0.0)).a +
+        texture(TEXTURE, UV + vec2( 0.0,  r1.y)).a +
+        texture(TEXTURE, UV + vec2( 0.0, -r1.y)).a +
+        texture(TEXTURE, UV + vec2( d1.x,  d1.y)).a +
+        texture(TEXTURE, UV + vec2(-d1.x,  d1.y)).a +
+        texture(TEXTURE, UV + vec2( d1.x, -d1.y)).a +
+        texture(TEXTURE, UV + vec2(-d1.x, -d1.y)).a;
+
+    float outer =
+        texture(TEXTURE, UV + vec2( r2.x,  0.0)).a +
+        texture(TEXTURE, UV + vec2(-r2.x,  0.0)).a +
+        texture(TEXTURE, UV + vec2( 0.0,  r2.y)).a +
+        texture(TEXTURE, UV + vec2( 0.0, -r2.y)).a +
+        texture(TEXTURE, UV + vec2( d2.x,  d2.y)).a +
+        texture(TEXTURE, UV + vec2(-d2.x,  d2.y)).a +
+        texture(TEXTURE, UV + vec2( d2.x, -d2.y)).a +
+        texture(TEXTURE, UV + vec2(-d2.x, -d2.y)).a;
+
+    float a = (inner * 0.60 + outer * 0.40) * 0.125;
 
     vec3 c = glow_color.rgb * a * glow_intensity;
     // Original-Alpha oben drauf für scharfen Kern

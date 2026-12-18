@@ -67,6 +67,14 @@ var _pulse_t: float = 0.0
 var _scratch_enemy_pts: PackedVector2Array = PackedVector2Array()
 var _scratch_elite_pts: PackedVector2Array = PackedVector2Array()
 var _scratch_route_pts: PackedVector2Array = PackedVector2Array()
+var _dot_pts: PackedVector2Array = PackedVector2Array()
+var _dot_uvs: PackedVector2Array = PackedVector2Array()
+var _dot_cols: PackedColorArray = PackedColorArray()
+var _dot_idx: PackedInt32Array = PackedInt32Array()
+var _dot_vc: int = 0
+var _dot_ic: int = 0
+var _dot_vcap: int = 0
+var _dot_icap: int = 0
 
 
 func _get_dot_texture() -> ImageTexture:
@@ -586,31 +594,31 @@ func _draw_map_contents(canvas: Control, is_full: bool) -> void:
 			_scratch_enemy_pts.append(Vector2(px, py))
 
 	var dot_tex := _get_dot_texture()
+	_dot_vc = 0
+	_dot_ic = 0
+
 	if not _scratch_enemy_pts.is_empty():
 		var r_out := enemy_r + 1.0
-		var d_out := r_out * 2.0
 		var r_in := enemy_r
-		var d_in := r_in * 2.0
+		_ensure_dot_cap(_scratch_enemy_pts.size() * 8, _scratch_enemy_pts.size() * 12)
 		# Pass 1: all ink outlines in one batch
 		for pt in _scratch_enemy_pts:
-			canvas.draw_texture_rect(dot_tex, Rect2(pt.x - r_out, pt.y - r_out, d_out, d_out), false, COL_INK)
+			_push_dot(pt, r_out, COL_INK)
 		# Pass 2: all red enemy cores in one batch
 		for pt in _scratch_enemy_pts:
-			canvas.draw_texture_rect(dot_tex, Rect2(pt.x - r_in, pt.y - r_in, d_in, d_in), false, COL_ENEMY)
+			_push_dot(pt, r_in, COL_ENEMY)
 
 	if not _scratch_elite_pts.is_empty():
 		var er_out := elite_r + 1.8
-		var ed_out := er_out * 2.0
 		var er_in := elite_r
-		var ed_in := er_in * 2.0
 		var er_core := elite_r * 0.45
-		var ed_core := er_core * 2.0
+		_ensure_dot_cap(_scratch_elite_pts.size() * 12, _scratch_elite_pts.size() * 18)
 		for pt in _scratch_elite_pts:
-			canvas.draw_texture_rect(dot_tex, Rect2(pt.x - er_out, pt.y - er_out, ed_out, ed_out), false, COL_INK)
+			_push_dot(pt, er_out, COL_INK)
 		for pt in _scratch_elite_pts:
-			canvas.draw_texture_rect(dot_tex, Rect2(pt.x - er_in, pt.y - er_in, ed_in, ed_in), false, COL_ELITE)
+			_push_dot(pt, er_in, COL_ELITE)
 		for pt in _scratch_elite_pts:
-			canvas.draw_texture_rect(dot_tex, Rect2(pt.x - er_core, pt.y - er_core, ed_core, ed_core), false, COL_GOLD)
+			_push_dot(pt, er_core, COL_GOLD)
 
 	# 4) Active MapQuest POIs
 	var pulse := 0.5 + 0.5 * sin(_pulse_t)
@@ -624,9 +632,9 @@ func _draw_map_contents(canvas: Control, is_full: bool) -> void:
 			var ring_r := (14.0 if is_full else 9.5) + pulse * (4.0 if is_full else 2.5)
 			var dot_r := 7.0 if is_full else 4.8
 			canvas.draw_arc(pt, ring_r, 0.0, TAU, 20, Color(qcol.r, qcol.g, qcol.b, 0.65), 2.0, true)
-			var dr_o := dot_r + 2.2
-			canvas.draw_texture_rect(dot_tex, Rect2(pt.x - dr_o, pt.y - dr_o, dr_o * 2.0, dr_o * 2.0), false, COL_INK)
-			canvas.draw_texture_rect(dot_tex, Rect2(pt.x - dot_r, pt.y - dot_r, dot_r * 2.0, dot_r * 2.0), false, qcol)
+			_ensure_dot_cap(8, 12)
+			_push_dot(pt, dot_r + 2.2, COL_INK)
+			_push_dot(pt, dot_r, qcol)
 			if is_full:
 				_draw_mini_tag(canvas, _poi_tag_text(p2), pt - Vector2(0.0, 22.0), qcol)
 
@@ -638,17 +646,69 @@ func _draw_map_contents(canvas: Control, is_full: bool) -> void:
 		var pt := _world_to_canvas(b2.global_position, view_center_world, center, scale_k)
 		var b_r := 8.5 if is_full else 5.8
 		canvas.draw_arc(pt, b_r + 4.5 + pulse * 2.5, 0.0, TAU, 20, Color(COL_BOSS.r, COL_BOSS.g, COL_BOSS.b, 0.72), 2.2, true)
-		var br_o := b_r + 2.4
-		var br_c := b_r * 0.42
-		canvas.draw_texture_rect(dot_tex, Rect2(pt.x - br_o, pt.y - br_o, br_o * 2.0, br_o * 2.0), false, COL_INK)
-		canvas.draw_texture_rect(dot_tex, Rect2(pt.x - b_r, pt.y - b_r, b_r * 2.0, b_r * 2.0), false, COL_BOSS)
-		canvas.draw_texture_rect(dot_tex, Rect2(pt.x - br_c, pt.y - br_c, br_c * 2.0, br_c * 2.0), false, Color(1.0, 0.94, 0.78))
+		_ensure_dot_cap(12, 18)
+		_push_dot(pt, b_r + 2.4, COL_INK)
+		_push_dot(pt, b_r, COL_BOSS)
+		_push_dot(pt, b_r * 0.42, Color(1.0, 0.94, 0.78))
 		if is_full:
 			_draw_mini_tag(canvas, Loc.t("ROOM_BOSS"), pt - Vector2(0.0, 24.0), COL_BOSS)
+
+	# Flush all enemy, elite, POI, and boss dots in ONE single textured draw call!
+	if _dot_ic > 0:
+		RenderingServer.canvas_item_add_triangle_array(
+			canvas.get_canvas_item(),
+			_dot_idx.slice(0, _dot_ic),
+			_dot_pts.slice(0, _dot_vc),
+			_dot_cols.slice(0, _dot_vc),
+			_dot_uvs.slice(0, _dot_vc),
+			PackedInt32Array(),
+			PackedFloat32Array(),
+			dot_tex.get_rid()
+		)
 
 	# 6) Player crosshair mark (always centered in HUD & Torus full map; X-centered in Tube full map)
 	var player_pt := _world_to_canvas(raw_ppos, view_center_world, center, scale_k)
 	_draw_player_crosshair(canvas, player_pt, is_full)
+
+
+func _ensure_dot_cap(add_v: int, add_i: int) -> void:
+	if _dot_vc + add_v > _dot_vcap:
+		_dot_vcap = maxi(_dot_vcap * 2, maxi(256, _dot_vc + add_v))
+		_dot_pts.resize(_dot_vcap)
+		_dot_uvs.resize(_dot_vcap)
+		_dot_cols.resize(_dot_vcap)
+	if _dot_ic + add_i > _dot_icap:
+		_dot_icap = maxi(_dot_icap * 2, maxi(384, _dot_ic + add_i))
+		_dot_idx.resize(_dot_icap)
+
+
+func _push_dot(pt: Vector2, r: float, col: Color) -> void:
+	var v0 := _dot_vc
+	var x0 := pt.x - r
+	var y0 := pt.y - r
+	var x1 := pt.x + r
+	var y1 := pt.y + r
+	_dot_pts[v0] = Vector2(x0, y0)
+	_dot_pts[v0 + 1] = Vector2(x1, y0)
+	_dot_pts[v0 + 2] = Vector2(x1, y1)
+	_dot_pts[v0 + 3] = Vector2(x0, y1)
+	_dot_uvs[v0] = Vector2(0.0, 0.0)
+	_dot_uvs[v0 + 1] = Vector2(1.0, 0.0)
+	_dot_uvs[v0 + 2] = Vector2(1.0, 1.0)
+	_dot_uvs[v0 + 3] = Vector2(0.0, 1.0)
+	_dot_cols[v0] = col
+	_dot_cols[v0 + 1] = col
+	_dot_cols[v0 + 2] = col
+	_dot_cols[v0 + 3] = col
+	_dot_vc = v0 + 4
+	var i0 := _dot_ic
+	_dot_idx[i0] = v0
+	_dot_idx[i0 + 1] = v0 + 1
+	_dot_idx[i0 + 2] = v0 + 2
+	_dot_idx[i0 + 3] = v0
+	_dot_idx[i0 + 4] = v0 + 2
+	_dot_idx[i0 + 5] = v0 + 3
+	_dot_ic = i0 + 6
 
 
 func _world_to_canvas(world_pos: Vector2, view_center_world: Vector2, canvas_center: Vector2, scale_k: float) -> Vector2:
@@ -690,16 +750,31 @@ func _poi_tag_text(poi: Node2D) -> String:
 func _draw_player_crosshair(canvas: Control, pt: Vector2, is_full: bool) -> void:
 	var dot_r := 5.5 if is_full else 4.0
 	var tick_in := 8.0 if is_full else 5.5
-	var tick_out := 15.0 if is_full else 10.5
+	var tick_len := 7.0 if is_full else 5.0
 	var w_ink := 4.4 if is_full else 3.6
 	var w_fg := 2.2 if is_full else 1.8
+	var h_ink := w_ink * 0.5
+	var h_fg := w_fg * 0.5
+	var x := pt.x
+	var y := pt.y
 
-	for dir in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
-		canvas.draw_line(pt + dir * tick_in, pt + dir * tick_out, COL_INK, w_ink, true)
-		canvas.draw_line(pt + dir * tick_in, pt + dir * tick_out, COL_PLAYER, w_fg, true)
-	canvas.draw_circle(pt, dot_r + 2.0, COL_INK)
-	canvas.draw_circle(pt, dot_r, COL_PLAYER)
-	canvas.draw_circle(pt, dot_r * 0.42, Color(1.0, 0.97, 0.85))
+	# All 8 axis-aligned rects batch into ONE draw call (replaces 8 draw_line calls).
+	canvas.draw_rect(Rect2(x + tick_in, y - h_ink, tick_len, w_ink), COL_INK)
+	canvas.draw_rect(Rect2(x - tick_in - tick_len, y - h_ink, tick_len, w_ink), COL_INK)
+	canvas.draw_rect(Rect2(x - h_ink, y + tick_in, w_ink, tick_len), COL_INK)
+	canvas.draw_rect(Rect2(x - h_ink, y - tick_in - tick_len, w_ink, tick_len), COL_INK)
+	canvas.draw_rect(Rect2(x + tick_in, y - h_fg, tick_len, w_fg), COL_PLAYER)
+	canvas.draw_rect(Rect2(x - tick_in - tick_len, y - h_fg, tick_len, w_fg), COL_PLAYER)
+	canvas.draw_rect(Rect2(x - h_fg, y + tick_in, w_fg, tick_len), COL_PLAYER)
+	canvas.draw_rect(Rect2(x - h_fg, y - tick_in - tick_len, w_fg, tick_len), COL_PLAYER)
+
+	# All 3 layered dots batch into ONE textured draw call using shared AA circle texture.
+	var dot_tex := _get_dot_texture()
+	var r0 := dot_r + 2.0
+	var r2 := dot_r * 0.42
+	canvas.draw_texture_rect(dot_tex, Rect2(x - r0, y - r0, r0 * 2.0, r0 * 2.0), false, COL_INK)
+	canvas.draw_texture_rect(dot_tex, Rect2(x - dot_r, y - dot_r, dot_r * 2.0, dot_r * 2.0), false, COL_PLAYER)
+	canvas.draw_texture_rect(dot_tex, Rect2(x - r2, y - r2, r2 * 2.0, r2 * 2.0), false, Color(1.0, 0.97, 0.85))
 
 
 func _draw_mini_tag(canvas: Control, text: String, center: Vector2, color: Color) -> void:

@@ -46,9 +46,14 @@ func _resize_collision() -> void:
 			return
 
 
+const _FADE_OUT_DUR: float = 0.35
+
 func _process(delta: float) -> void:
 	_elapsed += delta
 	_tick_timer += delta
+	var rem := duration - _elapsed
+	if rem < _FADE_OUT_DUR and rem > 0.0:
+		modulate.a = clampf(rem / _FADE_OUT_DUR, 0.0, 1.0)
 	# SWARM-PERF-03: Redraw auf 20Hz gedrosselt statt pro Frame — Sekundentakt-Puls
 	# der Zonen braucht kein 60Hz-Re-Record (Vorbild: MMCHud._DirectionIndicators).
 	_redraw_accum += delta

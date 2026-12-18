@@ -31,21 +31,25 @@ uniform float haze_strength      : hint_range(0.0, 1.0)      = 0.22;
 
 void fragment() {
     vec2 uv = SCREEN_UV;
-    vec2 center = vec2(0.5);
-    vec2 dir = uv - center;
+    vec2 dir = uv - vec2(0.5);
     float dist = length(dir);
-    vec2 ndir = normalize(dir + 0.0001);
 
-    // Chromatic aberration: RGB-Split radial vom Zentrum
-    // PERF-05: 3→2 SCREEN_TEXTURE lookups — G averaged from both offset samples (visually identical
-    // since chromatic_offset is 0.0018; saves one texture read per fragment across full screen).
-    vec4 col_neg = texture(SCREEN_TEXTURE, uv - ndir * chromatic_offset * dist);
-    vec4 col_pos = texture(SCREEN_TEXTURE, uv + ndir * chromatic_offset * dist);
-    vec3 col = vec3(col_neg.r, (col_neg.g + col_pos.g) * 0.5, col_pos.b);
+    // Chromatic aberration: exact radial RGB-split (dir == normalize(dir) * length(dir)),
+    // removing the +0.0001 diagonal bias and an unnecessary normalize() per pixel.
+    // Fast single-sample path when chromatic_offset is zero (e.g. upgrade screen / reduced motion).
+    vec3 col;
+    if (chromatic_offset > 0.00001) {
+        vec2 ca_off = dir * chromatic_offset;
+        vec4 col_neg = texture(SCREEN_TEXTURE, uv - ca_off);
+        vec4 col_pos = texture(SCREEN_TEXTURE, uv + ca_off);
+        col = vec3(col_neg.r, (col_neg.g + col_pos.g) * 0.5, col_pos.b);
+    } else {
+        col = texture(SCREEN_TEXTURE, uv).rgb;
+    }
 
-    // Animierte Scanlines: Linien wandern langsam nach unten
-    float scan_y = uv.y * scanline_density - TIME * scanline_speed;
-    float scan = sin(scan_y) * 0.5 + 0.5;
+    // Animierte Scanlines: wrapped phase avoids GPU float precision drift over long runs.
+    float scan_phase = mod(TIME * scanline_speed, 6.2831853);
+    float scan = sin(uv.y * scanline_density - scan_phase) * 0.5 + 0.5;
     col *= 1.0 - scan * scanline_strength;
 
     // Haze: weicher Magenta-Schimmer als zweite Schicht
@@ -56,8 +60,10 @@ void fragment() {
     float vig = smoothstep(vignette_inner, 1.0, dist);
     col *= 1.0 - vig * vignette_strength;
 
-    // Flicker — niederfrequentes Schwanken
-    float flick = 1.0 - flicker_strength * fract(sin(TIME * 7.3) * 43758.5);
+    // Flicker: smooth bounded phosphor micro-shimmer (no hash precision breakdown on long runs).
+    float ft1 = mod(TIME * 37.7, 6.2831853);
+    float ft2 = mod(TIME * 17.3, 6.2831853);
+    float flick = 1.0 - flicker_strength * (0.5 + 0.5 * sin(ft1) * cos(ft2));
     col *= flick;
 
     COLOR = vec4(col, 1.0);

@@ -11,6 +11,7 @@ script = ExtResource("2_floor")
 
 [node name="RoomDecorator" type="Node2D" parent="."]
 script = ExtResource("3_decorator")
+asset_folder = ""
 
 [node name="RoomManager" type="Node" parent="."]
 script = ExtResource("1_script")

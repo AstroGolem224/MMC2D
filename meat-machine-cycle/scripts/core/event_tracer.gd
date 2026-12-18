@@ -10,13 +10,19 @@ const MAX_TRACE_EVENTS: int = 256
 const EXPORT_PATH: String = "user://bug_reports/event_trace.jsonl"
 
 var _enabled: bool = false
-var _trace: Array = []
+var _buf: Array = []
+var _head: int = 0
+var _count: int = 0
 
 
 func _ready() -> void:
 	_enabled = _compute_enabled()
 	if _enabled and EventBus:
 		_connect_all()
+
+
+func _exit_tree() -> void:
+	clear_trace()
 
 
 ## Tracing aktiv in Debug-Builds oder QA-Builds (Feature-Tag "qa").
@@ -56,22 +62,37 @@ func _recn(n: String) -> void: _record(n, null)
 func _record(signal_name: String, _args: Variant) -> void:
 	if not _enabled:
 		return
-	_trace.append({
+	var entry := {
 		"signal": signal_name,
 		"ts": Time.get_ticks_msec(),
 		"run_id": RunManager.run_id if RunManager else -1,
-	})
-	# Ringbuffer: harte Obergrenze, älteste Einträge fallen raus.
-	if _trace.size() > MAX_TRACE_EVENTS:
-		_trace.pop_front()
+	}
+	# O(1) Ringbuffer: harte Obergrenze ohne O(N) pop_front()-Shift.
+	if _count < MAX_TRACE_EVENTS:
+		if _buf.size() < MAX_TRACE_EVENTS:
+			_buf.append(entry)
+		else:
+			_buf[_count] = entry
+		_count += 1
+	else:
+		_buf[_head] = entry
+		_head = (_head + 1) % MAX_TRACE_EVENTS
 
 
 func get_trace() -> Array:
-	return _trace
+	if _count == 0:
+		return []
+	if _head == 0:
+		return _buf.slice(0, _count)
+	var out: Array = _buf.slice(_head, _count)
+	out.append_array(_buf.slice(0, _head))
+	return out
 
 
 func clear_trace() -> void:
-	_trace.clear()
+	_buf.clear()
+	_head = 0
+	_count = 0
 
 
 ## Schreibt den aktuellen Trace als begrenztes JSONL (für Bug-Reports). true bei Erfolg.
@@ -83,7 +104,7 @@ func export_trace(path: String = EXPORT_PATH) -> bool:
 	if f == null:
 		push_warning("[EventTracer] Konnte Trace nicht schreiben: %s" % path)
 		return false
-	for e in _trace:
+	for e in get_trace():
 		f.store_line(JSON.stringify(e))
 	f.close()
 	return true

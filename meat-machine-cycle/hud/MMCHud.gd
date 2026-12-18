@@ -98,6 +98,9 @@ var _last_boss_warn: int = -1  ## -1 = uninit, 0 = ETA, 1 = !! INCOMING
 var _elapsed_v_label: Label = null
 var _nextboss_v_label: Label = null
 var _nextboss_s_label: Label = null
+var _kills_v_label: Label = null
+var _combo_v_label: Label = null
+var _hp_low_state: int = -1  ## -1 = uninit, 0 = ok, 1 = danger
 var _endless_wave: int = 0
 var _boss_hp: float = 0.0
 var _boss_max_hp: float = 1.0
@@ -330,8 +333,10 @@ func set_hp(current: float, max_val: float) -> void:
 	hp_bar.max_value = _max_hp
 	hp_bar.value = current
 	hp_read.text = "%d / %d" % [int(ceil(current)), int(_max_hp)]
-	var low: bool = current / _max_hp < 0.3
-	hp_read.add_theme_color_override("font_color", C_DANGER if low else C_OK)
+	var low_state: int = 1 if (current / _max_hp < 0.3) else 0
+	if low_state != _hp_low_state:
+		_hp_low_state = low_state
+		hp_read.add_theme_color_override("font_color", C_DANGER if low_state == 1 else C_OK)
 
 
 func set_xp(current: int, needed: int) -> void:
@@ -350,12 +355,18 @@ func set_level(n: int) -> void:
 
 func set_kills(n: int) -> void:
 	_kills = n
-	(kills_chip.get_node("VB/V") as Label).text = "%04d" % n
+	if _kills_v_label == null and kills_chip:
+		_kills_v_label = kills_chip.get_node_or_null("VB/V") as Label
+	if _kills_v_label:
+		_kills_v_label.text = "%04d" % n
 
 
 func set_combo(n: int) -> void:
 	_combo = n
-	(combo_chip.get_node("VB/V") as Label).text = "x%d" % n
+	if _combo_v_label == null and combo_chip:
+		_combo_v_label = combo_chip.get_node_or_null("VB/V") as Label
+	if _combo_v_label:
+		_combo_v_label.text = "x%d" % n
 
 
 ## Legacy-Shim: Arenen rufen set_timer(seconds: float) — Forward in elapsed_ms.
@@ -993,12 +1004,19 @@ class _DirectionIndicators extends Control:
 	var _redraw_tick: int = 0
 	var _candidates: Array[Node2D] = []
 	var _dists_sq: PackedFloat32Array = PackedFloat32Array()
-	var _arrow_pts: PackedVector2Array = PackedVector2Array()
-	var _outline_pts: PackedVector2Array = PackedVector2Array()
+	## Single-draw-call triangle batcher: up to MAX_ENEMY_ARROWS * 2 triangles (outline + fill).
+	var _tri_pts: PackedVector2Array = PackedVector2Array()
+	var _tri_cols: PackedColorArray = PackedColorArray()
+	var _tri_idx: PackedInt32Array = PackedInt32Array()
+	var _tri_vc: int = 0
 
 	func _init() -> void:
-		_arrow_pts.resize(3)
-		_outline_pts.resize(4)
+		var max_v := MAX_ENEMY_ARROWS * 6
+		_tri_pts.resize(max_v)
+		_tri_cols.resize(max_v)
+		_tri_idx.resize(max_v)
+		for i in max_v:
+			_tri_idx[i] = i
 
 	func _ready() -> void:
 		set_process(true)
@@ -1047,6 +1065,7 @@ class _DirectionIndicators extends Control:
 		## Partial-Selection: nur die MAX_ENEMY_ARROWS nächsten werden gebraucht.
 		var count := _candidates.size()
 		var arrow_count := mini(count, MAX_ENEMY_ARROWS)
+		_tri_vc = 0
 		for i in arrow_count:
 			var min_idx := i
 			var min_d := _dists_sq[i]
@@ -1063,9 +1082,18 @@ class _DirectionIndicators extends Control:
 				_dists_sq[i] = min_d
 			_draw_arrow_to(_candidates[i], player_pos, view_rect, vp_size,
 				ENEMY_COLOR, ARROW_LEN, ARROW_WIDTH)
+		if _tri_vc > 0:
+			RenderingServer.canvas_item_add_triangle_array(
+				get_canvas_item(),
+				_tri_idx.slice(0, _tri_vc),
+				_tri_pts.slice(0, _tri_vc),
+				_tri_cols.slice(0, _tri_vc)
+			)
 
 	func _draw_arrow_to(target: Node2D, player_pos: Vector2, view_rect: Rect2,
 			vp_size: Vector2, col: Color, arrow_len: float, arrow_w: float) -> void:
+		if _tri_vc + 6 > _tri_pts.size():
+			return
 		var tpos := target.global_position
 		if view_rect.has_point(tpos):
 			return
@@ -1081,18 +1109,26 @@ class _DirectionIndicators extends Control:
 		var s: float = minf(sx, sy)
 		var tip := Vector2(cx + dir.x * s, cy + dir.y * s)
 		var back: Vector2 = tip - dir * arrow_len
-		var side: Vector2 = Vector2(-dir.y, dir.x) * (arrow_w * 0.5)
-		var p1 := back + side
-		var p2 := back - side
-		_arrow_pts[0] = tip
-		_arrow_pts[1] = p1
-		_arrow_pts[2] = p2
-		draw_colored_polygon(_arrow_pts, col)
-		_outline_pts[0] = tip
-		_outline_pts[1] = p1
-		_outline_pts[2] = p2
-		_outline_pts[3] = tip
-		draw_polyline(_outline_pts, OUTLINE_COLOR, 1.5, true)
+		var perp := Vector2(-dir.y, dir.x)
+		var side: Vector2 = perp * (arrow_w * 0.5)
+		# Crisp dark outline triangle slightly expanded behind the colored fill triangle.
+		var o_tip := tip + dir * 2.4
+		var o_back := back - dir * 1.8
+		var o_side := perp * (arrow_w * 0.5 + 2.2)
+		var b := _tri_vc
+		_tri_pts[b] = o_tip
+		_tri_pts[b + 1] = o_back + o_side
+		_tri_pts[b + 2] = o_back - o_side
+		_tri_cols[b] = OUTLINE_COLOR
+		_tri_cols[b + 1] = OUTLINE_COLOR
+		_tri_cols[b + 2] = OUTLINE_COLOR
+		_tri_pts[b + 3] = tip
+		_tri_pts[b + 4] = back + side
+		_tri_pts[b + 5] = back - side
+		_tri_cols[b + 3] = col
+		_tri_cols[b + 4] = col
+		_tri_cols[b + 5] = col
+		_tri_vc = b + 6
 
 
 ## HDR-Modulate auf alle wichtigen Labels — sorgt dafür dass Bloom/Glow im

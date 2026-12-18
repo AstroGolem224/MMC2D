@@ -15,9 +15,9 @@
 class_name PixelShadow
 extends Sprite2D
 
-const _TEX_SM := preload("res://assets/vfx/shadows/pixel_shadow_sm.png")  # 24x10
-const _TEX_MD := preload("res://assets/vfx/shadows/pixel_shadow_md.png")  # 44x16
-const _TEX_LG := preload("res://assets/vfx/shadows/pixel_shadow_lg.png")  # 80x28
+const _TEX_SM := preload("res://assets/vfx/shadows/pixel_shadow_sm_atlas.tres")  # 24x10 (shared atlas)
+const _TEX_MD := preload("res://assets/vfx/shadows/pixel_shadow_md_atlas.tres")  # 44x16 (shared atlas)
+const _TEX_LG := preload("res://assets/vfx/shadows/pixel_shadow_lg_atlas.tres")  # 80x28 (shared atlas)
 
 ## Absoluter Ground-Shadow-Layer: direkt ueber Boden/AoE/ZoneCapture, stets unter allen Actors.
 const GROUND_Z_INDEX: int = -4091
@@ -195,8 +195,16 @@ func recompute_from_sprite() -> void:
 	visible = true
 	_apply_transform()
 
-	# Zero-Overhead: _process nur aktiv lassen, wenn signifikanter asymmetrischer flip_h-Versatz vorliegt.
-	set_process(absf(_foot_cx_offset) >= 2.0)
+	# Zero-Overhead: nach Kalibrierung kein per-Frame-_process-Polling (Flip wird via sync_flip gepusht).
+	set_process(false)
+
+
+func sync_flip(flipped: bool) -> void:
+	if flipped == _last_flip_h:
+		return
+	_last_flip_h = flipped
+	if _calibrated and absf(_foot_cx_offset) >= 1.0:
+		position = Vector2(roundf(_base_pos.x + _foot_cx_offset * (-1.0 if flipped else 1.0)), _base_pos.y)
 
 
 func _process(_delta: float) -> void:
@@ -207,9 +215,7 @@ func _process(_delta: float) -> void:
 		if _target_sprite.texture != null:
 			recompute_from_sprite()
 		return
-	if _target_sprite.flip_h != _last_flip_h:
-		_last_flip_h = _target_sprite.flip_h
-		_apply_transform()
+	set_process(false)
 
 
 ## Schwebende Gegner (z. B. hover_bob_sprite.gd): Schatten bleibt am Boden verankert,

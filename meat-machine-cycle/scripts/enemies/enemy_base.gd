@@ -75,6 +75,11 @@ var _last_valid_pos: Vector2 = Vector2.ZERO
 
 var _hp_bar_bg: ColorRect
 var _hp_bar_fill: ColorRect
+var _hp_bar_visible: bool = false
+var _hp_bar_ratio: float = 1.0
+var _hp_bar_color: Color = Color(0.85, 0.15, 0.1, 0.9)
+var _hp_bar_registered: bool = false
+var _pixel_shadow: PixelShadow = null
 var _flash_tween: Tween
 var _last_hit_source: Node = null
 var last_hit_was_crit: bool = false
@@ -165,7 +170,9 @@ func _ready() -> void:
 		hurtbox.hit_received.connect(_on_hit_received)
 	_sync_contact_hitbox()
 	_find_player()
-	PixelShadow.attach_all_for_enemy(self)
+	var _shadows := PixelShadow.attach_all_for_enemy(self)
+	if _shadows.size() == 1:
+		_pixel_shadow = _shadows[0]
 	_sep_phase = get_instance_id() % _SEPARATION_STAGGER_TICKS
 	# Zeit-Scaling: aktuellen Time-Pressure-Faktor nach dem vollständigen _ready-Chain
 	# anwenden. call_deferred läuft NACH etwaigen Boss-HP-Overrides (set_max_hp nach
@@ -306,6 +313,8 @@ func resync_time_scale_from_natural() -> void:
 
 
 func _exit_tree() -> void:
+	if _hp_bar_registered:
+		EnemyHealthBarOverlay.unregister_enemy(self)
 	if health_component:
 		if health_component.died.is_connected(_on_died):
 			health_component.died.disconnect(_on_died)
@@ -323,6 +332,30 @@ var _wants_sep_cached: bool = true
 var _auto_flip_sprite: bool = false
 var _deco_passthrough_cached: bool = false
 var _perf_flags_synced: bool = false
+var _hit_flash_end_ms: int = 0
+var _hit_flash_color: Color = Color(3.0, 3.0, 3.0, 1.0)
+const _HIT_FLASH_MS: int = 120
+
+
+func is_hit_flashing() -> bool:
+	return _hit_flash_end_ms > 0
+
+
+func _tick_hit_flash() -> void:
+	if _hit_flash_end_ms == 0:
+		return
+	if not is_instance_valid(sprite):
+		_hit_flash_end_ms = 0
+		return
+	var now_ms := Time.get_ticks_msec()
+	var base_col := _status_component.get_current_tint() \
+		if (_status_component and is_instance_valid(_status_component)) else Color.WHITE
+	if now_ms >= _hit_flash_end_ms:
+		_hit_flash_end_ms = 0
+		sprite.modulate = base_col
+		return
+	var rem := clampf(float(_hit_flash_end_ms - now_ms) / float(_HIT_FLASH_MS), 0.0, 1.0)
+	sprite.modulate = base_col.lerp(_hit_flash_color, rem * rem)
 
 
 func _physics_process(delta: float) -> void:
@@ -333,6 +366,8 @@ func _physics_process(delta: float) -> void:
 		knockback_velocity = Vector2.ZERO
 	else:
 		_last_finite_position = global_position
+	if _hit_flash_end_ms > 0:
+		_tick_hit_flash()
 	# Koop-Remote: keine lokale Simulation (Knockback/Bewegung). Position/velocity kommen
 	# vom Synchronizer (host→client). Auf dem Host (is_multiplayer_authority==true) läuft alles.
 	# Der NaN-Guard oben läuft immer (harmlos). Im SP greift dieser Guard nie.
@@ -345,9 +380,17 @@ func _physics_process(delta: float) -> void:
 	# deren praezisere Berechnung jeden Tick ueberschreiben (Bug: Bit-Siphon flog rueckwaerts).
 	if _perf_flags_synced:
 		if _auto_flip_sprite and absf(velocity.x) > 10.0:
-			sprite.flip_h = velocity.x < 0.0
+			var next_flip := velocity.x < 0.0
+			if sprite.flip_h != next_flip:
+				sprite.flip_h = next_flip
+				if _pixel_shadow != null and is_instance_valid(_pixel_shadow):
+					_pixel_shadow.sync_flip(next_flip)
 	elif sprite and "flip_h" in sprite and not ("default_flip_h" in sprite) and absf(velocity.x) > 10.0:
-		sprite.flip_h = velocity.x < 0.0
+		var next_flip := velocity.x < 0.0
+		if sprite.flip_h != next_flip:
+			sprite.flip_h = next_flip
+			if _pixel_shadow != null and is_instance_valid(_pixel_shadow):
+				_pixel_shadow.sync_flip(next_flip)
 	# R5-PHYS-01: Separation-Steering LAEUFT NACH move_and_slide() dieses Tick (siehe
 	# process_physics_priority in _ready) — direkte Positions-Korrektur statt zweitem
 	# move_and_slide()-Aufruf (kein doppelter Broadphase-Pass). Naechster Tick reagiert
@@ -363,6 +406,8 @@ func _physics_process(delta: float) -> void:
 ## Bosse sind abgedeckt, auch kuenftige, ohne Per-Boss-Edit. Frueher haengten 10
 ## bewegliche Bosse mit eigenem _physics_process ohne den Call → klemmten weiter.
 func _process(delta: float) -> void:
+	if _hit_flash_end_ms > 0:
+		_tick_hit_flash()
 	if CoopManager.is_coop() and not is_multiplayer_authority():
 		return
 	_update_boss_decoration_interaction(delta)
@@ -411,6 +456,41 @@ const _SEPARATION_MAX_NEIGHBORS: int = 3
 const _SEPARATION_MAX_SCAN: int = 24        ## harte Obergrenze gepruefter Kandidaten/Aufruf
 const _SEPARATION_STAGGER_TICKS: int = 4    ## nur jeder 4. Physics-Tick pro Gegner
 const _SEPARATION_STRENGTH: float = 70.0    ## px/s Basis-Schubkraft (kompensiert Stagger-Luecke)
+const _CAM_CULL_MARGIN: float = 160.0
+
+static var _cam_cull_frame: int = -1
+static var _cam_cull_valid: bool = false
+static var _cam_min_x: float = -INF
+static var _cam_max_x: float = INF
+static var _cam_min_y: float = -INF
+static var _cam_max_y: float = INF
+
+
+## Shared O(1) camera frustum check refreshed once per physics tick across all enemies.
+## Adapts automatically to any viewport aspect ratio (incl. 32:9 ultrawide) and Camera2D zoom;
+## returns true when no Camera2D is active (e.g. headless unit tests).
+func is_on_screen_cached() -> bool:
+	var f := Engine.get_physics_frames()
+	if f != _cam_cull_frame:
+		_cam_cull_frame = f
+		_cam_cull_valid = false
+		var vp := get_viewport()
+		if vp != null:
+			var cam := vp.get_camera_2d()
+			if cam != null:
+				var vp_sz := vp.get_visible_rect().size
+				var hw := (vp_sz.x * 0.5) / maxf(0.1, cam.zoom.x) + _CAM_CULL_MARGIN
+				var hh := (vp_sz.y * 0.5) / maxf(0.1, cam.zoom.y) + _CAM_CULL_MARGIN
+				var c := cam.get_screen_center_position()
+				_cam_min_x = c.x - hw
+				_cam_max_x = c.x + hw
+				_cam_min_y = c.y - hh
+				_cam_max_y = c.y + hh
+				_cam_cull_valid = true
+	if not _cam_cull_valid:
+		return true
+	var p := global_position
+	return p.x >= _cam_min_x and p.x <= _cam_max_x and p.y >= _cam_min_y and p.y <= _cam_max_y
 
 
 ## Nur normale Trash-Gegner separieren — Bosse/Elites behalten ihr bisheriges
@@ -432,6 +512,8 @@ func _apply_separation_steering(_delta: float) -> void:
 	# Round-Robin-Stagger: jeder Gegner rechnet nur an "seinem" Tick — verteilt die
 	# O(N)-Scankosten ueber _SEPARATION_STAGGER_TICKS Physics-Frames statt alle auf einmal.
 	if (int(Engine.get_physics_frames()) & (_SEPARATION_STAGGER_TICKS - 1)) != _sep_phase:
+		return
+	if not is_on_screen_cached():
 		return
 	if not EnemyQueryCache:
 		return
@@ -645,40 +727,27 @@ func stun(duration: float) -> void:
 		_stun_timer.start(duration)
 
 
-## PERF-207: Lazy-Erzeugung der HP-Bar (2 ColorRects). Idempotent — wird erst
-## beim ersten Schaden (über _on_health_changed) erzeugt statt am Spawn.
+## PERF-207 / A4: Registriert den Gegner beim zentralen EnemyHealthBarOverlay
+## (1 Draw-Call fuer alle beschaedigten Gegner statt 2 ColorRects pro Gegner).
 func _ensure_hp_bar() -> void:
-	if _hp_bar_bg and is_instance_valid(_hp_bar_bg):
-		return
-	_hp_bar_bg = ColorRect.new()
-	_hp_bar_bg.size = Vector2(HP_BAR_WIDTH, HP_BAR_HEIGHT)
-	_hp_bar_bg.position = Vector2(-HP_BAR_WIDTH * 0.5, HP_BAR_OFFSET_Y)
-	_hp_bar_bg.color = Color(0.15, 0.15, 0.15, 0.8)
-	add_child(_hp_bar_bg)
-
-	_hp_bar_fill = ColorRect.new()
-	_hp_bar_fill.size = Vector2(HP_BAR_WIDTH, HP_BAR_HEIGHT)
-	_hp_bar_fill.position = Vector2.ZERO
-	_hp_bar_fill.color = Color(0.85, 0.15, 0.1, 0.9)
-	_hp_bar_bg.add_child(_hp_bar_fill)
-	# Erst bei erstem Schaden sichtbar – vermeidet visuelles Rauschen bei voller HP
-	_hp_bar_bg.visible = false
+	if not _hp_bar_registered:
+		EnemyHealthBarOverlay.register_enemy(self)
 
 
 func _on_health_changed(_old: float, new_val: float, max_hp: float) -> void:
-	# PERF-207: HP-Bar lazy beim ersten Health-Change (= erster Schaden) erzeugen.
+	# Lazy beim ersten Health-Change (= erster Schaden) beim zentralen Overlay registrieren.
 	_ensure_hp_bar()
-	_hp_bar_bg.visible = true
+	_hp_bar_visible = true
 	# Division durch 0 vermeiden falls max_hp nicht gesetzt
 	var ratio := clampf(new_val / max_hp, 0.0, 1.0) if max_hp > 0.0 else 0.0
-	_hp_bar_fill.size.x = HP_BAR_WIDTH * ratio
+	_hp_bar_ratio = ratio
 	# Farbcodierung für Spieler-Feedback: kritisch (rot) → mittel (orange) → normal
 	if ratio <= 0.3:
-		_hp_bar_fill.color = Color(1.0, 0.2, 0.05, 0.95)
+		_hp_bar_color = Color(1.0, 0.2, 0.05, 0.95)
 	elif ratio <= 0.6:
-		_hp_bar_fill.color = Color(0.95, 0.5, 0.1, 0.9)
+		_hp_bar_color = Color(0.95, 0.5, 0.1, 0.9)
 	else:
-		_hp_bar_fill.color = Color(0.85, 0.15, 0.1, 0.9)
+		_hp_bar_color = Color(0.85, 0.15, 0.1, 0.9)
 	# Koop-Host: HP an Clients replizieren (für deren HP-Bar). call_remote → der Host selbst
 	# führt den RPC-Body NICHT aus (kein Re-Entry); nur Clients aktualisieren ihre Bar.
 	if CoopManager.is_coop() and CoopManager.is_host():
@@ -709,14 +778,17 @@ func _rpc_set_scale(s: float) -> void:
 	scale = Vector2(s, s)
 
 
-# Hit-Flash: weiß aufblitzen → zurück zur Originalfarbe. Deutlich sichtbar.
+# Hit-Flash: weiß (oder gold-weiß bei Crit) aufblitzen → weich zurück zum aktuellen Basis-/Status-Tint.
+# Zero-Tween: kein SceneTreeTween pro Treffer, Status-Tint bleibt erhalten.
 func _flash_white() -> void:
-	if sprite:
-		if _flash_tween:
-			_flash_tween.kill()
-		sprite.modulate = Color(3.0, 3.0, 3.0, 1.0)  # Überhell-Weiß für deutlichen Flash
-		_flash_tween = create_tween()
-		_flash_tween.tween_property(sprite, "modulate", Color.WHITE, 0.12).set_ease(Tween.EASE_OUT)
+	if not sprite:
+		return
+	if _flash_tween and _flash_tween.is_valid():
+		_flash_tween.kill()
+		_flash_tween = null
+	_hit_flash_color = Color(3.4, 2.8, 1.4, 1.0) if last_hit_was_crit else Color(3.0, 3.0, 3.0, 1.0)
+	sprite.modulate = _hit_flash_color
+	_hit_flash_end_ms = Time.get_ticks_msec() + _HIT_FLASH_MS
 
 
 # Restknockback unter Schwellwert wird direkt auf 0 gesetzt (kein endloses Driften)
@@ -803,8 +875,6 @@ const _MAX_DEATH_SOUND_PLAYERS: int = 5
 func _play_death_sound() -> void:
 	if not is_inside_tree():
 		return
-	if get_tree().get_node_count_in_group(_DEATH_SOUND_GROUP) >= _MAX_DEATH_SOUND_PLAYERS:
-		return
 	var sound: AudioStream
 	match enemy_category:
 		EnemyCategory.ROBOT: sound = death_sound_robot
@@ -812,6 +882,11 @@ func _play_death_sound() -> void:
 		_:                   sound = death_sound_human
 	if not sound:
 		sound = _DEATH_SOUND_FALLBACK
+	if SFX and SFX.has_method("play_stream"):
+		SFX.play_stream(sound, -3.0, randf_range(0.9, 1.1), _MAX_DEATH_SOUND_PLAYERS)
+		return
+	if get_tree().get_node_count_in_group(_DEATH_SOUND_GROUP) >= _MAX_DEATH_SOUND_PLAYERS:
+		return
 	var scene_root := get_tree().current_scene
 	if not scene_root:
 		return

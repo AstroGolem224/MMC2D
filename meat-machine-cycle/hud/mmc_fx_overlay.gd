@@ -20,12 +20,15 @@ const _CONTRAST_SHADER := preload("res://shaders/MMC_contrast.gdshader")
 var _crt_layer: CanvasLayer = null
 var _crt_material: ShaderMaterial = null
 var _haze_layer: CanvasLayer = null
+var _haze_rect: ColorRect = null
+var _haze_tween: Tween = null
 var _contrast_layer: CanvasLayer = null
 var _contrast_material: ShaderMaterial = null
-## R2-REN-02: aktueller Kontrast-Wert — gehalten, damit der Contrast-Layer beim
-## Postprocess-Master-Wechsel korrekt re-evaluiert werden kann (Sichtbarkeit hängt
-## an Postprocess-Master UND contrast != 1.0).
+## R2-REN-02: aktuelle Kontrast-/Sättigungs-/Helligkeits-Werte — gehalten, damit der
+## Contrast-Layer beim Postprocess-Master-Wechsel korrekt re-evaluiert werden kann.
 var _contrast_value: float = 1.0
+var _saturation_value: float = 1.0
+var _brightness_value: float = 1.0
 var _world_env: WorldEnvironment = null
 
 ## Default-Haze-Stärke des CRT-Shaders — gemerkt damit wir temporär auf 0 gehen
@@ -72,6 +75,13 @@ func _ready() -> void:
 	## Setting beim Start anwenden, sobald SettingsManager bereit.
 	call_deferred("_apply_initial_scanline_setting")
 	call_deferred("_apply_initial_postprocess_setting")
+
+
+func _exit_tree() -> void:
+	_kill_haze_tween()
+	_crt_material = null
+	_contrast_material = null
+	_glow_short_env = null
 
 
 func _apply_initial_scanline_setting() -> void:
@@ -154,17 +164,39 @@ func _sync_overlay_visibility() -> void:
 	if _crt_layer and is_instance_valid(_crt_layer):
 		_crt_layer.visible = pp and _crt_user_visible and not _crt_suppressed
 	if _haze_layer and is_instance_valid(_haze_layer):
-		_haze_layer.visible = pp and _haze_user_visible and not _crt_suppressed
+		var show_haze := pp and _haze_user_visible and not _crt_suppressed
+		_haze_layer.visible = show_haze
+		if show_haze:
+			_ensure_haze_tween()
+		else:
+			_kill_haze_tween()
 	_sync_contrast_visibility()
+
+
+func _ensure_haze_tween() -> void:
+	if _haze_tween and _haze_tween.is_valid():
+		return
+	if _haze_rect and is_instance_valid(_haze_rect) and _haze_rect.is_inside_tree():
+		_haze_tween = _haze_rect.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+		_haze_tween.tween_property(_haze_rect, "color:a", 0.05, 4.5)
+		_haze_tween.tween_property(_haze_rect, "color:a", 0.02, 4.5)
+
+
+func _kill_haze_tween() -> void:
+	if _haze_tween and _haze_tween.is_valid():
+		_haze_tween.kill()
+	_haze_tween = null
 
 
 ## R2-REN-02: Contrast-Layer ist ein zweiter Fullscreen-SCREEN_TEXTURE-Pass
 ## (eigener BackBufferCopy). Er läuft nur, wenn der Postprocess-Master AN ist
-## UND der User den Kontrast vom Neutralwert (1.0) wegbewegt hat. Bei Postprocess
-## AUS (z.B. Low-Preset) bleibt der Pass hart aus — konsistent mit "Effekte aus".
+## UND der User Kontrast, Sättigung oder Helligkeit vom Neutralwert (1.0) wegbewegt hat.
 func _sync_contrast_visibility() -> void:
 	if _contrast_layer and is_instance_valid(_contrast_layer):
-		_contrast_layer.visible = _postprocess_active() and not is_equal_approx(_contrast_value, 1.0)
+		var modified := not is_equal_approx(_contrast_value, 1.0) \
+			or not is_equal_approx(_saturation_value, 1.0) \
+			or not is_equal_approx(_brightness_value, 1.0)
+		_contrast_layer.visible = _postprocess_active() and modified
 
 
 ## WorldEnv toggle: macht den Glow-Postprocess sichtbar/unsichtbar via Layer-Hide.
@@ -220,19 +252,22 @@ func set_contrast(value: float) -> void:
 	_contrast_value = value
 	if _contrast_material:
 		_contrast_material.set_shader_parameter("contrast", value)
-	## Sichtbarkeit zentral: an Postprocess-Master UND contrast != 1.0 gekoppelt.
-	## Bei 1.0 (oder Postprocess aus) bleibt der Layer aus — spart den Screen-Pass.
+	## Sichtbarkeit zentral: an Postprocess-Master UND neutral-Check gekoppelt.
 	_sync_contrast_visibility()
 
 
 func set_saturation(value: float) -> void:
+	_saturation_value = value
 	if _contrast_material:
 		_contrast_material.set_shader_parameter("saturation", value)
+	_sync_contrast_visibility()
 
 
 func set_brightness(value: float) -> void:
+	_brightness_value = value
 	if _contrast_material:
 		_contrast_material.set_shader_parameter("brightness", value)
+	_sync_contrast_visibility()
 
 
 func _install_overlays() -> void:
@@ -246,6 +281,65 @@ func _install_overlays() -> void:
 	## RENDER-302: Postprocess-Master nach Layer-Install anwenden — deckt den Fall
 	## ab, dass set_menu_mode/set_postprocess_enabled vor dem Install liefen.
 	_sync_postprocess_state()
+	_schedule_shader_prewarm()
+
+
+const _PREWARM_SHADER_PATHS: Array[String] = [
+	"res://shaders/plant_sway.gdshader",
+	"res://shaders/xp_gem_pulse.gdshader",
+	"res://shaders/MMC_neon_glow.gdshader",
+	"res://assets/shaders/screen_invert.gdshader",
+	"res://assets/shaders/shield_hit_flash.gdshader",
+	"res://assets/shaders/shadow_blur.gdshader",
+	"res://assets/shaders/enemy_glitch.gdshader",
+	"res://assets/shaders/microwave_zone_fade.gdshader",
+	"res://assets/shaders/ceo_mech_phase_glow.gdshader",
+]
+
+var _prewarm_done: bool = false
+
+
+## 1-Frame 2x2-Pixel Shader-Pipeline-Warmup beim Boot (nur echter Renderer, nie headless):
+## kompiliert SPIR-V-Pipelines vorab statt mitten im ersten Boss-/Treffer-Frame zu ruckeln.
+func _schedule_shader_prewarm() -> void:
+	if _prewarm_done or DisplayServer.get_name() == "headless":
+		return
+	_prewarm_done = true
+	var tree := get_tree()
+	if tree == null or tree.root == null:
+		return
+	var layer := CanvasLayer.new()
+	layer.name = "MMCShaderPrewarm"
+	layer.layer = -128
+	var x := 0.0
+	for path: String in _PREWARM_SHADER_PATHS:
+		if not ResourceLoader.exists(path):
+			continue
+		var sh := ResourceLoader.load(path) as Shader
+		if sh == null:
+			continue
+		var rect := ColorRect.new()
+		rect.position = Vector2(x, 0.0)
+		rect.size = Vector2(2.0, 2.0)
+		rect.color = Color(1.0, 1.0, 1.0, 0.004)
+		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		rect.material = mat
+		layer.add_child(rect)
+		x += 3.0
+	if layer.get_child_count() == 0:
+		layer.free()
+		return
+	tree.root.add_child(layer)
+	# Nach 2 Render-Frames komplett freigeben (0 permanente Nodes/Resources).
+	tree.process_frame.connect(func() -> void:
+		if is_instance_valid(layer):
+			tree.process_frame.connect(func() -> void:
+				if is_instance_valid(layer):
+					layer.queue_free()
+			, CONNECT_ONE_SHOT)
+	, CONNECT_ONE_SHOT)
 
 
 func _spawn_world_environment() -> void:
@@ -264,11 +358,14 @@ func _spawn_haze_overlay() -> void:
 	var existing := get_tree().root.get_node_or_null("MMCHazeLayer")
 	if existing:
 		_haze_layer = existing as CanvasLayer
+		if _haze_layer.get_child_count() > 0 and _haze_layer.get_child(0) is ColorRect:
+			_haze_rect = _haze_layer.get_child(0) as ColorRect
 		return
 	var layer := CanvasLayer.new()
 	layer.name = "MMCHazeLayer"
 	layer.layer = 90
 	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	layer.visible = false
 	_haze_layer = layer
 	var haze := ColorRect.new()
 	haze.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -278,13 +375,8 @@ func _spawn_haze_overlay() -> void:
 	haze.material = mat
 	haze.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(haze)
+	_haze_rect = haze
 	get_tree().root.add_child(layer)
-	## Atmung — eingehängt nach add_child.
-	get_tree().create_timer(0.05).timeout.connect(func():
-		if is_instance_valid(haze):
-			var tw := haze.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
-			tw.tween_property(haze, "color:a", 0.05, 4.5)
-			tw.tween_property(haze, "color:a", 0.02, 4.5))
 
 
 func _spawn_contrast_overlay() -> void:

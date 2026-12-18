@@ -36,15 +36,13 @@ static var _tex_cache: Dictionary = {}
 
 var _sprite: Sprite2D = null
 var _particles: CPUParticles2D = null
-var _fade_tween: Tween = null
 var _built: bool = false
-## Generations-Token gegen Stale-Await: jeder acquire/release erhöht den Zähler. Eine pending
-## Lifetime-Coroutine vergleicht ihr eingefrorenes Token gegen den aktuellen Wert und parkt
-## NUR wenn beide gleich sind — so kann ein altes await ein zwischenzeitlich re-acquiretes
-## (und neu gestartetes) VFX nicht vorzeitig parken/flackern lassen.
+## Generations-Token (fuer externe/Pool-Guards erhalten).
 var _generation: int = 0
-## Aktiv-Flag: true zwischen acquire und release. Doppelschutz neben dem Token.
+## Aktiv-Flag: true zwischen acquire und release.
 var _active: bool = false
+var _life_elapsed: float = 0.0
+const _SPRITE_FADE_DUR: float = 0.15
 
 
 ## ─── Pool-API ─────────────────────────────────────────────────────────────
@@ -69,12 +67,11 @@ func configure(color: Color, alpha: float, enemy_category: int) -> void:
 	_enemy_category = enemy_category
 
 
-## Rückgabe-Pfad: parkt das VFX statt queue_free. Token wird erhöht, damit eine evtl. noch
-## pendende Lifetime-Coroutine ihren Park-Versuch verwirft.
+## Rückgabe-Pfad: parkt das VFX statt queue_free. Zero-Alloc, stoppt _process sofort.
 func release_to_pool() -> void:
 	_generation += 1
 	_active = false
-	_kill_fade_tween()
+	set_process(false)
 	if _particles:
 		_particles.emitting = false
 	visible = false
@@ -118,6 +115,8 @@ func _enter_tree() -> void:
 ## CPUParticles2D wird hier als Kind angelegt.
 func _build() -> void:
 	_sprite = get_node_or_null("Sprite") as Sprite2D
+	if _sprite:
+		_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_particles = CPUParticles2D.new()
 	_particles.one_shot = true
 	_particles.emitting = false
@@ -135,13 +134,11 @@ func _build() -> void:
 	add_child(_particles)
 
 
-## Reaktiviert das VFX für einen neuen Treffer: Sprite-Textur/-Fade frisch, Partikel-Burst
-## neu zünden, Lifetime-Coroutine mit aktuellem Token starten.
+## Reaktiviert das VFX für einen neuen Treffer — 0 Tweens, 0 SceneTreeTimer, 0 Coroutines.
 func _activate() -> void:
 	_active = true
+	_life_elapsed = 0.0
 	visible = true
-	## Token einfrieren: nur DIESE Coroutine darf später mit genau diesem Wert parken.
-	var token := _generation
 	if _sprite:
 		var tex: Texture2D = _get_cached_texture(_enemy_category)
 		if tex:
@@ -149,27 +146,27 @@ func _activate() -> void:
 			var max_dim := maxf(float(tex.get_width()), float(tex.get_height()))
 			_sprite.scale = Vector2.ONE * (_TARGET_VFX_SIZE / max_dim)
 		_sprite.modulate = Color(1.0, 1.0, 1.0, _override_alpha)
-		## Alten Fade-Tween killen, bevor ein neuer das modulate mutiert (sonst Fight).
-		_kill_fade_tween()
-		_fade_tween = create_tween()
-		_fade_tween.tween_property(_sprite, "modulate:a", 0.0, 0.15)
+		_sprite.visible = true
 	if _particles:
 		_particles.color = Color(_override_color.r, _override_color.g, _override_color.b, _override_alpha)
 		## restart() zündet den one_shot-Burst neu (emitting=true intern).
 		_particles.restart()
-	_run_lifetime(token)
+	set_process(true)
 
 
-## Lifetime-Coroutine: nach _LIFETIME parken — aber NUR wenn das eingefrorene Token noch dem
-## aktuellen entspricht UND das VFX noch aktiv ist. Sonst wurde zwischenzeitlich re-acquiret/
-## geparkt → dieser stale Park-Versuch wird verworfen (kein Flicker/vorzeitiges Parken).
-func _run_lifetime(token: int) -> void:
-	await get_tree().create_timer(_LIFETIME).timeout
-	if not is_instance_valid(self):
+func _process(delta: float) -> void:
+	if not _active:
+		set_process(false)
 		return
-	if not _active or token != _generation:
-		return
-	release_to_pool()
+	_life_elapsed += delta
+	if _sprite and _sprite.visible:
+		if _life_elapsed >= _SPRITE_FADE_DUR:
+			_sprite.modulate.a = 0.0
+			_sprite.visible = false
+		else:
+			_sprite.modulate.a = _override_alpha * (1.0 - _life_elapsed / _SPRITE_FADE_DUR)
+	if _life_elapsed >= _LIFETIME:
+		release_to_pool()
 
 
 ## ─── Textur-Cache ─────────────────────────────────────────────────────────
@@ -186,11 +183,3 @@ static func _get_cached_texture(enemy_category: int) -> Texture2D:
 		tex = load(path)
 	_tex_cache[enemy_category] = tex
 	return tex
-
-
-## ─── Tween-Helfer ────────────────────────────────────────────────────────
-
-func _kill_fade_tween() -> void:
-	if _fade_tween and _fade_tween.is_valid():
-		_fade_tween.kill()
-	_fade_tween = null

@@ -26,24 +26,28 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 
 	position += Vector2(randf_range(-20.0, 20.0), randf_range(-20.0, 20.0))
+	set_physics_process(false)
 	var tween := create_tween()
 	tween.tween_property(self, "scale", Vector2.ONE, 0.2).from(Vector2(0.3, 0.3)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 
 func _physics_process(delta: float) -> void:
 	if _being_collected or not _being_magnetized:
+		set_physics_process(false)
 		return
 	if not is_instance_valid(_target):
 		_target = null
 		_being_magnetized = false
+		set_physics_process(false)
 		return
 	var diff := _target.global_position - global_position
 	if not is_finite(diff.x) or not is_finite(diff.y):
 		return
-	var dist := diff.length()
-	if dist <= COLLECT_DISTANCE:
+	var dist_sq := diff.length_squared()
+	if dist_sq <= COLLECT_DISTANCE * COLLECT_DISTANCE:
 		_collect()
 		return
+	var dist := sqrt(dist_sq)
 	var speed := MAGNET_SPEED * (1.0 + 100.0 / maxf(dist, 10.0))
 	var step := minf(dist, maxf(0.0, speed * delta))
 	global_position += (diff / dist) * step
@@ -58,6 +62,7 @@ func start_magnetize(player: Node2D) -> void:
 		return
 	_being_magnetized = true
 	_target = player
+	set_physics_process(true)
 
 
 func _create_visual() -> void:
@@ -100,6 +105,7 @@ func _collect() -> void:
 	if _being_collected:
 		return
 	_being_collected = true
+	set_physics_process(false)
 	if EventBus:
 		EventBus.scrap_gained.emit(SCRAP_VALUE)
 	var tween := create_tween()

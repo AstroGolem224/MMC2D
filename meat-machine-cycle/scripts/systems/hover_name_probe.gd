@@ -20,6 +20,7 @@ var _query_entities: Array = []
 var _last_query_world_pos: Vector2 = Vector2.INF
 var _has_query_cache: bool = false
 var _cached_target: Node = null
+var _hud_showing: bool = false
 
 
 func setup(hud: MMCHud) -> void:
@@ -53,6 +54,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func _hide_hud_once() -> void:
+	if _hud_showing and _hud:
+		_hud.hide_hover_name()
+		_hud_showing = false
+
+
 func _process(_dt: float) -> void:
 	# Self-Heal: wurde der Baum von außen (Menü/State-Wechsel) entpaust, Inspect beenden.
 	if _inspect_active and not get_tree().paused:
@@ -70,8 +77,7 @@ func _process(_dt: float) -> void:
 	var enabled := _inspect_active or (not menu_paused and SettingsManager and SettingsManager.get_show_asset_names_on_hover())
 	if not enabled:
 		_has_query_cache = false
-		if _hud:
-			_hud.hide_hover_name()
+		_hide_hud_once()
 		return
 
 	var world_pos := get_global_mouse_position()
@@ -88,16 +94,15 @@ func _process(_dt: float) -> void:
 		_has_query_cache = true
 
 	if _cached_target == null:
-		if _hud:
-			_hud.hide_hover_name()
+		_hide_hud_once()
 		return
 
 	var name_text := Resolver.resolve_display_name(_cached_target)
 	if name_text == "" or _hud == null:
-		if _hud:
-			_hud.hide_hover_name()
+		_hide_hud_once()
 		return
 	_hud.show_hover_name(name_text, get_viewport().get_mouse_position())
+	_hud_showing = true
 
 
 ## Point Query an der Mausposition; liefert den höchstpriorisierten Entity-Root.
@@ -138,13 +143,13 @@ func _nearest_decoration(world_pos: Vector2) -> Node:
 	if not DecorationQueryCache:
 		return null
 	var best: Node2D = null
-	var best_d := _DECO_FALLBACK_RADIUS
+	var best_d_sq := _DECO_FALLBACK_RADIUS * _DECO_FALLBACK_RADIUS
 	for d in DecorationQueryCache.get_decorations():
 		if not is_instance_valid(d):
 			continue
-		var dist := d.global_position.distance_to(world_pos)
-		if dist < best_d:
-			best_d = dist
+		var d_sq := d.global_position.distance_squared_to(world_pos)
+		if d_sq < best_d_sq:
+			best_d_sq = d_sq
 			best = d
 	return best
 

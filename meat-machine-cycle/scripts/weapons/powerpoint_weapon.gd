@@ -177,9 +177,8 @@ func _spawn_flash_vfx(world_pos: Vector2, color: Color, radius: float, duration:
 	circ.polygon = pts
 	circ.color = color
 	circ.global_position = world_pos
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	circ.material = mat
+	const _ADD_MAT := preload("res://assets/shaders/additive_canvas_mat.tres")
+	circ.material = _ADD_MAT
 	if not SceneHelper.spawn_into_scene(get_tree(), circ):
 		return  # R3-STAB-02: Szenenwechsel-sicher
 	var tw := create_tween()
@@ -188,16 +187,15 @@ func _spawn_flash_vfx(world_pos: Vector2, color: Color, radius: float, duration:
 
 
 func _spawn_beam_vfx(from: Vector2, dir: Vector2, length: float) -> void:
+	const _ADD_MAT := preload("res://assets/shaders/additive_canvas_mat.tres")
 	var beam := Line2D.new()
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	beam.material = mat
+	beam.material = _ADD_MAT
 	beam.width = 8.0
 	beam.default_color = Color(1.0, 1.0, 1.0, 0.95)
 	beam.points = PackedVector2Array([from, from + dir * length])
 	# Glow halo (wider, dimmer)
 	var halo := Line2D.new()
-	halo.material = mat
+	halo.material = _ADD_MAT
 	halo.width = 22.0
 	halo.default_color = Color(0.7, 0.85, 1.0, 0.35)
 	halo.points = beam.points

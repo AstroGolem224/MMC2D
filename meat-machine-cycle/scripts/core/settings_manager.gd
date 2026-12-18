@@ -679,7 +679,9 @@ func _apply_window_size() -> void:
 
 
 func _apply_vsync() -> void:
-	var mode := DisplayServer.VSYNC_ENABLED if _vsync_enabled else DisplayServer.VSYNC_DISABLED
+	# VSYNC_ADAPTIVE (FIFO_RELAXED) prevents tearing at >=refresh rate while avoiding hard
+	# 60->30 FPS stutter cliffs on single late frames; drivers without support fall back to FIFO.
+	var mode := DisplayServer.VSYNC_ADAPTIVE if _vsync_enabled else DisplayServer.VSYNC_DISABLED
 	DisplayServer.window_set_vsync_mode(mode)
 
 

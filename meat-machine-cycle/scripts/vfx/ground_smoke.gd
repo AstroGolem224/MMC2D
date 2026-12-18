@@ -6,12 +6,39 @@ extends Node2D
 const _PARTICLE_COUNT: int = 5
 const _FADE_IN: float = 0.25
 const _FADE_OUT: float = 0.6
+const _REDRAW_INTERVAL: float = 1.0 / 30.0
+const _SEGS: int = 12
+
+static var _unit_ring: PackedVector2Array = PackedVector2Array()
 
 var _duration: float = 3.0
 var _radius: float = 80.0
-var _particles: Array[Dictionary] = []
 var _elapsed: float = 0.0
 var _vfx_alpha: float = 1.0
+var _redraw_accum: float = 0.0
+
+var _p_pos: PackedVector2Array = PackedVector2Array()
+var _p_drift: PackedVector2Array = PackedVector2Array()
+var _p_rad: PackedFloat32Array = PackedFloat32Array()
+var _p_delay: PackedFloat32Array = PackedFloat32Array()
+var _p_peak_a: PackedFloat32Array = PackedFloat32Array()
+var _p_phase: PackedFloat32Array = PackedFloat32Array()
+var _p_alpha: PackedFloat32Array = PackedFloat32Array()
+var _p_scale: PackedFloat32Array = PackedFloat32Array()
+
+var _pts: PackedVector2Array = PackedVector2Array()
+var _cols: PackedColorArray = PackedColorArray()
+var _idx: PackedInt32Array = PackedInt32Array()
+
+
+static func _ensure_ring() -> void:
+	if not _unit_ring.is_empty():
+		return
+	_unit_ring.resize(_SEGS)
+	var step := TAU / float(_SEGS)
+	for i in _SEGS:
+		var a := float(i) * step
+		_unit_ring[i] = Vector2(cos(a), sin(a))
 
 
 func setup(p_radius: float, p_duration: float = 3.0) -> void:
@@ -19,31 +46,43 @@ func setup(p_radius: float, p_duration: float = 3.0) -> void:
 	if SettingsManager and SettingsManager.vfx_disabled():
 		queue_free()
 		return
+	_ensure_ring()
 	_radius = p_radius
-	_duration = p_duration
-	_vfx_alpha = SettingsManager.get_vfx_alpha()
-	SettingsManager.vfx_alpha_changed.connect(_on_vfx_alpha_changed)
+	_duration = maxf(0.1, p_duration)
+	_vfx_alpha = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+	if SettingsManager:
+		SettingsManager.vfx_alpha_changed.connect(_on_vfx_alpha_changed)
 	# Boden-Effekt: absolut unter allen y-sortierten Entities (Gegner/Player
 	# laufen -4095..4096), aber ueber Floor-Tiles (-4096) und AoE-Zonen (-4095).
-	# Vorher relativ z=-1 -> verdeckte alle Gegner mit negativem Welt-y.
 	z_as_relative = false
 	z_index = -4093
+
+	_p_pos.resize(_PARTICLE_COUNT)
+	_p_drift.resize(_PARTICLE_COUNT)
+	_p_rad.resize(_PARTICLE_COUNT)
+	_p_delay.resize(_PARTICLE_COUNT)
+	_p_peak_a.resize(_PARTICLE_COUNT)
+	_p_phase.resize(_PARTICLE_COUNT)
+	_p_alpha.resize(_PARTICLE_COUNT)
+	_p_scale.resize(_PARTICLE_COUNT)
+
+	var max_layers := _PARTICLE_COUNT * 3
+	_pts.resize(max_layers * (_SEGS + 1))
+	_cols.resize(max_layers * (_SEGS + 1))
+	_idx.resize(max_layers * _SEGS * 3)
 
 	for i in _PARTICLE_COUNT:
 		var angle := TAU * float(i) / float(_PARTICLE_COUNT) + randf_range(-0.3, 0.3)
 		var dist := p_radius * randf_range(0.1, 0.4)
-		var pos := Vector2(cos(angle), sin(angle)) * dist
-		var r := p_radius * randf_range(0.4, 0.8)
-		var drift := Vector2(randf_range(-1.0, 1.0), randf_range(-1.5, -0.5)) * 14.0
-		var delay := float(i) * 0.06
-		_particles.append({
-			"pos": pos, "radius": r, "drift": drift,
-			"delay": delay, "alpha": 0.0, "scale": 0.0
-		})
-
-	var cleanup := create_tween()
-	cleanup.tween_interval(_duration + 0.2)
-	cleanup.tween_callback(queue_free)
+		_p_pos[i] = Vector2(cos(angle), sin(angle)) * dist
+		_p_drift[i] = Vector2(randf_range(-1.0, 1.0), randf_range(-1.5, -0.5)) * 14.0
+		_p_rad[i] = p_radius * randf_range(0.4, 0.8)
+		_p_delay[i] = float(i) * 0.06
+		_p_peak_a[i] = randf_range(0.22, 0.34)
+		_p_phase[i] = randf_range(0.0, TAU)
+		_p_alpha[i] = 0.0
+		_p_scale[i] = 0.0
+	queue_redraw()
 
 
 func _on_vfx_alpha_changed(v: float) -> void:
@@ -58,40 +97,82 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
-	for p in _particles:
-		var t: float = _elapsed - float(p["delay"])
+	if _elapsed >= _duration + 0.05:
+		queue_free()
+		return
+	for i in _PARTICLE_COUNT:
+		var t := _elapsed - _p_delay[i]
 		if t < 0.0:
 			continue
-		var total: float = _duration - float(p["delay"])
-		var fade_in_end: float = _FADE_IN
-		var fade_out_start: float = total - _FADE_OUT
+		var total := maxf(0.1, _duration - _p_delay[i])
+		var fade_out_start := maxf(_FADE_IN, total - _FADE_OUT)
+		# Smooth organic breathing alpha (fixes per-frame randf_range flicker).
+		var breath := 0.88 + 0.12 * sin(t * 2.8 + _p_phase[i])
+		var peak := _p_peak_a[i] * breath * _vfx_alpha
 
-		if t < fade_in_end:
-			var f: float = t / fade_in_end
-			p["alpha"] = f * randf_range(0.2, 0.35) * _vfx_alpha
-			p["scale"] = f
+		if t < _FADE_IN:
+			var f := t / _FADE_IN
+			_p_alpha[i] = f * peak
+			_p_scale[i] = f
 		elif t < fade_out_start:
-			p["alpha"] = randf_range(0.2, 0.35) * _vfx_alpha
-			p["scale"] = lerpf(1.0, 1.25, (t - fade_in_end) / (fade_out_start - fade_in_end))
+			_p_alpha[i] = peak
+			var mid_span := maxf(0.05, fade_out_start - _FADE_IN)
+			_p_scale[i] = lerpf(1.0, 1.25, (t - _FADE_IN) / mid_span)
 		else:
-			var f: float = 1.0 - (t - fade_out_start) / _FADE_OUT
-			p["alpha"] = maxf(0.0, f * 0.3 * _vfx_alpha)
-			p["scale"] = lerpf(1.25, 1.4, 1.0 - f)
+			var f := clampf(1.0 - (t - fade_out_start) / _FADE_OUT, 0.0, 1.0)
+			_p_alpha[i] = f * peak
+			_p_scale[i] = lerpf(1.25, 1.4, 1.0 - f)
 
-		var drift_progress: float = clampf(t / total, 0.0, 1.0)
-		p["pos"] = Vector2(p["pos"]) + Vector2(p["drift"]) * delta * drift_progress
+		var drift_progress := clampf(t / total, 0.0, 1.0)
+		_p_pos[i] = _p_pos[i] + _p_drift[i] * delta * drift_progress
 
-	queue_redraw()
+	_redraw_accum += delta
+	if _redraw_accum >= _REDRAW_INTERVAL:
+		_redraw_accum = 0.0
+		queue_redraw()
+
+
+func _push_disc(vbase: int, ibase: int, pos: Vector2, r: float, col: Color) -> void:
+	_pts[vbase] = pos
+	_cols[vbase] = col
+	var cx := pos.x
+	var cy := pos.y
+	for s in _SEGS:
+		var u := _unit_ring[s]
+		_pts[vbase + 1 + s] = Vector2(cx + u.x * r, cy + u.y * r)
+		_cols[vbase + 1 + s] = col
+	var ii := ibase
+	for s in _SEGS:
+		_idx[ii] = vbase
+		_idx[ii + 1] = vbase + 1 + s
+		_idx[ii + 2] = vbase + 1 + ((s + 1) % _SEGS)
+		ii += 3
 
 
 func _draw() -> void:
-	for p in _particles:
-		var a: float = float(p["alpha"])
+	var vc := 0
+	var ic := 0
+	for i in _PARTICLE_COUNT:
+		var a := _p_alpha[i]
 		if a <= 0.01:
 			continue
-		var r: float = float(p["radius"]) * float(p["scale"])
-		var pos: Vector2 = Vector2(p["pos"])
-		# Soft smoke circles — dark grey-green, multiple rings for softness
-		draw_circle(pos, r, Color(0.18, 0.22, 0.15, a * 0.5))
-		draw_circle(pos, r * 0.7, Color(0.22, 0.28, 0.18, a * 0.7))
-		draw_circle(pos, r * 0.4, Color(0.25, 0.32, 0.2, a * 0.9))
+		var r := _p_rad[i] * _p_scale[i]
+		if r <= 0.5:
+			continue
+		var pos := _p_pos[i]
+		_push_disc(vc, ic, pos, r, Color(0.18, 0.22, 0.15, a * 0.5))
+		vc += _SEGS + 1
+		ic += _SEGS * 3
+		_push_disc(vc, ic, pos, r * 0.7, Color(0.22, 0.28, 0.18, a * 0.7))
+		vc += _SEGS + 1
+		ic += _SEGS * 3
+		_push_disc(vc, ic, pos, r * 0.4, Color(0.25, 0.32, 0.2, a * 0.9))
+		vc += _SEGS + 1
+		ic += _SEGS * 3
+	if ic > 0:
+		RenderingServer.canvas_item_add_triangle_array(
+			get_canvas_item(),
+			_idx.slice(0, ic),
+			_pts.slice(0, vc),
+			_cols.slice(0, vc)
+		)

@@ -99,13 +99,13 @@ func _on_enemy_killed(enemy: Node, pos: Vector2) -> void:
 	var eb := enemy as EnemyBase
 	if not eb.enemy_data or eb.enemy_data.scene_path.is_empty():
 		return
-	if global_position.distance_to(pos) > REANIMATE_RADIUS:
+	if global_position.distance_squared_to(pos) > REANIMATE_RADIUS * REANIMATE_RADIUS:
 		return
-	## Nur groesste Einheit merken
+	## Nur groesste Einheit merken — Pfad statt sofortigem load() bei jedem Kill im Radius.
 	var hp: float = eb.enemy_data.max_health
 	if _best_candidate.is_empty() or hp > _best_candidate.get("max_hp", 0.0):
 		_best_candidate = {
-			"scene": load(eb.enemy_data.scene_path) as PackedScene,
+			"scene_path": eb.enemy_data.scene_path,
 			"pos": pos,
 			"max_hp": hp,
 		}
@@ -118,10 +118,13 @@ func _trigger_reanimate() -> void:
 	_reanimate_used = true
 	_is_charging = false
 	_charge_timer = 0.0
-	var packed: PackedScene = _best_candidate.get("scene", null)
+	var scene_path: String = str(_best_candidate.get("scene_path", ""))
 	var spawn_pos: Vector2 = _best_candidate.get("pos", global_position)
 	_best_candidate = {}
 
+	if scene_path.is_empty():
+		return
+	var packed: PackedScene = load(scene_path) as PackedScene
 	if not packed:
 		return
 

@@ -184,6 +184,9 @@ func _release_cells(owner_key: Variant) -> void:
 func _ready() -> void:
 	z_index = -5
 	_load_assets()
+	if _all_assets.is_empty() and _desk_assets.is_empty() and _water_textures.is_empty() and _snack_textures.is_empty() and _priority_assets.is_empty():
+		set_process(false)
+		return
 	_create_sprite_pool()
 	_update_timer = update_interval
 	print("ArenaRoomDecorator: %d regular, %d desk, %d water, %d snack, pool: %d" % [
@@ -319,6 +322,8 @@ func _load_assets_from_paths(paths: Array[String], destructibles_only: bool) -> 
 
 
 func _load_assets_from_folder(folder: String, destructibles_only: bool = false) -> void:
+	if folder.is_empty():
+		return
 	var dir := DirAccess.open(folder)
 	if not dir:
 		return

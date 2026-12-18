@@ -48,10 +48,8 @@ func _live_players_in_radius(extra_margin: float = 12.0) -> Array[Node2D]:
 	var found: Array[Node2D] = []
 	var max_dist_sq := (radius + extra_margin) * (radius + extra_margin)
 	var origin := global_position
-	var tree := get_tree()
-	if tree == null:
-		return found
-	for p in tree.get_nodes_in_group("player"):
+	var players: Array = PlayerQueryCache.get_players() if PlayerQueryCache else (get_tree().get_nodes_in_group("player") if get_tree() else [])
+	for p in players:
 		var live := _live_player(p)
 		if live and live.global_position.distance_squared_to(origin) <= max_dist_sq:
 			found.append(live)
@@ -61,11 +59,16 @@ func _live_players_in_radius(extra_margin: float = 12.0) -> Array[Node2D]:
 func _process(_delta: float) -> void:
 	if not _can_simulate():
 		return
-	# Direct distance safety check handles wrap-window teleports and spawns right beside the player.
-	for live in _live_players_in_radius(10.0):
-		_on_body_entered(live)
-		if _triggered:
-			break
+	# Direct distance safety check handles wrap-window teleports and spawns right beside the player (zero-alloc).
+	var max_dist_sq := (radius + 10.0) * (radius + 10.0)
+	var origin := global_position
+	var players: Array = PlayerQueryCache.get_players() if PlayerQueryCache else (get_tree().get_nodes_in_group("player") if get_tree() else [])
+	for p in players:
+		var live := _live_player(p)
+		if live and live.global_position.distance_squared_to(origin) <= max_dist_sq:
+			_on_body_entered(live)
+			if _triggered:
+				break
 
 
 func _on_body_entered(body: Node) -> void:

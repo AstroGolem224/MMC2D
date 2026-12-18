@@ -10,6 +10,11 @@ const MAX_ROT: float = 0.04
 var _trauma: float = 0.0
 var _camera: Camera2D = null
 var _rng := RandomNumberGenerator.new()
+var _shake_phase: float = 0.0
+var _shake_seed_x: float = 0.0
+var _shake_seed_y: float = 1.7
+var _shake_seed_r: float = 3.1
+var _camera_dirty: bool = false
 
 var _last_ms: int = 0
 var _freeze_end_ms: int = 0
@@ -25,6 +30,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.randomize()
 	_last_ms = Time.get_ticks_msec()
+	set_process(false)
 	if EventBus:
 		EventBus.player_damaged.connect(_on_player_damaged)
 		EventBus.enemy_killed.connect(_on_enemy_killed)
@@ -32,24 +38,42 @@ func _ready() -> void:
 		EventBus.player_died.connect(_on_player_died_slow)
 
 
+func _wake_process() -> void:
+	if not is_processing():
+		_last_ms = Time.get_ticks_msec()
+		set_process(true)
+
+
 func register_camera(cam: Camera2D) -> void:
 	_camera = cam
+	_camera_dirty = false
 
 
 func shake(trauma: float) -> void:
 	if SettingsManager and (not SettingsManager.get_screen_shake() or SettingsManager.get_reduced_motion()):
 		return
+	if _trauma <= 0.001:
+		# Fresh random phase seeds per impact burst for varied organic shake direction.
+		_shake_seed_x = _rng.randf_range(0.0, TAU)
+		_shake_seed_y = _rng.randf_range(0.0, TAU)
+		_shake_seed_r = _rng.randf_range(0.0, TAU)
 	_trauma = minf(_trauma + trauma, 1.0)
+	_wake_process()
 
 
 func shake_pixels(amplitude_px: float, duration: float) -> void:
 	if SettingsManager and (not SettingsManager.get_screen_shake() or SettingsManager.get_reduced_motion()):
 		return
 	var trauma := sqrt(clampf(amplitude_px / MAX_OFFSET, 0.0, 1.0))
+	if _trauma <= 0.001:
+		_shake_seed_x = _rng.randf_range(0.0, TAU)
+		_shake_seed_y = _rng.randf_range(0.0, TAU)
+		_shake_seed_r = _rng.randf_range(0.0, TAU)
 	_trauma = maxf(_trauma, trauma)
 	if duration > 0.0:
 		_scripted_shake_end_ms = Time.get_ticks_msec() + int(duration * 1000.0)
 		_scripted_trauma_decay = trauma / duration
+	_wake_process()
 
 
 ## Never set Engine.time_scale = 0.0: in Godot 4.8, mid-tick time_scale = 0.0 feeds
@@ -70,6 +94,7 @@ func hit_freeze(duration_ms: int = 80) -> void:
 	_owned_time_scale = true
 	_applied_time_scale = maxf(MIN_FREEZE_TIME_SCALE, minf(_previous_time_scale, 0.05))
 	Engine.time_scale = _applied_time_scale
+	_wake_process()
 
 
 func freeze_frame(duration_ms: int = 50) -> void:
@@ -82,6 +107,7 @@ func freeze_frame(duration_ms: int = 50) -> void:
 	_owned_time_scale = true
 	_applied_time_scale = minf(_previous_time_scale, MIN_FREEZE_TIME_SCALE)
 	Engine.time_scale = _applied_time_scale
+	_wake_process()
 
 
 func _process(_delta: float) -> void:
@@ -97,21 +123,27 @@ func _process(_delta: float) -> void:
 	if _trauma > 0.0:
 		var decay := _scripted_trauma_decay if now <= _scripted_shake_end_ms else TRAUMA_DECAY
 		_trauma = maxf(0.0, _trauma - decay * real_dt)
+		_shake_phase = fmod(_shake_phase + real_dt, 62.831853)
 
-	if not _camera or not is_instance_valid(_camera):
-		return
+	if _camera and is_instance_valid(_camera):
+		if _trauma <= 0.0:
+			if _camera_dirty:
+				_camera.offset = Vector2.ZERO
+				_camera.rotation = 0.0
+				_camera_dirty = false
+		else:
+			# FPS-independent smooth multi-frequency harmonic shake (punchy at 60, 144, and 240 FPS).
+			var s := _trauma * _trauma
+			var p := _shake_phase
+			var ox := (sin(p * 47.0 + _shake_seed_x) * 0.65 + sin(p * 83.0 + _shake_seed_x * 1.7) * 0.35) * MAX_OFFSET * s
+			var oy := (sin(p * 53.0 + _shake_seed_y) * 0.65 + cos(p * 91.0 + _shake_seed_y * 1.3) * 0.35) * MAX_OFFSET * s
+			var rot := (sin(p * 41.0 + _shake_seed_r) * 0.70 + cos(p * 73.0 + _shake_seed_r) * 0.30) * MAX_ROT * s
+			_camera.offset = Vector2(ox, oy)
+			_camera.rotation = rot
+			_camera_dirty = true
 
-	if _trauma <= 0.0:
-		_camera.offset = Vector2.ZERO
-		_camera.rotation = 0.0
-		return
-
-	var s := _trauma * _trauma
-	_camera.offset = Vector2(
-		_rng.randf_range(-1.0, 1.0) * MAX_OFFSET * s,
-		_rng.randf_range(-1.0, 1.0) * MAX_OFFSET * s
-	)
-	_camera.rotation = _rng.randf_range(-1.0, 1.0) * MAX_ROT * s
+	if _trauma <= 0.0 and not _owned_time_scale and not _camera_dirty:
+		set_process(false)
 
 
 ## SWARM-UX-08: Feedback skaliert mit Schadenshöhe. DoT-Kleinsttreffer (<10)
@@ -143,3 +175,4 @@ func _on_player_died_slow() -> void:
 	_owned_time_scale = true
 	_applied_time_scale = maxf(MIN_FREEZE_TIME_SCALE, minf(_previous_time_scale, 0.12))
 	Engine.time_scale = _applied_time_scale
+	_wake_process()

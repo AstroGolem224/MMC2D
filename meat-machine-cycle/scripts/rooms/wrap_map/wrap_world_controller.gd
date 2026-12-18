@@ -30,6 +30,8 @@ func setup(p_room: Node2D, p_player: CharacterBody2D, p_data: WrapMapData, p_ren
 	if is_instance_valid(player) and map_data:
 		player.global_position = map_data.player_spawn
 		_configure_camera(player)
+		if is_instance_valid(renderer):
+			renderer.update_active_colliders(player.global_position)
 
 	_spawn_destructibles()
 
@@ -131,6 +133,9 @@ func _physics_process(_delta: float) -> void:
 		ppos = player.global_position
 		if not is_finite(ppos.x) or not is_finite(ppos.y):
 			return
+
+	if is_instance_valid(renderer):
+		renderer.update_active_colliders(ppos)
 
 	# 2) Offscreen relative entity wrapping so enemies & pickups stay within [-W/2, +W/2) of player.
 	# Staggered cadence: QuestPOIs (at most 1 node) every tick; enemies @ 30 Hz (2-tick max);

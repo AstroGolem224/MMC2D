@@ -10,10 +10,25 @@ const COLOR_OUTER := Color("#F5BE4F")  # gold
 const COLOR_INNER := Color("#FF2222")  # hazard red
 const PIXEL_FONT := preload("res://assets/fonts/iceland_regular.ttf")
 
+const REDRAW_INTERVAL: float = 1.0 / 30.0
+
 var _bosses: Array[Node2D] = []
 var _pulse_t: float = 0.0
+var _redraw_accum: float = 0.0
 var _router: WrapMapRouter = null
 var _minimap: WrapMinimap = null
+var _tri_pts: PackedVector2Array = PackedVector2Array()
+var _tri_cols: PackedColorArray = PackedColorArray()
+var _tri_idx: PackedInt32Array = PackedInt32Array()
+
+
+func _init() -> void:
+	# 4 layered triangles (glow, shadow, outer, inner) = 12 verts / 12 indices in ONE draw call.
+	_tri_pts.resize(12)
+	_tri_cols.resize(12)
+	_tri_idx.resize(12)
+	for i in 12:
+		_tri_idx[i] = i
 
 
 func setup_navigation(p_router: WrapMapRouter, p_minimap: WrapMinimap = null) -> void:
@@ -44,8 +59,9 @@ func _exit_tree() -> void:
 
 
 func _on_boss_spawned(boss: Node, _max_hp: float, _boss_name: String) -> void:
-	if boss is Node2D:
+	if boss is Node2D and not _bosses.has(boss):
 		_bosses.append(boss as Node2D)
+		_redraw_accum = REDRAW_INTERVAL
 
 
 ## boss_died trägt keine Boss-Referenz — der Per-Frame is_instance_valid Sweep
@@ -56,16 +72,11 @@ func _on_boss_died() -> void:
 
 func _process(delta: float) -> void:
 	## Bug #39: Pfeil IMMER zeigen, solange ein Boss lebt — die Sichtbarkeit NICHT mehr allein
-	## an der "boss"-Gruppe festmachen. Ein Boss, der boss_spawned emittiert, aber (wie der
-	## CEO-Mech bisher) nicht in der Gruppe ist, wurde sonst jeden Frame wieder aus _bosses
-	## gelöscht → kein Pfeil. Jetzt: tote Einträge raus, lebende aus Gruppe UND boss_spawned-
-	## Tracking behalten/zeichnen.
+	## an der "boss"-Gruppe festmachen.
 	var had_bosses := not _bosses.is_empty()
-	## Invalide (tote/gefreete) Einträge entfernen.
 	for i: int in range(_bosses.size() - 1, -1, -1):
 		if not is_instance_valid(_bosses[i]):
 			_bosses.remove_at(i)
-	## Safety-Net: Bosse aus der "boss"-Gruppe übernehmen (O(1)-Count-Gate gegen Idle-Last).
 	if get_tree().get_node_count_in_group("boss") > 0:
 		for b in get_tree().get_nodes_in_group("boss"):
 			if b is Node2D and not _bosses.has(b):
@@ -75,7 +86,10 @@ func _process(delta: float) -> void:
 			queue_redraw()  ## letzten Pfeil einmalig löschen
 		return
 	_pulse_t += delta * PULSE_SPEED
-	queue_redraw()
+	_redraw_accum += delta
+	if _redraw_accum >= REDRAW_INTERVAL:
+		_redraw_accum = 0.0
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -89,9 +103,10 @@ func _draw() -> void:
 	var cam_pos := camera.get_screen_center_position()
 	var center := viewport_size * 0.5
 	var screen_box := Rect2(Vector2.ONE * 24.0, viewport_size - Vector2.ONE * 48.0)
-	var player: Node2D = null
-	if PlayerQueryCache:
-		player = PlayerQueryCache.get_player()
+	var player: Node2D = PlayerQueryCache.get_player() if PlayerQueryCache else null
+	var boss_label := Loc.t("ROOM_BOSS")
+	# Pulse zwischen 0.55 und 1.0 — aggressiver als der ruhige Enemy-Indicator
+	var alpha := 0.55 + 0.45 * absf(sin(_pulse_t))
 
 	for boss in _bosses:
 		if not is_instance_valid(boss):
@@ -109,21 +124,18 @@ func _draw() -> void:
 
 		var edge_pos := _avoid_minimap(_clamp_to_edge(aim_pos, viewport_size), viewport_size)
 		var angle := (aim_pos - center).angle()
-		# Pulse zwischen 0.55 und 1.0 — aggressiver als der ruhige Enemy-Indicator
-		var alpha := 0.55 + 0.45 * absf(sin(_pulse_t))
 		_draw_boss_arrow(edge_pos, angle, alpha)
-		_draw_boss_label(edge_pos, angle, alpha)
+		_draw_boss_label(edge_pos, angle, alpha, boss_label)
 
 
 func _avoid_minimap(edge_pos: Vector2, viewport_size: Vector2) -> Vector2:
 	var p := edge_pos
-	var mm: WrapMinimap = _minimap
-	if not is_instance_valid(mm):
+	if not is_instance_valid(_minimap):
 		var mms := get_tree().get_nodes_in_group("wrap_minimap")
 		if not mms.is_empty() and mms[0] is WrapMinimap:
-			mm = mms[0] as WrapMinimap
-	if is_instance_valid(mm):
-		var mm_rect := mm.get_hud_rect().grow(24.0)
+			_minimap = mms[0] as WrapMinimap
+	if is_instance_valid(_minimap):
+		var mm_rect := _minimap.get_hud_rect().grow(24.0)
 		if mm_rect.has_point(p):
 			if p.x >= viewport_size.x - EDGE_MARGIN - 24.0:
 				p.y = maxf(p.y, mm_rect.end.y + 14.0)
@@ -145,59 +157,42 @@ func _clamp_to_edge(screen_pos: Vector2, viewport_size: Vector2) -> Vector2:
 	return center + dir * minf(t_x, t_y)
 
 
+func _set_arrow_tri(base: int, pos: Vector2, fwd: Vector2, right: Vector2, scale_s: float, col: Color) -> void:
+	_tri_pts[base] = pos + fwd * scale_s
+	_tri_pts[base + 1] = pos - fwd * (scale_s * 0.55) + right * (scale_s * 0.52)
+	_tri_pts[base + 2] = pos - fwd * (scale_s * 0.55) - right * (scale_s * 0.52)
+	_tri_cols[base] = col
+	_tri_cols[base + 1] = col
+	_tri_cols[base + 2] = col
+
+
 func _draw_boss_arrow(pos: Vector2, angle: float, alpha: float) -> void:
 	var s := ARROW_SIZE
+	var ca := cos(angle)
+	var sa := sin(angle)
+	var fwd := Vector2(ca, sa)
+	var right := Vector2(-sa, ca)
 
-	# Äußerer Gold-Glow (weich, groß)
-	var sg := s * 1.7
-	var pts_glow := PackedVector2Array([
-		Vector2(sg, 0.0).rotated(angle) + pos,
-		Vector2(-sg * 0.55, sg * 0.52).rotated(angle) + pos,
-		Vector2(-sg * 0.55, -sg * 0.52).rotated(angle) + pos,
-	])
-	draw_colored_polygon(pts_glow, Color(COLOR_OUTER.r, COLOR_OUTER.g, COLOR_OUTER.b, 0.28 * alpha))
+	_set_arrow_tri(0, pos, fwd, right, s * 1.7, Color(COLOR_OUTER.r, COLOR_OUTER.g, COLOR_OUTER.b, 0.28 * alpha))
+	_set_arrow_tri(3, pos, fwd, right, s * 1.25, Color(0.0, 0.0, 0.0, 0.72 * alpha))
+	_set_arrow_tri(6, pos, fwd, right, s, Color(COLOR_INNER.r, COLOR_INNER.g, COLOR_INNER.b, alpha))
+	_set_arrow_tri(9, pos, fwd, right, s * 0.42, Color(COLOR_OUTER.r, COLOR_OUTER.g, COLOR_OUTER.b, 0.65 * alpha))
 
-	# Schwarzer Schatten
-	var so := s * 1.25
-	var pts_shadow := PackedVector2Array([
-		Vector2(so, 0.0).rotated(angle) + pos,
-		Vector2(-so * 0.55, so * 0.52).rotated(angle) + pos,
-		Vector2(-so * 0.55, -so * 0.52).rotated(angle) + pos,
-	])
-	draw_colored_polygon(pts_shadow, Color(0.0, 0.0, 0.0, 0.72 * alpha))
-
-	# Haupt-Pfeil (hazard red)
-	var pts := PackedVector2Array([
-		Vector2(s, 0.0).rotated(angle) + pos,
-		Vector2(-s * 0.55, s * 0.52).rotated(angle) + pos,
-		Vector2(-s * 0.55, -s * 0.52).rotated(angle) + pos,
-	])
-	draw_colored_polygon(pts, Color(COLOR_INNER.r, COLOR_INNER.g, COLOR_INNER.b, alpha))
-
-	# Inneres Gold-Dreieck als zweite Ebene
-	var si := s * 0.42
-	var pts_inner := PackedVector2Array([
-		Vector2(si, 0.0).rotated(angle) + pos,
-		Vector2(-si * 0.55, si * 0.52).rotated(angle) + pos,
-		Vector2(-si * 0.55, -si * 0.52).rotated(angle) + pos,
-	])
-	draw_colored_polygon(pts_inner, Color(COLOR_OUTER.r, COLOR_OUTER.g, COLOR_OUTER.b, 0.65 * alpha))
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _tri_idx, _tri_pts, _tri_cols)
 
 
-func _draw_boss_label(pos: Vector2, angle: float, alpha: float) -> void:
+func _draw_boss_label(pos: Vector2, angle: float, alpha: float, text: String) -> void:
 	# "BOSS"-Text hinter dem Pfeil (entgegen der Pfeilrichtung, bleibt sichtbar auf Bildschirm)
 	var label_offset := Vector2(-ARROW_SIZE * 2.0, 0.0).rotated(angle)
 	var text_pos := pos + label_offset + Vector2(-14.0, 6.0)
 
-	# Schatten
 	draw_string(
-		PIXEL_FONT, text_pos + Vector2(1.0, 2.0), Loc.t("ROOM_BOSS"),
+		PIXEL_FONT, text_pos + Vector2(1.0, 2.0), text,
 		HORIZONTAL_ALIGNMENT_CENTER, -1, 17,
 		Color(0.0, 0.0, 0.0, 0.9 * alpha)
 	)
-	# Text in Gold
 	draw_string(
-		PIXEL_FONT, text_pos, Loc.t("ROOM_BOSS"),
+		PIXEL_FONT, text_pos, text,
 		HORIZONTAL_ALIGNMENT_CENTER, -1, 17,
 		Color(COLOR_OUTER.r, COLOR_OUTER.g, COLOR_OUTER.b, alpha)
 	)
