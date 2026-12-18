@@ -218,7 +218,7 @@ func _refresh_q_indicator() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not _full_open or get_tree().paused:
+	if not _full_open or get_tree().paused or (OptionsMenu and OptionsMenu.visible):
 		return
 	if event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause"):
 		set_full_open(false)
@@ -226,7 +226,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if get_tree().paused or (GameManager and GameManager.has_blocking_modal()):
+	if get_tree().paused or (OptionsMenu and OptionsMenu.visible) or (GameManager and GameManager.has_blocking_modal()):
 		return
 	if event.is_action_pressed(&"toggle_map"):
 		set_full_open(not _full_open)
@@ -234,7 +234,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	if get_tree().paused:
+	if get_tree().paused or (OptionsMenu and OptionsMenu.visible):
 		if _full_open:
 			set_full_open(false)
 		return

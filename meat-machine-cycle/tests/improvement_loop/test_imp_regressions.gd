@@ -97,6 +97,7 @@ func _ready() -> void:
 	await _test_imp057_coop_result_screens_pause_wrap_and_boss_ux()
 	await _test_imp058_boss_adr3_authority_screenfx_and_live_ui()
 	await _test_imp059_five_language_ui_and_boss_banner_loc()
+	await _test_imp060_preload_cycle_modal_input_and_hud_guards()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -9088,6 +9089,164 @@ func _test_imp059_five_language_ui_and_boss_banner_loc() -> void:
 	CoopManager._peers = prev_peers
 	Loc.set_language(prev_lang)
 	await get_tree().process_frame
+
+
+func _imp060_collect_tscns(dir_path: String, out: Array[String]) -> void:
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var fn := dir.get_next()
+	while fn != "":
+		if not fn.begins_with(".") and fn != "_archive" and fn != "tests":
+			var full := dir_path.path_join(fn)
+			if dir.current_is_dir():
+				_imp060_collect_tscns(full, out)
+			elif fn.ends_with(".tscn"):
+				out.append(full)
+		fn = dir.get_next()
+	dir.list_dir_end()
+
+
+func _test_imp060_preload_cycle_modal_input_and_hud_guards() -> void:
+	var prev_opt_vis: bool = OptionsMenu.visible if OptionsMenu else false
+	var prev_state: int = GameManager.current_state
+	var prev_paused: bool = GameManager.is_paused
+	var prev_rm: bool = SettingsManager.get_reduced_motion()
+	GameManager.current_state = GameManager.GameState.RUN_ACTIVE
+	GameManager.is_paused = false
+	if OptionsMenu:
+		OptionsMenu.visible = false
+
+	# 1. BoardMemberConstructBoss: no cyclic preload and loads cleanly script-first
+	var bmc_src := FileAccess.get_file_as_string("res://scripts/enemies/board_member_construct_boss.gd")
+	_assert(not bmc_src.contains("preload(\"res://scenes/enemies/03_ceo/board_member_construct_boss.tscn\")"),
+		"IMP-060: board_member_construct_boss.gd has no cyclic preload() on its own .tscn")
+	var bmc_script := ResourceLoader.load("res://scripts/enemies/board_member_construct_boss.gd")
+	var bmc_scene := ResourceLoader.load("res://scenes/enemies/03_ceo/board_member_construct_boss.tscn") as PackedScene
+	_assert(bmc_script != null and bmc_scene != null,
+		"IMP-060: board_member_construct_boss.gd + .tscn load cleanly in script-first order")
+	if bmc_scene:
+		var bmc_inst := bmc_scene.instantiate()
+		_assert(bmc_inst is BoardMemberConstructBoss,
+			"IMP-060: board_member_construct_boss.tscn instantiates with BoardMemberConstructBoss script attached")
+		bmc_inst.free()
+
+	# 2. All active .tscn scenes under res://scenes, res://hud, res://options load non-null
+	var all_tscns: Array[String] = []
+	for root_dir: String in ["res://scenes", "res://hud", "res://options"]:
+		_imp060_collect_tscns(root_dir, all_tscns)
+	var bad_tscns: Array[String] = []
+	for p: String in all_tscns:
+		var ps := ResourceLoader.load(p)
+		if ps == null or not (ps is PackedScene):
+			bad_tscns.append(p)
+	_assert(all_tscns.size() >= 300 and bad_tscns.is_empty(),
+		"IMP-060: All %d active .tscn scenes load cleanly (bad=%s)" % [all_tscns.size(), str(bad_tscns)])
+
+	# 3. GameManager.has_blocking_modal() reflects OptionsMenu.visible
+	if OptionsMenu:
+		OptionsMenu.visible = false
+		var before_modal := GameManager.has_blocking_modal()
+		OptionsMenu.visible = true
+		var during_modal := GameManager.has_blocking_modal()
+		OptionsMenu.visible = false
+		_assert(not before_modal and during_modal,
+			"IMP-060: GameManager.has_blocking_modal() returns true when OptionsMenu is visible (before=%s, during=%s)" % [str(before_modal), str(during_modal)])
+
+	# 4. WeaponBase special input / downed guards (Aktenkoffer, Kettensaege, Schluesselband)
+	var owner_stub := CharacterController.new()
+	var owner_hc := HealthComponent.new()
+	owner_hc.name = "HealthComponent"
+	owner_hc.is_dead = false
+	owner_stub.add_child(owner_hc)
+	owner_stub.health_component = owner_hc
+	var kw := load("res://scripts/weapons/kettensaege_weapon.gd").new() as WeaponBase
+	kw._owner_body = owner_stub
+	_assert(kw._can_handle_local_special_input(),
+		"IMP-060: WeaponBase._can_handle_local_special_input() allows live owner with no modal")
+	if OptionsMenu:
+		OptionsMenu.visible = true
+		_assert(not kw._can_handle_local_special_input(),
+			"IMP-060: WeaponBase._can_handle_local_special_input() blocks when OptionsMenu is visible")
+		OptionsMenu.visible = false
+	GameManager.is_paused = true
+	_assert(not kw._can_handle_local_special_input(),
+		"IMP-060: WeaponBase._can_handle_local_special_input() blocks when GameManager.is_paused")
+	GameManager.is_paused = false
+	owner_hc.is_dead = true
+	_assert(not kw._can_handle_local_special_input(),
+		"IMP-060: WeaponBase._can_handle_local_special_input() blocks when owner is dead/downed")
+	kw.call("_try_block")
+	_assert(is_equal_approx(float(kw.get("_block_cooldown_left")), 0.0),
+		"IMP-060: KettensaegeWeapon._try_block() refuses to trigger when owner is dead/downed")
+	var sw := load("res://scripts/weapons/schluesselband_weapon.gd").new() as WeaponBase
+	sw._owner_body = owner_stub
+	sw.call("_try_slam")
+	_assert(is_equal_approx(float(sw.get("_slam_cooldown")), 0.0),
+		"IMP-060: SchluesselbandWeapon._try_slam() refuses to trigger when owner is dead/downed")
+	sw.free()
+	kw.free()
+	owner_stub.free()
+
+	# 5. WrapMinimap & RouteGuide2D honor OptionsMenu.visible (unpaused Co-op)
+	var wm := WrapMinimap.new()
+	add_child(wm)
+	wm.set("_full_open", true)
+	if OptionsMenu:
+		OptionsMenu.visible = true
+		wm._process(0.05)
+		_assert(not bool(wm.get("_full_open")),
+			"IMP-060: WrapMinimap._process() auto-closes full map while OptionsMenu is visible")
+		var ev_map := InputEventAction.new()
+		ev_map.action = &"toggle_map"
+		ev_map.pressed = true
+		wm._unhandled_input(ev_map)
+		_assert(not bool(wm.get("_full_open")),
+			"IMP-060: WrapMinimap._unhandled_input() ignores toggle_map while OptionsMenu is visible")
+		OptionsMenu.visible = false
+	remove_child(wm)
+	wm.free()
+
+	var rg := load("res://scripts/ui/route_guide_2d.gd").new() as Node2D
+	add_child(rg)
+	if OptionsMenu:
+		OptionsMenu.visible = true
+		var ev_route := InputEventAction.new()
+		ev_route.action = &"show_route"
+		ev_route.pressed = true
+		rg._unhandled_input(ev_route)
+		_assert(not bool(rg.call("is_enabled")),
+			"IMP-060: RouteGuide2D._unhandled_input() ignores show_route while OptionsMenu is visible")
+		OptionsMenu.visible = false
+	remove_child(rg)
+	rg.free()
+
+	# 6. Source contracts: UniqueViralCode post-await guard, MainMenu Variant group + cheat modal guard, PostBiome OptionsMenu guard, FirstRunOverlay dimmer guard, MMCHud overlays & _diamond_tween
+	var uvc_src := FileAccess.get_file_as_string("res://scripts/upgrades/effects/unique_viral_code.gd")
+	_assert(uvc_src.contains("await tree.process_frame\n\t\t\tif not is_instance_valid(self):\n\t\t\t\treturn"),
+		"IMP-060: UniqueViralCode guards is_instance_valid(self) after await tree.process_frame")
+	var mm_src := FileAccess.get_file_as_string("res://scripts/ui/main_menu_controller.gd")
+	_assert(mm_src.contains("for btn_raw: Variant in get_tree().get_nodes_in_group(\"menu_button\"):") and mm_src.contains("if not OS.is_debug_build() or _leaving or _has_modal_overlay():"),
+		"IMP-060: MainMenuController uses Variant-safe menu_button iteration and blocks debug cheat input while modals are open")
+	var pb_src := FileAccess.get_file_as_string("res://scripts/ui/post_biome_selection_controller.gd")
+	_assert(pb_src.contains("if _leaving or (OptionsMenu and OptionsMenu.visible) or not event.is_pressed() or event.is_echo():") and pb_src.contains("if _leaving or (OptionsMenu and OptionsMenu.visible):"),
+		"IMP-060: PostBiomeSelectionController prioritizes OptionsMenu.visible at top of _input and _unhandled_input")
+	var fro_src := FileAccess.get_file_as_string("res://scripts/ui/first_run_overlay.gd")
+	_assert(fro_src.contains("_dimmer.gui_input.connect(func(ev: InputEvent) -> void:\n\t\tif _dismissed or _has_external_pause_owner():"),
+		"IMP-060: FirstRunOverlay dimmer click checks _dismissed and _has_external_pause_owner()")
+	var hud_src := FileAccess.get_file_as_string("res://hud/MMCHud.gd")
+	_assert(hud_src.contains("var _diamond_tween: Tween = null") and hud_src.contains("if is_instance_valid(sweep) and sweep.is_inside_tree() and not (SettingsManager and SettingsManager.get_reduced_motion()):") and hud_src.contains("if is_instance_valid(haze) and haze.is_inside_tree() and not (SettingsManager and SettingsManager.get_reduced_motion()):"),
+		"IMP-060: MMCHud tracks _diamond_tween and enforces ADR-3 + is_inside_tree() in legacy overlay helpers")
+
+	# Restore global state
+	if OptionsMenu:
+		OptionsMenu.visible = prev_opt_vis
+	GameManager.current_state = prev_state
+	GameManager.is_paused = prev_paused
+	SettingsManager.set_reduced_motion(prev_rm)
+	await get_tree().process_frame
+
 
 
 

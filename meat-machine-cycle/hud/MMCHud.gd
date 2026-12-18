@@ -131,6 +131,7 @@ var _shake_tween: Tween = null
 var _root_base_pos: Vector2 = Vector2.ZERO
 var _hp_bar_tween: Tween = null
 var _level_flash_tween: Tween = null
+var _diamond_tween: Tween = null
 var _hover_name_label: Label
 var _inspect_label: Label
 
@@ -217,6 +218,9 @@ func _exit_tree() -> void:
 	if _level_flash_tween and _level_flash_tween.is_valid():
 		_level_flash_tween.kill()
 	_level_flash_tween = null
+	if _diamond_tween and _diamond_tween.is_valid():
+		_diamond_tween.kill()
+	_diamond_tween = null
 	for entry: Dictionary in _external_connections:
 		var emitter: Variant = entry.get("emitter")
 		var signal_name: StringName = entry.get("signal", &"")
@@ -1411,6 +1415,8 @@ func _spawn_world_environment() -> void:
 
 ## Haze-Overlay: weicher Magenta-ColorRect mit Add-Blend, Atmungs-Tween (4.5s sin).
 func _spawn_haze_overlay() -> void:
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	if get_tree().root.get_node_or_null("MMCHazeLayer"):
 		return
 	var canvas_layer := CanvasLayer.new()
@@ -1426,9 +1432,11 @@ func _spawn_haze_overlay() -> void:
 	haze.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas_layer.add_child(haze)
 	get_tree().root.add_child.call_deferred(canvas_layer)
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		return
 	## Atmung — eingehängt nach add_child via Timer (Tween benötigt parented Node).
 	get_tree().create_timer(0.1).timeout.connect(func():
-		if is_instance_valid(haze):
+		if is_instance_valid(haze) and haze.is_inside_tree() and not (SettingsManager and SettingsManager.get_reduced_motion()):
 			var tw := haze.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
 			tw.tween_property(haze, "color:a", 0.14, 4.5)
 			tw.tween_property(haze, "color:a", 0.06, 4.5))
@@ -1436,6 +1444,8 @@ func _spawn_haze_overlay() -> void:
 
 ## Sweep-Line: 2px-cyan Linie wandert in 9s von oben nach unten.
 func _spawn_sweep_line() -> void:
+	if SettingsManager and (SettingsManager.get_reduced_motion() or SettingsManager.vfx_disabled()):
+		return
 	if get_tree().root.get_node_or_null("MMCSweepLayer"):
 		return
 	var canvas_layer := CanvasLayer.new()
@@ -1452,10 +1462,12 @@ func _spawn_sweep_line() -> void:
 	canvas_layer.add_child(sweep)
 	get_tree().root.add_child.call_deferred(canvas_layer)
 	get_tree().create_timer(0.1).timeout.connect(func():
-		if is_instance_valid(sweep):
-			var vp_h: float = get_viewport().get_visible_rect().size.y
-			var tw := sweep.create_tween().set_loops()
-			tw.tween_property(sweep, "position:y", vp_h, 9.0).from(-4.0))
+		if is_instance_valid(sweep) and sweep.is_inside_tree() and not (SettingsManager and SettingsManager.get_reduced_motion()):
+			var vp := sweep.get_viewport()
+			if vp:
+				var vp_h: float = vp.get_visible_rect().size.y
+				var tw := sweep.create_tween().set_loops()
+				tw.tween_property(sweep, "position:y", vp_h, 9.0).from(-4.0))
 
 
 ## CRT-Overlay: eine CanvasLayer mit hoher Layer-Nummer, die als Full-Screen-Pass
@@ -1601,9 +1613,12 @@ func _flash_level() -> void:
 	## sonst bleibt der Magenta-Flash hängen sobald der Upgrade-Screen öffnet.
 	_level_flash_tween = fx_overlay.create_tween()
 	_level_flash_tween.tween_property(fx_overlay, "color", Color(0, 0, 0, 0), 0.7)
-	var dtw := create_tween()
-	dtw.tween_property(level_diamond, "scale", Vector2(1.15, 1.15), 0.12)
-	dtw.tween_property(level_diamond, "scale", Vector2.ONE, 0.25)
+	if is_instance_valid(level_diamond):
+		if _diamond_tween and _diamond_tween.is_valid():
+			_diamond_tween.kill()
+		_diamond_tween = create_tween()
+		_diamond_tween.tween_property(level_diamond, "scale", Vector2(1.15, 1.15), 0.12)
+		_diamond_tween.tween_property(level_diamond, "scale", Vector2.ONE, 0.25)
 
 
 ## Wird von EventBus gerufen sobald eine Upgrade- oder Weapon-Auswahl aufgeht.

@@ -72,6 +72,8 @@ func _handle_focus_lost(allow_headless: bool = false) -> void:
 	pause_game()
 
 func has_blocking_modal() -> bool:
+	if OptionsMenu and OptionsMenu.visible:
+		return true
 	if current_state in [GameState.UPGRADE_SELECTION, GameState.SHOP, GameState.DEAD, GameState.VICTORY]:
 		return true
 	var tree := get_tree()

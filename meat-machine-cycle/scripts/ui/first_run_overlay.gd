@@ -105,6 +105,8 @@ func _build_ui() -> void:
 	_dimmer.mouse_filter = Control.MOUSE_FILTER_STOP
 	## STOP konsumiert Mausklicks vor _unhandled_input — Klick-Dismiss direkt am Dimmer.
 	_dimmer.gui_input.connect(func(ev: InputEvent) -> void:
+		if _dismissed or _has_external_pause_owner():
+			return
 		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
 			_dismiss()
 	)

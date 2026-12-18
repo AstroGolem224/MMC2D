@@ -83,6 +83,8 @@ func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
 		var tree := player_node.get_tree()
 		if tree:
 			await tree.process_frame
+			if not is_instance_valid(self):
+				return
 	_already_jumped.erase(closest_id)
 
 

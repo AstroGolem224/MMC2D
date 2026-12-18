@@ -17,8 +17,10 @@ const SHOOT_COOLDOWN_P1: float = 2.0
 const SHOOT_COOLDOWN_P2: float = 1.2
 
 const _PROJ_SCENE := preload("res://scenes/weapons/enemy_projectile.tscn")
-# R3-LOAD-02: eigene Klon-Szene als preload-Const (statt load() pro Divide).
-const _CLONE_SCENE := preload("res://scenes/enemies/03_ceo/board_member_construct_boss.tscn")
+# IMP-060: Kein zyklisches compile-time preload() auf die eigene .tscn (Godot 4.8
+# meldet Parse Error, falls das Script vor der .tscn geladen wird). Stattdessen
+# ResourceLoader.load(_CLONE_SCENE_PATH) im Divide-Pfad (analog reorg_committee_boss;
+# durch ceo_arena_main bereits warm im ResourceCache).
 
 var _phase: int = 1
 var _shoot_timer: float = 1.5
@@ -160,7 +162,12 @@ func _deferred_spawn_clone(spawn_pos: Vector2, half_hp: float) -> void:
 		return
 	if health_component and health_component.is_dead:
 		return
-	var clone: BoardMemberConstructBoss = _CLONE_SCENE.instantiate()
+	var clone_scene := ResourceLoader.load(_CLONE_SCENE_PATH) as PackedScene
+	if not clone_scene:
+		return
+	var clone := clone_scene.instantiate() as BoardMemberConstructBoss
+	if not clone:
+		return
 	clone.is_clone = true
 	clone._phase = 2
 	clone._has_divided = true

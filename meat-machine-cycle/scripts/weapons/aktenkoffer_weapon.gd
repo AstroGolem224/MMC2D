@@ -43,6 +43,8 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if CoopManager.is_coop() and _owner_body and _owner_body.has_method("_is_my_coop_player") and not _owner_body._is_my_coop_player():
 		return
+	if not _can_handle_local_special_input():
+		return
 	# SWARM-UX-12: Action-basiert (gamepad-fähig) statt hartem Rechtsklick.
 	if WeaponBase.is_weapon_special_pressed(event):
 		_toggle_mode()
@@ -52,7 +54,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_toggle_mode() -> void:
-	if not CoopManager.is_host():
+	if not CoopManager.is_host() or _is_owner_downed_or_dead():
 		return
 	var sender := multiplayer.get_remote_sender_id()
 	if is_instance_valid(_owner_body):

@@ -23,6 +23,8 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if CoopManager.is_coop() and _owner_body and _owner_body.has_method("_is_my_coop_player") and not _owner_body._is_my_coop_player():
 		return
+	if not _can_handle_local_special_input():
+		return
 	# SWARM-UX-12: Action-basiert (gamepad-fähig) statt hartem Rechtsklick.
 	if WeaponBase.is_weapon_special_pressed(event):
 		_try_block()
@@ -32,7 +34,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_try_block() -> void:
-	if not CoopManager.is_host():
+	if not CoopManager.is_host() or _is_owner_downed_or_dead():
 		return
 	var sender := multiplayer.get_remote_sender_id()
 	if is_instance_valid(_owner_body):
@@ -43,7 +45,7 @@ func _rpc_try_block() -> void:
 
 
 func _try_block() -> void:
-	if _block_cooldown_left > 0.0 or not is_instance_valid(_owner_body):
+	if _block_cooldown_left > 0.0 or _is_owner_downed_or_dead():
 		return
 	_block_cooldown_left = BLOCK_COOLDOWN
 	if _owner_body.has_method("start_invincibility"):

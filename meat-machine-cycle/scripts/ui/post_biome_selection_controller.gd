@@ -1163,7 +1163,7 @@ func _restore_focus() -> void:
 # Tastatur- & Gamepad-Navigation
 # ---------------------------------------------------------------------------
 func _input(event: InputEvent) -> void:
-	if _leaving or not event.is_pressed() or event.is_echo():
+	if _leaving or (OptionsMenu and OptionsMenu.visible) or not event.is_pressed() or event.is_echo():
 		return
 	if is_instance_valid(_modal_overlay):
 		if event.is_action_pressed("ui_cancel"):
@@ -1229,7 +1229,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _leaving:
+	if _leaving or (OptionsMenu and OptionsMenu.visible):
 		return
 	if event.is_action_pressed("ui_cancel") and not _modal_open():
 		var run_idx := _tabs_present.find(Tab.RUN)

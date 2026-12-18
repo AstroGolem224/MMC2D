@@ -1620,7 +1620,31 @@
   - `test_imp_regressions --verbose`: **1043 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `test_result_screens` (**85/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `test_shop_char_biome_and_fixes` (**34/0**), `test_puss_shop` (**160/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `pytest` (**147/0**, 0.97s)
   - 19-screen × 4-aspect UI layout audit (`audit_ui_resolutions.gd`): **0 clipping, 0 tiny, 0 overlap** across all 18 static screens × 4 aspects (only intentional offscreen scroll queue in `credits_screen.gd`)
+- **Commit:** `3e9f1f4`
+
+### Loop 60 (`IMP-060`) — Cyclic Preload Parse-Error Elimination, OptionsMenu Co-op Modal Lock, Weapon Special Input/RPC Guards, Post-Await & HUD Overlay Hardening
+- **Scope:** Eliminated the only cyclic `script <-> .tscn` preload parse error in the repository (`BoardMemberConstructBoss`), locked Co-op player movement/aim/weapon fire/minimap/route guide/secondary abilities behind `OptionsMenu.visible` & dead/downed owner guards, fixed `UniqueViralCode` post-await freed-node access, hardened `MainMenuController` `menu_button` group iteration & debug cheat modal gating, prioritized `OptionsMenu` in `PostBiomeSelectionController` & `FirstRunOverlay` dimmer clicks, and added ADR-3 / `is_inside_tree()` / `_diamond_tween` lifecycle tracking to `MMCHud`.
+- **Discovery:**
+  1. **P0 — Cyclic Preload Parse Error (`BoardMemberConstructBoss`):**
+     - A headless full-asset Godot 4.8 load audit across all 962 active assets (427 `.gd`, 201 `.tres`, 334 `.tscn`) surfaced `ERROR: res://scenes/enemies/03_ceo/board_member_construct_boss.tscn:18 - Parse Error: [ext_resource] referenced non-existent resource at: res://scripts/enemies/board_member_construct_boss.gd` caused by a direct `script <-> .tscn` compile-time cycle (`const _CLONE_SCENE := preload("res://scenes/enemies/03_ceo/board_member_construct_boss.tscn")` inside `board_member_construct_boss.gd:21`).
+  2. **P1 — `OptionsMenu.visible` Missing From `GameManager.has_blocking_modal()` & Unpaused Co-op Input Leakage:**
+     - `GameManager.has_blocking_modal()` only searched children of `tree.current_scene`, missing the `OptionsMenu` Autoload on `tree.root`. In unpaused Co-op, opening `OptionsMenu` left movement, aiming, weapon fire, `WrapMinimap` (`TAB`/`ESC`), and `RouteGuide2D` (`Q`) active behind the Options UI.
+     - `AktenkofferWeapon`, `KettensaegeWeapon`, and `SchluesselbandWeapon` `_unhandled_input()` & Host RPCs never checked `GameManager.is_paused` / `has_blocking_modal()` / `OptionsMenu.visible` or owner dead/downed state — allowing mode toggles, invincibility blocks, and sky-drop slams while paused/in Options or downed.
+  3. **P1 — Post-Await Guard, Group-Iteration Safety, UI Modal Priority & HUD Tween/Overlay Hardening:**
+     - `UniqueViralCode` executed `_already_jumped.erase(closest_id)` directly after `await tree.process_frame` with no `is_instance_valid(self)` guard.
+     - `MainMenuController._connect_menu_sfx()` used typed `for btn: Node in get_tree().get_nodes_in_group("menu_button"):` (Godot 4.8 freed-instance hazard) and `_unhandled_input()` accepted the debug cheat code while Options/Credits/SaveManagement overlays were open.
+     - `PostBiomeSelectionController._input()` handled `_modal_overlay` shortcuts before checking `OptionsMenu.visible`; `FirstRunOverlay._dimmer.gui_input` did not check `_has_external_pause_owner()`.
+     - `MMCHud._spawn_haze_overlay()` & `_spawn_sweep_line()` lacked ADR-3 Reduced Motion / `vfx_disabled()` and `is_inside_tree()` guards; `_flash_level()` created an untracked `level_diamond` scale tween (`dtw`) without killing prior tweens or cleaning up in `_exit_tree()`.
+- **Implementation:**
+  - Updated 13 files: `board_member_construct_boss.gd` (lazy `ResourceLoader.load(_CLONE_SCENE_PATH)` matching `ReorgCommitteeBoss`), `game_manager.gd`, `weapon_base.gd`, `aktenkoffer_weapon.gd`, `kettensaege_weapon.gd`, `schluesselband_weapon.gd`, `unique_viral_code.gd`, `wrap_minimap.gd`, `route_guide_2d.gd`, `main_menu_controller.gd`, `post_biome_selection_controller.gd`, `first_run_overlay.gd`, `hud/MMCHud.gd`, and `tests/improvement_loop/test_imp_regressions.gd`.
+  - Added 19 assertions in `_test_imp060_preload_cycle_modal_input_and_hud_guards()`, including live load verification of all 334 active `.tscn` scenes under `res://scenes`, `res://hud`, and `res://options`.
+- **Verification:**
+  - Headless full-asset Godot 4.8 audit: **427 `.gd` + 201 `.tres` + 334 `.tscn` = 962/962 PASS (0 `SCRIPT ERROR`, 0 `ERROR:`, 0 parse errors)**
+  - `test_imp_regressions --verbose`: **1062 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `test_minimap_and_routes` (**153/0**), `test_puss_shop` (**160/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `coop` (**50/0**), `features` (**101/0**), `ceo_boss` (**19/0**), `boss_spec_fixes` (**53/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `perf_stability_r3` (**14/0**), `pytest` (**147/0**, 0.93s)
+  - **2/2 ENet 2-process Co-op smokes PASS:** `run_arena_overlay_smoke.sh`, `run_arena_load_smoke.sh`
 - **Commit:** *(pending commit)*
+
 
 
 

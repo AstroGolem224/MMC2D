@@ -106,6 +106,8 @@ func _check_contact() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if CoopManager.is_coop() and is_instance_valid(_owner_body) and _owner_body.has_method("_is_my_coop_player") and not bool(_owner_body.call("_is_my_coop_player")):
 		return
+	if not _can_handle_local_special_input():
+		return
 	# SWARM-UX-12: Action-basiert (gamepad-fähig) statt hartem Rechtsklick.
 	if WeaponBase.is_weapon_special_pressed(event):
 		_try_slam()
@@ -113,7 +115,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_try_slam(target: Vector2) -> void:
-	if not CoopManager.is_host() or _slam_cooldown > 0.0 or not is_instance_valid(_owner_body):
+	if not CoopManager.is_host() or _slam_cooldown > 0.0 or _is_owner_downed_or_dead():
 		return
 	if not is_finite(target.x) or not is_finite(target.y):
 		return
@@ -130,7 +132,7 @@ func _rpc_try_slam(target: Vector2) -> void:
 
 
 func _try_slam() -> void:
-	if _slam_cooldown > 0.0 or not is_instance_valid(_owner_body):
+	if _slam_cooldown > 0.0 or _is_owner_downed_or_dead():
 		return
 	_slam_cooldown = SLAM_COOLDOWN
 	# SWARM-UX-12: Gamepad zielt mit Aim-Stick (Richtung * Distanz) statt Mausposition.

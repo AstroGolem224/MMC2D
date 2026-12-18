@@ -624,8 +624,9 @@ func _exit_tree() -> void:
 
 
 func _connect_menu_sfx() -> void:
-	for btn: Node in get_tree().get_nodes_in_group("menu_button"):
-		_wire_button_sfx(btn as Button)
+	for btn_raw: Variant in get_tree().get_nodes_in_group("menu_button"):
+		if is_instance_valid(btn_raw) and btn_raw is Button:
+			_wire_button_sfx(btn_raw as Button)
 	for child: Node in get_children():
 		_wire_buttons_recursive(child)
 
@@ -660,7 +661,7 @@ func _on_btn_hover() -> void:
 # Nur im Debug-Build — im Release-Export (Auslieferung) ist der Code tot.
 # ---------------------------------------------------------------------------
 func _unhandled_input(event: InputEvent) -> void:
-	if not OS.is_debug_build():
+	if not OS.is_debug_build() or _leaving or _has_modal_overlay():
 		return
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return

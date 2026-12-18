@@ -56,6 +56,27 @@ static func is_weapon_special_pressed(event: InputEvent) -> bool:
 	return false
 
 
+func _is_owner_downed_or_dead() -> bool:
+	if not is_instance_valid(_owner_body):
+		return true
+	if _owner_body.has_method("is_downed") and bool(_owner_body.call("is_downed")):
+		return true
+	var hc: Variant = _owner_body.get("health_component")
+	if is_instance_valid(hc) and bool(hc.get("is_dead")):
+		return true
+	return false
+
+
+func _can_handle_local_special_input() -> bool:
+	if OptionsMenu and OptionsMenu.visible:
+		return false
+	if GameManager and (GameManager.is_paused or GameManager.has_blocking_modal() or GameManager.current_state == GameManager.GameState.DEAD):
+		return false
+	if _is_owner_downed_or_dead():
+		return false
+	return true
+
+
 ## Re-entrancy-Tiefe aktiver _fire_impl()-Aufrufe (fuer synchrone Melee-Passives wie 404 Error).
 static var _firing_depth: int = 0
 
