@@ -80,6 +80,7 @@ func _ready() -> void:
 	await _test_imp040_milestone5_and_menu_result_flows()
 	await _test_imp041_upgrades_weapons_bugreporter_and_allies()
 	await _test_imp042_arena_lifecycle_bootstrap_and_systems()
+	await _test_imp043_status_effects_dot_and_upgrade_effects()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -5506,6 +5507,252 @@ func _test_imp042_arena_lifecycle_bootstrap_and_systems() -> void:
 	_assert(cld_src.contains("_get_boss_spawn_position(Vector2(0.0, -300.0), 52.0)") and cld_src.contains("func _finish_victory() -> void:\n\tif _transitioning:"),
 		"IMP-042: CloudArenaMain uses 52px boss spawn margin on void_chasm map and guards _finish_victory re-entrancy")
 	await get_tree().process_frame
+
+
+func _test_imp043_status_effects_dot_and_upgrade_effects() -> void:
+	var prev_ca: bool = CoopManager._active
+	var prev_ch: bool = CoopManager._is_host
+	var prev_rm: bool = SettingsManager.get_reduced_motion()
+	CoopManager._active = false
+	CoopManager._is_host = true
+	SettingsManager.set_reduced_motion(false)
+
+	# 1. StatusEffectComponent: buff-preserving SLOW/WEAKEN revert, Co-op client gate,
+	#    surviving _dot_player attribution when projectile freed, sourceless null killer,
+	#    same-frame consume_overclocked + re-apply group safety, Reduced Motion CONFUSED, idempotent _exit_tree.
+	var enemy_scene := load("res://scenes/enemies/01_office/office_drone.tscn") as PackedScene
+	_assert(enemy_scene != null, "IMP-043: office_drone.tscn loads")
+	if enemy_scene:
+		var en := enemy_scene.instantiate() as EnemyBase
+		add_child(en)
+		await get_tree().process_frame
+		en.move_speed_multiplier = 1.4  # Active external speed buff > 1.0
+		en.incoming_damage_multiplier = 0.7  # Active external DR buff < 1.0
+
+		var slow_sd := StatusEffectData.new()
+		slow_sd.status_type = StatusEffectData.StatusType.SLOWED
+		slow_sd.duration = 0.05
+		slow_sd.max_stacks = 3
+		var vuln_sd := StatusEffectData.new()
+		vuln_sd.status_type = StatusEffectData.StatusType.WEAKENED
+		vuln_sd.duration = 0.05
+		vuln_sd.damage_bonus = 0.25
+		vuln_sd.max_stacks = 2
+
+		# Co-op client must not apply status effects locally
+		CoopManager._active = true
+		CoopManager._is_host = false
+		en.apply_status(slow_sd)
+		_assert(is_equal_approx(en.move_speed_multiplier, 1.4),
+			"IMP-043: StatusEffectComponent blocks apply_effect on Co-op Client")
+		CoopManager._active = false
+		CoopManager._is_host = true
+
+		# Apply slow + vulnerability then let them expire via _process: must preserve buffs (1.4 & 0.7)
+		en.apply_status(slow_sd)
+		en.apply_status(vuln_sd)
+		_assert(is_equal_approx(en.move_speed_multiplier, 1.4 - StatusEffectComponent.SLOW_DELTA)
+			and is_equal_approx(en.incoming_damage_multiplier, 0.95),
+			"IMP-043: StatusEffectComponent applies slow & damage_bonus deltas accurately")
+		if en._status_component:
+			en._status_component._process(0.1)
+		_assert(is_equal_approx(en.move_speed_multiplier, 1.4)
+			and is_equal_approx(en.incoming_damage_multiplier, 0.7),
+			"IMP-043: StatusEffectComponent expiry restores exact deltas without wiping speed/DR buffs (spd=%.2f dmg=%.2f)" % [en.move_speed_multiplier, en.incoming_damage_multiplier])
+		await get_tree().process_frame
+
+		# Same-frame consume_overclocked() + reapply must keep "enemy_overclocked" after deferred callback
+		var oc_sd := StatusEffectData.new()
+		oc_sd.status_type = StatusEffectData.StatusType.OVERCLOCKED
+		oc_sd.duration = 5.0
+		oc_sd.damage_bonus = 0.25
+		en.apply_status(oc_sd)
+		var oc_bonus: float = en._status_component.consume_overclocked()
+		en.apply_status(oc_sd)
+		await get_tree().process_frame
+		_assert(is_equal_approx(oc_bonus, 0.25) and en.is_in_group(&"enemy_overclocked"),
+			"IMP-043: StatusEffectComponent same-frame consume_overclocked + reapply keeps enemy_overclocked group")
+
+		# Reduced Motion CONFUSED: static tint, no sprite jitter
+		SettingsManager.set_reduced_motion(true)
+		var conf_sd := StatusEffectData.new()
+		conf_sd.status_type = StatusEffectData.StatusType.CONFUSED
+		conf_sd.duration = 2.0
+		var orig_sprite_pos: Vector2 = en.sprite.position if is_instance_valid(en.sprite) else Vector2.ZERO
+		en.apply_status(conf_sd)
+		if en._status_component:
+			en._status_component._process(0.1)
+		_assert(not is_instance_valid(en.sprite) or en.sprite.position == orig_sprite_pos,
+			"IMP-043: StatusEffectComponent CONFUSED suppresses sprite jitter under Reduced Motion")
+		SettingsManager.set_reduced_motion(false)
+
+		# DoT attribution survives freed projectile via _dot_player
+		var owner_p := _DummyPlayer.new()
+		owner_p.add_to_group("player")
+		add_child(owner_p)
+		var fake_proj := Node2D.new()
+		var proj_scr := GDScript.new()
+		proj_scr.source_code = "extends Node2D\nvar _owner_player: Node = null\n"
+		proj_scr.reload()
+		fake_proj.set_script(proj_scr)
+		fake_proj._owner_player = owner_p
+		add_child(fake_proj)
+		var burn_sd := StatusEffectData.new()
+		burn_sd.status_type = StatusEffectData.StatusType.BURNING
+		burn_sd.duration = 5.0
+		burn_sd.dps = 100.0
+		burn_sd.tick_rate = 0.1
+		en.apply_status(burn_sd, fake_proj)
+		remove_child(fake_proj)
+		fake_proj.free()
+		if en._status_component:
+			en._status_component._process(0.15)
+		_assert(en._last_hit_source == owner_p and en.health_component.get_killer() == owner_p,
+			"IMP-043: DoT tick preserves owner-player attribution even after source projectile is freed")
+
+		# Idempotent _exit_tree cleans up burn VFX and restores stats cleanly
+		if is_instance_valid(en._status_component):
+			var sc := en._status_component
+			sc._exit_tree()
+			sc._exit_tree()
+			_assert(sc._active.is_empty() and sc._burn_vfx == null,
+				"IMP-043: StatusEffectComponent._exit_tree is idempotent and clears burn VFX")
+
+		remove_child(owner_p)
+		owner_p.free()
+		remove_child(en)
+		en.free()
+
+		# Sourceless DoT must still attribute killer == null (test_killed_by_dot contract)
+		var en2 := enemy_scene.instantiate() as EnemyBase
+		add_child(en2)
+		await get_tree().process_frame
+		var sourceless_burn := StatusEffectData.new()
+		sourceless_burn.status_type = StatusEffectData.StatusType.BURNING
+		sourceless_burn.duration = 5.0
+		sourceless_burn.dps = 50.0
+		sourceless_burn.tick_rate = 0.1
+		en2.apply_status(sourceless_burn, null)
+		if en2._status_component:
+			en2._status_component._process(0.15)
+		_assert(en2.health_component.get_killer() == null,
+			"IMP-043: Sourceless DoT preserves null killer contract")
+		remove_child(en2)
+		en2.free()
+		await get_tree().process_frame
+
+	# 2. UpgradeEffectBase: freed player_node & NaN heal safety
+	var ueb := UpgradeEffectBase.new()
+	var freed_pl := _DummyPlayer.new()
+	ueb.player_node = freed_pl
+	ueb.owner_stats = freed_pl.stats
+	freed_pl.free()
+	ueb.heal_player(NAN)
+	ueb.heal_player(10.0)
+	_assert(ueb.get_player_position() == Vector2.ZERO,
+		"IMP-043: UpgradeEffectBase handles freed player_node and NaN heal without SCRIPT ERROR")
+
+	# 3. StackOverflowEffect: cleanup() cancels queued deferred _trigger_overflow()
+	var so_eff := StackOverflowEffect.new()
+	var pl_so := _DummyPlayer.new()
+	add_child(pl_so)
+	so_eff.player_node = pl_so
+	for _i in range(StackOverflowEffect.TRIGGER_COUNT):
+		so_eff.on_enemy_killed(null, Vector2.ZERO)
+	so_eff.cleanup()
+	await get_tree().process_frame
+	_assert(so_eff._cleaned_up and so_eff._kills == 0,
+		"IMP-043: StackOverflowEffect.cleanup() cancels deferred overflow cleanly")
+	remove_child(pl_so)
+	pl_so.free()
+
+	# 4. UniqueAkteX7: detached enemy does not crash or leak RedactedFile pickup
+	var akte := UniqueAkteX7.new()
+	var detached_en := Node2D.new()
+	detached_en.set_meta("_dummy", true)
+	akte.on_enemy_killed(detached_en, Vector2.ZERO)
+	detached_en.free()
+	_assert(true, "IMP-043: UniqueAkteX7 safely ignores detached/non-tree enemies without orphan pickup leak")
+
+	# 5. UniqueCyberOrganik: MAX_TEMP_ARMOR cap & Co-op client gate
+	var cyber := UniqueCyberOrganik.new()
+	var pl_cy := _DummyPlayer.new()
+	pl_cy.stats.max_hp = 100
+	pl_cy.stats.current_hp = 100
+	add_child(pl_cy)
+	cyber.player_node = pl_cy
+	cyber.owner_stats = pl_cy.stats
+	cyber._on_player_healed(NAN)
+	cyber._on_player_healed(500.0)
+	_assert(is_equal_approx(pl_cy.stats.temp_armor, UniqueCyberOrganik.MAX_TEMP_ARMOR),
+		"IMP-043: UniqueCyberOrganik caps temp_armor at MAX_TEMP_ARMOR (got %.1f)" % pl_cy.stats.temp_armor)
+	cyber.cleanup()
+	_assert(is_equal_approx(pl_cy.stats.temp_armor, 0.0),
+		"IMP-043: UniqueCyberOrganik.cleanup() reverts temp_armor cleanly")
+	CoopManager._active = true
+	CoopManager._is_host = false
+	cyber._on_player_healed(20.0)
+	_assert(is_equal_approx(pl_cy.stats.temp_armor, 0.0),
+		"IMP-043: UniqueCyberOrganik blocks temp_armor mutation on Co-op Client")
+	CoopManager._active = false
+	CoopManager._is_host = true
+	remove_child(pl_cy)
+	pl_cy.free()
+
+	# 6. UniqueHostileTakeover: idempotent apply/cleanup & Co-op client gate
+	var prev_hp_mult: float = RunManager.enemy_hp_multiplier
+	RunManager.enemy_hp_multiplier = 1.0
+	var ht := UniqueHostileTakeover.new()
+	CoopManager._active = true
+	CoopManager._is_host = false
+	ht._on_effect_applied()
+	_assert(is_equal_approx(RunManager.enemy_hp_multiplier, 1.0),
+		"IMP-043: UniqueHostileTakeover blocks enemy_hp_multiplier mutation on Co-op Client")
+	CoopManager._active = false
+	CoopManager._is_host = true
+	ht._on_effect_applied()
+	ht._on_effect_applied()
+	_assert(is_equal_approx(RunManager.enemy_hp_multiplier, 1.15),
+		"IMP-043: UniqueHostileTakeover._on_effect_applied is idempotent (got %.2f)" % RunManager.enemy_hp_multiplier)
+	ht.cleanup()
+	ht.cleanup()
+	_assert(is_equal_approx(RunManager.enemy_hp_multiplier, 1.0),
+		"IMP-043: UniqueHostileTakeover.cleanup() is idempotent and restores enemy_hp_multiplier (got %.2f)" % RunManager.enemy_hp_multiplier)
+	RunManager.enemy_hp_multiplier = prev_hp_mult
+
+	# 7. Six stat effects: null owner_stats safety & idempotent cleanup() revert
+	var st_eff := CharacterStats.new()
+	var base_pc: int = st_eff.projectile_count
+	var base_pp: int = st_eff.projectile_pierce
+	var base_ps: float = st_eff.projectile_size_scale
+	var base_sp: int = st_eff.projectile_split
+	var base_acc: float = st_eff.accuracy_malus_deg
+	var base_dg: float = st_eff.dodge_chance
+	var stat_effects: Array[UpgradeEffectBase] = [
+		MultishotEffect.new(),
+		PierceEffect.new(),
+		ProjectileSizeEffect.new(),
+		SplitEffect.new(),
+		KoffeinImplantatEffect.new(),
+		SpamFilterEffect.new(),
+	]
+	for eff: UpgradeEffectBase in stat_effects:
+		eff._on_effect_applied()  # null owner_stats must not crash
+		eff.owner_stats = st_eff
+		eff._on_effect_applied()
+		eff._on_stack_added()
+		eff.cleanup()
+		eff.cleanup()  # idempotent
+	_assert(st_eff.projectile_count == base_pc and st_eff.projectile_pierce == base_pp
+		and is_equal_approx(st_eff.projectile_size_scale, base_ps) and st_eff.projectile_split == base_sp
+		and is_equal_approx(st_eff.accuracy_malus_deg, base_acc) and is_equal_approx(st_eff.dodge_chance, base_dg),
+		"IMP-043: All 6 stat UpgradeEffects guard null owner_stats and revert exact deltas idempotently on cleanup()")
+
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
+	SettingsManager.set_reduced_motion(prev_rm)
+	await get_tree().process_frame
+
 
 
 

@@ -18,21 +18,28 @@ func _on_stack_added() -> void:
 
 
 func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
-	if not is_instance_valid(enemy):
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if not is_instance_valid(enemy) or not (enemy is Node2D):
 		return
 	if not enemy.get("last_hit_was_crit"):
 		return
 	if randf() > DROP_CHANCE:
 		return
-	if not enemy is Node2D:
+	if not enemy.is_inside_tree():
+		return
+	var tree := enemy.get_tree()
+	if not tree or not is_instance_valid(tree.current_scene):
 		return
 	# Spawn Redacted-File-Pickup an der Gegner-Position (deferred — kein Physics-Flush)
 	var pickup_scene := _PICKUP_SCENE
 	if not pickup_scene:
 		return
 	var pickup := pickup_scene.instantiate()
+	if not pickup:
+		return
 	pickup.global_position = (enemy as Node2D).global_position
-	enemy.get_tree().current_scene.call_deferred("add_child", pickup)
+	tree.current_scene.call_deferred("add_child", pickup)
 
 
 func cleanup() -> void:

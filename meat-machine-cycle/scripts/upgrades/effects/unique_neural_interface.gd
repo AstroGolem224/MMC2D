@@ -25,11 +25,15 @@ func _on_stack_added() -> void:
 func _on_condition_met(upgrade_id: StringName) -> void:
 	if upgrade_id != &"dash_performed":
 		return
-	if not player_node or not is_instance_valid(player_node) or not owner_stats:
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if not is_instance_valid(player_node) or not (player_node is Node2D) or not owner_stats:
 		return
 	if EventBus and not EventBus.is_event_for_player(player_node):
 		return
 	var damage: float = owner_stats.move_speed
+	if not is_finite(damage) or damage <= 0.0:
+		return
 	var source_pos: Vector2 = (player_node as Node2D).global_position
 	var targets_hit: int = 0
 

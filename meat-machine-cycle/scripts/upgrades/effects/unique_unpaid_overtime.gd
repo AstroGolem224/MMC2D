@@ -27,6 +27,8 @@ func _on_stack_added() -> void:
 
 
 func _start_timer() -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	if _speed_stacks >= MAX_STACKS:
 		return
 	if not is_instance_valid(player_node) or not player_node.is_inside_tree():
@@ -42,6 +44,8 @@ func _start_timer() -> void:
 
 
 func _on_overtime_tick() -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	if not is_instance_valid(player_node) or not owner_stats:
 		cleanup()
 		return
@@ -62,6 +66,8 @@ func _add_speed_stack() -> void:
 
 
 func _on_room_cleared() -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	if not owner_stats:
 		return
 	if _speed_stacks > 0:

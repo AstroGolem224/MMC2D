@@ -28,7 +28,9 @@ func _on_stack_added() -> void:
 func _on_condition_met(upgrade_id: StringName) -> void:
 	if upgrade_id != &"kaffeefass_exzess_revived":
 		return
-	if not player_node or not is_instance_valid(player_node):
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if not is_instance_valid(player_node) or not (player_node is Node2D):
 		return
 	if EventBus and not EventBus.is_event_for_player(player_node):
 		return

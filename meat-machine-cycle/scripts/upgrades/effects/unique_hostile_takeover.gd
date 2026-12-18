@@ -12,10 +12,17 @@ extends UpgradeEffectBase
 const EXTRA_SCRAP: int = 2
 const ENEMY_HP_MALUS_PERCENT: float = 0.15
 
+var _applied: bool = false
+
 
 func _on_effect_applied() -> void:
-	if RunManager:
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if RunManager and not _applied:
 		RunManager.enemy_hp_multiplier += ENEMY_HP_MALUS_PERCENT
+		_applied = true
+		if CoopManager and CoopManager.is_coop() and CoopManager.is_host():
+			CoopManager.host_broadcast_run_state()
 
 
 func _on_stack_added() -> void:
@@ -23,6 +30,8 @@ func _on_stack_added() -> void:
 
 
 func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	if not is_instance_valid(enemy):
 		return
 	if not enemy.is_in_group("boss"):
@@ -36,5 +45,13 @@ func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
 
 
 func cleanup() -> void:
-	if RunManager:
-		RunManager.enemy_hp_multiplier -= ENEMY_HP_MALUS_PERCENT
+	if CoopManager and not CoopManager.should_simulate():
+		_applied = false
+		return
+	if RunManager and _applied:
+		RunManager.enemy_hp_multiplier = maxf(0.1, RunManager.enemy_hp_multiplier - ENEMY_HP_MALUS_PERCENT)
+		_applied = false
+		if CoopManager and CoopManager.is_coop() and CoopManager.is_host():
+			CoopManager.host_broadcast_run_state()
+	else:
+		_applied = false

@@ -78,6 +78,9 @@ var _enemy: EnemyBase
 ## Verursacher der zuletzt angewendeten Status-Effekte (für DoT-Kill-Attribution).
 ## Nur durch nicht-null gesetzt; an health_component.take_damage() durchgereicht.
 var _dot_source: Node = null
+## Fallback-Owner-Player der Status-Quelle (bleibt gueltig auch wenn ein Projektil nach
+## dem Auftragen freigegeben wird, damit DoT-Kills im Co-op/Ally-Pfad korrekt attribuiert werden).
+var _dot_player: Node = null
 ## Dictionary[int, Dictionary] — StatusType → {data, timer, tick_timer, stacks}
 var _active: Dictionary = {}
 var _tint_elapsed: float = 0.0
@@ -106,6 +109,10 @@ func _resolve_status_duration_mult(source: Node) -> float:
 
 func _resolve_player_from_source(source: Node) -> Node:
 	if source != null and is_instance_valid(source):
+		if EventBus:
+			var resolved := EventBus.resolve_player_from_source(source)
+			if is_instance_valid(resolved):
+				return resolved
 		if source.is_in_group("player"):
 			return source
 		var owner_body = source.get("_owner_body")
@@ -116,6 +123,8 @@ func _resolve_player_from_source(source: Node) -> Node:
 			return owner_player as Node
 		if source.is_in_group("enemy") or source.is_in_group("boss"):
 			return null
+	if EventBus and is_instance_valid(EventBus.active_event_player) and EventBus.active_event_player is Node:
+		return EventBus.active_event_player as Node
 	# Fallback fuer spielerseitige Effekte ohne direkten Spieler-Verweis (z.B. Projectile mit source=null)
 	if _enemy != null and is_instance_valid(_enemy) and is_inside_tree():
 		var pqc := get_node_or_null("/root/PlayerQueryCache")
@@ -130,13 +139,21 @@ func _resolve_player_from_source(source: Node) -> Node:
 
 
 func apply_effect(data: StatusEffectData, source: Node = null) -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if data == null or not is_instance_valid(_enemy):
+		return
 	# Bosse sind 100% confuse-immun: CONFUSED wuerde sie auf andere Gegner umlenken
 	# (und via absorbiertem/gekilltem Ziel einfrieren) -> Boss-Arena stallt.
 	if data.status_type == StatusEffectData.StatusType.CONFUSED \
 			and _enemy and is_instance_valid(_enemy) and _enemy.is_in_group("boss"):
 		return
-	if source != null:
+	if source != null and is_instance_valid(source):
 		_dot_source = source
+		if EventBus:
+			var resolved_p := EventBus.resolve_player_from_source(source)
+			if is_instance_valid(resolved_p):
+				_dot_player = resolved_p
 	var eff_duration: float = data.duration * _resolve_status_duration_mult(source)
 	var stype: int = data.status_type
 	if stype in _active:
@@ -150,8 +167,12 @@ func apply_effect(data: StatusEffectData, source: Node = null) -> void:
 		if state["stacks"] > old_stacks and data.damage_bonus > 0.0 \
 				and stype != StatusEffectData.StatusType.OVERCLOCKED:
 			_enemy.incoming_damage_multiplier += data.damage_bonus
+			state["dmg_bonus_applied"] = float(state.get("dmg_bonus_applied", 0.0)) + data.damage_bonus
 		if stype == StatusEffectData.StatusType.SLOWED and state["stacks"] > old_stacks:
-			_enemy.move_speed_multiplier = maxf(MIN_SPEED_MULTIPLIER, _enemy.move_speed_multiplier - SLOW_DELTA)
+			var prev_spd := _enemy.move_speed_multiplier
+			var next_spd := maxf(MIN_SPEED_MULTIPLIER, prev_spd - SLOW_DELTA)
+			_enemy.move_speed_multiplier = next_spd
+			state["slow_applied"] = float(state.get("slow_applied", 0.0)) + (prev_spd - next_spd)
 	else:
 		_active[stype] = {
 			"data": data,
@@ -159,7 +180,10 @@ func apply_effect(data: StatusEffectData, source: Node = null) -> void:
 			"timer": 0.0,
 			"tick_timer": 0.0,
 			"stacks": 1,
+			"dmg_bonus_applied": 0.0,
+			"slow_applied": 0.0,
 		}
+		var new_state: Dictionary = _active[stype]
 		# Einmaligen Bonus sofort anwenden (Frozen, Corrupted Stack 1).
 		# OVERCLOCKED ausgenommen: dessen damage_bonus wird ausschliesslich beim
 		# Konsum in enemy_base.take_damage() verrechnet — ein Apply hier wuerde den
@@ -167,16 +191,20 @@ func apply_effect(data: StatusEffectData, source: Node = null) -> void:
 		# (erase ohne Revert) als permanenter +25%-Leak zurueckbleiben.
 		if data.damage_bonus > 0.0 and stype != StatusEffectData.StatusType.OVERCLOCKED:
 			_enemy.incoming_damage_multiplier += data.damage_bonus
+			new_state["dmg_bonus_applied"] = data.damage_bonus
 		# OVERCLOCKED: kurzer visueller Flash, kein Dauer-Tint
 		if stype == StatusEffectData.StatusType.OVERCLOCKED:
 			_flash_overclocked()
 		if stype == StatusEffectData.StatusType.SLOWED:
-			_enemy.move_speed_multiplier = maxf(MIN_SPEED_MULTIPLIER, _enemy.move_speed_multiplier - SLOW_DELTA)
+			var prev_spd := _enemy.move_speed_multiplier
+			var next_spd := maxf(MIN_SPEED_MULTIPLIER, prev_spd - SLOW_DELTA)
+			_enemy.move_speed_multiplier = next_spd
+			new_state["slow_applied"] = prev_spd - next_spd
 		# WEAKENED: incoming damage vulnerability via damage_bonus field (see apply_effect)
 		if stype == StatusEffectData.StatusType.SILENCED:
 			_enemy.can_attack = false
 		if stype == StatusEffectData.StatusType.CONFUSED:
-			_apply_confusion(_active[stype])
+			_apply_confusion(new_state)
 		if stype == StatusEffectData.StatusType.BURNING:
 			_spawn_burn_vfx()
 		if STATUS_GROUPS.has(stype) and _enemy and is_instance_valid(_enemy):
@@ -192,10 +220,18 @@ func consume_overclocked() -> float:
 		return 0.0
 	var bonus: float = _active[stype]["data"].damage_bonus
 	_active.erase(stype)
-	if _enemy and is_instance_valid(_enemy):
-		_enemy.remove_from_group.call_deferred(STATUS_GROUPS[StatusEffectData.StatusType.OVERCLOCKED])
+	# Deferred statt synchron, damit UniqueSystemMalfunction bei letalem Konsum-Treffer
+	# "enemy_overclocked" noch sieht; prueft aber vor Entfernen gegen Same-Frame-Reapply.
+	_deferred_clear_overclocked_group.call_deferred()
 	_rebuild_icons()
 	return bonus
+
+
+func _deferred_clear_overclocked_group() -> void:
+	if StatusEffectData.StatusType.OVERCLOCKED in _active:
+		return
+	if _enemy and is_instance_valid(_enemy):
+		_enemy.remove_from_group(STATUS_GROUPS[StatusEffectData.StatusType.OVERCLOCKED])
 
 
 var _to_remove_cache: Array = []
@@ -205,6 +241,8 @@ var _glitch_accum: float = 0.0
 const _GLITCH_INTERVAL: float = 0.07
 
 func _process(delta: float) -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	_tint_elapsed += delta
 	_to_remove_cache.clear()
 	var to_remove: Array = _to_remove_cache
@@ -234,11 +272,12 @@ func _process(delta: float) -> void:
 			if _enemy and is_instance_valid(_enemy):
 				# OVERCLOCKED ausgenommen: Bonus wurde nie auf incoming angewandt (siehe apply_effect)
 				if data.damage_bonus > 0.0 and stype != StatusEffectData.StatusType.OVERCLOCKED:
-					var total_bonus: float = data.damage_bonus * state["stacks"]
-					_enemy.incoming_damage_multiplier = maxf(1.0,
+					var total_bonus: float = float(state.get("dmg_bonus_applied", data.damage_bonus * state["stacks"]))
+					_enemy.incoming_damage_multiplier = maxf(0.1,
 						_enemy.incoming_damage_multiplier - total_bonus)
 				if stype == StatusEffectData.StatusType.SLOWED:
-					_enemy.move_speed_multiplier = minf(1.0, _enemy.move_speed_multiplier + SLOW_DELTA * state["stacks"])
+					var slow_rev: float = float(state.get("slow_applied", SLOW_DELTA * state["stacks"]))
+					_enemy.move_speed_multiplier += slow_rev
 				# WEAKENED expiry: incoming_damage_multiplier already handled by damage_bonus block above
 				if stype == StatusEffectData.StatusType.SILENCED:
 					_enemy.can_attack = true
@@ -275,7 +314,7 @@ func _process(delta: float) -> void:
 	# Inline OVERCLOCKED flash fade (zero Tween allocations).
 	if _overclock_flash_t > 0.0:
 		_overclock_flash_t = maxf(0.0, _overclock_flash_t - delta)
-		if not hit_flashing and _enemy and is_instance_valid(_enemy) and _enemy.sprite:
+		if not hit_flashing and _enemy and is_instance_valid(_enemy) and is_instance_valid(_enemy.sprite):
 			var base_col := get_current_tint()
 			if _overclock_flash_t <= 0.0:
 				_enemy.sprite.modulate = base_col
@@ -294,16 +333,24 @@ func _apply_dot(data: StatusEffectData, stacks: int) -> void:
 	if not _enemy or not is_instance_valid(_enemy):
 		return
 	var dmg := data.dps * data.tick_rate * stacks
+	if not is_finite(dmg) or dmg <= 0.0:
+		return
 	if _enemy.health_component and is_instance_valid(_enemy.health_component):
 		# DoT tickt weiter, nachdem die Quelle (Projektil/Waffe) freed wurde — dann ist
 		# _dot_source ein totes Objekt und der typisierte take_damage-Param crasht
-		# ("previously freed ... not a subclass"). Vor Gebrauch validieren.
-		var src: Node = _dot_source if is_instance_valid(_dot_source) else null
-		_enemy.health_component.take_damage(dmg, src)
-		DamageNumber.spawn(
-			_enemy.get_tree().current_scene,
-			_enemy.global_position + Vector2(randf_range(-8, 8), -10),
-			dmg, false)
+		# ("previously freed ... not a subclass"). Vor Gebrauch validieren und ggf.
+		# auf den beim Apply aufgeloesten Owner-Player zurueckfallen.
+		var src: Node = _dot_source if is_instance_valid(_dot_source) else (_dot_player if is_instance_valid(_dot_player) else null)
+		if src != null:
+			_enemy._last_hit_source = src
+		var dealt: float = _enemy.health_component.take_damage(dmg, src)
+		if dealt > 0.0 and is_instance_valid(_enemy) and _enemy.is_inside_tree():
+			var tree := _enemy.get_tree()
+			if tree and tree.current_scene:
+				DamageNumber.spawn(
+					tree.current_scene,
+					_enemy.global_position + Vector2(randf_range(-8, 8), -10),
+					dealt, false)
 
 
 ## Berechnet den aktuellen Ziel-Status-Tint ohne ihn direkt zu schreiben (fuer Hit-Flash-Harmonie).
@@ -318,7 +365,7 @@ func get_current_tint() -> Color:
 
 
 func _update_tint() -> void:
-	if not _enemy or not _enemy.sprite:
+	if not is_instance_valid(_enemy) or not is_instance_valid(_enemy.sprite):
 		return
 	if _enemy.is_hit_flashing():
 		return
@@ -356,7 +403,7 @@ func _refresh_animated_tint_flag() -> void:
 
 
 func _flash_overclocked() -> void:
-	if not _enemy or not _enemy.sprite:
+	if not is_instance_valid(_enemy) or not is_instance_valid(_enemy.sprite):
 		return
 	_overclock_flash_t = _OVERCLOCK_FLASH_DUR
 	if not _enemy.is_hit_flashing():
@@ -364,7 +411,7 @@ func _flash_overclocked() -> void:
 
 
 func _reset_tint() -> void:
-	if _enemy and _enemy.sprite and not _enemy.is_hit_flashing():
+	if is_instance_valid(_enemy) and is_instance_valid(_enemy.sprite) and not _enemy.is_hit_flashing():
 		_enemy.sprite.modulate = Color.WHITE
 
 
@@ -450,7 +497,7 @@ const _GLITCH_PINK := Color(1.0,  0.08, 0.85, 1.0)
 const _GLITCH_CYAN := Color(0.05, 0.95, 1.0,  1.0)
 
 func _start_glitch(state: Dictionary) -> void:
-	if not _enemy or not is_instance_valid(_enemy) or not _enemy.sprite:
+	if not is_instance_valid(_enemy) or not is_instance_valid(_enemy.sprite):
 		return
 	if not state.has("orig_pos"):
 		state["orig_pos"] = (_enemy.sprite as Node2D).position
@@ -458,10 +505,16 @@ func _start_glitch(state: Dictionary) -> void:
 
 
 func _tick_confusion_glitch(state: Dictionary, hit_flashing: bool) -> void:
-	if not _enemy or not is_instance_valid(_enemy) or not _enemy.sprite:
+	if not is_instance_valid(_enemy) or not is_instance_valid(_enemy.sprite):
 		return
 	var sprite: Node2D = _enemy.sprite
 	var orig_pos: Vector2 = state.get("orig_pos", Vector2.ZERO)
+	# ADR-3 Reduced Motion: statischer CONFUSED-Tint ohne 14-Hz-Strobe oder Positions-Jitter.
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		sprite.position = orig_pos
+		if not hit_flashing:
+			sprite.modulate = TINT_COLORS[StatusEffectData.StatusType.CONFUSED]
+		return
 	if not hit_flashing:
 		sprite.modulate = _GLITCH_PINK if randf() < 0.5 else _GLITCH_CYAN
 	if randf() < 0.35:
@@ -486,10 +539,15 @@ func _clear_confusion(state: Dictionary) -> void:
 
 
 func _exit_tree() -> void:
-	# Alle Boni sauber zuruecksetzen wenn Komponente entfernt wird
+	# Alle Boni sauber zuruecksetzen wenn Komponente entfernt wird (idempotent).
+	_clear_burn_vfx()
 	if not _enemy or not is_instance_valid(_enemy):
+		_active.clear()
+		_icon_pool.clear()
+		if _icon_container and is_instance_valid(_icon_container):
+			_icon_container.queue_free()
 		return
-	if StatusEffectData.StatusType.CONFUSED in _active and _enemy.sprite and is_instance_valid(_enemy.sprite):
+	if StatusEffectData.StatusType.CONFUSED in _active and is_instance_valid(_enemy.sprite):
 		var cstate: Dictionary = _active[StatusEffectData.StatusType.CONFUSED]
 		_enemy.sprite.position = cstate.get("orig_pos", Vector2.ZERO)
 	for stype: int in _active:
@@ -500,14 +558,17 @@ func _exit_tree() -> void:
 		var data: StatusEffectData = state["data"]
 		# OVERCLOCKED ausgenommen: Bonus wurde nie auf incoming angewandt (siehe apply_effect)
 		if data.damage_bonus > 0.0 and stype != StatusEffectData.StatusType.OVERCLOCKED:
-			_enemy.incoming_damage_multiplier = maxf(1.0,
-				_enemy.incoming_damage_multiplier - data.damage_bonus * state["stacks"])
+			var total_bonus: float = float(state.get("dmg_bonus_applied", data.damage_bonus * state["stacks"]))
+			_enemy.incoming_damage_multiplier = maxf(0.1,
+				_enemy.incoming_damage_multiplier - total_bonus)
 		if stype == StatusEffectData.StatusType.SLOWED:
-			_enemy.move_speed_multiplier = minf(1.0, _enemy.move_speed_multiplier + SLOW_DELTA * state["stacks"])
+			var slow_rev: float = float(state.get("slow_applied", SLOW_DELTA * state["stacks"]))
+			_enemy.move_speed_multiplier += slow_rev
 		if stype == StatusEffectData.StatusType.SILENCED:
 			_enemy.can_attack = true
 		if stype == StatusEffectData.StatusType.CONFUSED:
 			_clear_confusion(state)
+	_active.clear()
 	_reset_tint()
 	_icon_pool.clear()
 	if _icon_container and is_instance_valid(_icon_container):

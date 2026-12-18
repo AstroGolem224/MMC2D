@@ -60,15 +60,25 @@ func on_room_entered() -> void:
 
 ## Helper für häufige Operations
 func heal_player(amount: float) -> float:
-	if player_node and player_node.has_method("heal"):
-		player_node.heal(amount)
-		return amount
-	elif owner_stats:
+	if not is_finite(amount) or amount <= 0.0:
+		return 0.0
+	if is_instance_valid(player_node):
+		if player_node.has_method("heal"):
+			player_node.heal(amount)
+			return amount
+		var hc := player_node.get_node_or_null("HealthComponent") as HealthComponent
+		if hc:
+			var healed := hc.heal(amount)
+			if owner_stats:
+				owner_stats.current_hp = int(hc.current_hp)
+			return healed
+		return 0.0
+	elif typeof(player_node) == TYPE_NIL and owner_stats:
 		return owner_stats.heal(amount)
 	return 0.0
 
 func get_player_position() -> Vector2:
-	if player_node:
+	if is_instance_valid(player_node):
 		return player_node.global_position
 	return Vector2.ZERO
 

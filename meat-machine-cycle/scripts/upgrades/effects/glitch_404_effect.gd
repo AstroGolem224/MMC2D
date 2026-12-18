@@ -17,10 +17,14 @@ var _hit_counter: int = 0
 
 
 func modify_enemy_damage(context: Dictionary) -> void:
-	var enemy := context.get("enemy") as Node2D
-	if not is_instance_valid(enemy):
+	var raw_enemy: Variant = context.get("enemy")
+	if not is_instance_valid(raw_enemy) or not (raw_enemy is Node2D):
 		return
-	var original_damage := maxf(0.0, float(context.get("damage", 0.0)))
+	var enemy := raw_enemy as Node2D
+	var raw_dmg: float = float(context.get("damage", 0.0))
+	if not is_finite(raw_dmg):
+		return
+	var original_damage := maxf(0.0, raw_dmg)
 	if original_damage <= 0.0:
 		return
 	_hit_counter += 1
@@ -50,8 +54,8 @@ func _play_miss_feedback(hit_position: Vector2) -> void:
 
 func _spawn_feedback_text(text: String, hit_position: Vector2, color: Color,
 		target_scale: float, glitch_jitter: bool) -> void:
-	var tree := player_node.get_tree() if is_instance_valid(player_node) else null
-	if not tree or not tree.current_scene:
+	var tree := player_node.get_tree() if is_instance_valid(player_node) and player_node.is_inside_tree() else null
+	if not tree or not is_instance_valid(tree.current_scene):
 		return
 	DamageNumber.spawn_custom(
 		tree.current_scene,

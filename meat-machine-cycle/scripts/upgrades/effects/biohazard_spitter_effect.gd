@@ -14,18 +14,23 @@ func _on_stack_added() -> void:
 	pass
 
 func on_enemy_killed(_enemy: Node, enemy_position: Vector2) -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	var scene_root := _get_scene_root()
 	if not scene_root:
 		return
 	var puddle := _PUDDLE_SCENE.instantiate() as Node2D
+	if not puddle:
+		return
 	puddle.global_position = enemy_position
 	scene_root.call_deferred("add_child", puddle)
 	if puddle.has_method("setup"):
 		puddle.setup(30.0)
 
 func _get_scene_root() -> Node:
-	if player_node and player_node.is_inside_tree():
-		return player_node.get_tree().current_scene
+	if is_instance_valid(player_node) and player_node.is_inside_tree():
+		var tree := player_node.get_tree()
+		return tree.current_scene if tree else null
 	return null
 
 func cleanup() -> void:

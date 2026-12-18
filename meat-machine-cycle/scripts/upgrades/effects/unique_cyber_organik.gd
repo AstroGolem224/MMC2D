@@ -9,6 +9,7 @@ extends UpgradeEffectBase
 const ARMOR_REGEN_INTERVAL: float = 10.0
 const ARMOR_REGEN_AMOUNT: float = 1.0
 const TEMP_ARMOR_PER_HEAL: float = 0.5  # 50% der Ueberschuss-Heilung → Armor
+const MAX_TEMP_ARMOR: float = 50.0
 
 var _temp_armor_added: float = 0.0
 var _regen_timer: Timer = null
@@ -27,6 +28,8 @@ func _on_stack_added() -> void:
 
 
 func _start_regen_timer() -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	if is_instance_valid(_regen_timer):
 		return
 	if not is_instance_valid(player_node) or not player_node.is_inside_tree():
@@ -41,14 +44,20 @@ func _start_regen_timer() -> void:
 
 
 func _on_regen_tick() -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	if not is_instance_valid(player_node) or not owner_stats:
 		cleanup()
+		return
+	var headroom: float = maxf(0.0, MAX_TEMP_ARMOR - _temp_armor_added)
+	var delta: float = minf(ARMOR_REGEN_AMOUNT, headroom)
+	if delta <= 0.0:
 		return
 	## Bug #19 (2026-05-28): Addiere zu temp_armor statt zur Base armor —
 	## HUD kann die transiente Cyber-Organik-Schicht jetzt als separate Bar
 	## anzeigen, get_effective_armor() summiert beide für die Damage-Reduktion.
-	owner_stats.temp_armor += ARMOR_REGEN_AMOUNT
-	_temp_armor_added += ARMOR_REGEN_AMOUNT
+	owner_stats.temp_armor += delta
+	_temp_armor_added += delta
 	if EventBus:
 		var prev_ep := EventBus.active_event_player
 		EventBus.active_event_player = player_node
@@ -57,14 +66,23 @@ func _on_regen_tick() -> void:
 
 
 func _on_player_healed(amount: float) -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if not is_finite(amount) or amount <= 0.0:
+		return
+	if not is_instance_valid(player_node):
+		return
 	if EventBus and not EventBus.is_event_for_player(player_node):
 		return
 	if not owner_stats:
 		return
 	if owner_stats.current_hp < owner_stats.max_hp:
 		return
-	# HP ist voll → konvertiere Heilungs-Ueberschuss zu temp. Armor
-	var bonus: float = amount * TEMP_ARMOR_PER_HEAL
+	# HP ist voll → konvertiere Heilungs-Ueberschuss zu temp. Armor (gedeckelt)
+	var headroom: float = maxf(0.0, MAX_TEMP_ARMOR - _temp_armor_added)
+	var bonus: float = minf(amount * TEMP_ARMOR_PER_HEAL, headroom)
+	if bonus <= 0.0:
+		return
 	owner_stats.temp_armor += bonus
 	_temp_armor_added += bonus
 	if EventBus:

@@ -1170,6 +1170,36 @@
   - `soak_transitions.tscn`: **49 passed, 0 failed** (`nodes=226/226/226`, `orphans=0`, `autoload_signals=188`, `paused=false`)
   - **All 9/9 true biome arena soaks (`MMC_SOAK_SCENE`):** **9/9 PASS (72/72 checks, 0 `SCRIPT ERROR`s)**
   - `tests/coop/run_tests.tscn` (**50/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/boss_spec_fixes/run_tests.gd` (**53/0**), `tests/ceo_boss/run_tests.gd` (**19/0**), `tests/cloud_bosses/run_tests.gd` (**45/0**), `tests/server_boss/run_tests.gd` (**30/0**), `tests/design_review/run_tests.gd` (**1038/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), full-repo `pytest` (**141/0**, 0.85s)
+  - Post-commit full local 2-process ENet Co-op integration sweep (`tests/coop/integration/run_*_smoke.sh`, excl. live Supabase `signaling`/`webrtc`): **25/25 PASS (0 FAIL)**
+- **Commit:** `c6464e6`
+
+### Loop 43 — `IMP-043` Status Effects, DoT Attribution & Upgrade Effects Hardening (`2026-12-18 21:15 CET`)
+- **Category:** Combat Integrity / Co-op Authority / Status Effect Buff Preservation / Memory Leak Fix / Reduced Motion (ADR-3) / Godot 4.8 Freed-Instance Safety (High)
+- **Discovery:**
+  1. **`StatusEffectComponent` & `EnemyBase` DoT Attribution (`scripts/components/status_effect_component.gd`, `scripts/enemies/enemy_base.gd`):**
+     - `apply_effect()` and `_process()` lacked `CoopManager.should_simulate()` gates, allowing Co-op clients to run local status timers/DoTs/debuffs out of sync with Host.
+     - Slow & vulnerability expiry clamped `move_speed_multiplier = minf(1.0, ...)` and `incoming_damage_multiplier = maxf(1.0, ...)` — wiping active speed buffs `> 1.0` or damage-reduction buffs `< 1.0` and over-refunding clamped slows!
+     - `consume_overclocked()` unconditionally queued `remove_from_group.call_deferred(&"enemy_overclocked")`, stripping the group on a same-frame reapply.
+     - DoT ticks lost player attribution in Co-op/ally builds once the originating projectile was freed (`_dot_source` freed -> fell back to `null`), and `EnemyBase._on_died()` ignored `health_component.get_killer()` when `_last_hit_source` was null/freed. Meanwhile sourceless DoT (`source == null`) must keep `null` killer (`test_killed_by_dot` contract).
+     - `_apply_dot()` spawned `DamageNumber` even when `take_damage()` dealt `0.0` (invincible/dead), and lacked `is_inside_tree()` / `tree.current_scene` guards; `_tick_confusion_glitch()` ran 14 Hz Pink/Cyan strobe + ±4px jitter under Reduced Motion (ADR-3); `_exit_tree()` was non-idempotent and did not clear `_burn_vfx`.
+  2. **`UpgradeEffectBase` & Active/Unique Upgrade Effects (`scripts/upgrades/upgrade_effect_base.gd`, `scripts/upgrades/effects/*.gd`, `scripts/weapons/biohazard_puddle.gd`):**
+     - `UpgradeEffectBase.heal_player()` / `get_player_position()` did not guard `is_finite(amount)` or freed `player_node` (calling `owner_stats.heal()` on a real node could desync ADR-4 HP).
+     - `BiohazardSpitterEffect` & `BiohazardPuddle` lacked `CoopManager.should_simulate()` gates and Reduced Motion guard on puddle glow rotation.
+     - `Glitch404Effect` cast `context.get("enemy") as Node2D` before `is_instance_valid()`, did not guard `is_finite(damage)`, and lacked `is_inside_tree()` before `player_node.get_tree()`.
+     - `StackOverflowEffect` could fire a queued deferred `_trigger_overflow()` *after* `cleanup()`, and passed potentially freed `player_node` directly to `receive_hit()`.
+     - `YoloProtocolEffect` lacked `is_finite(damage)`, `enemy is Node2D`, and safe `src` validation on damage callbacks.
+     - `UniqueAkteX7` lacked `CoopManager.should_simulate()` gate and instantiated `redacted_file.tscn` *before* verifying `enemy.is_inside_tree()` / `tree.current_scene` (orphan pickup leak + null-base crash).
+     - `UniqueCyberOrganik` had no upper bound on `temp_armor` (allowing infinite armor accumulation via regen/overheal), lacked `CoopManager.should_simulate()` gates, and passed potentially freed `player_node` to `EventBus.is_event_for_player()`.
+     - `UniqueHostileTakeover` lacked idempotency (`_applied`) on apply/cleanup, lacked `CoopManager.should_simulate()` gates, and did not call `CoopManager.host_broadcast_run_state()` after mutating `RunManager.enemy_hp_multiplier`.
+     - `UniqueKaffeefassExzess`, `UniqueNeuralInterface`, `UniqueRootkit`, `UniqueUnpaidOvertime`, `UniqueViralCode` lacked `CoopManager.should_simulate()` gates, finite-damage/freed-instance/hurtbox guards, and validated `src` forwarding.
+     - Six stat effects (`MultishotEffect`, `PierceEffect`, `ProjectileSizeEffect`, `SplitEffect`, `KoffeinImplantatEffect`, `SpamFilterEffect`) lacked `owner_stats` null guards (4/6) and had no `cleanup()` revert (permanently leaking stat deltas on teardown/rebuild).
+- **Implementation:**
+  - `meat-machine-cycle/scripts/components/status_effect_component.gd` & `scripts/enemies/enemy_base.gd`: Added Co-op gates, exact applied-delta tracking (`dmg_bonus_applied`, `slow_applied`), `_dot_player` owner resolution preserving sourceless `null` killer contract, `_deferred_clear_overclocked_group()` same-frame reapply guard, dealt-damage & tree guards on DoT `DamageNumber`, ADR-3 Reduced Motion static `CONFUSED` tint, idempotent `_exit_tree()` + `_clear_burn_vfx()`, and `health_component.get_killer()` fallback in `EnemyBase._on_died()`.
+  - `meat-machine-cycle/scripts/upgrades/upgrade_effect_base.gd`, `scripts/weapons/biohazard_puddle.gd`, and 17 effect scripts in `scripts/upgrades/effects/`: Added Co-op simulation gates, `MAX_TEMP_ARMOR = 50.0` cap, idempotent apply/cleanup & stat delta reverts, deferred-call cancellation (`_cleaned_up`), `is_finite()` / `is_instance_valid()` / `is_inside_tree()` guards, Co-op run-state broadcast, and ADR-3 Reduced Motion guard.
+  - Added 21 behavioral assertions in `_test_imp043_status_effects_dot_and_upgrade_effects()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **725 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `tests/test_killed_by_dot.tscn` (**0 failures**), `tests/upgrades/run_tests.tscn` (**4/0**), `tests/upgrades/test_selection_unlocks_and_merge.tscn` (**79/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/coop/run_tests.tscn` (**50/0**), `tests/design_review/run_tests.gd` (**1038/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), full-repo `pytest` (**141/0**, 0.83s)
 - **Commit:** *(pending commit)*
 
 

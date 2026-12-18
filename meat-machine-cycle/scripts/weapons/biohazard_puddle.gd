@@ -23,10 +23,11 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_elapsed += delta
 	var t: float = _elapsed / LIFETIME
-	if _glow:
+	if is_instance_valid(_glow):
 		# Playtest 2026-06-12: 30% transparenter (0.65 -> 0.455)
 		_glow.modulate.a = 0.455 * (1.0 - t)
-		_glow.rotation += delta * 1.2
+		if not (SettingsManager and SettingsManager.get_reduced_motion()):
+			_glow.rotation += delta * 1.2
 	if _elapsed >= LIFETIME:
 		queue_free()
 
@@ -48,14 +49,16 @@ func setup(radius: float) -> void:
 func _on_body_entered(body: Node2D) -> void:
 	if _consumed:
 		return
-	if not body.is_in_group("player"):
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if not is_instance_valid(body) or not body.is_in_group("player"):
 		return
 	_consumed = true
 	if body.has_method("heal"):
 		# SWARM-BUG-51: heal() emittiert player_healed bereits selbst
 		# (CharacterController, skaliert mit healing_multiplier) — kein eigener Emit.
 		body.heal(HEAL_AMOUNT)
-	if _glow:
+	if is_instance_valid(_glow):
 		var tw := create_tween()
 		tw.tween_property(_glow, "modulate:a", 0.0, 0.15)
 		tw.tween_callback(queue_free)

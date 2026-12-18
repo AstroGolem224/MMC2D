@@ -23,7 +23,9 @@ func _on_stack_added() -> void:
 
 
 func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
-	if not is_instance_valid(enemy) or not enemy is Node2D:
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if not is_instance_valid(enemy) or not (enemy is Node2D):
 		return
 	# Collect real active StatusEffectData from dying enemy's StatusEffectComponent
 	var active_effects: Array[StatusEffectData] = []
@@ -68,9 +70,10 @@ func on_enemy_killed(enemy: Node, _pos: Vector2) -> void:
 
 	var closest_id := closest.get_instance_id()
 	_already_jumped[closest_id] = true
+	var src: Node = player_node if is_instance_valid(player_node) else null
 	if not active_effects.is_empty() and closest.has_method("apply_status"):
 		for sd: StatusEffectData in active_effects:
-			closest.apply_status(sd, player_node)
+			closest.apply_status(sd, src)
 	else:
 		for group in status_groups:
 			closest.add_to_group(group)

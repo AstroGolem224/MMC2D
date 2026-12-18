@@ -1004,9 +1004,10 @@ func _on_died() -> void:
 		rpc("_rpc_die")
 	if EventBus:
 		var prev_event_player := EventBus.active_event_player
-		EventBus.active_event_player = EventBus.resolve_player_from_source(_last_hit_source)
+		var kill_src: Node = _last_hit_source if is_instance_valid(_last_hit_source) else (health_component.get_killer() if is_instance_valid(health_component) else null)
+		EventBus.active_event_player = EventBus.resolve_player_from_source(kill_src)
 		EventBus.enemy_killed.emit(self, global_position)
-		if is_instance_valid(_last_hit_source) and _last_hit_source.is_in_group("ally"):
+		if is_instance_valid(kill_src) and kill_src.is_in_group("ally"):
 			EventBus.ally_enemy_killed.emit()
 		EventBus.active_event_player = prev_event_player
 	# Loot nur einmal vom Host (kein Doppel-Loot im Koop). VFX/Sound bleiben lokal (MP-5).

@@ -22,7 +22,7 @@ func _on_effect_applied() -> void:
 
 
 func on_player_hit(damage: float, hit_position: Vector2) -> void:
-	if _applying_bonus or damage <= 0.0:
+	if _applying_bonus or not is_finite(damage) or damage <= 0.0:
 		return
 	if CoopManager and not CoopManager.should_simulate():
 		return
@@ -36,24 +36,25 @@ func on_player_hit(damage: float, hit_position: Vector2) -> void:
 		_prune_freed_ids()
 	_first_hit_done[eid] = true
 	var bonus_dmg := damage * BONUS_MULTIPLIER * float(maxi(1, stack_count))
+	var src: Node = player_node if is_instance_valid(player_node) else null
 	_applying_bonus = true
 	if enemy.has_method("take_damage"):
-		enemy.take_damage(bonus_dmg, player_node)
+		enemy.take_damage(bonus_dmg, src)
 	else:
 		var hb = enemy.get("hurtbox")
 		if hb == null:
 			hb = enemy.get_node_or_null("Hurtbox")
 		if hb != null and is_instance_valid(hb) and hb.has_method("receive_hit"):
 			var hit_dir := Vector2.RIGHT
-			if is_instance_valid(player_node) and player_node is Node2D and enemy is Node2D:
-				hit_dir = (player_node as Node2D).global_position.direction_to((enemy as Node2D).global_position)
-			hb.receive_hit(bonus_dmg, 0.0, hit_dir, player_node, false)
+			if src is Node2D and enemy is Node2D:
+				hit_dir = (src as Node2D).global_position.direction_to((enemy as Node2D).global_position)
+			hb.receive_hit(bonus_dmg, 0.0, hit_dir, src, false)
 		else:
 			var hc = enemy.get("health_component")
 			if hc == null:
 				hc = enemy.get_node_or_null("HealthComponent")
 			if hc != null and is_instance_valid(hc) and hc.has_method("take_damage"):
-				hc.take_damage(bonus_dmg, player_node)
+				hc.take_damage(bonus_dmg, src)
 	_applying_bonus = false
 
 
@@ -73,7 +74,7 @@ func _find_nearest_unhit_enemy(pos: Vector2) -> Node:
 	var best: Node = null
 	var best_dist := DETECT_RADIUS
 	for enemy in EnemyQueryCache.get_enemies():
-		if not is_instance_valid(enemy):
+		if not is_instance_valid(enemy) or not (enemy is Node2D):
 			continue
 		if _first_hit_done.has(enemy.get_instance_id()):
 			continue
