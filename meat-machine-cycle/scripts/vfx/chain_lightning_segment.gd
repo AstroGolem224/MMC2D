@@ -82,5 +82,5 @@ func _exit_tree() -> void:
 
 
 func _set_frame(f: float) -> void:
-	if _spr:
+	if is_instance_valid(_spr):
 		_spr.frame = int(f)

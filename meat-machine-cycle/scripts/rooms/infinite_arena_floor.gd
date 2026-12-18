@@ -79,16 +79,27 @@ func _load_into(paths: Array, target: Array) -> void:
 
 
 func _process(_delta: float) -> void:
-	if not _player or not is_instance_valid(_player):
-		_player = PlayerQueryCache.get_player()
-		if _player:
+	var vp := get_viewport()
+	var cam := vp.get_camera_2d() if vp else null
+	if not is_instance_valid(_player):
+		_player = PlayerQueryCache.get_player() if PlayerQueryCache else null
+		if is_instance_valid(_player):
 			_needs_redraw = true
+	var ref_pos := Vector2.ZERO
+	if is_instance_valid(cam):
+		ref_pos = cam.global_position
+	elif is_instance_valid(_player):
+		ref_pos = _player.global_position
+	else:
+		return
+	if not is_finite(ref_pos.x) or not is_finite(ref_pos.y):
 		return
 	if _needs_redraw:
+		_last_draw_pos = ref_pos
 		queue_redraw()
 		return
-	if _player.global_position.distance_to(_last_draw_pos) > REDRAW_THRESHOLD:
-		_last_draw_pos = _player.global_position
+	if ref_pos.distance_to(_last_draw_pos) > REDRAW_THRESHOLD:
+		_last_draw_pos = ref_pos
 		queue_redraw()
 		_cleanup_cache()
 

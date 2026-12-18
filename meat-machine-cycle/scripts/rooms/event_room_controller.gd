@@ -439,6 +439,7 @@ const QUESTION_POOL: Array[Dictionary] = [
 ]
 
 var _active_questions: Array[Dictionary] = []
+var _active_question_indices: Array[int] = []
 var _correct_count: int = 0
 var _current_question: int = 0
 var _typewriter_timer: Timer
@@ -447,7 +448,9 @@ var _typewriter_pos: int = 0
 
 ## Angebot-Event State
 var _active_angebot: Dictionary = {}
+var _active_angebot_index: int = -1
 var _leaving: bool = false
+var _choice_buttons_mode: int = -1  ## -1=unbound, 0=quiz, 1=angebot
 
 @onready var title_label: Label = %TitleLabel
 @onready var flavor_label: Label = %FlavorLabel
@@ -458,6 +461,18 @@ var _leaving: bool = false
 @onready var answer_container: VBoxContainer = %AnswerContainer
 @onready var result_label: Label = %ResultLabel
 @onready var weiter_button: Button = %WeiterButton
+
+
+func _is_coop_client() -> bool:
+	return CoopManager != null and CoopManager.is_coop() and not CoopManager.is_host()
+
+
+func _is_coop_host() -> bool:
+	return CoopManager != null and CoopManager.is_coop() and CoopManager.is_host()
+
+
+func _has_connected_peer() -> bool:
+	return multiplayer != null and multiplayer.has_multiplayer_peer() and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
 
 func _ready() -> void:
@@ -474,17 +489,91 @@ func _ready() -> void:
 	_typewriter_timer.timeout.connect(_typewriter_tick)
 	add_child(_typewriter_timer)
 	weiter_button.pressed.connect(_on_weiter_pressed)
+	if _is_coop_client():
+		# Client wartet auf Host-Event-Auswahl, damit Fragen/Angebot und Belohnungen synchron bleiben.
+		answer_container.visible = false
+		_set_buttons_disabled(true)
+		weiter_button.disabled = true
+		weiter_button.text = "// warte auf host..."
+		_start_typewriter(question_label, "// warte auf host-formular...")
+		return
 	# 30% Chance auf MeatCorp-Angebot statt Quiz
 	if randf() < 0.30:
 		_event_type = EventType.ANGEBOT
-		_start_angebot_event()
+		_start_angebot_event(randi() % ANGEBOT_POOL.size())
+		if _is_coop_host():
+			call_deferred("_broadcast_coop_event_state")
 	else:
 		_event_type = EventType.QUIZ
 		_pick_questions()
-		btn_a.pressed.connect(_on_answer_pressed.bind(0))
-		btn_b.pressed.connect(_on_answer_pressed.bind(1))
-		btn_c.pressed.connect(_on_answer_pressed.bind(2))
+		_bind_choice_buttons(EventType.QUIZ)
 		_show_question(_current_question)
+		if _is_coop_host():
+			call_deferred("_broadcast_coop_event_state")
+
+
+func _broadcast_coop_event_state() -> void:
+	if not is_inside_tree() or not _is_coop_host() or not _has_connected_peer():
+		return
+	var payload: Array[int] = [_active_angebot_index] if _event_type == EventType.ANGEBOT else _active_question_indices
+	rpc("_rpc_sync_event_state", int(_event_type), payload)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_event_state(event_type_int: int, payload: Array) -> void:
+	if not _is_coop_client():
+		return
+	_correct_count = 0
+	_current_question = 0
+	_answering = false
+	_angebot_chosen = false
+	result_label.visible = false
+	weiter_button.visible = false
+	question_label.visible = true
+	if event_type_int == int(EventType.ANGEBOT):
+		_event_type = EventType.ANGEBOT
+		var idx: int = int(payload[0]) if not payload.is_empty() else 0
+		_start_angebot_event(clampi(idx, 0, ANGEBOT_POOL.size() - 1))
+	else:
+		_event_type = EventType.QUIZ
+		_active_questions.clear()
+		_active_question_indices.clear()
+		for raw_idx in payload:
+			var qi := clampi(int(raw_idx), 0, QUESTION_POOL.size() - 1)
+			_active_question_indices.append(qi)
+			_active_questions.append(QUESTION_POOL[qi])
+		if _active_questions.is_empty():
+			_pick_questions()
+		_bind_choice_buttons(EventType.QUIZ)
+		_show_question(0)
+
+
+func _bind_choice_buttons(mode: EventType) -> void:
+	var mode_int := int(mode)
+	if _choice_buttons_mode == mode_int:
+		return
+	_unbind_choice_buttons()
+	var btns: Array[Button] = [btn_a, btn_b, btn_c]
+	for i in btns.size():
+		var cb: Callable = _on_answer_pressed.bind(i) if mode == EventType.QUIZ else _on_angebot_choice.bind(i)
+		btns[i].pressed.connect(cb)
+	_choice_buttons_mode = mode_int
+
+
+func _unbind_choice_buttons() -> void:
+	if _choice_buttons_mode < 0:
+		return
+	var btns: Array[Button] = [btn_a, btn_b, btn_c]
+	for i in btns.size():
+		if not is_instance_valid(btns[i]):
+			continue
+		var cb_q := _on_answer_pressed.bind(i)
+		if btns[i].pressed.is_connected(cb_q):
+			btns[i].pressed.disconnect(cb_q)
+		var cb_a := _on_angebot_choice.bind(i)
+		if btns[i].pressed.is_connected(cb_a):
+			btns[i].pressed.disconnect(cb_a)
+	_choice_buttons_mode = -1
 
 
 func _exit_tree() -> void:
@@ -494,14 +583,20 @@ func _exit_tree() -> void:
 		_typewriter_timer.stop()
 		if _typewriter_timer.timeout.is_connected(_typewriter_tick):
 			_typewriter_timer.timeout.disconnect(_typewriter_tick)
+	_unbind_choice_buttons()
 	if weiter_button and weiter_button.pressed.is_connected(_on_weiter_pressed):
 		weiter_button.pressed.disconnect(_on_weiter_pressed)
 
 
 func _pick_questions() -> void:
-	var pool := QUESTION_POOL.duplicate()
-	pool.shuffle()
-	_active_questions = pool.slice(0, 3)
+	var indices: Array[int] = []
+	for i in QUESTION_POOL.size():
+		indices.append(i)
+	indices.shuffle()
+	_active_question_indices = indices.slice(0, 3)
+	_active_questions.clear()
+	for qi in _active_question_indices:
+		_active_questions.append(QUESTION_POOL[qi])
 
 
 func _apply_fonts() -> void:
@@ -558,8 +653,11 @@ func _show_question(index: int) -> void:
 	btn_b.text = "b)  " + str(answers[1]).to_lower()
 	btn_c.text = "c)  " + str(answers[2]).to_lower()
 	answer_container.visible = true
-	_set_buttons_disabled(false)
-	btn_a.grab_focus.call_deferred()
+	if _is_coop_client():
+		_set_buttons_disabled(true)
+	else:
+		_set_buttons_disabled(false)
+		btn_a.grab_focus.call_deferred()
 
 
 func _start_typewriter(label: Label, text: String) -> void:
@@ -579,10 +677,11 @@ func _typewriter_tick() -> void:
 	if not _typewriter_timer.has_meta("target_label"):
 		_typewriter_timer.stop()
 		return
-	var label: Label = _typewriter_timer.get_meta("target_label")
-	if not is_instance_valid(label):
+	var label_raw: Variant = _typewriter_timer.get_meta("target_label")
+	if not is_instance_valid(label_raw) or not (label_raw is Label):
 		_typewriter_timer.stop()
 		return
+	var label := label_raw as Label
 	_typewriter_pos += 1
 	label.text = _typewriter_full_text.left(_typewriter_pos)
 	if _typewriter_pos >= _typewriter_full_text.length():
@@ -594,6 +693,23 @@ var _angebot_chosen: bool = false
 
 
 func _on_answer_pressed(answer_index: int) -> void:
+	if _is_coop_client():
+		return
+	if _answering or _leaving or _current_question < 0 or _current_question >= _active_questions.size():
+		return
+	if _is_coop_host() and _has_connected_peer():
+		rpc("_rpc_apply_answer", answer_index)
+	_apply_answer(answer_index)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_apply_answer(answer_index: int) -> void:
+	if not _is_coop_client():
+		return
+	_apply_answer(answer_index)
+
+
+func _apply_answer(answer_index: int) -> void:
 	if _answering or _leaving or _current_question < 0 or _current_question >= _active_questions.size():
 		return
 	_answering = true
@@ -617,9 +733,12 @@ func _on_answer_pressed(answer_index: int) -> void:
 
 ## ─── ANGEBOT EVENT ───────────────────────────────────────────────────────────
 
-func _start_angebot_event() -> void:
+func _start_angebot_event(angebot_index: int = -1) -> void:
 	_angebot_chosen = false
-	_active_angebot = ANGEBOT_POOL[randi() % ANGEBOT_POOL.size()]
+	if angebot_index < 0 or angebot_index >= ANGEBOT_POOL.size():
+		angebot_index = randi() % ANGEBOT_POOL.size()
+	_active_angebot_index = angebot_index
+	_active_angebot = ANGEBOT_POOL[angebot_index]
 	var choices: Array = _active_angebot["choices"]
 
 	title_label.text = _active_angebot["title"]
@@ -630,15 +749,35 @@ func _start_angebot_event() -> void:
 	btn_b.text = choices[1]["text"]
 	btn_c.text = choices[2]["text"]
 	answer_container.visible = true
-	_set_buttons_disabled(false)
-
-	btn_a.pressed.connect(_on_angebot_choice.bind(0))
-	btn_b.pressed.connect(_on_angebot_choice.bind(1))
-	btn_c.pressed.connect(_on_angebot_choice.bind(2))
-	btn_a.grab_focus.call_deferred()
+	_bind_choice_buttons(EventType.ANGEBOT)
+	if _is_coop_client():
+		_set_buttons_disabled(true)
+	else:
+		_set_buttons_disabled(false)
+		btn_a.grab_focus.call_deferred()
 
 
 func _on_angebot_choice(choice_index: int) -> void:
+	if _is_coop_client():
+		return
+	if _angebot_chosen or _leaving:
+		return
+	var choices: Array = _active_angebot.get("choices", [])
+	if choice_index < 0 or choice_index >= choices.size():
+		return
+	if _is_coop_host() and _has_connected_peer():
+		rpc("_rpc_apply_angebot_choice", choice_index)
+	_apply_angebot_choice(choice_index)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_apply_angebot_choice(choice_index: int) -> void:
+	if not _is_coop_client():
+		return
+	_apply_angebot_choice(choice_index)
+
+
+func _apply_angebot_choice(choice_index: int) -> void:
 	if _angebot_chosen or _leaving:
 		return
 	var choices: Array = _active_angebot.get("choices", [])
@@ -656,7 +795,12 @@ func _on_angebot_choice(choice_index: int) -> void:
 	result_label.visible = true
 	_start_typewriter(result_label, choice["result"])
 	weiter_button.visible = true
-	weiter_button.grab_focus.call_deferred()
+	if _is_coop_client():
+		weiter_button.disabled = true
+		weiter_button.text = "// warte auf host..."
+	else:
+		weiter_button.disabled = false
+		weiter_button.grab_focus.call_deferred()
 
 
 func _apply_angebot_effects(effects: Array) -> void:
@@ -696,7 +840,12 @@ func _show_result() -> void:
 	result_label.visible = true
 	_start_typewriter(result_label, reward_text)
 	weiter_button.visible = true
-	weiter_button.grab_focus.call_deferred()
+	if _is_coop_client():
+		weiter_button.disabled = true
+		weiter_button.text = "// warte auf host..."
+	else:
+		weiter_button.disabled = false
+		weiter_button.grab_focus.call_deferred()
 
 
 func _apply_hp_heal(fraction: float) -> void:
@@ -721,7 +870,7 @@ func _set_buttons_disabled(disabled: bool) -> void:
 func _on_weiter_pressed() -> void:
 	if _leaving:
 		return
-	if CoopManager and CoopManager.is_coop() and not CoopManager.is_host():
+	if _is_coop_client():
 		return
 	_leaving = true
 	weiter_button.disabled = true

@@ -38,6 +38,6 @@ void fragment() {
 	float ldl = length(light_dir);
 	vec2 ld = ldl > 0.0001 ? light_dir / ldl : vec2(0.0, -1.0);
 	float facing = max(dot(n, ld), 0.0);
-	float spec = pow(facing, sharpness) * gl * intensity * flash;
+	float spec = (facing > 0.0001 ? pow(facing, sharpness) : 0.0) * gl * intensity * flash;
 	COLOR = vec4(base.rgb + edge_color.rgb * spec, base.a) * v_modulate;
 }

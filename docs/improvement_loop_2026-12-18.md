@@ -1431,6 +1431,33 @@
   - `test_pickup_stability_and_magnet` (**39/0**), `test_killed_by_dot` (**PASS**), `coop` (**50/0**), `features` (**101/0**), `wrap_map` (**184/0**), `perf_stability_r5` (**179/0**), `design_review` (**1038/0**), `pytest` (**147/0**, 0.95s)
   - Full standalone sweep (pre-commit on `59e2210`): `upgrades` (**4/0**), `save_management` (**19/0**), `meta_unlocks` (**67/0**), `biome_dashboard` (**38/0**), `time_scaling` (**47/0**), `server_boss` (**30/0**), `perf_stability_r3` (**14/0**), `test_character_sprites_v2` (**654/0**), `test_entity_proportions` (**89/0**), `test_pixel_shadows` (**133/0**), `test_enemy_wayfinding` (**87/0**), `test_map_quests` (**163/0**), `test_puss_shop` (**160/0**), `test_minimap_and_routes` (**153/0**), `test_pixel_menus` (**PASS**), `test_remaining_menus` (**66/0**), `test_shop_char_biome_and_fixes` (**PASS**), `test_result_screens` (**85/0**)
   - **2/2 ENet Co-op smokes PASS:** `run_progression_xp_smoke.sh`, `run_projectile_smoke.sh`
+- **Commit:** `c9cec2b`
+
+### Loop 52 (`IMP-052`) — Co-op P2 Wrap-Map Wall-Spawn P0, Rooms, `EventRoomController`, `WrapFlowField`, VFX & Shaders
+- **Scope:** Eliminated the P0 Co-op Player 2 wrap-map wall-spawn bug across all 9 biomes, added Co-op enemy scale parity (`GymArenaMain`), retargeted `WrapFlowField` away from downed/dead players, synced `InfiniteArenaFloor` redraws to active `Camera2D`, guarded `CeoArenaMain` wrap-map camera setup & `RoomDecorator` lambdas, hardened `EventRoomController` freed-label handling & Host->Client Co-op RPC sync, closed VFX `_active_count` / `is_instance_valid` / ADR-3 Reduced Motion gaps, and fixed `v_modulate`, UV clamping, and GLSL `pow(0, y)` NaN hazards across 5 shaders.
+- **Discovery:**
+  1. **P0 — Co-op Player 2 Spawned Inside Solid Walls on 6/9 Wrap-Map Biomes:**
+     - `WaveArenaMain._setup_koop_players()` placed `Player_1` at `(0, 0)` and `Player_2` at `(80, 0)`, then `WrapWorldController.setup()` moved only `self.player` (`Player_1` on Host) to `map_data.player_spawn` — leaving `Player_2` at `(80, 0)`, inside solid `wall_rects` in 6 of 9 biomes (`02_server`, `04_kantine`, `05_recycling`, `07_fleshtek_outpost`, `08_gym`, `09_cloud`) and ~1800 px away in the other 3, with Host `MultiplayerSynchronizer` immediately snapping Client into the wall.
+     - `EventRoomController._typewriter_tick()` performed a typed cast (`var label: Label = ...`) *before* `is_instance_valid(label)`, crashing on a freed target label.
+  2. **P1 — Rooms & Co-op Synchronization:**
+     - `EventRoomController` ran independent random Quiz/Angebot rolls on Host and Client with clickable buttons on Clients that diverged rewards and had a dead `Weiter` button.
+     - `WrapFlowField._physics_process()` stayed locked to a dead/downed `Player_1` in Co-op instead of retargeting the standing teammate.
+     - `GymArenaMain._spawn_enemy()` scaled SP trash/elites to `Vector2(0.75, 0.75)` while Co-op `_instantiate_synced_enemy()` left them at `Vector2.ONE`.
+     - `InfiniteArenaFloor._process()` tracked `_player.global_position` instead of the active `Camera2D`, stalling redraws when spectating a teammate in Co-op.
+     - `CeoArenaMain._setup_camera()` omitted the `_get_wrap_map_id()` guard; `RoomDecorator` destructible destroy lambdas lacked `is_instance_valid(self)`.
+  3. **P1/P2 — VFX Caps, Lifetime Safety, Reduced Motion & Shaders:**
+     - `BurnFlames` and `GroundSmoke` only decremented static `_active_count` in `_exit_tree()`, leaking global VFX cap slots if freed pre-tree; `BurnFlames.setup()` double-counted on repeated calls.
+     - `HitOverlayVFX` ignored `vfx_disabled()` / `get_vfx_alpha()` and lacked `is_instance_valid(sprite)` in `_process()`; `DeathExplosion`, `DeathSplatter`, and `ChainLightningSegment` lacked sprite validity checks; `StackOverflowCubeVFX` dropped & spun under Reduced Motion.
+     - `JurgenTrap` mutated shared `RingSprite.material` without duplicating, skipped `reduced_motion_changed` live sync, and called `apply_status()` without re-checking `is_instance_valid(target)` after `receive_hit()`; `CEOMech._apply_phase_glow()` did not react to live `reduced_motion_changed` toggles.
+     - `ceo_mech_phase_glow.gdshader`, `shield_hit_flash.gdshader`, and `enemy_glitch.gdshader` overwrote `COLOR` without multiplying vertex `v_modulate`; `enemy_glitch.gdshader` sampled unclamped `UV.x +/- ca`; `cloud_bevel_specular.gdshader` (`pow(0.0, sharpness)`) and `dauer_praesentation_glow.gdshader` (`pow(0.0, 2.0)`) risked undefined GLSL NaN on zero bases.
+- **Implementation:**
+  - Rooms (8): `wrap_world_controller.gd`, `wave_arena_main.gd`, `gym_arena_main.gd`, `wrap_flow_field.gd`, `infinite_arena_floor.gd`, `ceo_arena_main.gd`, `room_decorator.gd`, `event_room_controller.gd`.
+  - VFX, Passives, Boss & Shaders (14): `burn_flames.gd`, `ground_smoke.gd`, `hit_overlay_vfx.gd`, `stack_overflow_cube_vfx.gd`, `death_explosion.gd`, `death_splatter.gd`, `chain_lightning_segment.gd`, `jurgen_trap.gd`, `ceo_mech.gd`, `ceo_mech_phase_glow.gdshader`, `shield_hit_flash.gdshader`, `enemy_glitch.gdshader`, `cloud_bevel_specular.gdshader`, `dauer_praesentation_glow.gdshader`.
+  - Regression tests: added 22 assertions in `_test_imp052_rooms_coop_spawn_vfx_and_shaders()` (`test_imp_regressions.gd`), verifying walkable deterministic P1/P2 spawns across all 9 `data/wrap_maps/*.json` biomes, `WrapFlowField` downed retargeting, `GymArenaMain`/`CeoArenaMain`/`RoomDecorator`/`InfiniteArenaFloor`, `EventRoomController` Co-op/freed-label safety, VFX pre-tree slot release & Reduced Motion, live `JurgenTrap`/`CEOMech` shader `pulse_speed` sync, and shader source contracts.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **899 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `wrap_map` (**184/0**), `wayfinding` (**87/0**), `ceo_boss` (**19/0**), `cloud_bosses` (**45/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `pytest` (**147/0**, 0.93s)
+  - **2/2 ENet 2-process Co-op smokes PASS:** `run_enemy_sync_smoke.sh`, `run_arena_transition_smoke.sh`
 - **Commit:** *(pending commit)*
 
 

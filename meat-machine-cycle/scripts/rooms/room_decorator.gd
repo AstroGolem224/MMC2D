@@ -156,7 +156,7 @@ func _spawn_special_decorations() -> void:
 		water_deco.position = Vector2(center_x - pair_gap * 0.5, center_y)
 		water_deco.setup(
 			water_tex, DECO_SCALE, DestructibleDecoration.DropType.HEALTH,
-			func(): _special_nodes.erase(water_deco)
+			func(): if is_instance_valid(self): _special_nodes.erase(water_deco)
 		)
 		_special_nodes.append(water_deco)
 
@@ -165,7 +165,7 @@ func _spawn_special_decorations() -> void:
 		snack_deco.position = Vector2(center_x + pair_gap * 0.5, center_y)
 		snack_deco.setup(
 			snack_tex, DECO_SCALE, DestructibleDecoration.DropType.XP_GEM,
-			func(): _special_nodes.erase(snack_deco)
+			func(): if is_instance_valid(self): _special_nodes.erase(snack_deco)
 		)
 		_special_nodes.append(snack_deco)
 

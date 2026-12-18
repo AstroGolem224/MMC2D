@@ -31,13 +31,83 @@ func setup(p_room: Node2D, p_player: CharacterBody2D, p_data: WrapMapData, p_ren
 	WrapMapData.active_map_data = map_data
 	process_physics_priority = -50
 
-	if is_instance_valid(player) and map_data:
-		player.global_position = map_data.player_spawn
-		_configure_camera(player)
-		if is_instance_valid(renderer):
-			renderer.update_active_colliders(player.global_position)
+	if map_data:
+		var spawn_players: Array[Node2D] = []
+		var seen_ids: Dictionary = {}
+		if is_instance_valid(room):
+			for child in room.get_children():
+				if is_instance_valid(child) and child is Node2D and child.is_in_group("player"):
+					var cid := child.get_instance_id()
+					if not seen_ids.has(cid):
+						seen_ids[cid] = true
+						spawn_players.append(child as Node2D)
+		if is_instance_valid(player):
+			var pid := player.get_instance_id()
+			if not seen_ids.has(pid):
+				seen_ids[pid] = true
+				spawn_players.append(player)
+		spawn_players.sort_custom(_compare_spawn_players)
+		for slot_idx in spawn_players.size():
+			var sp := spawn_players[slot_idx]
+			if slot_idx == 0:
+				sp.global_position = map_data.player_spawn
+			else:
+				sp.global_position = _find_coop_spawn_slot(slot_idx, map_data)
+
+		if is_instance_valid(player):
+			_configure_camera(player)
+			if is_instance_valid(renderer):
+				renderer.update_active_colliders(player.global_position)
 
 	_spawn_destructibles()
+
+
+static func _compare_spawn_players(a: Node2D, b: Node2D) -> bool:
+	var ka := _player_sort_key(a)
+	var kb := _player_sort_key(b)
+	if ka != kb:
+		return ka < kb
+	return String(a.name) < String(b.name)
+
+
+static func _player_sort_key(n: Node2D) -> int:
+	var nname := String(n.name)
+	if nname.begins_with("Player_"):
+		var suffix := nname.substr(7)
+		if suffix.is_valid_int():
+			return int(suffix)
+	return 0
+
+
+static func _find_coop_spawn_slot(slot_idx: int, data: WrapMapData) -> Vector2:
+	var origin := data.player_spawn
+	var step := 48.0 * float(slot_idx)
+	var y_pad := minf(72.0, data.height * 0.45)
+	var cardinal: Array[Vector2] = [
+		Vector2(step, 0.0),
+		Vector2(-step, 0.0),
+		Vector2(0.0, step),
+		Vector2(0.0, -step),
+		Vector2(step, step),
+		Vector2(-step, step),
+		Vector2(step, -step),
+		Vector2(-step, -step),
+	]
+	for off in cardinal:
+		var cand := origin + off
+		if not data.wrap_y:
+			cand.y = clampf(cand.y, y_pad, data.height - y_pad)
+		if data.is_point_walkable(cand, 22.0):
+			return cand
+	for radius: float in [64.0, 96.0, 128.0, 160.0]:
+		for i in 16:
+			var ang := (float(i) / 16.0) * TAU
+			var cand := origin + Vector2(cos(ang), sin(ang)) * radius
+			if not data.wrap_y:
+				cand.y = clampf(cand.y, y_pad, data.height - y_pad)
+			if data.is_point_walkable(cand, 22.0):
+				return cand
+	return origin
 
 
 func _exit_tree() -> void:

@@ -136,6 +136,8 @@ func _setup_walls() -> void:
 
 ## Kamera frei alle 4 Seiten (kein Top/Bottom-Limit).
 func _setup_camera() -> void:
+	if not _get_wrap_map_id().is_empty():
+		return
 	ArenaBootstrap.setup_camera(player, -100000, 100000, -100000, 100000)
 
 

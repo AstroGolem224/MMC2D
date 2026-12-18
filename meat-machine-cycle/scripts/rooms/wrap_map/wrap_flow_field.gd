@@ -371,9 +371,14 @@ func _physics_process(delta: float) -> void:
 		return
 	if CoopManager and CoopManager.is_coop() and not CoopManager.is_host():
 		return
-	if not is_instance_valid(_player):
-		_player = _find_target_player()
-		if not is_instance_valid(_player):
+	if not _is_player_alive(_player):
+		var next_player := _find_target_player()
+		if is_instance_valid(next_player):
+			if next_player != _player:
+				_player = next_player
+				_dirty = true
+				_boss_dirty = true
+		elif not is_instance_valid(_player):
 			return
 
 	_update_accum += delta
@@ -419,18 +424,38 @@ func _has_active_boss() -> bool:
 	return tree != null and tree.get_node_count_in_group(&"boss") > 0
 
 
+static func _is_player_alive(p: Variant) -> bool:
+	if not is_instance_valid(p) or not (p is Node2D):
+		return false
+	var pnode := p as Node
+	if pnode.is_queued_for_deletion():
+		return false
+	if pnode.get("is_downed") == true:
+		return false
+	var hc := pnode.get_node_or_null("HealthComponent")
+	if is_instance_valid(hc) and hc.get("is_dead") == true:
+		return false
+	return true
+
+
 func _find_target_player() -> Node2D:
+	var fallback: Node2D = null
 	if PlayerQueryCache:
 		var p := PlayerQueryCache.get_player()
-		if is_instance_valid(p):
+		if _is_player_alive(p):
 			return p
+		if is_instance_valid(p):
+			fallback = p
 	var tree := get_tree()
 	if tree == null:
-		return null
+		return fallback
 	var players := tree.get_nodes_in_group("player")
-	if not players.is_empty() and is_instance_valid(players[0]) and players[0] is Node2D:
-		return players[0] as Node2D
-	return null
+	for cand in players:
+		if _is_player_alive(cand):
+			return cand as Node2D
+		if fallback == null and is_instance_valid(cand) and cand is Node2D:
+			fallback = cand as Node2D
+	return fallback
 
 
 ## Synchronous full rebuild of both normal & boss distance fields (used by setup() and unit tests).

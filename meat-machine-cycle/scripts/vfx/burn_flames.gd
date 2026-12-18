@@ -58,12 +58,13 @@ func setup(p_spread: float = 14.0) -> void:
 	_ensure_ring()
 	_spread = maxf(6.0, p_spread)
 	_vfx_alpha = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
-	if SettingsManager:
+	if SettingsManager and not SettingsManager.vfx_alpha_changed.is_connected(_on_vfx_alpha_changed):
 		SettingsManager.vfx_alpha_changed.connect(_on_vfx_alpha_changed)
 	z_as_relative = true
 	z_index = 1                      ## knapp über dem Gegner-Sprite
-	_active_count += 1
-	_counted = true
+	if not _counted:
+		_active_count += 1
+		_counted = true
 	_fx.resize(_PARTICLE_COUNT)
 	_fbase_r.resize(_PARTICLE_COUNT)
 	_flife.resize(_PARTICLE_COUNT)
@@ -91,12 +92,21 @@ func _on_vfx_alpha_changed(v: float) -> void:
 	queue_redraw()
 
 
-func _exit_tree() -> void:
+func _release_active_slot() -> void:
 	if _counted:
 		_active_count = maxi(0, _active_count - 1)
 		_counted = false
 	if SettingsManager and SettingsManager.vfx_alpha_changed.is_connected(_on_vfx_alpha_changed):
 		SettingsManager.vfx_alpha_changed.disconnect(_on_vfx_alpha_changed)
+
+
+func _exit_tree() -> void:
+	_release_active_slot()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_release_active_slot()
 
 
 func _process(delta: float) -> void:

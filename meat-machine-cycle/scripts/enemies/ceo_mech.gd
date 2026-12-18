@@ -84,6 +84,7 @@ var _untouchable_aura: Node2D = null
 var _dying: bool = false
 var _active_beams: Array[Sprite2D] = []
 var _active_bomb_nodes: Array[Node] = []
+var _phase_glow_speed: float = 0.0
 
 @onready var explosion_vfx: Sprite2D = get_node_or_null("ExplosionVFX")
 
@@ -98,12 +99,23 @@ func get_total_phases() -> int:
 func _apply_phase_glow(color: Color, pulse_speed: float) -> void:
 	if not _walk_sprite:
 		return
+	_phase_glow_speed = pulse_speed
 	var mat := ShaderMaterial.new()
 	mat.shader = _PHASE_GLOW_SHADER
 	mat.set_shader_parameter("glow_color", color)
 	var eff_pulse: float = 0.0 if (SettingsManager and SettingsManager.get_reduced_motion()) else pulse_speed
 	mat.set_shader_parameter("pulse_speed", eff_pulse)
 	_walk_sprite.material = mat
+	if SettingsManager and not SettingsManager.reduced_motion_changed.is_connected(_on_reduced_motion_changed):
+		SettingsManager.reduced_motion_changed.connect(_on_reduced_motion_changed)
+
+
+func _on_reduced_motion_changed(enabled: bool) -> void:
+	if not is_instance_valid(_walk_sprite):
+		return
+	var mat := _walk_sprite.material as ShaderMaterial
+	if mat:
+		mat.set_shader_parameter("pulse_speed", 0.0 if enabled else _phase_glow_speed)
 
 
 ## ELEG-09: single source of truth for the "am I still alive and in-tree?" check
@@ -116,6 +128,8 @@ func _is_valid_and_alive() -> bool:
 
 
 func _exit_tree() -> void:
+	if SettingsManager and SettingsManager.reduced_motion_changed.is_connected(_on_reduced_motion_changed):
+		SettingsManager.reduced_motion_changed.disconnect(_on_reduced_motion_changed)
 	_cleanup_beams()
 	_cleanup_bombs()
 	super._exit_tree()

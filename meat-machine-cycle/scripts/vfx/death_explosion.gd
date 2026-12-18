@@ -11,14 +11,14 @@ var _frame_dt := 1.0 / FPS
 
 
 func _ready() -> void:
-	if (SettingsManager and SettingsManager.vfx_disabled()) or _sprite == null:
+	if (SettingsManager and SettingsManager.vfx_disabled()) or not is_instance_valid(_sprite):
 		queue_free()
 		return
 	_sprite.modulate.a *= SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
 
 
 func _process(delta: float) -> void:
-	if _sprite == null:
+	if not is_instance_valid(_sprite):
 		queue_free()
 		return
 	_timer += delta

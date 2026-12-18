@@ -642,6 +642,11 @@ func _rpc_spawn_enemy(type_name: String, pos: Vector2, seq: int) -> void:
 	_instantiate_synced_enemy(type_name, pos, seq)
 
 
+## Optional per-arena scale override for Co-op synced trash/elite enemies (matches SP scale).
+func _get_coop_enemy_scale() -> Vector2:
+	return Vector2.ONE
+
+
 ## Baut den Gegner auf JEDEM Peer identisch (Name Enemy_<seq>, Synchronizer), haengt ihn an room.
 ## Deterministischer Pfad Room/Enemy_<seq> auf allen Peers → M2/M3-Sync greift unveraendert.
 func _instantiate_synced_enemy(type_name: String, pos: Vector2, seq: int) -> void:
@@ -655,6 +660,9 @@ func _instantiate_synced_enemy(type_name: String, pos: Vector2, seq: int) -> voi
 		return
 	var enemy: Node = scene.instantiate()
 	enemy.name = "Enemy_%d" % seq
+	var enemy_scale := _get_coop_enemy_scale()
+	if enemy is Node2D and enemy_scale != Vector2.ONE:
+		(enemy as Node2D).scale = enemy_scale
 	# Synchronizer VOR add_child anhängen → enemy_base._enter_tree setzt Authority=1 recursive
 	# und erfasst den Synchronizer. Position/velocity werden host→client repliziert.
 	enemy.add_child(_make_enemy_sync())

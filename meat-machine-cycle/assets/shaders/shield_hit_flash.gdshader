@@ -24,6 +24,12 @@ float bayer4(vec2 frag) {
 	return m / 16.0;
 }
 
+varying vec4 v_modulate;
+
+void vertex() {
+	v_modulate = COLOR;
+}
+
 void fragment() {
 	vec4 tex = texture(TEXTURE, UV);
 	// Dither-Schwelle: bei flash=1.0 liegen praktisch alle Pixel ueber der Schwelle
@@ -31,5 +37,5 @@ void fragment() {
 	float lit = step(bayer4(FRAGCOORD.xy), flash);
 	vec3 col = mix(tex.rgb, vec3(1.0), lit * flash);
 	// Nur sichtbare Sprite-Pixel einfaerben (keine transparenten Raender ueberschreiben).
-	COLOR = vec4(col, tex.a);
+	COLOR = vec4(col, tex.a) * v_modulate;
 }

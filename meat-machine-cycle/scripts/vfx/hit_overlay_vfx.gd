@@ -11,6 +11,7 @@ const HIT_FADE_TIME := 0.28
 
 var _elapsed: float = 0.0
 var _active: bool = false
+var _base_alpha: float = 1.0
 
 
 func _ready() -> void:
@@ -18,7 +19,7 @@ func _ready() -> void:
 
 
 func play(enemy: Node2D) -> void:
-	if not is_instance_valid(enemy) or not is_instance_valid(sprite) or sprite.texture == null:
+	if (SettingsManager and SettingsManager.vfx_disabled()) or not is_instance_valid(enemy) or not is_instance_valid(sprite) or sprite.texture == null:
 		queue_free()
 		return
 	global_position = enemy.global_position
@@ -28,7 +29,8 @@ func play(enemy: Node2D) -> void:
 	var hit_tex_size := sprite.texture.get_size()
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sprite.scale = Vector2.ONE * (size / maxf(1.0, maxf(hit_tex_size.x, hit_tex_size.y))) * OVERLAY_SCALE_FACTOR
-	sprite.modulate.a = 1.0
+	_base_alpha = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+	sprite.modulate.a = _base_alpha
 	_elapsed = 0.0
 	_active = true
 	set_process(true)
@@ -38,6 +40,9 @@ func _process(delta: float) -> void:
 	if not _active:
 		set_process(false)
 		return
+	if not is_instance_valid(sprite):
+		queue_free()
+		return
 	_elapsed += delta
 	if _elapsed <= HIT_HOLD_TIME:
 		return
@@ -45,7 +50,7 @@ func _process(delta: float) -> void:
 	if fade_t >= 1.0:
 		queue_free()
 		return
-	sprite.modulate.a = cos(fade_t * PI * 0.5)
+	sprite.modulate.a = cos(fade_t * PI * 0.5) * _base_alpha
 
 
 func _get_enemy_visual_size(enemy: Node2D) -> float:

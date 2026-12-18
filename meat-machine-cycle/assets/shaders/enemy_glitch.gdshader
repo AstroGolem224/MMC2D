@@ -11,14 +11,20 @@ float rand(vec2 co) {
 	return fract(sin(dot(co, vec2(127.1, 311.7))) * 43758.5453);
 }
 
+varying vec4 v_modulate;
+
+void vertex() {
+	v_modulate = COLOR;
+}
+
 void fragment() {
 	float t = TIME * glitch_rate;
 	// Glitch-Impuls: feuert in kurzen Bursts (staerkere Aberration); bei glitch_rate == 0 aus (Reduced Motion).
 	float g = step(0.88, rand(vec2(floor(t * 1.7), 0.0))) * step(0.001, glitch_rate);
 	float ca = ca_base + 0.006 * g;
 
-	vec4 base = texture(TEXTURE, UV);                       // Silhouette (Alpha) + Gruen
-	float r = texture(TEXTURE, vec2(UV.x + ca, UV.y)).r;    // Rot leicht versetzt
-	float b = texture(TEXTURE, vec2(UV.x - ca, UV.y)).b;    // Blau gegenversetzt
-	COLOR = vec4(r, base.g, b, base.a);
+	vec4 base = texture(TEXTURE, UV);                                       // Silhouette (Alpha) + Gruen
+	float r = texture(TEXTURE, vec2(clamp(UV.x + ca, 0.0, 1.0), UV.y)).r;   // Rot leicht versetzt
+	float b = texture(TEXTURE, vec2(clamp(UV.x - ca, 0.0, 1.0), UV.y)).b;   // Blau gegenversetzt
+	COLOR = vec4(r, base.g, b, base.a) * v_modulate;
 }

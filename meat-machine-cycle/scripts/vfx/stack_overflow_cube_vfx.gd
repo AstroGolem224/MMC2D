@@ -20,10 +20,21 @@ func _ready() -> void:
 		queue_free()
 		return
 
+	var alpha: float = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		sprite.scale = Vector2.ONE * _BASE_SCALE
+		sprite.position = Vector2.ZERO
+		sprite.rotation = 0.0
+		sprite.modulate = Color(1.0, 1.0, 1.0, alpha)
+		var tw_rm := create_tween()
+		tw_rm.tween_interval(_HOLD_TIME)
+		tw_rm.tween_property(sprite, "modulate:a", 0.0, _FADE_TIME)
+		tw_rm.tween_callback(queue_free)
+		return
+
 	sprite.scale = Vector2.ONE * _BASE_SCALE * 0.6
 	sprite.position = Vector2(0.0, -_DROP_HEIGHT)
 	sprite.rotation = randf_range(-PI, PI)
-	var alpha: float = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
 	sprite.modulate = Color(1.0, 1.0, 1.0, alpha)
 
 	var spin: float = randf_range(PI, TAU)

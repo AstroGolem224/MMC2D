@@ -21,7 +21,7 @@ var _base_alpha: float = 1.0
 
 
 func _ready() -> void:
-	if (SettingsManager and SettingsManager.vfx_disabled()) or _sprite == null:
+	if (SettingsManager and SettingsManager.vfx_disabled()) or not is_instance_valid(_sprite):
 		queue_free()
 		return
 	_base_alpha = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
@@ -42,7 +42,7 @@ func set_boss_scale(factor: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if _sprite == null:
+	if not is_instance_valid(_sprite):
 		queue_free()
 		return
 	if not _playing:

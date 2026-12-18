@@ -97,13 +97,22 @@ func _on_vfx_alpha_changed(v: float) -> void:
 	queue_redraw()
 
 
-## STAB-101: SettingsManager (Autoload) ueberlebt dieses VFX — Connection beim Freigeben trennen.
-func _exit_tree() -> void:
+func _release_active_slot() -> void:
 	if _counted_active:
 		_counted_active = false
 		_active_count = maxi(0, _active_count - 1)
 	if SettingsManager and SettingsManager.vfx_alpha_changed.is_connected(_on_vfx_alpha_changed):
 		SettingsManager.vfx_alpha_changed.disconnect(_on_vfx_alpha_changed)
+
+
+## STAB-101: SettingsManager (Autoload) ueberlebt dieses VFX — Connection beim Freigeben trennen.
+func _exit_tree() -> void:
+	_release_active_slot()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_release_active_slot()
 
 
 func _process(delta: float) -> void:

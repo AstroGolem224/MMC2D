@@ -87,6 +87,10 @@ func _get_enemy_scenes() -> Dictionary:
 	return ENEMY_SCENES
 
 
+func _get_coop_enemy_scale() -> Vector2:
+	return Vector2(0.75, 0.75)
+
+
 func _create_decorator() -> ArenaRoomDecorator:
 	var deco := ArenaRoomDecorator.new()
 	deco.asset_paths = [

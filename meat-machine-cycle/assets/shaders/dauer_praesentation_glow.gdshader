@@ -13,7 +13,8 @@ void fragment() {
 	float ring = exp(-ring_d * ring_d * 28.0) * (2.2 + 1.4 * pulse);
 
 	// Breite Glow-Wolke die nach außen strahlt
-	float halo = exp(-pow(max(d - 0.82, 0.0) * 1.8, 2.0)) * (1.1 + 0.9 * pulse);
+	float hd = max(d - 0.82, 0.0) * 1.8;
+	float halo = exp(-(hd * hd)) * (1.1 + 0.9 * pulse);
 
 	// Mittlerer Akzentring
 	float ring2_d = abs(d - 0.52);

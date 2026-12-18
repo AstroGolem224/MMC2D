@@ -89,6 +89,7 @@ func _ready() -> void:
 	await _test_imp049_status_component_freed_and_regular_enemies()
 	await _test_imp050_weapons_passives_coop_attribution_and_safety()
 	await _test_imp051_pickups_components_allies_pool_and_gamepad()
+	await _test_imp052_rooms_coop_spawn_vfx_and_shaders()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -7273,6 +7274,266 @@ func _test_imp051_pickups_components_allies_pool_and_gamepad() -> void:
 	p1.free()
 	remove_child(p2)
 	p2.free()
+	SettingsManager.set_vfx_alpha(prev_va)
+	SettingsManager.set_reduced_motion(prev_rm)
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
+	await get_tree().process_frame
+
+
+func _test_imp052_rooms_coop_spawn_vfx_and_shaders() -> void:
+	var prev_rm := SettingsManager.get_reduced_motion()
+	var prev_va := SettingsManager.get_vfx_alpha()
+	var prev_ca: bool = CoopManager._active
+	var prev_ch: bool = CoopManager._is_host
+	var prev_active_map: WrapMapData = WrapMapData.active_map_data
+	SettingsManager.set_reduced_motion(false)
+	SettingsManager.set_vfx_alpha(1.0)
+	CoopManager._active = false
+	CoopManager._is_host = true
+
+	# 1. WrapWorldController.setup() places BOTH Player_1 & Player_2 deterministically on walkable slots across all 9 biomes
+	var biome_ids: Array[String] = [
+		"01_buero", "02_server", "03_ceo", "04_kantine", "05_recycling",
+		"06_fleshtek", "07_fleshtek_outpost", "08_gym", "09_cloud"
+	]
+	var all_9_walkable := true
+	var deterministic_match := true
+	for bid in biome_ids:
+		var md := WrapMapData.load_for_biome(bid)
+		if md == null:
+			all_9_walkable = false
+			continue
+		# Simulate Host view (player == Player_1) and Client view (player == Player_2)
+		var room_h := Node2D.new()
+		var p1_h := CharacterBody2D.new()
+		p1_h.name = "Player_1"
+		p1_h.add_to_group("player")
+		p1_h.position = Vector2(0.0, 0.0)
+		var p2_h := CharacterBody2D.new()
+		p2_h.name = "Player_2"
+		p2_h.add_to_group("player")
+		p2_h.position = Vector2(80.0, 0.0)
+		room_h.add_child(p1_h)
+		room_h.add_child(p2_h)
+		var wwc_h := WrapWorldController.new()
+		room_h.add_child(wwc_h)
+		add_child(room_h)
+		wwc_h.setup(room_h, p1_h, md, null)
+		var pos1_h := p1_h.global_position
+		var pos2_h := p2_h.global_position
+		if not md.is_point_walkable(pos1_h, 16.0) or not md.is_point_walkable(pos2_h, 16.0):
+			all_9_walkable = false
+		if pos1_h.distance_to(md.player_spawn) > 1.0 or pos2_h.distance_to(md.player_spawn) > 200.0:
+			all_9_walkable = false
+		remove_child(room_h)
+		room_h.free()
+
+		var room_c := Node2D.new()
+		var p2_c := CharacterBody2D.new()
+		p2_c.name = "Player_2"
+		p2_c.add_to_group("player")
+		p2_c.position = Vector2(80.0, 0.0)
+		var p1_c := CharacterBody2D.new()
+		p1_c.name = "Player_1"
+		p1_c.add_to_group("player")
+		p1_c.position = Vector2(0.0, 0.0)
+		room_c.add_child(p2_c)
+		room_c.add_child(p1_c)
+		var wwc_c := WrapWorldController.new()
+		room_c.add_child(wwc_c)
+		add_child(room_c)
+		wwc_c.setup(room_c, p2_c, md, null)
+		if not p1_c.global_position.is_equal_approx(pos1_h) or not p2_c.global_position.is_equal_approx(pos2_h):
+			deterministic_match = false
+		remove_child(room_c)
+		room_c.free()
+	WrapMapData.active_map_data = prev_active_map
+	_assert(all_9_walkable, "IMP-052: WrapWorldController.setup() places Player_1 and Player_2 on walkable tiles across all 9 biomes")
+	_assert(deterministic_match, "IMP-052: WrapWorldController.setup() produces identical Player_1/Player_2 positions on Host & Client")
+
+	# 2. WrapFlowField retargets away from downed/dead P1 to standing P2
+	var ff_md := WrapMapData.new()
+	ff_md.width = 512.0
+	ff_md.height = 512.0
+	ff_md.wrap_y = true
+	ff_md.player_spawn = Vector2(256.0, 256.0)
+	var fp1 := Node2D.new()
+	fp1.name = "FlowP1"
+	fp1.add_to_group("player")
+	fp1.position = Vector2(100.0, 100.0)
+	var fhc1 := HealthComponent.new()
+	fhc1.name = "HealthComponent"
+	fhc1.is_dead = true
+	fp1.add_child(fhc1)
+	var fp2 := Node2D.new()
+	fp2.name = "FlowP2"
+	fp2.add_to_group("player")
+	fp2.position = Vector2(320.0, 320.0)
+	var fhc2 := HealthComponent.new()
+	fhc2.name = "HealthComponent"
+	fhc2.is_dead = false
+	fp2.add_child(fhc2)
+	var ff := WrapFlowField.new()
+	add_child(fp1)
+	add_child(fp2)
+	add_child(ff)
+	ff.setup(fp1, ff_md)
+	ff._physics_process(0.016)
+	_assert(ff._player == fp2,
+		"IMP-052: WrapFlowField retargets from dead/downed Player_1 to alive Player_2")
+	remove_child(ff)
+	ff.free()
+	remove_child(fp1)
+	fp1.free()
+	remove_child(fp2)
+	fp2.free()
+
+	# 3. GymArenaMain Co-op scale & CeoArenaMain wrap-map camera guard & RoomDecorator lambda safety
+	var gym_script: GDScript = load("res://scripts/rooms/gym_arena_main.gd")
+	var gym_inst: Node = gym_script.new()
+	_assert(gym_inst.call("_get_coop_enemy_scale") == Vector2(0.75, 0.75),
+		"IMP-052: GymArenaMain._get_coop_enemy_scale() returns Vector2(0.75, 0.75) matching SP scale")
+	gym_inst.free()
+	var ceo_src := FileAccess.get_file_as_string("res://scripts/rooms/ceo_arena_main.gd")
+	_assert(ceo_src.contains("func _setup_camera()") and ceo_src.contains("if not _get_wrap_map_id().is_empty():"),
+		"IMP-052: CeoArenaMain._setup_camera() defers to WrapWorldController when wrap-map is active")
+	var dec_src := FileAccess.get_file_as_string("res://scripts/rooms/room_decorator.gd")
+	_assert(dec_src.contains("func(): if is_instance_valid(self): _special_nodes.erase("),
+		"IMP-052: RoomDecorator guards destructible destroy lambdas with is_instance_valid(self)")
+	var flr_src := FileAccess.get_file_as_string("res://scripts/rooms/infinite_arena_floor.gd")
+	_assert(flr_src.contains("cam.global_position"),
+		"IMP-052: InfiniteArenaFloor tracks active Camera2D global_position for Co-op spectator redraws")
+
+	# 4. EventRoomController freed typewriter label guard & Co-op Client waiting state
+	var ev_scene := load("res://scenes/rooms/event_room.tscn") as PackedScene
+	if ev_scene:
+		CoopManager._active = true
+		CoopManager._is_host = false
+		var ev_c := ev_scene.instantiate()
+		add_child(ev_c)
+		await get_tree().process_frame
+		_assert(ev_c.btn_a.disabled and ev_c.weiter_button.disabled and ev_c.weiter_button.text.contains("warte"),
+			"IMP-052: EventRoomController disables choices/weiter on Co-op Client with waiting prompt")
+		var tmp_lbl := Label.new()
+		ev_c._typewriter_timer.set_meta("target_label", tmp_lbl)
+		tmp_lbl.free()
+		ev_c._typewriter_tick()
+		_assert(ev_c._typewriter_timer.is_stopped(),
+			"IMP-052: EventRoomController._typewriter_tick() handles freed target_label without typed-cast crash")
+		ev_c._rpc_sync_event_state(int(ev_c.EventType.ANGEBOT), [0])
+		_assert(ev_c.btn_a.disabled and ev_c._active_angebot_index == 0,
+			"IMP-052: EventRoomController._rpc_sync_event_state() syncs Host Angebot onto Co-op Client while keeping buttons disabled")
+		remove_child(ev_c)
+		ev_c.free()
+		CoopManager._active = false
+		CoopManager._is_host = true
+
+	# 5. BurnFlames & GroundSmoke pre-tree free slot release & double-setup idempotency
+	var bf_before := BurnFlames._active_count
+	var bf := BurnFlames.new()
+	bf.setup(16.0)
+	bf.setup(16.0)
+	_assert(BurnFlames._active_count == bf_before + 1,
+		"IMP-052: BurnFlames.setup() does not double-count active slot on repeated calls")
+	bf.free()
+	_assert(BurnFlames._active_count == bf_before,
+		"IMP-052: BurnFlames releases _active_count in NOTIFICATION_PREDELETE even when never added to tree")
+
+	var gs_before := GroundSmoke._active_count
+	var gs := GroundSmoke.new()
+	gs.setup(64.0, 2.0)
+	_assert(GroundSmoke._active_count == gs_before + 1,
+		"IMP-052: GroundSmoke increments _active_count on setup")
+	gs.free()
+	_assert(GroundSmoke._active_count == gs_before,
+		"IMP-052: GroundSmoke releases _active_count in NOTIFICATION_PREDELETE even when never added to tree")
+
+	# 6. HitOverlayVFX vfx_disabled/vfx_alpha & StackOverflowCubeVFX Reduced Motion
+	SettingsManager.set_vfx_alpha(0.5)
+	var ho_scene := load("res://scenes/vfx/hit_overlay_vfx.tscn") as PackedScene
+	if ho_scene:
+		var ho := ho_scene.instantiate()
+		var dummy_e := Node2D.new()
+		add_child(dummy_e)
+		add_child(ho)
+		ho.play(dummy_e)
+		_assert(is_equal_approx(ho.sprite.modulate.a, 0.5) and is_equal_approx(ho._base_alpha, 0.5),
+			"IMP-052: HitOverlayVFX honors SettingsManager.get_vfx_alpha()")
+		remove_child(ho)
+		ho.free()
+		SettingsManager.set_vfx_alpha(0.0)
+		var ho0 := ho_scene.instantiate()
+		add_child(ho0)
+		ho0.play(dummy_e)
+		_assert(ho0.is_queued_for_deletion(),
+			"IMP-052: HitOverlayVFX skips spawning when vfx_disabled() is true")
+		await get_tree().process_frame
+		remove_child(dummy_e)
+		dummy_e.free()
+	SettingsManager.set_vfx_alpha(1.0)
+
+	SettingsManager.set_reduced_motion(true)
+	var soc := load("res://scripts/vfx/stack_overflow_cube_vfx.gd").new() as Node2D
+	var soc_spr := Sprite2D.new()
+	soc_spr.name = "Sprite"
+	soc.add_child(soc_spr)
+	add_child(soc)
+	_assert(soc_spr.position == Vector2.ZERO and is_equal_approx(soc_spr.rotation, 0.0),
+		"IMP-052: StackOverflowCubeVFX uses static position/rotation under Reduced Motion")
+	remove_child(soc)
+	soc.free()
+
+	# 7. JurgenTrap & CeoMech live reduced_motion_changed shader pulse_speed toggle
+	SettingsManager.set_reduced_motion(false)
+	var jt_scene := load("res://scenes/passives/jurgen_trap.tscn") as PackedScene
+	if jt_scene:
+		var jt := jt_scene.instantiate() as JurgenTrap
+		jt.visual_only = true
+		add_child(jt)
+		var rm_on_zero := false
+		if jt._ring_mat != null:
+			SettingsManager.set_reduced_motion(true)
+			rm_on_zero = is_equal_approx(float(jt._ring_mat.get_shader_parameter("pulse_speed")), 0.0)
+			SettingsManager.set_reduced_motion(false)
+		_assert(jt._ring_mat == null or rm_on_zero,
+			"IMP-052: JurgenTrap sets duplicated RingSprite shader pulse_speed to 0.0 live on Reduced Motion")
+		remove_child(jt)
+		jt.free()
+
+	var ceo_m := CEOMech.new()
+	var base_spr := Sprite2D.new()
+	base_spr.name = "Sprite2D"
+	ceo_m.add_child(base_spr)
+	var ws := Sprite2D.new()
+	ws.name = "WalkSprite"
+	ceo_m.add_child(ws)
+	ceo_m._walk_sprite = ws
+	add_child(ceo_m)
+	ceo_m._apply_phase_glow(Color(1.0, 0.5, 0.0, 1.0), 3.0)
+	var cm_mat := ws.material as ShaderMaterial
+	SettingsManager.set_reduced_motion(true)
+	var cm_rm_zero := cm_mat != null and is_equal_approx(float(cm_mat.get_shader_parameter("pulse_speed")), 0.0)
+	SettingsManager.set_reduced_motion(false)
+	var cm_rm_restored := cm_mat != null and is_equal_approx(float(cm_mat.get_shader_parameter("pulse_speed")), 3.0)
+	_assert(cm_rm_zero and cm_rm_restored,
+		"IMP-052: CeoMech updates phase-glow shader pulse_speed live when Reduced Motion toggles")
+	remove_child(ceo_m)
+	ceo_m.free()
+
+	# 8. Shader contracts (v_modulate, UV.x clamp, pow(0) NaN safety)
+	var sh_ceo := FileAccess.get_file_as_string("res://assets/shaders/ceo_mech_phase_glow.gdshader")
+	var sh_shd := FileAccess.get_file_as_string("res://assets/shaders/shield_hit_flash.gdshader")
+	var sh_glt := FileAccess.get_file_as_string("res://assets/shaders/enemy_glitch.gdshader")
+	var sh_cld := FileAccess.get_file_as_string("res://assets/shaders/cloud_bevel_specular.gdshader")
+	var sh_dpr := FileAccess.get_file_as_string("res://assets/shaders/dauer_praesentation_glow.gdshader")
+	_assert(sh_ceo.contains("v_modulate") and sh_shd.contains("v_modulate") and sh_glt.contains("v_modulate"),
+		"IMP-052: ceo_mech_phase_glow, shield_hit_flash, and enemy_glitch shaders preserve v_modulate")
+	_assert(sh_glt.contains("clamp(UV.x + ca") and sh_glt.contains("clamp(UV.x - ca"),
+		"IMP-052: enemy_glitch shader clamps chromatic-aberration UV.x to [0, 1]")
+	_assert(sh_cld.contains("facing > 0.0001") and sh_dpr.contains("hd * hd"),
+		"IMP-052: cloud_bevel_specular and dauer_praesentation_glow guard pow(0.0, y) against GLSL NaN")
+
 	SettingsManager.set_vfx_alpha(prev_va)
 	SettingsManager.set_reduced_motion(prev_rm)
 	CoopManager._active = prev_ca
