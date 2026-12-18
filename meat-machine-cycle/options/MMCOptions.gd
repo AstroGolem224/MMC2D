@@ -72,6 +72,9 @@ var settings: Dictionary = {
 
 var current_tab: String = "audio"
 var listening_key: String = ""
+var _listening_btn: Button = null
+var _is_closing: bool = false
+var _fade_tween: Tween = null
 var _nav_buttons: Array[Button] = []
 
 ## Mapping MMCOptions-Key-IDs → InputMap-Actions (Keybind-Persistenz via SettingsManager).
@@ -89,6 +92,12 @@ const _KEY_TO_ACTION: Dictionary = {
 	"music_next": &"music_next",
 }
 
+const _DEFAULT_KEY_LABELS: Dictionary = {
+	"up": "W", "down": "S", "left": "A", "right": "D",
+	"fire": "LMB", "special": "RMB", "dash": "SPACE",
+	"interact": "E", "pause": "ESC", "music_prev": "8", "music_next": "9",
+}
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -97,11 +106,17 @@ func _ready() -> void:
 	_pull_from_settings_manager()
 	set_tab("audio")
 	settings_changed.connect(_on_internal_settings_changed)
-	Loc.language_changed.connect(_on_language_changed)
+	if Loc and not Loc.language_changed.is_connected(_on_language_changed):
+		Loc.language_changed.connect(_on_language_changed)
 	_setup_rec_dot()
 	_refresh_static_labels()
 	hide()
 	root_ctrl.modulate.a = 0.0
+
+
+func _exit_tree() -> void:
+	if Loc and Loc.language_changed.is_connected(_on_language_changed):
+		Loc.language_changed.disconnect(_on_language_changed)
 
 
 func _apply_pixelart_chrome() -> void:
@@ -219,39 +234,73 @@ func _on_language_changed(_lang: String) -> void:
 	set_tab(current_tab)
 
 
+func _cancel_keybind_listening() -> void:
+	if listening_key != "" and is_instance_valid(_listening_btn):
+		_listening_btn.text = str(settings.get("key_" + listening_key, "?"))
+		_listening_btn.add_theme_color_override("font_color", C_SECONDARY)
+	listening_key = ""
+	_listening_btn = null
+
+
+func _switch_tab_relative(step: int) -> void:
+	var cur_i := 0
+	for i in TABS.size():
+		if TABS[i].id == current_tab:
+			cur_i = i
+			break
+	var next_i := (cur_i + step + TABS.size()) % TABS.size()
+	if SFX:
+		SFX.play("menu_select", -14.0)
+	set_tab(TABS[next_i].id)
+
+
 func _input(event: InputEvent) -> void:
-	if listening_key != "" and event is InputEventKey and event.pressed:
+	if not visible:
+		return
+	if listening_key != "" and event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 		var ke := event as InputEventKey
 		var kc: int = ke.physical_keycode if ke.physical_keycode != KEY_NONE else ke.keycode
+		if kc == KEY_ESCAPE or ke.keycode == KEY_ESCAPE:
+			_cancel_keybind_listening()
+			get_viewport().set_input_as_handled()
+			return
 		settings["key_" + listening_key] = OS.get_keycode_string(kc).to_upper()
 		if SettingsManager and _KEY_TO_ACTION.has(listening_key):
 			SettingsManager.set_key_binding(_KEY_TO_ACTION[listening_key], kc)
 		listening_key = ""
+		_listening_btn = null
 		_emit_changed()
 		_rebuild_rows()
 		get_viewport().set_input_as_handled()
 		return
-	## ESC schliesst das Options-Menue (nicht waehrend Keybind-Capture — dort wird
-	## ESC oben als Bindung erfasst). Verhindert Fehl-Resume hinter offenem Screen.
-	if visible and event.is_action_pressed("ui_cancel"):
+	## ESC/B schliesst das Options-Menue (oder gibt erst Fokus aus einem Textfeld frei).
+	if event.is_action_pressed("ui_cancel"):
+		var focus_owner := get_viewport().gui_get_focus_owner()
+		if focus_owner is LineEdit or focus_owner is TextEdit:
+			focus_owner.release_focus()
+			get_viewport().set_input_as_handled()
+			return
 		close()
 		get_viewport().set_input_as_handled()
 		return
+	## Gamepad LB / RB schalten Sidebar-Tabs um.
+	if event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed:
+		var jb := (event as InputEventJoypadButton).button_index
+		if jb == JOY_BUTTON_LEFT_SHOULDER:
+			_switch_tab_relative(-1)
+			get_viewport().set_input_as_handled()
+			return
+		if jb == JOY_BUTTON_RIGHT_SHOULDER:
+			_switch_tab_relative(1)
+			get_viewport().set_input_as_handled()
+			return
 	## Q / E schalten Sidebar-Tabs um, solange kein Textfeld fokussiert ist.
-	if visible and event is InputEventKey and event.pressed and not (event as InputEventKey).echo:
+	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 		var focus_owner := get_viewport().gui_get_focus_owner()
 		if not (focus_owner is LineEdit or focus_owner is TextEdit):
 			var kc := (event as InputEventKey).keycode
 			if kc == KEY_Q or kc == KEY_E:
-				var cur_i := 0
-				for i in TABS.size():
-					if TABS[i].id == current_tab:
-						cur_i = i
-						break
-				var next_i := (cur_i + (1 if kc == KEY_E else -1) + TABS.size()) % TABS.size()
-				if SFX:
-					SFX.play("menu_select", -14.0)
-				set_tab(TABS[next_i].id)
+				_switch_tab_relative(1 if kc == KEY_E else -1)
 				get_viewport().set_input_as_handled()
 
 
@@ -288,6 +337,8 @@ func _pull_from_settings_manager() -> void:
 		var kc: int = SettingsManager.get_action_keycode(action)
 		if kc > 0:
 			settings["key_" + short_key] = OS.get_keycode_string(kc).to_upper()
+		else:
+			settings["key_" + short_key] = _DEFAULT_KEY_LABELS.get(short_key, "?")
 
 
 func _on_internal_settings_changed(s: Dictionary) -> void:
@@ -381,20 +432,38 @@ func _gore_str_to_int(s: String) -> int:
 func open() -> void:
 	if Engine.has_singleton("BugReporter") or get_node_or_null("/root/BugReporter") != null:
 		BugReporter.capture_pre_open_screenshot()
+	_is_closing = false
+	_cancel_keybind_listening()
+	if _fade_tween and _fade_tween.is_valid():
+		_fade_tween.kill()
+	_pull_from_settings_manager()
+	set_tab(current_tab)
 	show()
-	var tw := create_tween()
+	_fade_tween = create_tween()
 	root_ctrl.modulate.a = 0.0
-	tw.tween_property(root_ctrl, "modulate:a", 1.0, 0.12)
+	_fade_tween.tween_property(root_ctrl, "modulate:a", 1.0, 0.12)
+	for b in _nav_buttons:
+		if is_instance_valid(b) and b.get_meta("active", false):
+			b.grab_focus.call_deferred()
+			break
 
 func close() -> void:
-	var tw := create_tween()
-	tw.tween_property(root_ctrl, "modulate:a", 0.0, 0.1)
-	tw.tween_callback(func():
+	if _is_closing or not visible:
+		return
+	_is_closing = true
+	_cancel_keybind_listening()
+	if _fade_tween and _fade_tween.is_valid():
+		_fade_tween.kill()
+	_fade_tween = create_tween()
+	_fade_tween.tween_property(root_ctrl, "modulate:a", 0.0, 0.1)
+	_fade_tween.tween_callback(func():
+		_is_closing = false
 		hide()
 		closed.emit()
 	)
 
 func set_tab(id: String) -> void:
+	_cancel_keybind_listening()
 	current_tab = id
 	for c in nav.get_children():
 		if c is Button:
@@ -514,6 +583,7 @@ func _subheader_for(id: String) -> String:
 # ════════════════════════════════════════════════════════════════════
 func _rebuild_rows() -> void:
 	for c in rows.get_children():
+		rows.remove_child(c)
 		c.queue_free()
 	match current_tab:
 		"audio":         _build_audio()
@@ -626,6 +696,34 @@ func _build_controls() -> void:
 		_keybind_row(b[1], b[2], b[0])
 	_slider_row(Loc.t("OPT_DEADZONE_ROW"), Loc.t("OPT_DESC_DEADZONE"), "gamepad_deadzone", 0.05, 0.5, 0.01, "")
 	_toggle_row(Loc.t("OPT_GAMEPAD_RUMBLE_ROW"), Loc.t("OPT_DESC_RUMBLE"), "gamepad_rumble")
+	_reset_bindings_row()
+
+
+func _reset_bindings_row() -> void:
+	var parts = _row_shell(Loc.t("OPT_RESET_BINDINGS"), "")
+	var val_col: HBoxContainer = parts[0]
+	(parts[1] as Label).text = ""
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	val_col.add_child(spacer)
+
+	var btn := Button.new()
+	btn.name = "ResetBindingsBtn"
+	btn.text = Loc.t("OPT_RESET_BINDINGS")
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	PixelMenuStyle.apply_pixel_button(btn, &"danger", 14, 38.0)
+	btn.custom_minimum_size = Vector2(180, 38)
+	btn.pressed.connect(func():
+		_cancel_keybind_listening()
+		if SettingsManager:
+			SettingsManager.reset_key_bindings()
+		_pull_from_settings_manager()
+		if SFX:
+			SFX.play("menu_select", -8.0)
+		_rebuild_rows()
+	)
+	val_col.add_child(btn)
 
 
 func _build_gameplay() -> void:
@@ -911,9 +1009,9 @@ func _make_lang_cycler_btn(txt: String) -> Button:
 	h.bg_color = Color(C_SECONDARY.r, C_SECONDARY.g, C_SECONDARY.b, 0.2)
 	b.add_theme_stylebox_override("hover", h)
 	b.add_theme_stylebox_override("pressed", h)
-	var f := StyleBoxFlat.new()
-	f.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-	f.set_border_width_all(0)
+	var f := h.duplicate() as StyleBoxFlat
+	f.border_color = C_SECONDARY
+	f.set_border_width_all(2)
 	b.add_theme_stylebox_override("focus", f)
 	b.add_theme_color_override("font_color", C_SECONDARY)
 	b.add_theme_color_override("font_hover_color", Color.WHITE)
@@ -1016,11 +1114,11 @@ func _keybind_row(n: String, d: String, key_id: String) -> void:
 	val_col.add_child(btn)
 	btn.pressed.connect(func():
 		if listening_key == key_id:
-			listening_key = ""
-			btn.text = settings["key_" + key_id]
-			btn.add_theme_color_override("font_color", C_SECONDARY)
+			_cancel_keybind_listening()
 		else:
+			_cancel_keybind_listening()
 			listening_key = key_id
+			_listening_btn = btn
 			btn.text = "[ ... ]"
 			btn.add_theme_color_override("font_color", C_PRIMARY)
 	)
@@ -1413,18 +1511,20 @@ func _on_bug_pull_pressed() -> void:
 	var fetcher = get_node_or_null("/root/BugFetcher")
 	if fetcher == null or not fetcher.is_enabled():
 		return
-	if _bug_db_toast != null:
+	if is_instance_valid(_bug_db_toast):
 		_bug_db_toast.text = Loc.t("OPT_BUG_DB_PULLING")
 	var bugs: Array = await fetcher.fetch_bugs()
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	_render_db_list(bugs)
 	var added: int = fetcher.sync_to_markdown(bugs)
 	_refresh_bug_list()
-	if _bug_db_toast != null:
+	if is_instance_valid(_bug_db_toast):
 		_bug_db_toast.text = Loc.t("OPT_BUG_DB_PULLED") % added
 
 
 func _render_db_list(bugs: Array) -> void:
-	if _bug_db_container == null:
+	if not is_instance_valid(_bug_db_container):
 		return
 	for c in _bug_db_container.get_children():
 		c.queue_free()

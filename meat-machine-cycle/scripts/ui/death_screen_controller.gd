@@ -414,11 +414,25 @@ func _get_cheapest_locked_unlock() -> Dictionary:
 		return {}
 	var best: Dictionary = {}
 	for e: Dictionary in MetaShopCatalog.ENTRIES:
+		if int(e.get("price", 0)) <= 0:
+			continue
 		if _is_unlock_owned(e):
 			continue
 		if best.is_empty() or int(e["price"]) < int(best["price"]):
 			best = e
 	return best
+
+
+const _BONI_LABELS: Dictionary = {
+	&"hp": "VITAL CORE",
+	&"speed": "MOBILITY MOD",
+	&"atk_spd": "REFLEX CHIP",
+	&"luck": "LUCK MODULE",
+	&"aoe": "BLAST RADIUS",
+	&"damage": "DAMAGE CORE",
+	&"xp": "XP AMPLIFIER",
+	&"start_upgrade": "LOADOUT PRIME",
+}
 
 
 ## Nur Boni/Artefakte tragen ein "label" — Waffen/Charaktere/Uniques leiten den
@@ -427,7 +441,10 @@ func _unlock_display_name(e: Dictionary) -> String:
 	var label := String(e.get("label", ""))
 	if not label.is_empty():
 		return label
-	return String(e.get("id", "")).capitalize()
+	var id := StringName(e.get("id", &""))
+	if _BONI_LABELS.has(id):
+		return String(_BONI_LABELS[id])
+	return String(id).capitalize()
 
 
 func _is_unlock_owned(e: Dictionary) -> bool:
@@ -436,6 +453,17 @@ func _is_unlock_owned(e: Dictionary) -> bool:
 		return bool(val) if val is bool else int(val) > 0
 	var id: StringName = StringName(e.get("id", &""))
 	match e.get("category", &""):
+		&"boni":
+			match id:
+				&"hp": return MetaProgression.hp_upgrades_bought >= 5
+				&"speed": return MetaProgression.speed_upgrades_bought >= 3
+				&"atk_spd": return MetaProgression.attack_speed_upgrades >= 3
+				&"luck": return MetaProgression.luck_upgrades_bought >= 3
+				&"aoe": return MetaProgression.aoe_upgrades_bought >= 3
+				&"damage": return MetaProgression.damage_upgrades_bought >= 3
+				&"xp": return MetaProgression.xp_upgrades_bought >= 3
+				&"start_upgrade": return MetaProgression.start_upgrade_unlocked
+			return true
 		&"charaktere": return MetaProgression.has_character_unlocked(id)
 		&"uniques": return MetaProgression.is_unique_unlocked(id)
 		&"waffen": return MetaProgression.has_weapon_unlocked(id)
@@ -487,12 +515,21 @@ func _lbl(text: String, font_size: int, col: Color, font_res: Font = null) -> La
 	return l
 
 
+var _leaving: bool = false
+
+
 func _on_continue_pressed() -> void:
+	if _leaving:
+		return
+	_leaving = true
 	if SFX: SFX.play("menu_select", -5.0)
 	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
 
 
 func _on_retry_pressed() -> void:
+	if _leaving:
+		return
+	_leaving = true
 	if SFX: SFX.play("menu_select", -5.0)
 	var fallback_scene := "res://scenes/arenas/arena_main.tscn"
 	if RunManager and not RunManager.ARENA_SEQUENCE.is_empty():

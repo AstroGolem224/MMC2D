@@ -202,17 +202,26 @@ func get_global_music_track_index() -> int:
 
 
 func set_master_vol(val: float) -> void:
-	_master_vol = clampf(val, 0.0, 1.0)
+	var v := clampf(val, 0.0, 1.0)
+	if is_equal_approx(v, _master_vol):
+		return
+	_master_vol = v
 	_apply_master()
 	_schedule_save()
 
 func set_sfx_vol(val: float) -> void:
-	_sfx_vol = clampf(val, 0.0, 1.0)
+	var v := clampf(val, 0.0, 1.0)
+	if is_equal_approx(v, _sfx_vol):
+		return
+	_sfx_vol = v
 	_apply_sfx()
 	_schedule_save()
 
 func set_music_vol(val: float) -> void:
-	_music_vol = clampf(val, 0.0, 1.0)
+	var v := clampf(val, 0.0, 1.0)
+	if is_equal_approx(v, _music_vol):
+		return
+	_music_vol = v
 	_apply_music()
 	_schedule_save()
 
@@ -260,46 +269,74 @@ func set_screen_shake(enabled: bool) -> void:
 	save_settings()
 
 func set_reduced_motion(enabled: bool) -> void:
+	if enabled == _reduced_motion:
+		return
 	_reduced_motion = enabled
+	if MMCFxOverlay and MMCFxOverlay.has_method("set_reduced_motion"):
+		MMCFxOverlay.set_reduced_motion(enabled)
 	save_settings()
 
 func set_colorblind_mode(mode: int) -> void:
-	_colorblind_mode = clampi(mode, 0, COLORBLIND_NAMES.size() - 1)
+	var v := clampi(mode, 0, COLORBLIND_NAMES.size() - 1)
+	if v == _colorblind_mode:
+		return
+	_colorblind_mode = v
 	_apply_colorblind()
 	save_settings()
 
 func set_gamepad_deadzone(val: float) -> void:
-	_gamepad_deadzone = clampf(val, 0.05, 0.5)
+	var v := clampf(val, 0.05, 0.5)
+	if is_equal_approx(v, _gamepad_deadzone):
+		return
+	_gamepad_deadzone = v
+	if GamepadManager:
+		GamepadManager.update_deadzone(_gamepad_deadzone)
 	_schedule_save()
 
 func set_gamepad_rumble(val: bool) -> void:
+	if val == _gamepad_rumble:
+		return
 	_gamepad_rumble = val
 	save_settings()
 
 func set_vfx_alpha(val: float) -> void:
-	_vfx_alpha = clampf(val, 0.0, 1.0)
+	var v := clampf(val, 0.0, 1.0)
+	if is_equal_approx(v, _vfx_alpha):
+		return
+	_vfx_alpha = v
 	vfx_alpha_changed.emit(_vfx_alpha)
 	_schedule_save()
 
 func set_gore_mode(val: int) -> void:
-	_gore_mode = clampi(val, 0, 2)
+	var v := clampi(val, 0, 2)
+	if v == _gore_mode:
+		return
+	_gore_mode = v
 	save_settings()
 
 func set_manual_fire(val: bool) -> void:
+	if val == _manual_fire:
+		return
 	_manual_fire = val
 	save_settings()
 
 func set_show_damage_numbers(val: bool) -> void:
+	if val == _show_damage_numbers:
+		return
 	_show_damage_numbers = val
 	save_settings()
 
 func set_show_asset_names_on_hover(val: bool) -> void:
+	if val == _show_asset_names_on_hover:
+		return
 	_show_asset_names_on_hover = val
 	show_asset_names_on_hover_changed.emit(_show_asset_names_on_hover)
 	save_settings()
 
 
 func set_scanlines_enabled(val: bool) -> void:
+	if val == _scanlines_enabled:
+		return
 	_scanlines_enabled = val
 	if MMCFxOverlay and MMCFxOverlay.has_method("set_scanlines_enabled"):
 		MMCFxOverlay.set_scanlines_enabled(val)
@@ -472,6 +509,8 @@ func reapply_hdr_2d() -> void:
 
 func set_language(lang: String) -> void:
 	if lang not in ["de", "en", "fr", "it", "es"]:
+		return
+	if lang == _language and (not Loc or Loc.get_language() == lang):
 		return
 	_language = lang
 	if Loc:

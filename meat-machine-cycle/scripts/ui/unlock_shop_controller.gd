@@ -619,6 +619,8 @@ func _make_item_card(item: Dictionary) -> PanelContainer:
 	var is_maxed  := max_tier > 0 and tier >= max_tier
 	var can_afford := MetaProgression != null and MetaProgression.can_afford(cost) and not is_free
 	var can_refund := not is_free and tier > 0
+	if can_refund and _current_tab == 1 and MetaProgression:
+		can_refund = StringName(item.id) in MetaProgression.unlocked_weapon_ids
 	var has_hint  := "unlock_hint" in item
 
 	var default_border := Color(0.231, 0.878, 0.486, 0.58) if is_maxed else Color(0.153, 0.898, 1.0, 0.26)
@@ -874,9 +876,16 @@ func _flash_rejection() -> void:
 	_flash_banner(Loc.t("SHOP_NOT_ENOUGH") if Loc else "Nicht genug MeatCoins!", PixelMenuStyle.COL_DANGER)
 
 
+var _active_banner: PanelContainer = null
+
+
 func _flash_banner(txt: String, col: Color) -> void:
+	if is_instance_valid(_active_banner):
+		_active_banner.queue_free()
+		_active_banner = null
 	var host: Node = _ui_root if _ui_root else self
 	var badge := PanelContainer.new()
+	_active_banner = badge
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	badge.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	badge.offset_left = -200.0
@@ -904,7 +913,12 @@ func _flash_banner(txt: String, col: Color) -> void:
 	host.add_child(badge)
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(badge, "modulate:a", 0.0, 1.35)
-	tw.tween_callback(badge.queue_free)
+	tw.tween_callback(func() -> void:
+		if _active_banner == badge:
+			_active_banner = null
+		if is_instance_valid(badge):
+			badge.queue_free()
+	)
 
 
 func _do_refund(item: Dictionary) -> void:

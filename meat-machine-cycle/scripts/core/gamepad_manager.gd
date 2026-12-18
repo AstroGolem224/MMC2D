@@ -71,8 +71,21 @@ func _process(_delta: float) -> void:
 		_set_gamepad_active(false)
 
 
+func _exit_tree() -> void:
+	if Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
+		Input.joy_connection_changed.disconnect(_on_joy_connection_changed)
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+	if event is InputEventJoypadButton:
+		if not (event as InputEventJoypadButton).pressed:
+			return
+		if active_device < 0 and Input.get_connected_joypads().size() > 0:
+			_activate_gamepad(Input.get_connected_joypads()[0])
+		_set_gamepad_active(true)
+	elif event is InputEventJoypadMotion:
+		if absf((event as InputEventJoypadMotion).axis_value) <= aim_deadzone:
+			return
 		if active_device < 0 and Input.get_connected_joypads().size() > 0:
 			_activate_gamepad(Input.get_connected_joypads()[0])
 		_set_gamepad_active(true)

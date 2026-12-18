@@ -470,12 +470,18 @@ func _get_next_arena_name() -> String:
 	return "unknown zone"
 
 
+var _leaving: bool = false
+
+
 func _on_continue_pressed() -> void:
+	if _leaving:
+		return
 	if SFX: SFX.play("menu_select", -5.0)
 	if _is_final:
 		# Finale: Sicherheitsabfrage, dann Abspann. ESC im Abspann -> Menue (wie gehabt).
 		_show_credits_confirm()
 	else:
+		_leaving = true
 		if RunManager:
 			RunManager.advance_arena()
 		get_tree().change_scene_to_file("res://scenes/ui/post_biome_selection.tscn")

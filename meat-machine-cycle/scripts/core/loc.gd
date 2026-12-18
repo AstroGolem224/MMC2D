@@ -640,6 +640,8 @@ func t(key: String) -> String:
 func set_language(lang: String) -> void:
 	if lang not in ["de", "en", "fr", "it", "es"]:
 		return
+	if lang == _lang:
+		return
 	_lang = lang
 	language_changed.emit(lang)
 

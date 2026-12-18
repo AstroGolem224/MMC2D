@@ -497,7 +497,7 @@ func buy_catalog_item(id: StringName, persist: bool = true) -> bool:
 	if not spend_coins(int(entry["price"]), false):
 		return false
 	set(prop, true)
-	if Telemetry:  # GD-REV P4.1
+	if persist and Telemetry:  # GD-REV P4.1
 		Telemetry.log_shop_transaction("buy", String(id), int(entry["price"]), balance_before, meat_coins)
 	if persist:
 		save_progression()
@@ -517,7 +517,7 @@ func refund_catalog_item(id: StringName, persist: bool = true) -> bool:
 	var balance_before: int = meat_coins
 	set(prop, false)
 	meat_coins += int(entry["price"])
-	if Telemetry:  # GD-REV P4.1
+	if persist and Telemetry:  # GD-REV P4.1
 		Telemetry.log_shop_transaction("refund", String(id), int(entry["price"]), balance_before, meat_coins)
 	if persist:
 		save_progression()
@@ -560,9 +560,13 @@ func book_run_reward(breakdown: Dictionary, run_id: int, persist: bool = true) -
 		boss_kill_streak += 1
 		entry["streak_advanced"] = true
 	_run_payouts[run_id] = entry
-	if Telemetry:  # GD-REV P4.1: Breakdown + tatsächlich gebuchtes Delta als Payload
+	if persist and Telemetry:  # GD-REV P4.1: Breakdown + tatsächlich gebuchtes Delta als Payload
 		var payload: Dictionary = breakdown.duplicate()
 		payload["booked_delta"] = delta
+		if not payload.has("final_ncpfs"):
+			payload["final_ncpfs"] = final_ncpfs
+		if not payload.has("outcome"):
+			payload["outcome"] = "victory" if bool(breakdown.get("advance_streak", false)) else "run_end"
 		Telemetry.log_reward_breakdown(payload, run_id)
 	if persist:
 		save_progression()

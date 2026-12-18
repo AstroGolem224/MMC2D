@@ -736,11 +736,12 @@ func _parse_bug_block(text: String) -> Dictionary:
 ## den Zustand zum ESC-Zeitpunkt zeigt — nicht zum Submit-Zeitpunkt
 ## (User braucht oft 30+s zum Tippen).
 func capture_pre_open_screenshot() -> void:
-	var vp := get_viewport()
-	if vp != null:
-		var tex := vp.get_texture()
-		if tex != null:
-			_pending_screenshot = tex.get_image()
+	if DisplayServer.get_name() != "headless":
+		var vp := get_viewport()
+		if vp != null:
+			var tex := vp.get_texture()
+			if tex != null:
+				_pending_screenshot = tex.get_image()
 	_frozen_trace = _dump_trace()
 	_frozen_snapshot = _collect_snapshot()
 
@@ -759,6 +760,8 @@ func _save_pending_screenshot(bug_id: int) -> String:
 
 
 func _take_screenshot_now(bug_id: int) -> String:
+	if DisplayServer.get_name() == "headless":
+		return ""
 	var vp := get_viewport()
 	if vp == null:
 		return ""
@@ -766,6 +769,8 @@ func _take_screenshot_now(bug_id: int) -> String:
 	if tex == null:
 		return ""
 	var img := tex.get_image()
+	if img == null:
+		return ""
 	var fname := _screenshot_filename(bug_id)
 	var dir := _path_for_screenshots()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))

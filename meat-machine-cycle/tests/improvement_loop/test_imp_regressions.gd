@@ -51,6 +51,7 @@ func _ready() -> void:
 	await _test_imp010_modals_focus_rebind_passives_and_synergies()
 	await _test_imp011_perf_pooling_shake_and_stealth()
 	await _test_imp012_coop_authority_hp_sync_and_weapon_offers()
+	await _test_imp013_options_settings_gamepad_shop_death_and_telemetry()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -1252,10 +1253,144 @@ func _test_imp012_coop_authority_hp_sync_and_weapon_offers() -> void:
 	MeatcoinPickup.clear_pool()
 
 
+func _test_imp013_options_settings_gamepad_shop_death_and_telemetry() -> void:
+	# 1. Loc.set_language & SettingsManager No-Op guards
+	var cur_lang: String = Loc.get_language()
+	var lang_emits := [0]
+	var on_lang := func(_l: String) -> void: lang_emits[0] += 1
+	Loc.language_changed.connect(on_lang)
+	Loc.set_language(cur_lang)
+	_assert(lang_emits[0] == 0, "IMP-013: Loc.set_language with active lang is a No-Op (emits=%d)" % lang_emits[0])
+	SettingsManager.set_language(cur_lang)
+	_assert(lang_emits[0] == 0, "IMP-013: SettingsManager.set_language with active lang emits 0 language_changed")
+	Loc.language_changed.disconnect(on_lang)
 
+	var vfx_emits := [0]
+	var on_vfx := func(_a: float) -> void: vfx_emits[0] += 1
+	SettingsManager.vfx_alpha_changed.connect(on_vfx)
+	SettingsManager.set_vfx_alpha(SettingsManager.get_vfx_alpha())
+	_assert(vfx_emits[0] == 0, "IMP-013: SettingsManager.set_vfx_alpha No-Op guard stops redundant emit")
+	SettingsManager.vfx_alpha_changed.disconnect(on_vfx)
 
+	var hover_emits := [0]
+	var on_hover := func(_v: bool) -> void: hover_emits[0] += 1
+	SettingsManager.show_asset_names_on_hover_changed.connect(on_hover)
+	SettingsManager.set_show_asset_names_on_hover(SettingsManager.get_show_asset_names_on_hover())
+	_assert(hover_emits[0] == 0, "IMP-013: SettingsManager.set_show_asset_names_on_hover No-Op guard stops redundant emit")
+	SettingsManager.show_asset_names_on_hover_changed.disconnect(on_hover)
 
+	# 2. SettingsManager.set_gamepad_deadzone propagates live to GamepadManager
+	var orig_dz: float = SettingsManager.get_gamepad_deadzone()
+	var target_dz: float = 0.37 if not is_equal_approx(orig_dz, 0.37) else 0.29
+	SettingsManager.set_gamepad_deadzone(target_dz)
+	_assert(is_equal_approx(GamepadManager.aim_deadzone, target_dz),
+		"IMP-013: set_gamepad_deadzone propagates live to GamepadManager (got %.2f)" % GamepadManager.aim_deadzone)
 
+	# 3. GamepadManager ignores sub-deadzone stick drift and button releases
+	var orig_gp_active: bool = GamepadManager.is_gamepad_active
+	GamepadManager._set_gamepad_active(false)
+	var drift_ev := InputEventJoypadMotion.new()
+	drift_ev.axis = JOY_AXIS_LEFT_X
+	drift_ev.axis_value = target_dz * 0.4
+	GamepadManager._unhandled_input(drift_ev)
+	_assert(not GamepadManager.is_gamepad_active, "IMP-013: sub-deadzone stick drift does not activate gamepad / hide cursor")
 
+	var release_ev := InputEventJoypadButton.new()
+	release_ev.button_index = JOY_BUTTON_A
+	release_ev.pressed = false
+	GamepadManager._unhandled_input(release_ev)
+	_assert(not GamepadManager.is_gamepad_active, "IMP-013: joypad button release does not activate gamepad")
 
+	var real_ev := InputEventJoypadMotion.new()
+	real_ev.axis = JOY_AXIS_LEFT_X
+	real_ev.axis_value = 0.9
+	GamepadManager._unhandled_input(real_ev)
+	_assert(GamepadManager.is_gamepad_active, "IMP-013: above-deadzone stick input activates gamepad")
+	GamepadManager._set_gamepad_active(orig_gp_active)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	SettingsManager.set_gamepad_deadzone(orig_dz)
 
+	# 4. DeathScreenController skips 0-MC achievement unlocks and supports boni
+	var ds_script := load("res://scripts/ui/death_screen_controller.gd")
+	var ds = ds_script.new()
+	var cheapest: Dictionary = ds._get_cheapest_locked_unlock()
+	if not cheapest.is_empty():
+		_assert(int(cheapest.get("price", 0)) > 0,
+			"IMP-013: DeathScreen cheapest locked unlock has price > 0 (got %s @ %d)" % [str(cheapest.get("id", "")), int(cheapest.get("price", 0))])
+	_assert(ds._unlock_display_name({"id": &"speed", "category": &"boni"}) == "MOBILITY MOD",
+		"IMP-013: DeathScreen maps boni id to readable shop label")
+	ds.free()
+
+	# 5. UnlockShopController hides ghost REFUND button on starter weapons not in unlocked_weapon_ids
+	var shop_script := load("res://scripts/ui/unlock_shop_controller.gd")
+	var shop = shop_script.new()
+	shop._current_tab = 1
+	var had_toaster: bool = &"toaster_arm" in MetaProgression.unlocked_weapon_ids
+	if had_toaster:
+		MetaProgression.unlocked_weapon_ids.erase(&"toaster_arm")
+	var toaster_item := {"id": "toaster_arm", "label": "TOASTER ARM", "desc": "Test", "max_tier": 1}
+	var card_starter: PanelContainer = shop._make_item_card(toaster_item)
+	var refund_lbl: String = (Loc.t("SHOP_REFUND") if Loc else "REFUND").to_upper()
+	var has_refund_btn := func(root_n: Node) -> bool:
+		var stack: Array[Node] = [root_n]
+		while not stack.is_empty():
+			var cur: Node = stack.pop_back()
+			if cur is Button and (cur as Button).text == refund_lbl:
+				return true
+			for ch in cur.get_children():
+				stack.append(ch)
+		return false
+	_assert(not has_refund_btn.call(card_starter),
+		"IMP-013: Starter weapon toaster_arm (not purchased) shows NO ghost REFUND button")
+	card_starter.free()
+	MetaProgression.unlocked_weapon_ids.append(&"toaster_arm")
+	var card_bought: PanelContainer = shop._make_item_card(toaster_item)
+	_assert(has_refund_btn.call(card_bought),
+		"IMP-013: Purchased weapon in unlocked_weapon_ids shows REFUND button")
+	card_bought.free()
+	if not had_toaster:
+		MetaProgression.unlocked_weapon_ids.erase(&"toaster_arm")
+	shop.free()
+
+	# 6. MMCOptions slider persistence, Reset Bindings, ESC cancels keybind capture, double-close guard
+	var opt_scene := load("res://options/MMCOptions.tscn") as PackedScene
+	_assert(opt_scene != null, "IMP-013: MMCOptions.tscn loads")
+	if opt_scene:
+		var opt := opt_scene.instantiate()
+		add_child(opt)
+		await get_tree().process_frame
+		opt.open()
+		opt.set_tab("audio")
+		var rows_before: Array = opt.rows.get_children()
+		var first_row_before: Node = rows_before[0] if not rows_before.is_empty() else null
+		var orig_mvol: float = SettingsManager.get_master_vol()
+		opt.settings["master_vol"] = 77 if int(round(orig_mvol * 100.0)) != 77 else 83
+		opt._emit_changed()
+		await get_tree().process_frame
+		_assert(is_instance_valid(first_row_before) and not first_row_before.is_queued_for_deletion(),
+			"IMP-013: Adjusting slider in MMCOptions does NOT destroy/rebuild active tab rows")
+		SettingsManager.set_master_vol(orig_mvol)
+
+		opt.set_tab("controls")
+		var reset_btn := opt.find_child("ResetBindingsBtn", true, false)
+		_assert(reset_btn != null, "IMP-013: Controls tab provides ResetBindingsBtn")
+
+		# ESC during keybind capture cancels instead of binding ESC or closing Options
+		opt.listening_key = "dash"
+		var esc_ev := InputEventKey.new()
+		esc_ev.keycode = KEY_ESCAPE
+		esc_ev.physical_keycode = KEY_ESCAPE
+		esc_ev.pressed = true
+		opt._input(esc_ev)
+		_assert(opt.listening_key == "" and opt.visible and opt.settings.get("key_dash", "") != "ESCAPE",
+			"IMP-013: ESC during keybind capture cancels capture without binding ESC or closing options")
+
+		# Double close() emits closed only once
+		var closed_cnt := [0]
+		opt.closed.connect(func() -> void: closed_cnt[0] += 1)
+		opt.close()
+		opt.close()
+		await get_tree().create_timer(0.16).timeout
+		_assert(closed_cnt[0] == 1, "IMP-013: Double close() emits closed exactly once (got %d)" % closed_cnt[0])
+		opt.queue_free()
+		await get_tree().process_frame
