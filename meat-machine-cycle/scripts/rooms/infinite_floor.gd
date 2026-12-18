@@ -33,14 +33,14 @@ var _isometric_transform: Transform2D
 var _debug_tiles_drawn: int = 0
 
 var _player: Node2D
-var _last_draw_pos: Vector2 = Vector2.ZERO
+var _last_draw_pos: Vector2 = Vector2(INF, INF)
 var _tile_draw_size: float = 256.0  # Wird in _ready berechnet
 const REDRAW_THRESHOLD: float = 128.0  # Erhöht für weniger Redraws
 
 
 func _ready() -> void:
 	z_index = -4096
-	_tile_draw_size = 256.0 * tile_scale
+	_tile_draw_size = maxf(1.0, 256.0 * tile_scale)
 	
 	# NEW: Load floor texture variants
 	_load_floor_variants()
@@ -92,13 +92,20 @@ func _calculate_isometric_transform() -> void:
 
 
 func _process(_delta: float) -> void:
-	if not _player:
-		_player = PlayerQueryCache.get_player()
-		return
+	var vp := get_viewport()
+	var cam := vp.get_camera_2d() if vp else null
+	var focus_pos: Vector2
+	if is_instance_valid(cam):
+		focus_pos = cam.global_position
+	else:
+		if not is_instance_valid(_player):
+			_player = PlayerQueryCache.get_player()
+			return
+		focus_pos = _player.global_position
 	
-	# Nur neuzeichnen wenn Spieler sich merklich bewegt hat
-	if _player.global_position.distance_to(_last_draw_pos) > REDRAW_THRESHOLD:
-		_last_draw_pos = _player.global_position
+	# Nur neuzeichnen wenn Kamera/Spieler sich merklich bewegt hat
+	if focus_pos.distance_to(_last_draw_pos) > REDRAW_THRESHOLD:
+		_last_draw_pos = focus_pos
 		queue_redraw()
 		
 		# Periodic cache cleanup (every redraw when moving)
@@ -106,7 +113,8 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
-	var cam := get_viewport().get_camera_2d()
+	var vp := get_viewport()
+	var cam := vp.get_camera_2d() if vp else null
 	if not cam:
 		return
 	
@@ -125,7 +133,7 @@ func _draw_standard_tiles(cam: Camera2D) -> void:
 	## Original tile drawing logic (fallback)
 	var vp_size := get_viewport_rect().size
 	var cam_pos := cam.global_position
-	var zoom := cam.zoom if cam.zoom.x > 0 else Vector2.ONE
+	var zoom := cam.zoom if (cam.zoom.x > 0.0 and cam.zoom.y > 0.0) else Vector2.ONE
 	var view_half := vp_size / (2.0 * zoom)
 	var eff_pos := cam_pos * parallax_factor
 	var extra := (cam_pos - eff_pos).abs() + Vector2(_tile_draw_size, _tile_draw_size)
@@ -152,7 +160,7 @@ func _draw_enhanced_tiles(cam: Camera2D) -> void:
 	## NEW: Enhanced tile drawing with isometric transform + variety
 	var vp_size := get_viewport_rect().size
 	var cam_pos := cam.global_position
-	var zoom := cam.zoom if cam.zoom.x > 0 else Vector2.ONE
+	var zoom := cam.zoom if (cam.zoom.x > 0.0 and cam.zoom.y > 0.0) else Vector2.ONE
 	var view_half := vp_size / (2.0 * zoom)
 
 	# Expand Y bounds: y_compression<1 means the screen spans more world-Y tiles.

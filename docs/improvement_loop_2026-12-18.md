@@ -1230,6 +1230,33 @@
   - `soak_transitions.tscn`: **49/0** (`nodes=226/226/226`, `orphans=0`, `autoload_signals=189`, `paused=false`)
   - `tests/coop/run_tests.tscn` (**50/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/passives/run_tests.tscn` (**10/0**), `tests/pickups/test_pickup_stability_and_magnet.tscn` (**39/0**), `tests/design_review/run_tests.gd` (**1038/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), full-repo `pytest` (**141/0**, 0.82s)
   - 6 live 2-process ENet Co-op smokes (`downstate`, `player_sync`, `player_hp`, `multiarena`, `character_select`, `enemy_combat`): **6/6 PASS**
+- **Commit:** `7e8d07e`
+
+### Loop 45 — `IMP-045` Biome Floors, Decorators, Destructibles, `BossLinkAura`, `WrapMapAnimator`, `WrapWorldController` & `DecorationQueryCache` (`2026-12-18 21:34 CET`)
+- **Category:** Gameplay / Co-op Parity & Replication / Performance (Zero-Alloc Hot Paths) / Reduced Motion (ADR-3) / Null & Freed-Instance Safety (High)
+- **Discovery:**
+  1. **Water+Snack Special Pair Occupancy Self-Collision (`arena_room_decorator.gd`):**
+     - `_spawn_special_pair()` claimed `water_key` and `snack_key` separately on the `48px` `_occupied_cells` grid while placing them only `~5–9px` apart — so ~85–90% of water+snack destructible pairs self-collided on the shared border cell and silently aborted their spawn! Also `_pending_snack_pairs` leaked keys forever when both destructibles were destroyed, unseeded `randf()`/`randi()` broke Co-op visual/destructible parity, `int(...)` truncated negative tile coords (duplicating tile 0), and camera-centered updates / freed `Variant` checks / `maxf(1.0, ...)` texture guards were missing.
+  2. **Co-op Destructible Sync & Client Wrap Parity (`destructible_decoration.gd`, `wrap_world_controller.gd`):**
+     - `DestructibleDecoration` had no `is_finite(damage)` guard, lacked `get_tree()` null check in `_drop_pickup()`, and had no Co-op destruction RPC for wrap-map obstacles (`network_synced`), leaving destroyed obstacles blocking Clients. `WrapWorldController` also skipped destructible wrapping on Co-op Clients, causing Client destructibles to drift out of sync across wrap seams.
+  3. **Co-op Slip & Multi-Floor Camera Tracking (`kantine_floor.gd`, `kantine_table_row.gd`, `cloud_floor.gd`, `office_buero_floor.gd`, `server_biome_floor.gd`, `server_room_floor.gd`, `ceo_floor.gd`, `infinite_floor.gd`, `room_floor.gd`):**
+     - `KantineFloor` only applied `slip_factor` to `PlayerQueryCache.get_player()` (skipping Co-op `Player_2`), recomputed `_row_has_table()` without memoization, and rebuilt table colliders around P1 instead of the active camera.
+     - `InfiniteFloor` initialized `_last_draw_pos = Vector2.ZERO`, skipping the initial floor draw when spawning at origin.
+     - `ServerRoomFloor` and `CeoFloor` formatted `"top|%d"` / `"%d|%d"` strings & split keys every frame, rebuilt boundary props/colliders without movement throttling, and did not clean pools on repeated `setup()`.
+     - All floors lacked camera-centered tracking for Co-op `Player_2`, `is_instance_valid(_player)` fallback, `cam.zoom.y > 0.0` / null viewport / `maxf(1.0, ...)` texture guards.
+  4. **Reduced Motion (ADR-3), Freed-Line2D Tween & Freed Type-Check Order (`wrap_map_animator.gd`, `cloud_floor.gd`, `cloud_floor_fx_layer.gd`, `boss_link_aura.gd`, `decoration_query_cache.gd`):**
+     - `BossLinkAura` bound the flash tween to `self` instead of the `Line2D` (throwing freed-target Tween errors if a rack died mid-flash), lacked a `get_tree()` null guard, and strobed bright white under Reduced Motion.
+     - `WrapMapAnimator` kept running CRT glitches & fluorescent blackouts and did not redraw when toggling Reduced Motion live; `CloudFloor` kept pushing per-frame shader uniforms & emitting steam under Reduced Motion and leaked prior FX layers on repeated `setup()`.
+     - `DecorationQueryCache` checked `d is Node2D` before `is_instance_valid(d)` (Godot 4.8 freed-object hazard) and lacked a null `get_tree()` guard.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/rooms/arena_room_decorator.gd`: Claimed combined pair occupancy bbox under `Vector3i(anchor_key.x, anchor_key.y, 1)` (eliminates self-collision!), erased `_pending_snack_pairs` & released `pair_owner` on destruction/cleanup, replaced unseeded RNG with deterministic `_slot_hash()`, fixed `floori()` negative tiles, camera-centered updates, `Variant` freed checks, and `maxf(1.0, ...)` texture guards.
+  - `meat-machine-cycle/scripts/rooms/destructible_decoration.gd` & `scripts/rooms/wrap_map/wrap_world_controller.gd`: Added `is_finite(damage)`, `get_tree()` guard, opt-in `network_synced` + `_rpc_destroy()`, deterministic `Destructible_%d` naming + Host authority, and Client-side `_wrap_destructibles_around()`.
+  - `meat-machine-cycle/scripts/rooms/{kantine_floor,kantine_table_row,cloud_floor,cloud_floor_fx_layer,office_buero_floor,server_biome_floor,server_room_floor,ceo_floor,infinite_floor,room_floor,boss_link_aura}.gd`, `scripts/rooms/wrap_map/wrap_map_animator.gd`, `scripts/core/decoration_query_cache.gd`: Added Co-op all-player slip, bounded `_row_table_cache` (cap 4096), `Vector2i` zero-alloc prop/collider keys + movement throttling, repeated-`setup()` cleanup, `InfiniteFloor._last_draw_pos = Vector2(INF, INF)`, `Line2D`-bound tweens, ADR-3 Reduced Motion modes & live redraws, camera-centered tracking, and Godot 4.8 safe `is_instance_valid` ordering.
+  - Added 17 behavioral assertions in `_test_imp045_floors_decorators_destructibles_and_aura()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **766 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `tests/wrap_map/test_wrap_maps.tscn` (**184/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/server_boss/run_tests.gd` (**30/0**), `tests/vfx/test_pixel_shadows.tscn` (**133/0**), `tests/design_review/run_tests.gd` (**1038/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), `soak_transitions.tscn` (**49/0**, flat 226 nodes/0 orphans), full-repo `pytest` (**141/0**, 0.82s)
+  - 4 live 2-process ENet Co-op smokes (`arena_load`, `multiarena`, `player_sync`, `ceo_boss`): **4/4 PASS**
 - **Commit:** *(pending commit)*
 
 

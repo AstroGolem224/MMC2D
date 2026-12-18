@@ -14,9 +14,9 @@ extends Node2D
 
 func _draw() -> void:
 	if floor_texture:
-		var tex_size := Vector2(floor_texture.get_width(), floor_texture.get_height()) * 0.5
-		var cols := ceili(room_size.x / tex_size.x)
-		var rows := ceili(room_size.y / tex_size.y)
+		var tex_size := Vector2(maxf(1.0, float(floor_texture.get_width()) * 0.5), maxf(1.0, float(floor_texture.get_height()) * 0.5))
+		var cols := ceili(maxf(0.0, room_size.x) / tex_size.x)
+		var rows := ceili(maxf(0.0, room_size.y) / tex_size.y)
 		for col: int in range(cols):
 			for row: int in range(rows):
 				var dest := Rect2(Vector2(col * tex_size.x, row * tex_size.y), tex_size)
@@ -27,11 +27,12 @@ func _draw() -> void:
 	if not show_grid:
 		return
 
-	for x: int in range(0, int(room_size.x) + 1, int(tile_size)):
+	var step: int = maxi(1, int(tile_size))
+	for x: int in range(0, int(room_size.x) + 1, step):
 		draw_line(Vector2(x, 0), Vector2(x, room_size.y), grid_color, 1.0)
-	for y: int in range(0, int(room_size.y) + 1, int(tile_size)):
+	for y: int in range(0, int(room_size.y) + 1, step):
 		draw_line(Vector2(0, y), Vector2(room_size.x, y), grid_color, 1.0)
-	for x: int in range(0, int(room_size.x), int(tile_size)):
-		for y: int in range(0, int(room_size.y), int(tile_size)):
-			var center := Vector2(x + tile_size * 0.5, y + tile_size * 0.5)
+	for x: int in range(0, int(room_size.x), step):
+		for y: int in range(0, int(room_size.y), step):
+			var center := Vector2(x + float(step) * 0.5, y + float(step) * 0.5)
 			draw_circle(center, 1.5, dot_color)

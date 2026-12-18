@@ -28,8 +28,13 @@ func _refresh() -> void:
 	if frame == _last_frame:
 		return
 	_last_frame = frame
-	_cached_nodes = get_tree().get_nodes_in_group(&"decoration")
+	var tree := get_tree()
+	if tree == null:
+		_cached_nodes.clear()
+		_cache_2d.clear()
+		return
+	_cached_nodes = tree.get_nodes_in_group(&"decoration")
 	_cache_2d.clear()
-	for d: Node in _cached_nodes:
-		if d is Node2D and is_instance_valid(d):
+	for d: Variant in _cached_nodes:
+		if is_instance_valid(d) and d is Node2D:
 			_cache_2d.append(d as Node2D)

@@ -37,28 +37,37 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if not _player:
-		_player = PlayerQueryCache.get_player()
-		if _player:
-			_needs_redraw = true
-		return
+	var vp := get_viewport()
+	var cam := vp.get_camera_2d() if vp else null
+	var focus_pos: Vector2
+	if is_instance_valid(cam):
+		focus_pos = cam.global_position
+	else:
+		if not is_instance_valid(_player):
+			_player = PlayerQueryCache.get_player()
+			if is_instance_valid(_player):
+				_needs_redraw = true
+			return
+		focus_pos = _player.global_position
 	if _needs_redraw:
+		_last_draw_pos = focus_pos
 		queue_redraw()
 		return
-	if _player.global_position.distance_to(_last_draw_pos) > REDRAW_THRESHOLD:
-		_last_draw_pos = _player.global_position
+	if focus_pos.distance_to(_last_draw_pos) > REDRAW_THRESHOLD:
+		_last_draw_pos = focus_pos
 		queue_redraw()
 
 
 func _draw() -> void:
-	var cam := get_viewport().get_camera_2d()
+	var vp := get_viewport()
+	var cam := vp.get_camera_2d() if vp else null
 	if not cam:
 		_needs_redraw = true
 		return
 	_needs_redraw = false
 	var vp_size := get_viewport_rect().size
 	var cam_pos := cam.global_position
-	var zoom := cam.zoom if cam.zoom.x > 0.0 else Vector2.ONE
+	var zoom := cam.zoom if (cam.zoom.x > 0.0 and cam.zoom.y > 0.0) else Vector2.ONE
 	var view_half := vp_size / (2.0 * zoom)
 	var margin := _draw_size * float(MARGIN_TILES)
 

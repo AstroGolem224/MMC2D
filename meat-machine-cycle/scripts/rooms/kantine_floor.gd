@@ -197,20 +197,37 @@ func _ready() -> void:
 const SLIP_BLEND_TIME: float = 0.15
 
 
+var _row_table_cache: Dictionary = {}
+
+
 func _process(delta: float) -> void:
-	if not _player:
-		_player = PlayerQueryCache.get_player()
-		return
-	# BUG-28: slip_factor des Players je nach Tile unter ihm weich nachführen.
-	if "slip_factor" in _player:
-		var slip_target := 1.0 if is_slippery_world_pos(_player.global_position) else 0.0
-		_player.slip_factor = move_toward(_player.slip_factor, slip_target, delta / SLIP_BLEND_TIME)
-	if _player.global_position.distance_to(_last_draw_pos) > REDRAW_THRESHOLD:
-		_last_draw_pos = _player.global_position
+	var tree := get_tree()
+	# BUG-28: slip_factor fuer ALLE Spieler (inkl. Koop Client Player_2) weich nachfuehren.
+	if tree != null:
+		var players := tree.get_nodes_in_group("player")
+		for p: Variant in players:
+			if not is_instance_valid(p) or not (p is Node2D):
+				continue
+			if "slip_factor" in p:
+				var slip_target := 1.0 if is_slippery_world_pos((p as Node2D).global_position) else 0.0
+				p.slip_factor = move_toward(p.slip_factor, slip_target, delta / SLIP_BLEND_TIME)
+	var vp := get_viewport()
+	var cam := vp.get_camera_2d() if vp else null
+	var focus_pos: Vector2
+	if is_instance_valid(cam):
+		focus_pos = cam.global_position
+	else:
+		if not is_instance_valid(_player):
+			_player = PlayerQueryCache.get_player()
+			if not is_instance_valid(_player):
+				return
+		focus_pos = _player.global_position
+	if focus_pos.distance_to(_last_draw_pos) > REDRAW_THRESHOLD:
+		_last_draw_pos = focus_pos
 		queue_redraw()
-	if absf(_player.global_position.x - _last_seg_rebuild_x) > _MID_REBUILD_DIST:
+	if absf(focus_pos.x - _last_seg_rebuild_x) > _MID_REBUILD_DIST:
 		_rebuild_all_segmented_collision(
-			int(roundf(_player.global_position.x / (_draw_size * _TABLE_VISUAL_SCALE))))
+			int(roundf(focus_pos.x / maxf(1.0, _draw_size * _TABLE_VISUAL_SCALE))))
 
 
 func set_contamination(_t: float) -> void:
@@ -218,13 +235,14 @@ func set_contamination(_t: float) -> void:
 
 
 func _draw() -> void:
-	var cam := get_viewport().get_camera_2d()
+	var vp := get_viewport()
+	var cam := vp.get_camera_2d() if vp else null
 	if not cam:
 		return
 
 	var vp_size := get_viewport_rect().size
 	var cam_pos := cam.global_position
-	var zoom := cam.zoom if cam.zoom.x > 0.0 else Vector2.ONE
+	var zoom := cam.zoom if (cam.zoom.x > 0.0 and cam.zoom.y > 0.0) else Vector2.ONE
 	var view_half := vp_size / (2.0 * zoom)
 	var margin := _draw_size * float(MARGIN_TILES)
 
@@ -278,19 +296,27 @@ func _blit(tex: Texture2D, dst: Rect2, flip_h: bool, flip_v: bool) -> void:
 ## Universelle Tisch-Präsenz-Funktion für alle segmentierten Reihen.
 ## seed_a steuert Tischgruppen-Länge (1-8), seed_b Lücken-Länge (1-4).
 func _row_has_table(tx: int, seed_a: int, seed_b: int) -> bool:
+	var cache_key := Vector3i(tx, seed_a, seed_b)
+	if _row_table_cache.has(cache_key):
+		return bool(_row_table_cache[cache_key])
 	var p := absi(tx)
 	var band_offset := 0 if tx >= 0 else 50000
 	var is_table := true
 	var accum := 0
 	var band := band_offset
+	var result := true
 	while true:
 		var size := ((_hash2(band, seed_a) % 8) + 1) if is_table else ((_hash2(band, seed_b) % 4) + 1)
 		if p < accum + size:
-			return is_table
+			result = is_table
+			break
 		accum += size
 		is_table = not is_table
 		band += 1
-	return true
+	if _row_table_cache.size() >= 4096:
+		_row_table_cache.clear()
+	_row_table_cache[cache_key] = result
+	return result
 
 
 func _compute_tile(tx: int, ty: int) -> Array:

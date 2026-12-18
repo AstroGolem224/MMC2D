@@ -17,6 +17,9 @@ var _hp: float = 20.0
 var _dead: bool = false
 var _drop_type: DropType = DropType.HEALTH
 var _on_destroyed: Callable
+## True wenn Host & Clients denselben deterministischen NodePath teilen (z.B. WrapWorldController),
+## sodass Host-Zerstoerung per _rpc_destroy() auf Clients repliziert wird.
+var network_synced: bool = false
 
 
 func setup(texture: Texture2D, norm_scale: float, drop_type: DropType, on_destroyed: Callable) -> void:
@@ -76,6 +79,8 @@ static func _get_shadow_material() -> ShaderMaterial:
 func _on_hit(damage: float, _kf: float, _dir: Vector2, _src: Node) -> void:
 	if _dead:
 		return
+	if not is_finite(damage) or damage <= 0.0:
+		return
 	if CoopManager._active and not CoopManager.is_host():
 		return
 	_hp -= damage
@@ -83,13 +88,31 @@ func _on_hit(damage: float, _kf: float, _dir: Vector2, _src: Node) -> void:
 		return
 	_dead = true
 	_drop_pickup()
+	if network_synced and CoopManager and CoopManager.is_coop() and CoopManager.is_host() \
+			and is_inside_tree() and multiplayer.has_multiplayer_peer() and not multiplayer.get_peers().is_empty():
+		rpc("_rpc_destroy")
+	if _on_destroyed.is_valid():
+		_on_destroyed.call()
+	queue_free()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_destroy() -> void:
+	if _dead:
+		return
+	_dead = true
 	if _on_destroyed.is_valid():
 		_on_destroyed.call()
 	queue_free()
 
 
 func _drop_pickup() -> void:
-	var scene_root := get_tree().current_scene
+	if not is_inside_tree():
+		return
+	var tree := get_tree()
+	if tree == null:
+		return
+	var scene_root := tree.current_scene
 	if not is_instance_valid(scene_root) or not scene_root.is_inside_tree():
 		return
 	var drop_pos := global_position

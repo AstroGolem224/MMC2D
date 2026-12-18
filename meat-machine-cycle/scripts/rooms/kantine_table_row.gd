@@ -38,7 +38,8 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	var cam := get_viewport().get_camera_2d()
+	var vp := get_viewport()
+	var cam := vp.get_camera_2d() if vp else null
 	if not cam:
 		return
 	if cam.global_position.distance_to(_last_draw_pos) > _REDRAW_THRESHOLD:
@@ -49,16 +50,19 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	if textures.is_empty():
 		return
-	var cam := get_viewport().get_camera_2d()
+	var vp := get_viewport()
+	if not vp:
+		return
+	var cam := vp.get_camera_2d()
 	if not cam:
 		return
 	var vp_size := get_viewport_rect().size
-	var zoom := cam.zoom if cam.zoom.x > 0.0 else Vector2.ONE
+	var zoom := cam.zoom if (cam.zoom.x > 0.0 and cam.zoom.y > 0.0) else Vector2.ONE
 	var view_half_x: float = vp_size.x / (2.0 * zoom.x)
 
 	## Tile-Stride entspricht der skalierten Groesse → Tische liegen luekkenlos
 	## nebeneinander statt zu ueberlappen. Y-Hoehe bleibt auf draw_size (eine Tile-Reihe).
-	var size_scaled: float = draw_size * visual_scale
+	var size_scaled: float = maxf(1.0, draw_size * visual_scale)
 	var margin: float = size_scaled * 3.0
 	var x_min := int(floorf((cam.global_position.x - view_half_x - margin) / size_scaled))
 	var x_max := int(ceilf((cam.global_position.x + view_half_x + margin) / size_scaled))

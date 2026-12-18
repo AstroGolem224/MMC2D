@@ -102,6 +102,7 @@ func _refresh() -> void:
 
 
 func _process(_delta: float) -> void:
+	var reduced_motion: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
 	var t := Time.get_ticks_msec() * 0.005
 	var active_map := WrapMapData.active_map_data
 	var max_dx := active_map.width * 0.55 if active_map != null else INF
@@ -120,19 +121,22 @@ func _process(_delta: float) -> void:
 			l.visible = true
 			l.set_point_position(0, to_local(a.global_position))
 			l.set_point_position(1, to_local(b.global_position))
-			l.width = LINE_WIDTH * (1.0 + 0.15 * sin(t))
+			l.width = LINE_WIDTH if reduced_motion else LINE_WIDTH * (1.0 + 0.15 * sin(t))
 
 
 func _on_boss_hit(_dmg: float, _kb: float, _dir: Vector2, _src: Node, boss: Node) -> void:
 	flash_for(boss)
 	# M5-Politur: Hit-Flash an Clients broadcasten (throttled pro Rack). Nur host-seitig — die
 	# visual_only-Client-Aura verkabelt hit_received nicht, daher feuert das dort nie selbst.
-	if CoopManager.is_coop() and CoopManager.is_host() and is_instance_valid(boss):
+	if CoopManager.is_coop() and CoopManager.is_host() and is_instance_valid(boss) and is_inside_tree():
 		var now := Time.get_ticks_msec()
 		var key := boss.get_instance_id()
 		if now - int(_last_flash_ms.get(key, -100000)) >= FLASH_THROTTLE_MS:
 			_last_flash_ms[key] = now
-			var arena := get_tree().get_first_node_in_group("wave_arena")
+			var tree := get_tree()
+			if tree == null:
+				return
+			var arena := tree.get_first_node_in_group("wave_arena")
 			if arena and arena.has_method("coop_broadcast_aura_flash"):
 				arena.call("coop_broadcast_aura_flash", String(boss.name))
 
@@ -140,6 +144,8 @@ func _on_boss_hit(_dmg: float, _kb: float, _dir: Vector2, _src: Node, boss: Node
 ## Lässt die Verbund-Linien, die `boss` berühren, kurz grellweiss aufblitzen. Host-lokal aus
 ## _on_boss_hit, client-seitig aus dem _rpc_aura_flash-Broadcast (über server_room_main).
 func flash_for(boss: Node) -> void:
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		return
 	for i in _lines.size():
 		var l := _lines[i]
 		if not is_instance_valid(l):
@@ -147,6 +153,7 @@ func flash_for(boss: Node) -> void:
 		if _line_a[i] == boss or _line_b[i] == boss:
 			l.default_color = FLASH_COLOR
 			l.width = LINE_WIDTH * 2.2
-			var tw := create_tween()
+			# Tween an Line2D binden, damit queue_free() bei Rack-Tod den Tween sofort stoppt.
+			var tw := l.create_tween()
 			tw.tween_property(l, "default_color", LINE_COLOR, 0.22)
 			tw.parallel().tween_property(l, "width", LINE_WIDTH, 0.22)

@@ -378,13 +378,27 @@ func _create_sprite_pool() -> void:
 		_decoration_sprite_pool.append(body)
 
 
+static func _slot_hash(a: int, b: int, salt: int = 0) -> int:
+	var h: int = (a * 73856093) ^ (b * 19349663) ^ (salt * 83492791)
+	h = ((h >> 16) ^ h) * 0x45d9f3b
+	h = ((h >> 16) ^ h) * 0x45d9f3b
+	h = (h >> 16) ^ h
+	return absi(h)
+
+
 func _update_decorations() -> void:
-	if not _player:
-		_player = PlayerQueryCache.get_player()
-		if not _player:
-			return
-		_last_player_pos = _player.global_position + Vector2(9999.0, 0.0)
-	var player_pos := _player.global_position
+	var vp := get_viewport()
+	var cam := vp.get_camera_2d() if vp else null
+	var player_pos: Vector2
+	if is_instance_valid(cam):
+		player_pos = cam.global_position
+	else:
+		if not is_instance_valid(_player):
+			_player = PlayerQueryCache.get_player()
+			if not is_instance_valid(_player):
+				return
+			_last_player_pos = _player.global_position + Vector2(9999.0, 0.0)
+		player_pos = _player.global_position
 	if player_pos.distance_to(_last_player_pos) < 64.0:
 		return
 	_last_player_pos = player_pos
@@ -422,7 +436,11 @@ func _cleanup_distant_decorations(player_pos: Vector2) -> void:
 		_release_cells(slot_key)
 		## Pair-Sperre aufheben damit die Zone neu spawnen kann
 		var anchor_key := Vector2i(slot_key.x >> 1, slot_key.y)
-		_pending_snack_pairs.erase(anchor_key)
+		var pair_w := Vector2i(anchor_key.x * 2, anchor_key.y)
+		var pair_s := Vector2i(anchor_key.x * 2 + 1, anchor_key.y)
+		if not _special_decorations.has(pair_w) and not _special_decorations.has(pair_s):
+			_pending_snack_pairs.erase(anchor_key)
+			_release_cells(Vector3i(anchor_key.x, anchor_key.y, 1))
 
 
 func _remove_decoration(slot_key: Vector2i) -> void:
@@ -448,10 +466,10 @@ func _remove_decoration(slot_key: Vector2i) -> void:
 
 
 func _spawn_decorations_around_player(player_pos: Vector2) -> void:
-	if _all_assets.is_empty():
+	if _all_assets.is_empty() or tile_size <= 0.0:
 		return
 	var tiles_per_radius := int(spawn_radius / tile_size) + 1
-	var player_tile := Vector2i(int(player_pos.x / tile_size), int(player_pos.y / tile_size))
+	var player_tile := Vector2i(floori(player_pos.x / tile_size), floori(player_pos.y / tile_size))
 	var spawned_count := 0
 	for x in range(-tiles_per_radius, tiles_per_radius + 1):
 		for y in range(-tiles_per_radius, tiles_per_radius + 1):
@@ -463,13 +481,20 @@ func _spawn_decorations_around_player(player_pos: Vector2) -> void:
 				var slot_key := Vector2i(tile_pos.x * SLOTS_PER_TILE + sub, tile_pos.y)
 				if slot_key in active_decorations or slot_key in _special_decorations:
 					continue
-				var spawn_pos := Vector2(tile_pos) * tile_size + Vector2(randf() * tile_size, randf() * tile_size)
+				# Deterministischer Offset + Textur-Pick fuer Koop-Paritaet zwischen Host & Clients.
+				var sh_x := _slot_hash(slot_key.x, slot_key.y, 11)
+				var sh_y := _slot_hash(slot_key.x, slot_key.y, 29)
+				var sh_t := _slot_hash(slot_key.x, slot_key.y, 53)
+				var spawn_pos := Vector2(tile_pos) * tile_size + Vector2(
+					(float(sh_x % 1000) / 1000.0) * tile_size,
+					(float(sh_y % 1000) / 1000.0) * tile_size
+				)
 				## Y-Spawn-Begrenzung (z.B. Server-Raum: nur zwischen Rack-Waenden)
 				if spawn_pos.y < spawn_y_min or spawn_pos.y > spawn_y_max:
 					continue
 				if _in_excluded_band(spawn_pos.y):
 					continue
-				var texture := _all_assets[randi() % _all_assets.size()]
+				var texture := _all_assets[sh_t % _all_assets.size()]
 				if _decoration_sprite_pool.is_empty():
 					continue
 				var scale_m: float = _large_scale_for_tex.get(texture, 1.0)
@@ -477,7 +502,7 @@ func _spawn_decorations_around_player(player_pos: Vector2) -> void:
 				## an den Occupancy-Grid — Desk-Cluster oder Specials dürfen nicht überlappen.
 				var tex_size := texture.get_size()
 				var eff_size: float = _world_size_for_tex.get(texture, target_world_size * scale_m)
-				var norm_scale: float = eff_size / maxf(tex_size.x, tex_size.y)
+				var norm_scale: float = eff_size / maxf(1.0, maxf(tex_size.x, tex_size.y))
 				var half_w: float = tex_size.x * norm_scale * 0.5
 				var half_h: float = tex_size.y * norm_scale * 0.5
 				if not _try_claim_cells(slot_key, spawn_pos, half_w, half_h):
@@ -492,10 +517,10 @@ func _spawn_decorations_around_player(player_pos: Vector2) -> void:
 ## Slot-Key-Schema: Vector2i(zone_pos.x + 1_000_000, zone_pos.y + 1_000_000) — kein Konflikt mit
 ## regulären Tile-Keys (±5) oder Desk-Cluster-Keys (±20000).
 func _spawn_priority_assets_around_player(player_pos: Vector2) -> void:
-	if _priority_assets.is_empty() or _decoration_sprite_pool.is_empty():
+	if _priority_assets.is_empty() or _decoration_sprite_pool.is_empty() or priority_grid_size <= 0.0:
 		return
 	var zones_per_radius := int(spawn_radius / priority_grid_size) + 1
-	var player_zone := Vector2i(int(player_pos.x / priority_grid_size), int(player_pos.y / priority_grid_size))
+	var player_zone := Vector2i(floori(player_pos.x / priority_grid_size), floori(player_pos.y / priority_grid_size))
 	for zx: int in range(-zones_per_radius, zones_per_radius + 1):
 		for zy: int in range(-zones_per_radius, zones_per_radius + 1):
 			var zone_pos := player_zone + Vector2i(zx, zy)
@@ -511,20 +536,21 @@ func _spawn_priority_assets_around_player(player_pos: Vector2) -> void:
 			var tex: Texture2D = _priority_assets[zone_hash % _priority_assets.size()]
 			var tex_size := tex.get_size()
 			var eff_size: float = _world_size_for_tex.get(tex, target_world_size)
-			var norm_scale: float = eff_size / maxf(tex_size.x, tex_size.y)
+			var norm_scale: float = eff_size / maxf(1.0, maxf(tex_size.x, tex_size.y))
 			var half_w: float = tex_size.x * norm_scale * 0.5
 			var half_h: float = tex_size.y * norm_scale * 0.5
 			## X: deterministisch innerhalb Zone, mit 10% Rand an beiden Seiten.
-			var spawn_x: float = zone_world.x + priority_grid_size * 0.1 + float((zone_hash >> 4) % int(priority_grid_size * 0.8))
+			var x_span: int = maxi(1, int(priority_grid_size * 0.8))
+			var spawn_x: float = zone_world.x + priority_grid_size * 0.1 + float((zone_hash >> 4) % x_span)
 			## Y: innerhalb spawn_y_min/max verteilt (nutzt das Server-Raum-Band direkt).
 			var spawn_y: float
 			if spawn_y_min > -1e9 and spawn_y_max < 1e9:
 				var y_band: float = maxf(1.0, spawn_y_max - spawn_y_min)
 				var y_margin: float = half_h  ## Rand = halbe Objekt-Höhe → nie abgeschnitten
 				var usable: float = maxf(1.0, y_band - y_margin * 2.0)
-				spawn_y = spawn_y_min + y_margin + float((zone_hash >> 12) % int(usable))
+				spawn_y = spawn_y_min + y_margin + float((zone_hash >> 12) % maxi(1, int(usable)))
 			else:
-				spawn_y = zone_world.y + priority_grid_size * 0.1 + float((zone_hash >> 12) % int(priority_grid_size * 0.8))
+				spawn_y = zone_world.y + priority_grid_size * 0.1 + float((zone_hash >> 12) % x_span)
 			var spawn_pos := Vector2(spawn_x, spawn_y)
 			if spawn_pos.y < spawn_y_min or spawn_pos.y > spawn_y_max:
 				continue
@@ -536,7 +562,10 @@ func _spawn_priority_assets_around_player(player_pos: Vector2) -> void:
 			## Priority-Assets sind hohe isometrische Objekte: Kollision an der Vorderkante.
 			## Rotation optional via sort_rotation_overrides (z.B. diagonale Rack-Wände).
 			if slot_key in active_decorations:
-				var body: StaticBody2D = active_decorations[slot_key]
+				var body_raw: Variant = active_decorations[slot_key]
+				if not is_instance_valid(body_raw) or not (body_raw is StaticBody2D):
+					continue
+				var body := body_raw as StaticBody2D
 				var col := body.get_node_or_null("CollisionShape2D") as CollisionShape2D
 				if col and col.shape is RectangleShape2D:
 					var eff_sort: float = _sort_line_for_tex.get(tex, sort_line_fraction)
@@ -551,10 +580,10 @@ func _spawn_priority_assets_around_player(player_pos: Vector2) -> void:
 
 ## Wasser+Snack-Paare spawnen — eigener erster Pass damit Desk-Cluster nicht alle Plätze blockieren.
 func _spawn_special_pairs_around_player(player_pos: Vector2) -> void:
-	if _water_textures.is_empty() or _snack_textures.is_empty():
+	if _water_textures.is_empty() or _snack_textures.is_empty() or tile_size <= 0.0:
 		return
 	var tiles_per_radius := int(spawn_radius / tile_size) + 1
-	var player_tile := Vector2i(int(player_pos.x / tile_size), int(player_pos.y / tile_size))
+	var player_tile := Vector2i(floori(player_pos.x / tile_size), floori(player_pos.y / tile_size))
 	for x in range(-tiles_per_radius, tiles_per_radius + 1):
 		for y in range(-tiles_per_radius, tiles_per_radius + 1):
 			var tile_pos := player_tile + Vector2i(x, y)
@@ -567,7 +596,12 @@ func _spawn_special_pairs_around_player(player_pos: Vector2) -> void:
 			var pair_hash: int = abs(tile_pos.x * 73856093 ^ tile_pos.y * 19349663) % 20
 			if pair_hash != 0:
 				continue
-			var spawn_pos := world_pos + Vector2(randf() * tile_size, randf() * tile_size)
+			var sp_hx := _slot_hash(tile_pos.x, tile_pos.y, 71)
+			var sp_hy := _slot_hash(tile_pos.x, tile_pos.y, 97)
+			var spawn_pos := world_pos + Vector2(
+				(float(sp_hx % 1000) / 1000.0) * tile_size,
+				(float(sp_hy % 1000) / 1000.0) * tile_size
+			)
 			if spawn_pos.y < spawn_y_min or spawn_pos.y > spawn_y_max:
 				continue
 			if _in_excluded_band(spawn_pos.y):
@@ -576,7 +610,10 @@ func _spawn_special_pairs_around_player(player_pos: Vector2) -> void:
 
 
 func _spawn_pool_decoration(slot_key: Vector2i, spawn_pos: Vector2, texture: Texture2D, scale_mult: float = 1.0) -> void:
-	var body: StaticBody2D = _decoration_sprite_pool.pop_back()
+	var body_raw: Variant = _decoration_sprite_pool.pop_back()
+	if not is_instance_valid(body_raw) or not (body_raw is StaticBody2D):
+		return
+	var body := body_raw as StaticBody2D
 	var sprite := body.get_node_or_null("Sprite") as Sprite2D
 	var shape_node := body.get_node_or_null("CollisionShape2D") as CollisionShape2D
 	var shadow_sprite := body.get_node_or_null("ShadowSprite") as Sprite2D
@@ -585,7 +622,7 @@ func _spawn_pool_decoration(slot_key: Vector2i, spawn_pos: Vector2, texture: Tex
 		return
 	var tex_size := texture.get_size()
 	var eff_size: float = _world_size_for_tex.get(texture, target_world_size * scale_mult)
-	var norm_scale: float = eff_size / maxf(tex_size.x, tex_size.y)
+	var norm_scale: float = eff_size / maxf(1.0, maxf(tex_size.x, tex_size.y))
 	sprite.texture = texture
 	sprite.scale = Vector2(norm_scale, norm_scale)
 	## Sort-Line: per-Texture überschreibbar, sonst globaler sort_line_fraction
@@ -616,7 +653,7 @@ func _spawn_pool_decoration(slot_key: Vector2i, spawn_pos: Vector2, texture: Tex
 
 func _spawn_special(slot_key: Vector2i, spawn_pos: Vector2, texture: Texture2D) -> void:
 	var eff_size: float = _world_size_for_tex.get(texture, target_world_size)
-	var norm_scale := eff_size / maxf(texture.get_size().x, texture.get_size().y)
+	var norm_scale := eff_size / maxf(1.0, maxf(texture.get_size().x, texture.get_size().y))
 	var deco := DestructibleDecoration.new()
 	add_child(deco)
 	deco.global_position = spawn_pos
@@ -627,8 +664,8 @@ func _spawn_special(slot_key: Vector2i, spawn_pos: Vector2, texture: Texture2D) 
 
 ## Snack-Automat + Wasser-Spender als Paar nebeneinander spawnen.
 func _spawn_special_pair(anchor_key: Vector2i, spawn_pos: Vector2) -> void:
-	var water_tex := _water_textures[randi() % _water_textures.size()]
-	var snack_tex := _snack_textures[randi() % _snack_textures.size()]
+	var water_tex := _water_textures[_slot_hash(anchor_key.x, anchor_key.y, 131) % _water_textures.size()]
+	var snack_tex := _snack_textures[_slot_hash(anchor_key.x, anchor_key.y, 173) % _snack_textures.size()]
 
 	var water_key := Vector2i(anchor_key.x * 2, anchor_key.y)
 	var snack_key := Vector2i(anchor_key.x * 2 + 1, anchor_key.y)
@@ -637,9 +674,9 @@ func _spawn_special_pair(anchor_key: Vector2i, spawn_pos: Vector2) -> void:
 	var snack_drop := DestructibleDecoration.DropType.HEALTH if swap_special_drops else DestructibleDecoration.DropType.XP_GEM
 
 	var water_eff: float = _world_size_for_tex.get(water_tex, target_world_size)
-	var water_norm := water_eff / maxf(water_tex.get_size().x, water_tex.get_size().y)
+	var water_norm := water_eff / maxf(1.0, maxf(water_tex.get_size().x, water_tex.get_size().y))
 	var snack_eff: float = _world_size_for_tex.get(snack_tex, target_world_size)
-	var snack_norm := snack_eff / maxf(snack_tex.get_size().x, snack_tex.get_size().y)
+	var snack_norm := snack_eff / maxf(1.0, maxf(snack_tex.get_size().x, snack_tex.get_size().y))
 	var pair_offset := (water_eff + snack_eff) * 0.55
 
 	var water_pos := spawn_pos + Vector2(-pair_offset * 0.5, 0.0)
@@ -650,11 +687,15 @@ func _spawn_special_pair(anchor_key: Vector2i, spawn_pos: Vector2) -> void:
 	var snack_half_w: float = snack_tex.get_size().x * snack_norm * 0.5
 	var snack_half_h: float = snack_tex.get_size().y * snack_norm * 0.5
 
-	## Beide Cells reklamieren — wenn eins blockiert ist, gar nicht spawnen (sonst stehen halbe Paare rum).
-	if not _try_claim_cells(water_key, water_pos, water_half_w, water_half_h):
-		return
-	if not _try_claim_cells(snack_key, snack_pos, snack_half_w, snack_half_h):
-		_release_cells(water_key)
+	## Gesamte Paar-Bounding-Box als einen Owner reklamieren — verhindert, dass
+	## Wasser- und Snack-Automat sich gegenseitig in derselben 48px-Cell blockieren.
+	var pair_min_x := minf(water_pos.x - water_half_w, snack_pos.x - snack_half_w)
+	var pair_max_x := maxf(water_pos.x + water_half_w, snack_pos.x + snack_half_w)
+	var pair_center := Vector2((pair_min_x + pair_max_x) * 0.5, spawn_pos.y)
+	var pair_half_w := (pair_max_x - pair_min_x) * 0.5
+	var pair_half_h := maxf(water_half_h, snack_half_h)
+	var pair_owner := Vector3i(anchor_key.x, anchor_key.y, 1)
+	if not _try_claim_cells(pair_owner, pair_center, pair_half_w, pair_half_h):
 		return
 
 	var water_deco := DestructibleDecoration.new()
@@ -664,7 +705,9 @@ func _spawn_special_pair(anchor_key: Vector2i, spawn_pos: Vector2) -> void:
 		func():
 			if is_instance_valid(self):
 				_special_decorations.erase(water_key)
-				_release_cells(water_key))
+				if not _special_decorations.has(snack_key):
+					_pending_snack_pairs.erase(anchor_key)
+					_release_cells(pair_owner))
 	_special_decorations[water_key] = water_deco
 
 	var snack_deco := DestructibleDecoration.new()
@@ -674,7 +717,9 @@ func _spawn_special_pair(anchor_key: Vector2i, spawn_pos: Vector2) -> void:
 		func():
 			if is_instance_valid(self):
 				_special_decorations.erase(snack_key)
-				_release_cells(snack_key))
+				if not _special_decorations.has(water_key):
+					_pending_snack_pairs.erase(anchor_key)
+					_release_cells(pair_owner))
 	_special_decorations[snack_key] = snack_deco
 
 	_pending_snack_pairs[anchor_key] = true
@@ -683,10 +728,10 @@ func _spawn_special_pair(anchor_key: Vector2i, spawn_pos: Vector2) -> void:
 ## Schreibtisch-Cluster deterministisch um den Spieler spawnen.
 ## Jede Zone bekommt per Hash optional einen Cluster mit zufälliger Spalten-/Reihenanzahl.
 func _spawn_desk_clusters_around_player(player_pos: Vector2) -> void:
-	if _desk_assets.is_empty() or _decoration_sprite_pool.is_empty():
+	if _desk_assets.is_empty() or _decoration_sprite_pool.is_empty() or desk_cluster_grid_size <= 0.0:
 		return
 	var zones_per_radius := int(spawn_radius / desk_cluster_grid_size) + 1
-	var player_zone := Vector2i(int(player_pos.x / desk_cluster_grid_size), int(player_pos.y / desk_cluster_grid_size))
+	var player_zone := Vector2i(floori(player_pos.x / desk_cluster_grid_size), floori(player_pos.y / desk_cluster_grid_size))
 	## Max Desks per Schreibtische, die nicht den Pool auf einmal leeren.
 	var desk_spawned := 0
 	const DESK_SPAWN_CAP := 80
@@ -736,7 +781,7 @@ func _spawn_desk_clusters_around_player(player_pos: Vector2) -> void:
 					var desk_pos := Vector2(anchor.x + col * desk_spacing, row_y + col * desk_iso_y_step)
 					## Occupancy-Check: Desk-Cluster überschreiben Tile-basierte Decos nicht.
 					var dsize := desk_tex.get_size()
-					var d_norm: float = target_world_size / maxf(dsize.x, dsize.y) * desk_scale_mult
+					var d_norm: float = target_world_size / maxf(1.0, maxf(dsize.x, dsize.y)) * desk_scale_mult
 					var d_half_w: float = dsize.x * d_norm * 0.5
 					var d_half_h: float = dsize.y * d_norm * 0.5
 					if not _try_claim_cells(slot_key, desk_pos, d_half_w, d_half_h):
@@ -751,9 +796,9 @@ func clear_all_decorations() -> void:
 	for slot_key in active_decorations.keys():
 		_remove_decoration(slot_key)
 	for slot_key in _special_decorations.keys():
-		var deco: DestructibleDecoration = _special_decorations[slot_key]
+		var deco: Variant = _special_decorations[slot_key]
 		if is_instance_valid(deco):
-			deco.queue_free()
+			(deco as Node).queue_free()
 	_special_decorations.clear()
 	_pending_snack_pairs.clear()
 	_occupied_cells.clear()

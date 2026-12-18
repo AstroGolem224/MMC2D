@@ -64,7 +64,8 @@ func _configure_camera(p: CharacterBody2D) -> void:
 func _spawn_destructibles() -> void:
 	if not map_data or not is_instance_valid(room):
 		return
-	for slot in map_data.destructible_slots:
+	for slot_idx in map_data.destructible_slots.size():
+		var slot: Dictionary = map_data.destructible_slots[slot_idx]
 		var tex_path: String = str(slot.get("tex", ""))
 		var tex := _load_tex(tex_path)
 		if not tex:
@@ -77,9 +78,13 @@ func _spawn_destructibles() -> void:
 		var pos := Vector2(float(slot.get("x", 0.0)), float(slot.get("y", 0.0)))
 
 		var dest := DestructibleDecoration.new()
+		dest.name = "Destructible_%d" % slot_idx
+		dest.network_synced = true
 		dest.position = pos
 		dest.z_index = clampi(int(pos.y * 0.25), -4095, 4095)
 		dest.setup(tex, norm_scale, drop_type, Callable())
+		if CoopManager and CoopManager.is_coop():
+			dest.set_multiplayer_authority(1)
 		room.add_child(dest)
 		_destructibles.append(dest)
 
@@ -128,10 +133,11 @@ func _physics_process(_delta: float) -> void:
 		return
 
 	# On Co-op Clients, Host owns all replicated entity coordinates (via MultiplayerSynchronizer).
-	# Update local active colliders only — never locally shift or wrap Host-owned entities!
+	# Update local active colliders and wrap local destructibles around local player — never shift Host-owned entities!
 	if CoopManager and CoopManager.is_coop() and not CoopManager.is_host():
 		if is_instance_valid(renderer):
 			renderer.update_active_colliders(ppos)
+		_wrap_destructibles_around(ppos, w, h, wrap_y)
 		return
 
 	# 1) Atomic World-Shift when local player crosses canonical [0, W) x [0, H) seam (always 60 Hz)
@@ -278,26 +284,35 @@ func _physics_process(_delta: float) -> void:
 				if adj_x != 0.0 or adj_y != 0.0:
 					n2.global_position = Vector2(np.x + adj_x, np.y + adj_y)
 
-		var idx := _destructibles.size() - 1
-		while idx >= 0:
-			var dest := _destructibles[idx]
-			if not is_instance_valid(dest):
-				_destructibles.remove_at(idx)
-			else:
-				var dp := dest.global_position
-				if is_finite(dp.x) and is_finite(dp.y):
-					var adj_x := 0.0
-					var rx := dp.x - px
-					if rx > half_w or rx < -half_w:
-						adj_x = -w * floorf((rx + half_w) / w)
-					var adj_y := 0.0
-					if wrap_y:
-						var ry := dp.y - py
-						if ry > half_h or ry < -half_h:
-							adj_y = -h * floorf((ry + half_h) / h)
-					if adj_x != 0.0 or adj_y != 0.0:
-						dest.global_position = Vector2(dp.x + adj_x, dp.y + adj_y)
-			idx -= 1
+		_wrap_destructibles_around(Vector2(px, py), w, h, wrap_y)
+
+
+func _wrap_destructibles_around(center: Vector2, w: float, h: float, wrap_y: bool) -> void:
+	var half_w := w * 0.5
+	var half_h := h * 0.5
+	var px := center.x
+	var py := center.y
+	var idx := _destructibles.size() - 1
+	while idx >= 0:
+		var dest: Variant = _destructibles[idx]
+		if not is_instance_valid(dest):
+			_destructibles.remove_at(idx)
+		else:
+			var d2 := dest as Node2D
+			var dp := d2.global_position
+			if is_finite(dp.x) and is_finite(dp.y):
+				var adj_x := 0.0
+				var rx := dp.x - px
+				if rx > half_w or rx < -half_w:
+					adj_x = -w * floorf((rx + half_w) / w)
+				var adj_y := 0.0
+				if wrap_y:
+					var ry := dp.y - py
+					if ry > half_h or ry < -half_h:
+						adj_y = -h * floorf((ry + half_h) / h)
+				if adj_x != 0.0 or adj_y != 0.0:
+					d2.global_position = Vector2(dp.x + adj_x, dp.y + adj_y)
+		idx -= 1
 
 
 func _wrap_delta_into_window(rel: Vector2, w: float, h: float, half_w: float, half_h: float) -> Vector2:

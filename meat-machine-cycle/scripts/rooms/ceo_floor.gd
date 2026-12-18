@@ -124,31 +124,42 @@ func clear_patterns() -> void:
 	queue_redraw()
 
 
+var _last_prop_cam_pos: Vector2 = Vector2(INF, INF)
+
+
 func _process(_delta: float) -> void:
-	if not _player:
-		_player = PlayerQueryCache.get_player()
-		if _player:
-			_needs_redraw = true
-		return
+	var vp := get_viewport()
+	var cam := vp.get_camera_2d() if vp else null
+	var focus_pos: Vector2
+	if is_instance_valid(cam):
+		focus_pos = cam.global_position
+	else:
+		if not is_instance_valid(_player):
+			_player = PlayerQueryCache.get_player()
+			if is_instance_valid(_player):
+				_needs_redraw = true
+			return
+		focus_pos = _player.global_position
 	if _needs_redraw:
+		_last_draw_pos = focus_pos
 		queue_redraw()
-		return
-	if _player.global_position.distance_to(_last_draw_pos) > TILE_SIZE * 0.5:
-		_last_draw_pos = _player.global_position
+	elif focus_pos.distance_to(_last_draw_pos) > TILE_SIZE * 0.5:
+		_last_draw_pos = focus_pos
 		queue_redraw()
 	_update_prop_colliders()
 
 
 func _draw() -> void:
-	var cam := get_viewport().get_camera_2d()
+	var vp := get_viewport()
+	var cam := vp.get_camera_2d() if vp else null
 	if not cam:
 		_needs_redraw = true
 		return
 	_needs_redraw = false
-	var vp := get_viewport_rect().size
-	var zoom := cam.zoom if cam.zoom.x > 0.0 else Vector2.ONE
-	var hw: float = (vp.x / zoom.x) * 0.5 + TILE_SIZE * MARGIN_TILES
-	var hh: float = (vp.y / zoom.y) * 0.5 + TILE_SIZE * MARGIN_TILES
+	var vp_size := get_viewport_rect().size
+	var zoom := cam.zoom if (cam.zoom.x > 0.0 and cam.zoom.y > 0.0) else Vector2.ONE
+	var hw: float = (vp_size.x / zoom.x) * 0.5 + TILE_SIZE * MARGIN_TILES
+	var hh: float = (vp_size.y / zoom.y) * 0.5 + TILE_SIZE * MARGIN_TILES
 	var cx: float = cam.global_position.x
 	var cy: float = cam.global_position.y
 	var c0 := floori((cx - hw) / TILE_SIZE)
@@ -430,10 +441,14 @@ func generate_patsys(pat_seed: int = 0) -> void:
 func _update_prop_colliders() -> void:
 	if not _TEX_PROPS_A or not _TEX_PROPS_B:
 		return
-	var cam := get_viewport().get_camera_2d()
+	var vp := get_viewport()
+	var cam := vp.get_camera_2d() if vp else null
 	if not cam:
 		return
 	var cam_pos := cam.global_position
+	if cam_pos.distance_to(_last_prop_cam_pos) < TILE_SIZE * 0.5:
+		return
+	_last_prop_cam_pos = cam_pos
 	var cell_px := float(PROP_CELL_TILES) * TILE_SIZE
 
 	var cell_w_a := _TEX_PROPS_A.get_width()  / float(SHEET_COLS)
@@ -451,28 +466,27 @@ func _update_prop_colliders() -> void:
 			_ensure_prop(pc, pr, cell_px, cell_w_a, cell_h_a, cell_w_b, cell_h_b)
 
 	## Despawn weit entfernte Nodes
-	var to_free: Array[String] = []
-	for key in _spawned_props:
-		var node = _spawned_props[key]
+	var to_free: Array[Vector2i] = []
+	for key: Vector2i in _spawned_props:
+		var node: Variant = _spawned_props[key]
 		if not is_instance_valid(node):
 			to_free.append(key)
 			continue
-		if node.global_position.distance_to(cam_pos) > PROP_DESPAWN_MARGIN:
+		if (node as Node2D).global_position.distance_to(cam_pos) > PROP_DESPAWN_MARGIN:
 			to_free.append(key)
 	for key in to_free:
-		if _spawned_props.has(key) and is_instance_valid(_spawned_props[key]):
-			_spawned_props[key].queue_free()
+		var old_n: Variant = _spawned_props.get(key)
+		if is_instance_valid(old_n):
+			(old_n as Node).queue_free()
 		_spawned_props.erase(key)
 
-	## Leere-Zellen-Marker ausserhalb DESPAWN_MARGIN entfernen
-	var empty_to_clear: Array[String] = []
-	for key in _empty_prop_cells:
-		var parts: PackedStringArray = key.split("|")
-		if parts.size() == 2:
-			var px := int(parts[0]) * cell_px
-			var py := int(parts[1]) * cell_px
-			if Vector2(px, py).distance_to(cam_pos) > PROP_DESPAWN_MARGIN:
-				empty_to_clear.append(key)
+	## Leere-Zellen-Marker ausserhalb DESPAWN_MARGIN entfernen (Vector2i — 0 String-Split)
+	var empty_to_clear: Array[Vector2i] = []
+	for key: Vector2i in _empty_prop_cells:
+		var px := float(key.x) * cell_px
+		var py := float(key.y) * cell_px
+		if Vector2(px, py).distance_to(cam_pos) > PROP_DESPAWN_MARGIN:
+			empty_to_clear.append(key)
 	for key in empty_to_clear:
 		_empty_prop_cells.erase(key)
 
@@ -482,7 +496,7 @@ func _ensure_prop(
 	cell_w_a: float, cell_h_a: float,
 	cell_w_b: float, cell_h_b: float
 ) -> void:
-	var key := "%d|%d" % [pc, pr]
+	var key := Vector2i(pc, pr)
 	if _spawned_props.has(key) or _empty_prop_cells.has(key):
 		return
 	var h := _hash_prop(pc, pr)
@@ -579,8 +593,9 @@ func _ensure_prop(
 
 func _exit_tree() -> void:
 	for key in _spawned_props:
-		if is_instance_valid(_spawned_props[key]):
-			_spawned_props[key].queue_free()
+		var node: Variant = _spawned_props[key]
+		if is_instance_valid(node):
+			(node as Node).queue_free()
 	_spawned_props.clear()
 	_empty_prop_cells.clear()
 

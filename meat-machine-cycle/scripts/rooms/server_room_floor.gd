@@ -51,8 +51,9 @@ var _top_rare_pool: Array[Texture2D] = []
 var _boundary_bot_pool: Array[Texture2D] = []
 var _boundary_top_y: float = 0.0
 var _boundary_bot_y: float = 0.0
-## Gespawnt: key "top|<slot>" oder "bot|<slot>" → StaticBody2D
+## Gespawnt: key Vector2i(0=top/1=bot, slot) → StaticBody2D
 var _boundary_nodes: Dictionary = {}
+var _last_boundary_cam_x: float = INF
 
 
 func _get_tile_config() -> Dictionary:
@@ -80,6 +81,14 @@ func _get_tile_config() -> Dictionary:
 func setup(floor_top_y: float, floor_bottom_y: float) -> void:
 	super.setup(floor_top_y, floor_bottom_y)
 	_gitter_texture = _GITTER_TEX
+	for key in _boundary_nodes:
+		var old_node: Variant = _boundary_nodes[key]
+		if is_instance_valid(old_node):
+			(old_node as Node).queue_free()
+	_boundary_nodes.clear()
+	_top_rare_pool.clear()
+	_boundary_bot_pool.clear()
+	_last_boundary_cam_x = INF
 	## Racks gegen die inneren Kanten der oberen/unteren Edge-Reihe anlegen.
 	## Top-Wand-Offset 64px — Racks sitzen tief genug, dass bei neuer Höhe (104px) KEIN
 	## Rack-Top am Bildschirmrand abgeschnitten wird. Vorher 40px → Tops der meisten
@@ -105,34 +114,39 @@ func _process(delta: float) -> void:
 func _update_boundary_props() -> void:
 	if _top_common_tex == null and _boundary_bot_pool.is_empty():
 		return
-	var cam := get_viewport().get_camera_2d()
+	var vp := get_viewport()
+	var cam := vp.get_camera_2d() if vp else null
 	if not cam:
 		return
 	var cam_x := cam.global_position.x
+	if absf(cam_x - _last_boundary_cam_x) < 32.0:
+		return
+	_last_boundary_cam_x = cam_x
 	var slot_start := int(floorf((cam_x - BOUNDARY_SPAWN_MARGIN) / BOUNDARY_SLOT_W))
 	var slot_end   := int(ceilf((cam_x + BOUNDARY_SPAWN_MARGIN)  / BOUNDARY_SLOT_W))
 	for slot in range(slot_start, slot_end + 1):
 		_ensure_top_prop(slot)
 		_ensure_bot_prop(slot)
 	## Despawn weit entfernte Nodes
-	var to_free: Array[String] = []
-	for key in _boundary_nodes:
-		var node: StaticBody2D = _boundary_nodes[key]
+	var to_free: Array[Vector2i] = []
+	for key: Vector2i in _boundary_nodes:
+		var node: Variant = _boundary_nodes[key]
 		if not is_instance_valid(node):
 			to_free.append(key)
 			continue
-		if absf(node.global_position.x - cam_x) > BOUNDARY_DESPAWN_MARGIN:
+		if absf((node as Node2D).global_position.x - cam_x) > BOUNDARY_DESPAWN_MARGIN:
 			to_free.append(key)
 	for key in to_free:
-		if _boundary_nodes.has(key) and is_instance_valid(_boundary_nodes[key]):
-			_boundary_nodes[key].queue_free()
+		var old_n: Variant = _boundary_nodes.get(key)
+		if is_instance_valid(old_n):
+			(old_n as Node).queue_free()
 		_boundary_nodes.erase(key)
 
 
 func _ensure_top_prop(slot: int) -> void:
 	if _top_common_tex == null:
 		return
-	var key := "top|%d" % slot
+	var key := Vector2i(0, slot)
 	if _boundary_nodes.has(key):
 		return
 	var h := _hash2_floor(slot * 13 + 5, "top".hash())
@@ -154,7 +168,7 @@ func _ensure_top_prop(slot: int) -> void:
 func _ensure_bot_prop(slot: int) -> void:
 	if _boundary_bot_pool.is_empty():
 		return
-	var key := "bot|%d" % slot
+	var key := Vector2i(1, slot)
 	if _boundary_nodes.has(key):
 		return
 	var h := _hash2_floor(slot * 13 + 5, "bot".hash())
@@ -167,16 +181,16 @@ func _ensure_bot_prop(slot: int) -> void:
 
 ## Top-Wand: skaliert auf gemeinsame Welt-Höhe BOUNDARY_TARGET_H; Breite folgt aus Aspect-Ratio.
 func _spawn_boundary_prop_uniform_h(tex: Texture2D, wx: float, wy: float, flip_h: bool, bottom_aligned: bool) -> StaticBody2D:
-	var tex_w := float(tex.get_width())
-	var tex_h := float(tex.get_height())
+	var tex_w := maxf(1.0, float(tex.get_width()))
+	var tex_h := maxf(1.0, float(tex.get_height()))
 	var s: float = BOUNDARY_TARGET_H / tex_h
 	return _build_boundary_body(tex, wx, wy, flip_h, bottom_aligned, s, s, tex_w * s, tex_h * s)
 
 
 ## Bottom-Wand: skaliert auf gemeinsame Welt-Breite BOUNDARY_TARGET_W_BOT (Legacy-Verhalten).
 func _spawn_boundary_prop_target_w(tex: Texture2D, wx: float, wy: float, flip_h: bool, bottom_aligned: bool) -> StaticBody2D:
-	var tex_w := float(tex.get_width())
-	var tex_h := float(tex.get_height())
+	var tex_w := maxf(1.0, float(tex.get_width()))
+	var tex_h := maxf(1.0, float(tex.get_height()))
 	var s: float = BOUNDARY_TARGET_W_BOT / tex_w
 	return _build_boundary_body(tex, wx, wy, flip_h, bottom_aligned, s, s, tex_w * s, tex_h * s)
 
@@ -220,19 +234,21 @@ func _build_boundary_body(tex: Texture2D, wx: float, wy: float, flip_h: bool, bo
 
 func _exit_tree() -> void:
 	for key in _boundary_nodes:
-		if is_instance_valid(_boundary_nodes[key]):
-			_boundary_nodes[key].queue_free()
+		var node: Variant = _boundary_nodes[key]
+		if is_instance_valid(node):
+			(node as Node).queue_free()
 	_boundary_nodes.clear()
 
 
 ## ─── Rotation-fähiges Draw-Override ────────────────────────────────────────
 ## Ersetzt InfiniteArenaFloor._draw() — nutzt das 6×4-Zonen-System mit 4-Rotation.
 func _draw() -> void:
-	var cam := get_viewport().get_camera_2d()
+	var vp := get_viewport()
+	var cam := vp.get_camera_2d() if vp else null
 	if not cam:
 		return
 	var vp_size    := get_viewport_rect().size
-	var zoom       := cam.zoom if cam.zoom.x > 0.0 else Vector2.ONE
+	var zoom       := cam.zoom if (cam.zoom.x > 0.0 and cam.zoom.y > 0.0) else Vector2.ONE
 	var view_half_w: float = (vp_size.x / zoom.x) * 0.5
 	var cam_x: float = cam.global_position.x
 	var ts := _tile_size

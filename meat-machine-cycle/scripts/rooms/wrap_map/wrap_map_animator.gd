@@ -607,21 +607,26 @@ func set_corruption(level: float) -> void:
 	_corruption = clampf(level, 0.0, 1.0)
 
 
+var _last_reduced_motion: bool = false
+
+
 func _process(delta: float) -> void:
 	var reduced_motion: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
+	var rm_changed: bool = reduced_motion != _last_reduced_motion
+	_last_reduced_motion = reduced_motion
 	if not reduced_motion:
 		_time += delta
 	if not _on_screen:
 		return
 	if reduced_motion:
-		if _doors_moving:
+		if _doors_moving or rm_changed:
 			_redraw_accum = 0.0
 			if _cull_active:
 				_last_drawn_view_pos = _local_view_rect.position
 			queue_redraw()
 		return
 	_redraw_accum += delta
-	if _doors_moving or _redraw_accum >= REDRAW_INTERVAL:
+	if _doors_moving or rm_changed or _redraw_accum >= REDRAW_INTERVAL:
 		_redraw_accum = 0.0
 		if _cull_active:
 			_last_drawn_view_pos = _local_view_rect.position
@@ -642,7 +647,8 @@ func _draw() -> void:
 	if _door_count > 0:
 		_draw_sliding_doors(cull, vrect)
 
-	var time_now := _time
+	var reduced_motion: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
+	var time_now := 0.0 if reduced_motion else _time
 	for idx in _item_count:
 		if cull and not vrect.intersects(_item_bounds[idx]):
 			continue
@@ -651,7 +657,7 @@ func _draw() -> void:
 		var y: float = _item_y[idx]
 		var w: float = _item_w[idx]
 		var h: float = _item_h[idx]
-		var t: float = time_now * _item_speed[idx] + _item_phase[idx]
+		var t: float = 0.0 if reduced_motion else (time_now * _item_speed[idx] + _item_phase[idx])
 		var c1: Color = _item_c1[idx]
 		var c2: Color = _item_c2[idx]
 
@@ -660,7 +666,11 @@ func _draw() -> void:
 				_draw_crt_terminal_hybrid(_item_quads[idx], t, c1)
 
 			Kind.CRT_SMOKE_GLITCH:
-				_draw_crt_smoke_glitch(_item_quads[idx], t, c1, c2)
+				if reduced_motion:
+					var q := _item_quads[idx]
+					_push_quad(q[0], q[1], q[2], q[3], Color(c1.r, c1.g, c1.b, 0.12))
+				else:
+					_draw_crt_smoke_glitch(_item_quads[idx], t, c1, c2)
 
 			Kind.WATER_COOLER_BUBBLES:
 				_draw_water_cooler_bubbles(x, y, w, h, t, c1)
@@ -687,8 +697,8 @@ func _draw() -> void:
 				_draw_tape_reels_hybrid(x, y, w, h, t, c1)
 
 			Kind.HALLWAY_FLUORESCENT:
-				var pulse := 0.84 + 0.16 * sin(t * 2.4)
-				if fposmod(t, 11.5) > 11.34:
+				var pulse := 0.88 if reduced_motion else (0.84 + 0.16 * sin(t * 2.4))
+				if not reduced_motion and fposmod(t, 11.5) > 11.34:
 					pulse *= 0.42
 				_push_rect(Rect2(x, y, w, h), Color(c1.r, c1.g, c1.b, 0.11 * pulse))
 				_push_rect(Rect2(x + w * 0.18, y + h * 0.25, w * 0.64, h * 0.5), Color(0.92, 0.98, 1.0, 0.08 * pulse))
@@ -697,8 +707,8 @@ func _draw() -> void:
 				_draw_crt_flicker(_item_quads[idx], t, c1)
 
 			Kind.FLUORESCENT_HUM:
-				var pulse := 0.75 + 0.25 * sin(t * 4.0)
-				if fposmod(t, 7.0) > 6.85:
+				var pulse := 0.82 if reduced_motion else (0.75 + 0.25 * sin(t * 4.0))
+				if not reduced_motion and fposmod(t, 7.0) > 6.85:
 					pulse *= 0.35
 				_push_rect(Rect2(x, y, w, h), Color(c1.r, c1.g, c1.b, 0.36 * pulse))
 				_push_rect(Rect2(x + 4.0, y + 2.0, maxf(4.0, w - 8.0), maxf(2.0, h - 4.0)), Color(1.0, 1.0, 1.0, 0.28 * pulse))

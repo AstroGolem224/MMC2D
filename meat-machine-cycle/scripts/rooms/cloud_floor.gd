@@ -76,15 +76,22 @@ func _load_textures() -> void:
 	_tex_by_slot[7] = _TEX_7; _tex_by_slot[8] = _TEX_8; _tex_by_slot[9] = _TEX_9
 
 
+var _rm_uniforms_applied: bool = false
+
+
 func setup(floor_top_y: float, floor_bottom_y: float) -> void:
 	super.setup(floor_top_y, floor_bottom_y)
 	_tile_size = 103.5   # 138 * 0.75 — auf Wunsch um 25% verkleinert
 	_endless = true      # Cloud hat keine Waende → immer endless
+	_rm_uniforms_applied = false
 	_build_fx_layers()
 	_build_steam_pool()
 
 
 func _build_fx_layers() -> void:
+	for old_layer in [_glass_layer, _bevel_layer, _plain_layer]:
+		if is_instance_valid(old_layer):
+			old_layer.queue_free()
 	_glass_mat = ShaderMaterial.new()
 	_glass_mat.shader = _GLASS_SHADER
 	_bevel_mat = ShaderMaterial.new()
@@ -180,16 +187,37 @@ func _draw() -> void:
 
 
 func _process(_delta: float) -> void:
-	if not _player or not is_instance_valid(_player):
+	if not is_instance_valid(_player):
 		_player = PlayerQueryCache.get_player()
-		if not _player:
-			return
-		_redraw_layers()
-		_scan_steam()
-	_update_glass_uniforms()
-	_update_bevel_uniforms()
-	if _player.global_position.distance_to(_last_scan_pos) > _STEAM_REDRAW:
-		_last_scan_pos = _player.global_position
+	var vp := get_viewport()
+	var cam := vp.get_camera_2d() if vp else null
+	var focus_pos: Vector2
+	if is_instance_valid(cam):
+		focus_pos = cam.global_position
+	elif is_instance_valid(_player):
+		focus_pos = _player.global_position
+	else:
+		return
+	var reduced: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
+	if reduced:
+		if not _rm_uniforms_applied:
+			_rm_uniforms_applied = true
+			if _glass_mat:
+				_glass_mat.set_shader_parameter("cam_parallax", Vector2.ZERO)
+				_glass_mat.set_shader_parameter("glow_pulse", 0.0)
+			if _bevel_mat:
+				_bevel_mat.set_shader_parameter("flash", 0.0)
+			for s in _steam:
+				if is_instance_valid(s):
+					s.emitting = false
+	else:
+		if _rm_uniforms_applied:
+			_rm_uniforms_applied = false
+			_scan_steam()
+		_update_glass_uniforms()
+		_update_bevel_uniforms()
+	if focus_pos.distance_to(_last_scan_pos) > _STEAM_REDRAW:
+		_last_scan_pos = focus_pos
 		_redraw_layers()
 		_scan_steam()
 		if _slot_cache.size() > MAX_CACHE_SIZE:
@@ -197,9 +225,9 @@ func _process(_delta: float) -> void:
 
 
 func _redraw_layers() -> void:
-	if _glass_layer: _glass_layer.queue_redraw()
-	if _bevel_layer: _bevel_layer.queue_redraw()
-	if _plain_layer: _plain_layer.queue_redraw()
+	if is_instance_valid(_glass_layer): _glass_layer.queue_redraw()
+	if is_instance_valid(_bevel_layer): _bevel_layer.queue_redraw()
+	if is_instance_valid(_plain_layer): _plain_layer.queue_redraw()
 
 
 func _update_glass_uniforms() -> void:
@@ -211,7 +239,8 @@ func _update_glass_uniforms() -> void:
 		_glass_mat.set_shader_parameter("glow_pulse", 0.0)
 		return
 	_glass_mat.set_shader_parameter("glow_pulse", 0.14)
-	var cam := get_viewport().get_camera_2d()
+	var vp := get_viewport()
+	var cam := vp.get_camera_2d() if vp else null
 	if not cam:
 		return
 	var p := cam.global_position
@@ -227,7 +256,7 @@ func _update_bevel_uniforms() -> void:
 		_bevel_mat.set_shader_parameter("flash", 0.0)
 		return
 	var speed: float = 0.0
-	if _player is CharacterBody2D:
+	if is_instance_valid(_player) and _player is CharacterBody2D:
 		var v: Vector2 = (_player as CharacterBody2D).velocity
 		speed = v.length()
 		if speed > 8.0:
@@ -240,6 +269,10 @@ func _update_bevel_uniforms() -> void:
 ## ─── Steam (Slot 6, Cooling-Trench) ───
 
 func _build_steam_pool() -> void:
+	for old_p in _steam:
+		if is_instance_valid(old_p):
+			old_p.queue_free()
+	_steam.clear()
 	for i in range(_STEAM_POOL):
 		var p := _make_steam_emitter()
 		add_child(p)
@@ -276,11 +309,19 @@ func _make_steam_emitter() -> GPUParticles2D:
 func _scan_steam() -> void:
 	if _steam.is_empty():
 		return
-	var cam := get_viewport().get_camera_2d()
+	if SettingsManager and (SettingsManager.get_reduced_motion() or SettingsManager.vfx_disabled()):
+		for e in _steam:
+			if is_instance_valid(e):
+				e.emitting = false
+		return
+	var vp := get_viewport()
+	if not vp:
+		return
+	var cam := vp.get_camera_2d()
 	if not cam:
 		return
 	var vp_size := get_viewport_rect().size
-	var zoom := cam.zoom if cam.zoom.x > 0.0 else Vector2.ONE
+	var zoom := cam.zoom if (cam.zoom.x > 0.0 and cam.zoom.y > 0.0) else Vector2.ONE
 	var hw: float = (vp_size.x / zoom.x) * 0.5 + _tile_size
 	var hh: float = (vp_size.y / zoom.y) * 0.5 + _tile_size
 	var cx: float = cam.global_position.x
@@ -297,13 +338,15 @@ func _scan_steam() -> void:
 				break
 			if slot_at(col, row) == 6:
 				var e := _steam[idx]
-				e.global_position = Vector2((col + 0.5) * _tile_size, (row + 0.5) * _tile_size)
-				e.emitting = true
+				if is_instance_valid(e):
+					e.global_position = Vector2((col + 0.5) * _tile_size, (row + 0.5) * _tile_size)
+					e.emitting = true
 				idx += 1
 		if idx >= _steam.size():
 			break
 	for j in range(idx, _steam.size()):
-		_steam[j].emitting = false
+		if is_instance_valid(_steam[j]):
+			_steam[j].emitting = false
 
 
 static func _get_steam_tex() -> Texture2D:

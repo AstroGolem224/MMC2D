@@ -82,6 +82,7 @@ func _ready() -> void:
 	await _test_imp042_arena_lifecycle_bootstrap_and_systems()
 	await _test_imp043_status_effects_dot_and_upgrade_effects()
 	await _test_imp044_player_dead_hurt_coop_sync_and_screenshake()
+	await _test_imp045_floors_decorators_destructibles_and_aura()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -5935,6 +5936,185 @@ func _test_imp044_player_dead_hurt_coop_sync_and_screenshake() -> void:
 	CoopManager._is_host = prev_ch
 	SettingsManager.set_reduced_motion(prev_rm)
 	await get_tree().process_frame
+
+
+func _test_imp045_floors_decorators_destructibles_and_aura() -> void:
+	var prev_rm: bool = SettingsManager.get_reduced_motion()
+	var prev_ca: bool = CoopManager._active
+	var prev_ch: bool = CoopManager._is_host
+	SettingsManager.set_reduced_motion(false)
+	CoopManager._active = false
+	CoopManager._is_host = true
+
+	# 1. DestructibleDecoration: NaN damage rejected, detached _drop_pickup safe, _rpc_destroy idempotent
+	var dest := DestructibleDecoration.new()
+	var destroyed_calls := [0]
+	var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	img.fill(Color.WHITE)
+	var dummy_tex := ImageTexture.create_from_image(img)
+	dest.setup(dummy_tex, 1.0, DestructibleDecoration.DropType.HEALTH, func(): destroyed_calls[0] += 1)
+	dest._on_hit(NAN, 0.0, Vector2.ZERO, null)
+	_assert(not dest._dead and destroyed_calls[0] == 0,
+		"IMP-045: DestructibleDecoration._on_hit rejects NaN damage")
+	dest._on_hit(999.0, 0.0, Vector2.ZERO, null)  # detached from tree: must not crash on get_tree()
+	_assert(dest._dead and destroyed_calls[0] == 1,
+		"IMP-045: DestructibleDecoration handles detached death safely without null get_tree() crash")
+	dest._rpc_destroy()  # idempotent after death
+	_assert(destroyed_calls[0] == 1,
+		"IMP-045: DestructibleDecoration._rpc_destroy is idempotent")
+	dest.free()
+
+	# 2. BossLinkAura: Reduced Motion suppresses pulse & white flash strobe; rack death during flash does not error
+	var aura := BossLinkAura.new()
+	add_child(aura)
+	var b1 := Node2D.new()
+	var b2 := Node2D.new()
+	var b_scr := GDScript.new()
+	b_scr.source_code = "extends Node2D\nvar aura_damage_multiplier: float = 1.0\n"
+	b_scr.reload()
+	b1.set_script(b_scr)
+	b2.set_script(b_scr)
+	b1.global_position = Vector2(0, 0)
+	b2.global_position = Vector2(100, 0)
+	add_child(b1)
+	add_child(b2)
+	aura.setup([b1, b2])
+	SettingsManager.set_reduced_motion(true)
+	aura._process(0.016)
+	aura.flash_for(b1)
+	_assert(aura._lines.size() == 1 and is_equal_approx(aura._lines[0].width, BossLinkAura.LINE_WIDTH)
+		and aura._lines[0].default_color == BossLinkAura.LINE_COLOR,
+		"IMP-045: BossLinkAura suppresses width pulse and bright flash under Reduced Motion")
+	SettingsManager.set_reduced_motion(false)
+	aura.flash_for(b1)
+	b1.queue_free()
+	aura.notify_death()
+	await get_tree().process_frame
+	_assert(aura._lines.is_empty(),
+		"IMP-045: BossLinkAura cleans up Line2D and bound flash tween cleanly on rack death")
+	remove_child(b2)
+	b2.free()
+	remove_child(aura)
+	aura.free()
+
+	# 3. CloudFloor: repeated setup() does not duplicate FX layers or steam emitters; Reduced Motion disables steam
+	var cf := CloudFloor.new()
+	add_child(cf)
+	cf.setup(-200.0, 400.0)
+	var c1 := cf.get_child_count()
+	cf.setup(-200.0, 400.0)
+	await get_tree().process_frame
+	var c2 := cf.get_child_count()
+	_assert(c1 == c2 and cf._steam.size() == CloudFloor._STEAM_POOL,
+		"IMP-045: CloudFloor repeated setup() cleans previous FX layers & steam emitters without leak (children=%d->%d, steam=%d)" % [c1, c2, cf._steam.size()])
+	SettingsManager.set_reduced_motion(true)
+	cf._scan_steam()
+	var any_emitting := false
+	for e in cf._steam:
+		if is_instance_valid(e) and e.emitting:
+			any_emitting = true
+	_assert(not any_emitting,
+		"IMP-045: CloudFloor._scan_steam disables steam particle emitters under Reduced Motion")
+	SettingsManager.set_reduced_motion(false)
+	remove_child(cf)
+	cf.free()
+
+	# 4. ServerRoomFloor: repeated setup() does not duplicate pools; boundary keys are Vector2i
+	var srf := ServerRoomFloor.new()
+	add_child(srf)
+	srf.setup(-100.0, 400.0)
+	var pool_n1 := srf._top_rare_pool.size()
+	srf.setup(-100.0, 400.0)
+	var pool_n2 := srf._top_rare_pool.size()
+	_assert(pool_n1 == pool_n2 and pool_n1 > 0,
+		"IMP-045: ServerRoomFloor repeated setup() resets texture pools without duplication (%d == %d)" % [pool_n1, pool_n2])
+	remove_child(srf)
+	srf.free()
+
+	# 5. KantineFloor: updates slip_factor for ALL players in group 'player' (Co-op Player_2) & caches _row_has_table
+	var kf := KantineFloor.new()
+	add_child(kf)
+	var slip_pos := Vector2.ZERO
+	var found_slip := false
+	for tx in range(-20, 20):
+		for ty in range(-20, 20):
+			var p := Vector2((float(tx) + 0.5) * kf._draw_size, (float(ty) + 0.5) * kf._draw_size)
+			if kf.is_slippery_world_pos(p):
+				slip_pos = p
+				found_slip = true
+				break
+		if found_slip:
+			break
+	if found_slip:
+		var kp1 := Node2D.new()
+		var kp2 := Node2D.new()
+		var slip_scr := GDScript.new()
+		slip_scr.source_code = "extends Node2D\nvar slip_factor: float = 0.0\n"
+		slip_scr.reload()
+		kp1.set_script(slip_scr)
+		kp2.set_script(slip_scr)
+		kp1.add_to_group("player")
+		kp2.add_to_group("player")
+		kp1.global_position = slip_pos
+		kp2.global_position = slip_pos
+		add_child(kp1)
+		add_child(kp2)
+		kf._process(0.1)
+		_assert(kp1.slip_factor > 0.0 and kp2.slip_factor > 0.0,
+			"IMP-045: KantineFloor updates slip_factor for ALL Co-op players (p1=%.2f p2=%.2f)" % [kp1.slip_factor, kp2.slip_factor])
+		remove_child(kp1)
+		kp1.free()
+		remove_child(kp2)
+		kp2.free()
+	var t_a := kf._row_has_table(17, 101, 211)
+	var t_b := kf._row_has_table(17, 101, 211)
+	_assert(t_a == t_b and kf._row_table_cache.size() >= 1,
+		"IMP-045: KantineFloor._row_has_table memoizes deterministically")
+	remove_child(kf)
+	kf.free()
+
+	# 6. InfiniteFloor: starts with _last_draw_pos == INF so spawning at origin draws immediately
+	var inf_f := InfiniteFloor.new()
+	_assert(is_inf(inf_f._last_draw_pos.x),
+		"IMP-045: InfiniteFloor initializes _last_draw_pos to INF so origin spawn triggers initial draw")
+	inf_f.free()
+
+	# 7. ArenaRoomDecorator: deterministic slot hash + _pending_snack_pairs cleared when both destructibles destroyed
+	_assert(ArenaRoomDecorator._slot_hash(42, -7, 11) == ArenaRoomDecorator._slot_hash(42, -7, 11),
+		"IMP-045: ArenaRoomDecorator._slot_hash is deterministic for Co-op parity")
+	var dec := ArenaRoomDecorator.new()
+	dec._water_textures = [dummy_tex]
+	dec._snack_textures = [dummy_tex]
+	add_child(dec)
+	var anchor := Vector2i(3, 5)
+	dec._spawn_special_pair(anchor, Vector2(300.0, 200.0))
+	_assert(dec._pending_snack_pairs.has(anchor) and dec._special_decorations.size() == 2,
+		"IMP-045: ArenaRoomDecorator spawns water+snack pair and tracks anchor")
+	var w_key := Vector2i(anchor.x * 2, anchor.y)
+	var s_key := Vector2i(anchor.x * 2 + 1, anchor.y)
+	(dec._special_decorations[w_key] as DestructibleDecoration)._on_hit(999.0, 0.0, Vector2.ZERO, null)
+	(dec._special_decorations[s_key] as DestructibleDecoration)._on_hit(999.0, 0.0, Vector2.ZERO, null)
+	_assert(not dec._pending_snack_pairs.has(anchor) and dec._special_decorations.is_empty(),
+		"IMP-045: ArenaRoomDecorator erases _pending_snack_pairs key when both pair destructibles are destroyed")
+	remove_child(dec)
+	dec.free()
+
+	# 8. WrapMapAnimator & WrapWorldController contracts
+	var wma_src := FileAccess.get_file_as_string("res://scripts/rooms/wrap_map/wrap_map_animator.gd")
+	var wwc_src := FileAccess.get_file_as_string("res://scripts/rooms/wrap_map/wrap_world_controller.gd")
+	var dqc_src := FileAccess.get_file_as_string("res://scripts/core/decoration_query_cache.gd")
+	_assert(wma_src.contains("_last_reduced_motion") and wma_src.contains("var time_now := 0.0 if reduced_motion else _time"),
+		"IMP-045: WrapMapAnimator renders steady Reduced Motion state and triggers redraw on toggle")
+	_assert(wwc_src.contains("dest.network_synced = true") and wwc_src.contains("_wrap_destructibles_around(ppos, w, h, wrap_y)"),
+		"IMP-045: WrapWorldController replicates destructible destruction and wraps destructibles on Co-op Clients")
+	_assert(dqc_src.contains("if is_instance_valid(d) and d is Node2D:"),
+		"IMP-045: DecorationQueryCache checks is_instance_valid before Node2D type check")
+
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
+	SettingsManager.set_reduced_motion(prev_rm)
+	await get_tree().process_frame
+
 
 
 

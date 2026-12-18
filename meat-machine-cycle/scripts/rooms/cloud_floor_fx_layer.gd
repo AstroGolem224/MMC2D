@@ -14,16 +14,19 @@ var slots: Array[int] = []
 
 
 func _draw() -> void:
-	if floor_ref == null:
+	if not is_instance_valid(floor_ref):
 		return
-	var cam := get_viewport().get_camera_2d()
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var cam := vp.get_camera_2d()
 	if cam == null:
 		return
 	var ts: float = floor_ref.tile_size_px()
-	if ts <= 0.0:
+	if not is_finite(ts) or ts <= 0.0:
 		return
 	var vp_size := get_viewport_rect().size
-	var zoom := cam.zoom if cam.zoom.x > 0.0 else Vector2.ONE
+	var zoom := cam.zoom if (cam.zoom.x > 0.0 and cam.zoom.y > 0.0) else Vector2.ONE
 	var view_half_w: float = (vp_size.x / zoom.x) * 0.5
 	var view_half_h: float = (vp_size.y / zoom.y) * 0.5
 	var cam_x: float = cam.global_position.x
