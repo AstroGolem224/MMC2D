@@ -23,6 +23,7 @@ var aim_deadzone: float = 0.2
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	call_deferred("_sync_settings")
 	# Pruefen ob bereits ein Gamepad verbunden ist

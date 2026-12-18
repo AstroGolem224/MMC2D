@@ -81,6 +81,7 @@ func _ready() -> void:
 	await _test_imp041_upgrades_weapons_bugreporter_and_allies()
 	await _test_imp042_arena_lifecycle_bootstrap_and_systems()
 	await _test_imp043_status_effects_dot_and_upgrade_effects()
+	await _test_imp044_player_dead_hurt_coop_sync_and_screenshake()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -5752,6 +5753,189 @@ func _test_imp043_status_effects_dot_and_upgrade_effects() -> void:
 	CoopManager._is_host = prev_ch
 	SettingsManager.set_reduced_motion(prev_rm)
 	await get_tree().process_frame
+
+
+func _test_imp044_player_dead_hurt_coop_sync_and_screenshake() -> void:
+	var prev_ca: bool = CoopManager._active
+	var prev_ch: bool = CoopManager._is_host
+	var prev_rm: bool = SettingsManager.get_reduced_motion()
+	var prev_gm_paused: bool = GameManager.is_paused
+	CoopManager._active = false
+	CoopManager._is_host = true
+	SettingsManager.set_reduced_motion(false)
+	GameManager.is_paused = false
+
+	# 1. Lethal hit via _on_hit_received AND take_damage stays in "Dead" (never transitions Dead->Hurt->Idle),
+	#    locks WeaponManager, and rejects subsequent heal() calls.
+	var player_ps := load("res://scenes/characters/player.tscn") as PackedScene
+	_assert(player_ps != null, "IMP-044: player.tscn loads")
+	if player_ps:
+		var p1 := player_ps.instantiate() as CharacterController
+		add_child(p1)
+		await get_tree().process_frame
+		p1.stats.dodge_chance = 0.0
+		p1._on_hit_received(9999.0, 200.0, Vector2.RIGHT, null)
+		var wm1 := p1.get_node_or_null("WeaponManager") as WeaponManager
+		_assert(p1.health_component.is_dead and p1._state_machine.state.name == &"Dead" and wm1 != null and wm1.locked,
+			"IMP-044: Lethal _on_hit_received stays in Dead state (not Hurt) and locks WeaponManager (state=%s)" % (p1._state_machine.state.name if p1._state_machine and p1._state_machine.state else &"?"))
+		# Try healing dead player — must NOT resurrect stats.current_hp
+		p1.heal(50.0)
+		_assert(p1.health_component.current_hp <= 0.0 and p1.stats.current_hp <= 0.0,
+			"IMP-044: heal() on dead player does not desync or revive stats.current_hp")
+		# Try forcing Hurt or Dash on dead player — both must immediately redirect to Dead
+		p1._state_machine.transition_to("Hurt", {})
+		_assert(p1._state_machine.state.name == &"Dead",
+			"IMP-044: Hurt.enter() redirects dead player back to Dead")
+		p1._state_machine.transition_to("Dash", {})
+		_assert(p1._state_machine.state.name == &"Dead",
+			"IMP-044: Dash.enter() redirects dead player back to Dead")
+		remove_child(p1)
+		p1.free()
+
+		# Same check for direct take_damage() lethal path
+		var p2 := player_ps.instantiate() as CharacterController
+		add_child(p2)
+		await get_tree().process_frame
+		p2.stats.dodge_chance = 0.0
+		p2.take_damage(NAN, null)
+		_assert(is_equal_approx(p2.health_component.current_hp, p2.health_component.max_hp),
+			"IMP-044: CharacterController.take_damage(NAN) rejected cleanly")
+		p2.take_damage(9999.0, null, false)
+		_assert(p2.health_component.is_dead and p2._state_machine.state.name == &"Dead",
+			"IMP-044: Lethal take_damage() stays in Dead state (not Hurt)")
+		remove_child(p2)
+		p2.free()
+
+		# Dash disabled 1-frame bypass guard + external pull drain during Dash/Hurt
+		var p3 := player_ps.instantiate() as CharacterController
+		add_child(p3)
+		await get_tree().process_frame
+		p3.dash_disabled = true
+		p3.can_dash = true
+		p3._state_machine.transition_to("Dash", {})
+		_assert(p3._state_machine.state.name == &"Idle",
+			"IMP-044: Dash.enter() aborts to Idle when dash_disabled is true")
+		p3.dash_disabled = false
+		p3.can_dash = true
+		p3.add_external_pull(Vector2(200.0, 0.0))
+		p3._state_machine.transition_to("Hurt", {})
+		p3._state_machine.state.physics_update(0.016)
+		_assert(p3.external_pull_velocity == Vector2.ZERO,
+			"IMP-044: Hurt state drains buffered external_pull_velocity during stun")
+		# Reduced Motion I-frames keep sprite visible (steady alpha 0.65 instead of strobe)
+		SettingsManager.set_reduced_motion(true)
+		p3.start_invincibility(0.5)
+		p3._update_invincibility(0.1)
+		_assert(p3.sprite.visible and is_equal_approx((p3.sprite as CanvasItem).modulate.a, 0.65),
+			"IMP-044: Reduced Motion I-frames use steady alpha 0.65 without visibility strobe")
+		SettingsManager.set_reduced_motion(false)
+		remove_child(p3)
+		p3.free()
+
+		# Co-op Client _rpc_sync_player_hp downed sync + remote peer StateMachine input & aim isolation
+		CoopManager._active = true
+		CoopManager._is_host = true
+		var p_remote := player_ps.instantiate() as CharacterController
+		p_remote.name = "Player_2"  # local_peer_id() is 1 -> remote peer owned by Host
+		add_child(p_remote)
+		await get_tree().process_frame
+		p_remote._net_input = Vector2(0.0, 1.0)
+		p_remote._update_aim()
+		_assert(p_remote.get_aim_direction().is_equal_approx(Vector2(0.0, 1.0)),
+			"IMP-044: Remote Co-op peer _update_aim() follows _net_input instead of Host mouse")
+		p_remote.can_dash = true
+		var dash_ev := InputEventAction.new()
+		dash_ev.action = &"dash"
+		dash_ev.pressed = true
+		p_remote._state_machine._unhandled_input(dash_ev)
+		_assert(p_remote._state_machine.state.name != &"Dash",
+			"IMP-044: StateMachine._unhandled_input isolates Host local dash from remote Co-op peer")
+		p_remote._rpc_sync_player_hp(0.0, 80.0)
+		var wm_rem := p_remote.get_node_or_null("WeaponManager") as WeaponManager
+		_assert(p_remote.health_component.is_dead and is_equal_approx(p_remote.stats.max_hp, 80.0) and wm_rem != null and wm_rem.locked,
+			"IMP-044: _rpc_sync_player_hp(0, 80) syncs stats.max_hp, is_dead, and locks WeaponManager on downed Client")
+		remove_child(p_remote)
+		p_remote.free()
+		CoopManager._active = false
+		CoopManager._is_host = true
+
+	# 2. CharacterData.max_health synced to HealthComponent (Carmen=62) + get_display_name() prefers own CharacterData
+	var carmen_cd := load("res://resources/characters/carmen_data.tres") as CharacterData
+	_assert(carmen_cd != null, "IMP-044: carmen_data.tres loads")
+	if carmen_cd:
+		var tmp_room := Node2D.new()
+		add_child(tmp_room)
+		var placeholder := CharacterBody2D.new()
+		placeholder.name = "Player"
+		tmp_room.add_child(placeholder)
+		var carmen := ArenaBootstrap.apply_character_data(tmp_room, placeholder, carmen_cd) as CharacterController
+		_assert(is_instance_valid(carmen) and is_equal_approx(carmen.health_component.max_hp, float(carmen_cd.max_health))
+			and is_equal_approx(carmen.health_component.current_hp, float(carmen_cd.max_health)),
+			"IMP-044: ArenaBootstrap syncs CharacterData.max_health (62) into HealthComponent (got %.1f/%.1f)" % [carmen.health_component.current_hp if carmen and carmen.health_component else -1.0, carmen.health_component.max_hp if carmen and carmen.health_component else -1.0])
+		_assert(carmen.get_display_name() == str(carmen_cd.character_name),
+			"IMP-044: CharacterController.get_display_name() prefers own stats.source_character_data (got '%s')" % carmen.get_display_name())
+		# Non-Klaus character dynamic MultiplayerSynchronizer helper
+		_assert(carmen.get_node_or_null("MultiplayerSynchronizer") == null,
+			"IMP-044: Non-Klaus scene starts without MultiplayerSynchronizer")
+		WaveArenaMain._ensure_coop_synchronizer(carmen)
+		var sync := carmen.get_node_or_null("MultiplayerSynchronizer") as MultiplayerSynchronizer
+		_assert(sync != null and sync.replication_config != null and sync.replication_config.get_properties().size() == 3,
+			"IMP-044: WaveArenaMain._ensure_coop_synchronizer attaches 3-property MultiplayerSynchronizer to non-Klaus characters")
+		remove_child(tmp_room)
+		tmp_room.free()
+
+	# 3. CharacterStats non-negative & NaN clamps
+	var st_clamp := CharacterStats.new()
+	st_clamp.move_speed = -50.0
+	st_clamp.base_damage = -20.0
+	st_clamp.damage_multiplier = NAN
+	st_clamp.armor = NAN
+	st_clamp.attack_speed_multiplier = NAN
+	_assert(st_clamp.get_effective_move_speed() >= 0.0 and st_clamp.get_effective_damage() >= 0.0
+		and is_finite(st_clamp.get_effective_armor()) and is_finite(st_clamp.get_effective_attack_speed()),
+		"IMP-044: CharacterStats effective getters clamp negative/NaN values to finite non-negative bounds")
+
+	# 4. ScreenShakeSystem: NaN immunity, freed camera cleanup, live Reduced Motion cancel, death-slow precedence
+	var cam := Camera2D.new()
+	add_child(cam)
+	ScreenShakeSystem.register_camera(cam)
+	ScreenShakeSystem._trauma = 0.0
+	ScreenShakeSystem.shake(NAN)
+	ScreenShakeSystem.shake_pixels(NAN, 0.2)
+	ScreenShakeSystem.shake_pixels(0.0, 0.2)
+	ScreenShakeSystem._on_player_damaged(NAN, null)
+	_assert(is_finite(ScreenShakeSystem._trauma) and is_equal_approx(ScreenShakeSystem._trauma, 0.0),
+		"IMP-044: ScreenShakeSystem rejects NaN and zero shakes without poisoning _trauma")
+	ScreenShakeSystem.shake(0.6)
+	ScreenShakeSystem._process(0.016)
+	_assert(ScreenShakeSystem._camera_dirty and ScreenShakeSystem._trauma > 0.0,
+		"IMP-044: ScreenShakeSystem activates trauma and camera dirty flag")
+	SettingsManager.set_reduced_motion(true)
+	_assert(is_equal_approx(ScreenShakeSystem._trauma, 0.0) and not ScreenShakeSystem._camera_dirty
+		and cam.offset == Vector2.ZERO and not ScreenShakeSystem.is_processing(),
+		"IMP-044: ScreenShakeSystem immediately cancels shake & sleeps on live reduced_motion_changed(true)")
+	SettingsManager.set_reduced_motion(false)
+	ScreenShakeSystem.shake(0.4)
+	ScreenShakeSystem._process(0.016)
+	remove_child(cam)
+	cam.free()
+	ScreenShakeSystem._trauma = 0.0
+	ScreenShakeSystem._process(0.016)
+	_assert(not ScreenShakeSystem._camera_dirty and not ScreenShakeSystem.is_processing(),
+		"IMP-044: ScreenShakeSystem clears _camera_dirty and stops _process when camera is freed")
+	# Ensure Engine.time_scale is clean after test
+	Engine.time_scale = 1.0
+
+	# 5. GamepadManager stays active while SceneTree is paused
+	_assert(GamepadManager.process_mode == Node.PROCESS_MODE_ALWAYS,
+		"IMP-044: GamepadManager uses PROCESS_MODE_ALWAYS so Pause/Options menus still detect input switching")
+
+	GameManager.is_paused = prev_gm_paused
+	CoopManager._active = prev_ca
+	CoopManager._is_host = prev_ch
+	SettingsManager.set_reduced_motion(prev_rm)
+	await get_tree().process_frame
+
 
 
 

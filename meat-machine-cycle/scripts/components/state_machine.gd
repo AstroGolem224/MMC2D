@@ -41,7 +41,13 @@ func _initialize_state() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if CoopManager._active and owner != null and not owner.is_multiplayer_authority():
+	if CoopManager._active and owner != null:
+		if not owner.is_multiplayer_authority():
+			return
+		# Host besitzt Authority fuer alle Spieler, darf aber nur den EIGENEN per lokalem Input steuern.
+		if owner.has_method("_is_my_coop_player") and not owner._is_my_coop_player():
+			return
+	if GameManager and (GameManager.is_paused or GameManager.has_blocking_modal() or GameManager.current_state == GameManager.GameState.DEAD):
 		return
 	if state and _initialized:
 		state.handle_input(event)

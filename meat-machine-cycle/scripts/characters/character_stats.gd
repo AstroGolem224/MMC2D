@@ -109,26 +109,34 @@ func get_effective_dodge_chance() -> float:
 
 
 func get_effective_move_speed() -> float:
-	var base := base_move_speed
-	if base <= 0.0 or not is_finite(move_speed):
-		return maxf(0.0, move_speed) if is_finite(move_speed) else base
-	var bonus_percent := (move_speed - base) / base
+	var base := maxf(0.0, base_move_speed) if is_finite(base_move_speed) else 0.0
+	if not is_finite(move_speed):
+		return base
+	var clamped_speed := maxf(0.0, move_speed)
+	if base <= 0.0:
+		return clamped_speed
+	var bonus_percent := (clamped_speed - base) / base
 	if bonus_percent > MOVE_SPEED_SOFT_CAP:
 		var effective_bonus := DamageCalculator.apply_soft_cap(bonus_percent, MOVE_SPEED_SOFT_CAP, 0.5)
-		return base * (1.0 + effective_bonus)
-	return move_speed
+		return maxf(0.0, base * (1.0 + effective_bonus))
+	return clamped_speed
 
 
 func get_effective_armor() -> float:
-	return DamageCalculator.apply_soft_cap(armor + temp_armor, ARMOR_SOFT_CAP, 0.5)
+	var a := armor if is_finite(armor) else 0.0
+	var ta := temp_armor if is_finite(temp_armor) else 0.0
+	return DamageCalculator.apply_soft_cap(maxf(0.0, a + ta), ARMOR_SOFT_CAP, 0.5)
 
 
 func get_effective_damage() -> float:
-	var raw := base_damage * damage_multiplier
-	var cap := base_damage * (1.0 + DAMAGE_PERCENT_SOFT_CAP)
-	return DamageCalculator.apply_soft_cap(raw, cap, 0.5)
+	var bd := maxf(0.0, base_damage) if is_finite(base_damage) else 0.0
+	var dm := maxf(0.0, damage_multiplier) if is_finite(damage_multiplier) else 1.0
+	var raw := bd * dm
+	var cap := bd * (1.0 + DAMAGE_PERCENT_SOFT_CAP)
+	return maxf(0.0, DamageCalculator.apply_soft_cap(raw, cap, 0.5))
 
 
 func get_effective_attack_speed() -> float:
-	var bonus := attack_speed_multiplier - 1.0
-	return 1.0 + DamageCalculator.apply_soft_cap(bonus, ATTACK_SPEED_SOFT_CAP, 0.5)
+	var asm := maxf(0.1, attack_speed_multiplier) if is_finite(attack_speed_multiplier) else 1.0
+	var bonus := asm - 1.0
+	return maxf(0.1, 1.0 + DamageCalculator.apply_soft_cap(bonus, ATTACK_SPEED_SOFT_CAP, 0.5))

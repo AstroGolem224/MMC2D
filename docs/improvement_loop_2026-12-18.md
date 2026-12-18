@@ -1200,6 +1200,36 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **725 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `tests/test_killed_by_dot.tscn` (**0 failures**), `tests/upgrades/run_tests.tscn` (**4/0**), `tests/upgrades/test_selection_unlocks_and_merge.tscn` (**79/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/coop/run_tests.tscn` (**50/0**), `tests/design_review/run_tests.gd` (**1038/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), full-repo `pytest` (**141/0**, 0.83s)
+- **Commit:** `4242cf1`
+
+### Loop 44 — `IMP-044` Player Controller, States (`Dead`/`Hurt`/`Dash`/`Idle`/`Run`), `CharacterStats`, `ScreenShakeSystem`, `GamepadManager` & Co-op Non-Klaus Sync (`2026-12-18 21:23 CET`)
+- **Category:** Critical Gameplay / State Machine / Co-op Replication & Input Isolation / Character Balance Integrity / Reduced Motion (ADR-3) / `NaN` & Teardown Safety (Critical)
+- **Discovery:**
+  1. **CRITICAL — Lethal Hit Transitioned `Dead -> Hurt -> Idle`, Un-Killing Dead/Downed Players (`character_controller.gd`, `states/{dead,hurt,dash,idle,run}.gd`):**
+     - Inside both `_on_hit_received()` and `take_damage()`, `health_component.take_damage()` emitted `died` synchronously → `_on_died()` entered `"Dead"` (`set_physics_process(false)`), and the very next lines unconditionally called `start_invincibility(0.5)` + `_state_machine.transition_to("Hurt", {})`, which after 0.15s transitioned back to `"Idle"` — allowing dead/downed players to keep acting! Also `Dead.enter()` did not lock `WeaponManager.locked = true`, and `CharacterController.heal()` could revive `stats.current_hp` on dead players.
+  2. **CRITICAL — Character `max_health` Never Synced to `HealthComponent` (`arena_bootstrap.gd`, `wave_arena_main.gd`, `character_controller.gd`):**
+     - `CharacterController._ready()` initialized `health_component.set_max_hp(100.0, true)` *before* `stats.init_from_character_data(char_data)` ran — causing all **10/13 playable characters** with `max_health != 100` (`62..110`) to start runs with `100/100 HP` instead of their character HP!
+  3. **CRITICAL — 12/13 Non-Klaus Characters Missing `MultiplayerSynchronizer` in Co-op (`wave_arena_main.gd`):**
+     - Only `player.tscn` (Klaus) had a `MultiplayerSynchronizer`; all other 12 playable `.tscn`s lacked one, so non-Klaus peers never replicated `position`, `velocity`, or `AimDirection:rotation` over ENet!
+  4. **Co-op Input/Aim/Rumble Bleed, Modal Leakage & Carry Sync (`character_controller.gd`, `state_machine.gd`, `weapon_manager.gd`, `gamepad_manager.gd`):**
+     - On the Host (which holds multiplayer authority over all players), `StateMachine._unhandled_input()` routed local Host `dash`/`primary_fire` into remote Client player nodes, `_update_aim()` rotated remote peers with the Host's mouse/gamepad, and `start_dash()` rumbled Host's gamepad for remote dashes!
+     - Non-pausing Co-op modals (Upgrade/Swap) leaked WASD/Dash/Aim/Manual-Fire through `StateMachine._unhandled_input`, `get_movement_input()`, `_send_net_input()`, `_update_aim()`, and `WeaponManager._input()`.
+     - `_rpc_sync_player_hp()` did not sync `stats.max_hp`, `health_component.is_dead`, or downed Client dimming/weapon lock; `coop_carry_restore()` cleared weapons before validating replacement scenes and did not clear Clients' starter weapons or pass `ignore_limit` on carry sync; `_exit_tree()` missed `health_changed` and `_coop_xp.leveled_up` disconnects; `get_display_name()` showed `GameManager.selected_character` instead of the player's own `stats.source_character_data`.
+     - `GamepadManager` lacked `PROCESS_MODE_ALWAYS`, so Pause/Options/Upgrade menus stopped detecting mouse/gamepad switches.
+  5. **Dash/Hurt Physics, `CharacterStats` Clamps, `UpgradeManager` Float HP & `ScreenShakeSystem` Hardening:**
+     - `Idle`/`Run`/`Dash` allowed a 1-frame `dash_disabled` bypass, and `Hurt`/`Dash` did not drain buffered `external_pull_velocity` (dumping up to 450 px/s in 1 frame on exit).
+     - `CharacterStats` `get_effective_move_speed()`/`damage`/`armor`/`attack_speed` lacked `is_finite` and non-negative clamps; `UpgradeManager._apply_upgrade()` truncated float `max_hp`/`current_hp` via `maxi`/`clampi`.
+     - `CharacterController` I-frames (12.5 Hz visibility strobe), dodge text (`-40px` slide), and heal VFX ignored ADR-3 Reduced Motion / `vfx_disabled()` / tween cleanup.
+     - `ScreenShakeSystem` had no `is_finite()` guards (a single `NaN` permanently poisoned `_trauma = NAN` and kept `_camera_dirty` / `_process` stuck forever), crashed on freed `EventBus.active_event_player`, let `hit_freeze()` override death slow-mo (`0.12` -> `0.05` for full `1.2s`), left `_camera_dirty` spinning after camera free, leaked `Engine.time_scale` in `_exit_tree()`, and ignored live `SettingsManager.reduced_motion_changed`.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/characters/character_controller.gd` & `scripts/characters/states/{dead,hurt,dash,idle,run}.gd` & `scripts/components/state_machine.gd`: Fixed lethal-hit `Dead -> Hurt` guard, locked `WeaponManager` in `Dead` & downed Client HP sync, added `sync_health_from_stats()`, isolated Host local input/aim/rumble from remote Co-op peers, blocked modal/dead input bleed, added `_rpc_sync_clear_weapons()` + disarm-safe carry restore, fixed `dash_disabled` + `consume_external_pull()` draining, added ADR-3 Reduced Motion I-frames/dodge/heal VFX, `is_finite`/dead guards, `source_character_data` display name, and full `_exit_tree()` disconnects.
+  - `meat-machine-cycle/scripts/core/arena_bootstrap.gd`, `scripts/rooms/wave_arena_main.gd`, `scripts/characters/character_stats.gd`, `scripts/systems/screen_shake.gd`, `scripts/core/gamepad_manager.gd`, `scripts/weapons/weapon_manager.gd`, `scripts/upgrades/upgrade_manager.gd`: Wired `sync_health_from_stats()`, added `WaveArenaMain._ensure_coop_synchronizer()` for all 12 non-Klaus Co-op characters, clamped `CharacterStats` effective getters, hardened `ScreenShakeSystem` (NaN/freed-ref/death-slow/live-Reduced-Motion/exit-time_scale), enabled `GamepadManager` `PROCESS_MODE_ALWAYS`, modal-gated `WeaponManager._input()`, and preserved float HP in `UpgradeManager`.
+  - Added 24 behavioral assertions in `_test_imp044_player_dead_hurt_coop_sync_and_screenshake()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **749 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `soak_transitions.tscn`: **49/0** (`nodes=226/226/226`, `orphans=0`, `autoload_signals=189`, `paused=false`)
+  - `tests/coop/run_tests.tscn` (**50/0**), `tests/features/run_tests.tscn` (**101/0**), `tests/passives/run_tests.tscn` (**10/0**), `tests/pickups/test_pickup_stability_and_magnet.tscn` (**39/0**), `tests/design_review/run_tests.gd` (**1038/0**), `tests/perf_stability_r5/run_tests.gd` (**179/0**), full-repo `pytest` (**141/0**, 0.82s)
+  - 6 live 2-process ENet Co-op smokes (`downstate`, `player_sync`, `player_hp`, `multiarena`, `character_select`, `enemy_combat`): **6/6 PASS**
 - **Commit:** *(pending commit)*
 
 

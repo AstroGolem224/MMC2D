@@ -57,6 +57,7 @@ var _dash_cooldown_timer: float = 0.0
 @onready var hurtbox: Hurtbox = get_node_or_null("Hurtbox")
 @onready var _state_machine: StateMachine = get_node_or_null("StateMachine")
 var _pixel_shadow: PixelShadow = null
+var _heal_vfx_tween: Tween = null
 
 
 func _ready() -> void:
@@ -86,6 +87,16 @@ func _ready() -> void:
 	_spawn_passive()
 	_init_dodge_label_pool()
 	_pixel_shadow = PixelShadow.attach_to_actor(self, sprite as Sprite2D)
+
+
+## Synchronisiert HealthComponent.max_hp nach CharacterData-Init (10/13 Charaktere haben max_health != 100).
+func sync_health_from_stats(fill_hp: bool = true) -> void:
+	if not stats or not health_component:
+		return
+	var target_max: float = maxf(1.0, stats.max_hp) if is_finite(stats.max_hp) else 100.0
+	health_component.set_max_hp(target_max, fill_hp)
+	stats.max_hp = health_component.max_hp
+	stats.current_hp = health_component.current_hp
 
 
 ## Input-basierte Host-Authority (M1): ALLE Player gehören dem Host (Default-Authority
@@ -142,8 +153,17 @@ func _rpc_sync_player_hp(new_hp: float, max_hp: float) -> void:
 	var safe_hp: float = clampf(new_hp, 0.0, safe_max)
 	health_component.max_hp = safe_max
 	health_component.current_hp = safe_hp
+	health_component.is_dead = (safe_hp <= 0.0)
 	if stats:
+		stats.max_hp = safe_max
 		stats.current_hp = safe_hp
+	if safe_hp <= 0.0:
+		if is_instance_valid(sprite) and sprite is CanvasItem:
+			(sprite as CanvasItem).modulate = Color(0.3, 0.3, 0.3, 0.7)
+		var wm := get_node_or_null("WeaponManager") as WeaponManager
+		if wm:
+			wm.set_all_auto_fire(false)
+			wm.locked = true
 	_emit_player_stats()
 
 
@@ -158,7 +178,9 @@ var _ticks_since_last_send: int = 0
 
 ## Client → Host: eigenen Bewegungs-Input senden (Dirty-Check + Keepalive, s.o.).
 func _send_net_input() -> void:
-	var mv := Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
+	var blocked: bool = (health_component != null and health_component.is_dead) \
+		or (GameManager != null and (GameManager.is_paused or GameManager.has_blocking_modal() or GameManager.current_state == GameManager.GameState.DEAD))
+	var mv := Vector2.ZERO if blocked else Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
 	if _net_input_send_due(mv):
 		rpc_id(1, "_rpc_set_input", mv)
 
@@ -297,16 +319,31 @@ func coop_carry_restore(data: Dictionary) -> void:
 	if wm and data.has("weapon_ids"):
 		var carried_wids: Array = data["weapon_ids"]
 		if not carried_wids.is_empty():
-			# Vorherige Startwaffe entfernen — verhindert 2x/3x/4x Waffen-Duplikation je Biom-Wechsel.
-			wm.clear_weapons()
-			for s: String in carried_wids:
-				var scene := load("res://scenes/weapons/%s.tscn" % s) as PackedScene
+			var loaded_weapons: Array[WeaponBase] = []
+			var loaded_ids: Array[String] = []
+			for raw_s in carried_wids:
+				var s := str(raw_s)
+				if s.is_empty() or s.contains("/") or s.contains("\\") or s.contains(".."):
+					continue
+				var spath := "res://scenes/weapons/%s.tscn" % s
+				if not ResourceLoader.exists(spath):
+					continue
+				var scene := load(spath) as PackedScene
 				if scene:
 					var w := scene.instantiate() as WeaponBase
 					if w:
-						wm.add_weapon(w, true)
-						if CoopManager.is_coop() and CoopManager.is_host() and multiplayer.has_multiplayer_peer() and not multiplayer.get_peers().is_empty():
-							rpc("_rpc_sync_add_weapon", s)
+						loaded_weapons.append(w)
+						loaded_ids.append(s)
+			if not loaded_weapons.is_empty():
+				# Vorherige Startwaffe entfernen — verhindert 2x/3x/4x Waffen-Duplikation je Biom-Wechsel.
+				wm.clear_weapons()
+				var should_rpc: bool = CoopManager.is_coop() and CoopManager.is_host() and multiplayer.has_multiplayer_peer() and not multiplayer.get_peers().is_empty()
+				if should_rpc:
+					rpc("_rpc_sync_clear_weapons")
+				for i in loaded_weapons.size():
+					wm.add_weapon(loaded_weapons[i], true)
+					if should_rpc:
+						rpc("_rpc_sync_add_weapon", loaded_ids[i], true)
 	if data.has("xp_level") or _coop_xp != null:
 		_ensure_coop_xp()
 		if _coop_xp:
@@ -479,14 +516,24 @@ func _rpc_pick_weapon(weapon_id: String) -> void:
 				if w:
 					wm.add_weapon(w)
 					if CoopManager.is_coop() and CoopManager.is_host() and multiplayer.has_multiplayer_peer() and not multiplayer.get_peers().is_empty():
-						rpc("_rpc_sync_add_weapon", weapon_id)
+						rpc("_rpc_sync_add_weapon", weapon_id, false)
 	_coop_offer_active = false
 	_send_next_coop_offer()
 
 
+## Host → Clients: leert Startwaffen vor einem Multi-Arena-Carry-Over-Restore.
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_clear_weapons() -> void:
+	if not is_inside_tree():
+		return
+	var wm := get_node_or_null("WeaponManager") as WeaponManager
+	if wm:
+		wm.clear_weapons()
+
+
 ## Host → Clients: spiegelt eine neu gewaehlte Koop-Waffe in den lokalen WeaponManager (HUD/Visuals).
 @rpc("authority", "call_remote", "reliable")
-func _rpc_sync_add_weapon(weapon_id: String) -> void:
+func _rpc_sync_add_weapon(weapon_id: String, ignore_limit: bool = false) -> void:
 	if not is_inside_tree() or weapon_id.is_empty() or weapon_id.contains("/") or weapon_id.contains("\\") or weapon_id.contains(".."):
 		return
 	var wm := get_node_or_null("WeaponManager") as WeaponManager
@@ -499,7 +546,7 @@ func _rpc_sync_add_weapon(weapon_id: String) -> void:
 	if scene:
 		var w := scene.instantiate() as WeaponBase
 		if w:
-			wm.add_weapon(w)
+			wm.add_weapon(w, ignore_limit)
 
 
 ## Koop-Kamera-Setup: nur die Kamera des EIGENEN Spielers ist aktiv. Im SP übersprungen.
@@ -585,6 +632,9 @@ func _emit_initial_stats() -> void:
 
 
 func _exit_tree() -> void:
+	if _heal_vfx_tween and _heal_vfx_tween.is_valid():
+		_heal_vfx_tween.kill()
+	_heal_vfx_tween = null
 	if _passive:
 		_passive.cleanup()
 	if EventBus and EventBus.stats_recalculated.is_connected(_on_stats_recalculated):
@@ -594,15 +644,28 @@ func _exit_tree() -> void:
 			health_component.died.disconnect(_on_died)
 		if health_component.damage_taken.is_connected(_on_damage_taken):
 			health_component.damage_taken.disconnect(_on_damage_taken)
+		if health_component.health_changed.is_connected(_on_player_health_changed):
+			health_component.health_changed.disconnect(_on_player_health_changed)
+	if is_instance_valid(_coop_xp) and _coop_xp.leveled_up.is_connected(_on_coop_leveled_up):
+		_coop_xp.leveled_up.disconnect(_on_coop_leveled_up)
 	if hurtbox and hurtbox.hit_received.is_connected(_on_hit_received):
 		hurtbox.hit_received.disconnect(_on_hit_received)
 
 
 func _update_aim() -> void:
-	# Gamepad: rechter Stick steuert Zielrichtung
+	if CoopManager.is_coop() and not _is_my_coop_player():
+		# Remote-Peer auf Host: nie lokale Maus/Gamepad lesen; nach Netz-Bewegung ausrichten.
+		if _net_input.length_squared() > 0.01:
+			_aim_direction = _net_input.normalized()
+		if aim_node:
+			aim_node.rotation = _aim_direction.angle()
+		return
+	if GameManager and (GameManager.is_paused or GameManager.has_blocking_modal() or GameManager.current_state == GameManager.GameState.DEAD):
+		return
+	# Gamepad: rechter Stick steuert Zielrichtung (bereits deadzone-skaliert in GamepadManager)
 	if GamepadManager and GamepadManager.using_gamepad():
 		var stick := GamepadManager.get_aim_vector()
-		if stick.length() > 0.1:
+		if stick.length_squared() > 0.0001:
 			_aim_direction = stick.normalized()
 		# Fallback: linker Stick als Zielrichtung wenn rechter Stick neutral
 		elif get_movement_input().length() > 0.1:
@@ -623,18 +686,22 @@ func get_aim_direction() -> Vector2:
 
 func get_movement_input() -> Vector2:
 	if not CoopManager.is_coop():
+		if GameManager and (GameManager.is_paused or GameManager.has_blocking_modal() or GameManager.current_state == GameManager.GameState.DEAD):
+			return Vector2.ZERO
 		return Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
 	# Koop: die Simulation (StateMachine/_physics_process) läuft nur auf dem Host. Der
 	# Host-eigene Spieler (peer 1) liest lokalen Input; Client-Spieler nutzen ihren per
 	# RPC empfangenen Netz-Input.
 	if _coop_peer_id == 1:
+		if GameManager and (GameManager.is_paused or GameManager.has_blocking_modal() or GameManager.current_state == GameManager.GameState.DEAD):
+			return Vector2.ZERO
 		return Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
 	return _net_input
 
 
 ## Dash
 func start_dash() -> void:
-	if not can_dash:
+	if not can_dash or dash_disabled:
 		return
 	can_dash = false
 	_dash_cooldown_timer = DASH_COOLDOWN
@@ -643,7 +710,7 @@ func start_dash() -> void:
 		sprite.modulate.a = 0.5
 	if _pixel_shadow:
 		_pixel_shadow.set_dash_state(true)
-	if GamepadManager:
+	if GamepadManager and (not CoopManager.is_coop() or _is_my_coop_player()):
 		GamepadManager.rumble(0.15, 0.0, 0.1)
 	if EventBus:
 		var prev_ep := EventBus.active_event_player
@@ -653,7 +720,7 @@ func start_dash() -> void:
 
 
 func end_dash() -> void:
-	if sprite:
+	if sprite and not (health_component and health_component.is_dead):
 		sprite.modulate.a = 1.0
 	if _pixel_shadow:
 		_pixel_shadow.set_dash_state(false)
@@ -689,22 +756,31 @@ func _update_invincibility(delta: float) -> void:
 	if not invincible:
 		return
 	_invincibility_timer -= delta
-	_flash_timer += delta
-	# Blink-Rhythmus: sichtbar/unsichtbar alle ~80ms für visuelles I-Frame-Feedback
-	if _flash_timer >= 0.08:
-		_flash_timer = 0.0
-		_flash_count += 1
-		if sprite:
-			sprite.visible = _flash_count % 2 == 0
+	var reduced_motion: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
+	if reduced_motion:
+		# ADR-3 Reduced Motion: statische Transparenz statt 12.5-Hz-Strobe.
+		if is_instance_valid(sprite) and not (health_component and health_component.is_dead):
+			sprite.visible = true
+			if sprite is CanvasItem:
+				(sprite as CanvasItem).modulate.a = 0.65
+	else:
+		_flash_timer += delta
+		# Blink-Rhythmus: sichtbar/unsichtbar alle ~80ms für visuelles I-Frame-Feedback
+		if _flash_timer >= 0.08:
+			_flash_timer = 0.0
+			_flash_count += 1
+			if is_instance_valid(sprite):
+				sprite.visible = _flash_count % 2 == 0
 	if _invincibility_timer <= 0.0:
 		invincible = false
 		if health_component:
 			health_component.invincible = false
-		if hurtbox:
+		if hurtbox and not (health_component and health_component.is_dead):
 			hurtbox.invincible = false
-		if sprite:
+		if is_instance_valid(sprite):
 			sprite.visible = true
-			sprite.modulate.a = 1.0
+			if not (health_component and health_component.is_dead):
+				sprite.modulate.a = 1.0
 
 
 ## Knockback
@@ -761,17 +837,24 @@ func _on_hit_received(damage: float, knockback_force: float, direction: Vector2,
 	# = späterer Meilenstein M5; bis dahin bleibt die Client-Spieler-HP-Anzeige eingefroren.)
 	if CoopManager.is_coop() and not CoopManager.is_host():
 		return
+	if not is_finite(damage) or damage <= 0.0:
+		return
+	if health_component and health_component.is_dead:
+		return
 	if invincible:
 		return
 	if _try_dodge():
 		return
 
 	var result := DamageCalculator.calculate(
-		damage, 1.0, 1.0, stats.get_effective_armor(),
+		damage, 1.0, 1.0, stats.get_effective_armor() if stats else 0.0,
 		0.0, 1.0, 0.0
 	)
 	## SWARM-BUG-10: Debuff-Slot (z.B. Aktionaers-Projektion) wirkt nach Armor.
-	var final_damage: float = result["damage"] * stats.incoming_damage_multiplier
+	var inc_mult: float = stats.incoming_damage_multiplier if stats and is_finite(stats.incoming_damage_multiplier) else 1.0
+	var final_damage: float = float(result["damage"]) * maxf(0.0, inc_mult)
+	if not is_finite(final_damage) or final_damage <= 0.0:
+		return
 
 	if _try_revive_on_lethal(final_damage, knockback_force, direction):
 		return
@@ -781,10 +864,12 @@ func _on_hit_received(damage: float, knockback_force: float, direction: Vector2,
 		RunManager.record_damage_source(source)
 	if health_component:
 		health_component.take_damage(final_damage, source)
-	apply_knockback(knockback_force, direction)
-	start_invincibility(0.5)
-	if _state_machine:
-		_state_machine.transition_to("Hurt", {})
+	var died_from_hit: bool = health_component != null and health_component.is_dead
+	if not died_from_hit:
+		apply_knockback(knockback_force, direction)
+		start_invincibility(0.5)
+		if _state_machine:
+			_state_machine.transition_to("Hurt", {})
 
 	if GamepadManager and is_local_peer:
 		GamepadManager.rumble(0.5, 0.2, 0.2)
@@ -838,12 +923,17 @@ func _spawn_dodge_text() -> void:
 	lbl.global_position = global_position + Vector2(randf_range(-15.0, 15.0), -30.0)
 	lbl.visible = true
 	var tw := lbl.create_tween()
-	tw.tween_property(lbl, "global_position:y", lbl.global_position.y - 40.0, 0.6)
-	tw.parallel().tween_property(lbl, "modulate:a", 0.0, 0.6).set_delay(0.2)
+	if not (SettingsManager and SettingsManager.get_reduced_motion()):
+		tw.tween_property(lbl, "global_position:y", lbl.global_position.y - 40.0, 0.6)
+		tw.parallel().tween_property(lbl, "modulate:a", 0.0, 0.6).set_delay(0.2)
+	else:
+		tw.tween_property(lbl, "modulate:a", 0.0, 0.5).set_delay(0.2)
 	tw.tween_callback(lbl.hide)
 
 
 func _try_revive_on_lethal(final_damage: float, knockback_force: float, direction: Vector2) -> bool:
+	if not is_finite(final_damage):
+		return false
 	if not (stats and stats.revive_on_lethal and health_component):
 		return false
 	if final_damage < health_component.current_hp:
@@ -888,18 +978,24 @@ func _on_died() -> void:
 
 
 func heal(amount: float) -> void:
+	if not is_finite(amount) or amount <= 0.0:
+		return
+	if health_component and health_component.is_dead:
+		return
 	# YOLO Protocol & Co.: zentraler Heil-Multiplikator. Muss HIER greifen, weil
 	# health_component.heal() kein eigenes Gating kennt — sonst umginge die echte HP
 	# jede Reduktion. Max-HP-Aufstockungen laufen über _on_stats_recalculated und
 	# bleiben davon bewusst unberührt.
-	var mult: float = stats.healing_multiplier if stats else 1.0
+	var mult: float = stats.healing_multiplier if stats and is_finite(stats.healing_multiplier) else 1.0
 	var effective: float = amount * mult
-	if effective <= 0.0:
+	if not is_finite(effective) or effective <= 0.0:
 		return
-	# Beide Quellen aktualisieren: HealthComponent für Logik, Stats für UI/Sync
+	# Beide Quellen aktualisieren: HealthComponent für Logik, Stats für UI/Sync (ADR-4)
 	if health_component:
 		health_component.heal(effective)
-	if stats:
+		if stats:
+			stats.current_hp = health_component.current_hp
+	elif stats:
 		stats.heal(effective)
 	if EventBus:
 		var prev_ep := EventBus.active_event_player
@@ -914,18 +1010,28 @@ func _show_heal_vfx() -> void:
 	# BUG-10: guard before allocating — vfx Node leaks if scene is null and add_child never called.
 	if not is_inside_tree():
 		return
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	var scene := get_tree().current_scene
-	if not scene:
+	if not is_instance_valid(scene):
 		return
 	# Ring-VFX in Welt-Koordinaten
 	var vfx := _HEAL_VFX.new()
 	vfx.global_position = global_position
 	scene.add_child(vfx)
-	# Sprite-Flash: halbtransparentes grünes Overlay
-	if sprite is CanvasItem:
-		var tw := create_tween()
-		tw.tween_property(sprite, "modulate", Color(0.3, 2.0, 0.5, 0.65), 0.05)
-		tw.tween_property(sprite, "modulate", Color.WHITE, 0.40)
+	# Sprite-Flash: halbtransparentes grünes Overlay (ADR-3 Reduced Motion / Dash / Dead schonen)
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		return
+	if health_component and health_component.is_dead:
+		return
+	if _state_machine and _state_machine.state and _state_machine.state.name == &"Dash":
+		return
+	if is_instance_valid(sprite) and sprite is CanvasItem:
+		if _heal_vfx_tween and _heal_vfx_tween.is_valid():
+			_heal_vfx_tween.kill()
+		_heal_vfx_tween = create_tween()
+		_heal_vfx_tween.tween_property(sprite, "modulate", Color(0.3, 2.0, 0.5, 0.65), 0.05)
+		_heal_vfx_tween.tween_property(sprite, "modulate", Color.WHITE, 0.40)
 
 
 ## Bug #19: ehemals `_on_upgrade_applied` mit Listener auf `upgrade_collected`.
@@ -958,7 +1064,9 @@ func take_damage(amount: float, source: Node = null, is_dot: bool = false) -> vo
 	# = späterer Meilenstein M5; bis dahin bleibt die Client-Spieler-HP-Anzeige eingefroren.)
 	if CoopManager.is_coop() and not CoopManager.is_host():
 		return
-	if amount <= 0.0:
+	if not is_finite(amount) or amount <= 0.0:
+		return
+	if health_component and health_component.is_dead:
 		return
 	if invincible:
 		return
@@ -970,7 +1078,10 @@ func take_damage(amount: float, source: Node = null, is_dot: bool = false) -> vo
 		0.0, 1.0, 0.0
 	)
 	## SWARM-BUG-10: Debuff-Slot (z.B. Aktionaers-Projektion) wirkt nach Armor.
-	var final_damage: float = result["damage"] * (stats.incoming_damage_multiplier if stats else 1.0)
+	var inc_mult: float = stats.incoming_damage_multiplier if stats and is_finite(stats.incoming_damage_multiplier) else 1.0
+	var final_damage: float = float(result["damage"]) * maxf(0.0, inc_mult)
+	if not is_finite(final_damage) or final_damage <= 0.0:
+		return
 
 	if _try_revive_on_lethal(final_damage, 0.0, Vector2.ZERO):
 		return
@@ -979,7 +1090,8 @@ func take_damage(amount: float, source: Node = null, is_dot: bool = false) -> vo
 		RunManager.record_damage_source(source)
 	if health_component:
 		health_component.take_damage(final_damage, source)
-	if not is_dot:
+	var died_from_hit: bool = health_component != null and health_component.is_dead
+	if not is_dot and not died_from_hit:
 		start_invincibility(0.5)
 		if _state_machine:
 			_state_machine.transition_to("Hurt", {})
@@ -1031,6 +1143,10 @@ func _spawn_passive() -> void:
 
 ## Liefert den Anzeigenamen des Spielers für das Hover-Name-Feature.
 func get_display_name() -> String:
+	if stats and stats.source_character_data:
+		var own_name := str(stats.source_character_data.character_name)
+		if own_name != "":
+			return own_name
 	if GameManager and GameManager.selected_character:
 		var n := str(GameManager.selected_character.character_name)
 		if n != "":

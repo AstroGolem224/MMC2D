@@ -12,6 +12,9 @@ const STUN_DURATION: float = 0.15
 
 func enter(_previous_state_path: String, data := {}) -> void:
 	_player = character as CharacterController
+	if _player and _player.health_component and _player.health_component.is_dead:
+		finished.emit("Dead", {})
+		return
 	_stun_timer = STUN_DURATION
 	# data: direction + force von transition_to; Invariante: beide Keys optional
 	var knockback_dir: Vector2 = data.get("direction", Vector2.ZERO)
@@ -23,7 +26,12 @@ func enter(_previous_state_path: String, data := {}) -> void:
 func physics_update(delta: float) -> void:
 	if not _player:
 		return
+	if _player.health_component and _player.health_component.is_dead:
+		finished.emit("Dead", {})
+		return
 	_stun_timer -= delta
+	# Gepufferten Pull waehrend Stun abbauen, damit er beim State-Exit nicht gebuendelt einschlaegt
+	_player.consume_external_pull()
 	# Nur Knockback während Stun, keine Bewegungsinput
 	_player.velocity = _player.knockback_velocity
 	_player.move_and_slide()

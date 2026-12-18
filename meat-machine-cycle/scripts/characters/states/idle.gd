@@ -41,9 +41,11 @@ func wants_input() -> bool:
 func handle_input(event: InputEvent) -> void:
 	if not _player:
 		return
-	if event.is_action_pressed(&"dash") and _player.can_dash:
+	if _player.health_component and _player.health_component.is_dead:
+		return
+	if event.is_action_pressed(&"dash") and _player.can_dash and not _player.dash_disabled:
 		finished.emit("Dash", {})
 	elif event.is_action_pressed(&"primary_fire"):
 		var wm := _player.get_node_or_null("WeaponManager") as WeaponManager
-		if wm:
+		if wm and not wm.locked:
 			wm.fire_primary()

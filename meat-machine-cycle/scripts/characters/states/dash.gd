@@ -11,6 +11,14 @@ var _dash_timer: float = 0.0
 
 func enter(_previous_state_path: String, _data := {}) -> void:
 	_player = character as CharacterController
+	if not _player:
+		return
+	if _player.health_component and _player.health_component.is_dead:
+		finished.emit("Dead", {})
+		return
+	if not _player.can_dash or _player.dash_disabled:
+		finished.emit("Idle", {})
+		return
 	# Fallback: Kein Bewegungsinput -> Zieldirection (Maus) verwenden
 	_dash_direction = _player.get_movement_input()
 	if _dash_direction.length() < 0.1:
@@ -23,7 +31,11 @@ func enter(_previous_state_path: String, _data := {}) -> void:
 func physics_update(delta: float) -> void:
 	if not _player:
 		return
+	if _player.health_component and _player.health_component.is_dead:
+		finished.emit("Dead", {})
+		return
 	_dash_timer -= delta
+	_player.consume_external_pull()
 	_player.velocity = _dash_direction * CharacterController.DASH_SPEED
 	_player.move_and_slide()
 

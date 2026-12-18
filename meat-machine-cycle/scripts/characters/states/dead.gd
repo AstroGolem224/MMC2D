@@ -16,8 +16,9 @@ func enter(_previous_state_path: String, _data := {}) -> void:
 		_player.sprite.modulate = Color(0.3, 0.3, 0.3, 0.7)
 	# SWARM-BUG-56: Im 1.5s-Fenster bis zum Death-Screen weder weiterfeuern
 	# noch weitere Hits kassieren.
-	var wm := _player.get_node_or_null("WeaponManager")
-	if wm and wm.has_method("set_all_auto_fire"):
+	var wm := _player.get_node_or_null("WeaponManager") as WeaponManager
+	if wm:
 		wm.set_all_auto_fire(false)
+		wm.locked = true
 	if _player.hurtbox:
 		_player.hurtbox.set_deferred("invincible", true)

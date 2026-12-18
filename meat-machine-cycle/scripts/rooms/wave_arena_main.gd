@@ -281,6 +281,22 @@ func _coop_character_for(peer_id: int) -> CharacterData:
 	return null
 
 
+## Stellt sicher, dass jeder Koop-Charakter (auch die 12 Nicht-Klaus-Szenen) einen
+## MultiplayerSynchronizer fuer position/velocity/AimDirection:rotation besitzt.
+static func _ensure_coop_synchronizer(p: CharacterBody2D) -> void:
+	if not is_instance_valid(p) or p.get_node_or_null("MultiplayerSynchronizer") != null:
+		return
+	var sync := MultiplayerSynchronizer.new()
+	sync.name = "MultiplayerSynchronizer"
+	var cfg := SceneReplicationConfig.new()
+	for prop_path: NodePath in [NodePath(".:position"), NodePath(".:velocity"), NodePath("AimDirection:rotation")]:
+		cfg.add_property(prop_path)
+		cfg.property_set_spawn(prop_path, false)
+		cfg.property_set_sync(prop_path, true)
+	sync.replication_config = cfg
+	p.add_child(sync)
+
+
 ## M4-D.2: Spawnt einen Player_<peer_id> je Roster-Eintrag in $Room.
 ## Entfernt den festen $Room/Player aus der Szene und ersetzt ihn durch deterministisch
 ## benannte Instanzen (gleiche Pfade auf ALLEN Peers → M1-MultiplayerSynchronizer matcht).
@@ -310,13 +326,18 @@ func _setup_koop_players() -> void:
 				scene = cs
 		var p := scene.instantiate() as CharacterBody2D
 		p.name = "Player_%d" % peer_id
+		# Alle 12 Nicht-Klaus-Charakterszenen haben keinen MultiplayerSynchronizer — dynamisch
+		# vor add_child anhaengen, damit _enter_tree() Authority=1 rekursiv setzt und pos/vel/aim replizieren.
+		_ensure_coop_synchronizer(p)
 		room.add_child(p)
 		if p is CharacterController and char_data and (p as CharacterController).stats:
-			(p as CharacterController).stats.init_from_character_data(char_data)
+			var ctrl := p as CharacterController
+			ctrl.stats.init_from_character_data(char_data)
+			ctrl.sync_health_from_stats(true)
 			# Passive nach Stats-Init spawnen (_ready lief mit leerer ID). Das
 			# should_simulate()-Gate in _spawn_passive sorgt dafür, dass NUR der Host
 			# spawnt — Clients erhalten die Effekte über die normale Replikation.
-			(p as CharacterController)._spawn_passive()
+			ctrl._spawn_passive()
 		# M5 Koop: per-Spieler-Meta-Boni (host-seitig — Host simuliert Stats). Eigener Spieler nutzt
 		# lokale Meta; Client-Spieler bekommen ihren gesendeten Snapshot. Leerer Snapshot → KEINE Meta
 		# (nicht die Host-Meta — der is_empty→self-Fallback gilt nur für den eigenen Spieler/SP).

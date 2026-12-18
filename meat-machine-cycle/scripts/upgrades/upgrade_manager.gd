@@ -403,8 +403,8 @@ func _apply_upgrade(ud: UpgradeData) -> void:
 	
 	# Apply stat bonuses (existing system)
 	if ud.bonus_max_hp != 0:
-		_owner_stats.max_hp = maxi(1, _owner_stats.max_hp + ud.bonus_max_hp)
-		_owner_stats.current_hp = clampi(_owner_stats.current_hp + ud.bonus_max_hp, 1, _owner_stats.max_hp)
+		_owner_stats.max_hp = maxf(1.0, _owner_stats.max_hp + float(ud.bonus_max_hp))
+		_owner_stats.current_hp = clampf(_owner_stats.current_hp + float(ud.bonus_max_hp), 1.0, _owner_stats.max_hp)
 	if ud.bonus_speed_percent != 0.0:
 		_owner_stats.move_speed *= 1.0 + ud.bonus_speed_percent * 0.01
 	# 50% Konversion Armor% → flat Armor (GDD-Balance)

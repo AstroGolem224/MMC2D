@@ -140,12 +140,14 @@ static func apply_character_data(room: Node2D, player: CharacterBody2D, char_dat
 		if is_instance_valid(existing):
 			player = existing
 	if is_instance_valid(player) and player is CharacterController and char_data:
-		var stats: CharacterStats = (player as CharacterController).stats
+		var ctrl := player as CharacterController
+		var stats: CharacterStats = ctrl.stats
 		if stats:
 			stats.init_from_character_data(char_data)
+			ctrl.sync_health_from_stats(true)
 		# Passive NACH der Stats-Init spawnen: _ready() lief beim add_child noch mit
 		# leerer passive_ability_id und machte early-return (sonst spawnt nie ein Passive).
-		(player as CharacterController)._spawn_passive()
+		ctrl._spawn_passive()
 	return player
 
 
@@ -163,7 +165,7 @@ static func restore_player_state(player: CharacterBody2D, upgrade_manager: Upgra
 			hc.set_max_hp(st.max_hp, false)
 		hc.set_hp_from_fraction(RunManager.hp_fraction_on_exit)
 		if st:
-			st.current_hp = int(hc.current_hp)
+			st.current_hp = hc.current_hp
 	if RunManager.saved_weapon_ids.size() > 0:
 		var wm := player.get_node_or_null("WeaponManager") as WeaponManager
 		if wm:

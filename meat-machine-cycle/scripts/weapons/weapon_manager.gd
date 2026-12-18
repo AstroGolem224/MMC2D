@@ -84,6 +84,8 @@ func clear_weapons() -> void:
 func _input(event: InputEvent) -> void:
 	if locked:
 		return
+	if GameManager and (GameManager.is_paused or GameManager.has_blocking_modal() or GameManager.current_state == GameManager.GameState.DEAD):
+		return
 	if CoopManager and CoopManager.is_coop() and is_instance_valid(character):
 		if character.has_method("_is_my_coop_player") and not character._is_my_coop_player():
 			return
