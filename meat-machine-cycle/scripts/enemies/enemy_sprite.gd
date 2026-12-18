@@ -14,6 +14,7 @@ var _current_row: int = 0
 var _animating: bool = false
 var _has_walk_grid: bool = false
 var _parent_body: CharacterBody2D = null
+var _enemy_parent: EnemyBase = null
 
 
 func _ready() -> void:
@@ -21,11 +22,26 @@ func _ready() -> void:
 	var p := get_parent()
 	if p is CharacterBody2D:
 		_parent_body = p as CharacterBody2D
+	if p is EnemyBase:
+		_enemy_parent = p as EnemyBase
 	if not _has_walk_grid or _parent_body == null:
 		set_physics_process(false)
 
 
 func _physics_process(delta: float) -> void:
+	var step_dt := delta
+	if _enemy_parent != null:
+		if (int(Engine.get_physics_frames()) & 1) != (_enemy_parent._sep_phase & 1):
+			return
+		if not _enemy_parent.is_on_screen_cached():
+			return
+		step_dt = delta * 2.0
+	step_anim(step_dt)
+
+
+func step_anim(step_dt: float) -> void:
+	if not _has_walk_grid or _parent_body == null:
+		return
 	var vel := _parent_body.velocity
 
 	if vel.length_squared() > 100.0:
@@ -44,7 +60,7 @@ func _physics_process(delta: float) -> void:
 		_animating = false
 
 	if _animating:
-		_frame_timer += delta
+		_frame_timer += step_dt
 		if _frame_timer >= _FRAME_DUR:
 			_frame_timer -= _FRAME_DUR
 			var col := (frame % COLS) + 1

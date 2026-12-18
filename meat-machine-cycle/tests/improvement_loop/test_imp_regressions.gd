@@ -74,6 +74,7 @@ func _ready() -> void:
 	await _test_imp034_coop_rpc_transport_and_security()
 	await _test_imp035_localization_and_data_integrity()
 	await _test_imp036_wrap_maps_coop_and_flow_field()
+	await _test_imp037_perf_consolidation_and_packed_queries()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -4676,6 +4677,102 @@ func _test_imp036_wrap_maps_coop_and_flow_field() -> void:
 		khost.free()
 	if PlayerQueryCache:
 		PlayerQueryCache.invalidate()
+	await get_tree().process_frame
+
+
+func _test_imp037_perf_consolidation_and_packed_queries() -> void:
+	# 1. Subclass method introspection consolidates non-overriding EnemyBase subclasses (firewall_enemy.gd)
+	var fw_scene := load("res://scenes/enemies/01_office/firewall.tscn") as PackedScene
+	_assert(fw_scene != null, "IMP-037: firewall.tscn loads")
+	if fw_scene:
+		var fw := fw_scene.instantiate() as EnemyBase
+		add_child(fw)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var mask := EnemyBase._get_script_override_mask(fw.get_script())
+		_assert(mask == 0,
+			"IMP-037: firewall_enemy.gd override mask == 0 (got %d)" % mask)
+		_assert(not fw.is_processing() and fw._inline_z_sort and fw._driven_sm != null and not fw._driven_sm.is_physics_processing() and fw._driven_sprite != null and not fw._driven_sprite.is_physics_processing(),
+			"IMP-037: Firewall subclass disables _process and consolidates StateMachine + HoverLoopSprite")
+		remove_child(fw)
+		fw.free()
+
+	# 2. PatchTuesday & OfficeDrone sprites consolidate via step_anim(); Abteilungsleiter sprite stays idle
+	for sp_path: String in ["res://scenes/enemies/01_office/patch_tuesday.tscn", "res://scenes/enemies/01_office/office_drone.tscn"]:
+		var sc := load(sp_path) as PackedScene
+		if sc:
+			var en := sc.instantiate() as EnemyBase
+			add_child(en)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			_assert(en._driven_sprite != null and not en._driven_sprite.is_physics_processing() and en._driven_sprite.has_method(&"step_anim"),
+				"IMP-037: %s consolidates sprite via step_anim()" % sp_path.get_file())
+			if en._driven_sprite != null:
+				en._driven_sprite.step_anim(0.25)
+			remove_child(en)
+			en.free()
+	var abt_sc := load("res://scenes/enemies/01_office/abteilungsleiter.tscn") as PackedScene
+	if abt_sc:
+		var abt := abt_sc.instantiate() as EnemyBase
+		add_child(abt)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_assert(abt.sprite == null or not abt.sprite.is_physics_processing(),
+			"IMP-037: abteilungsleiter.tscn sprite has no standalone _physics_process")
+		remove_child(abt)
+		abt.free()
+
+	# 3. CorpoDroneTrail handles on_wrap_world_shift() cleanly
+	var trail_scr := load("res://scripts/enemies/vfx/corpo_drone_trail.gd") as Script
+	if trail_scr:
+		var host := Node2D.new()
+		add_child(host)
+		var trail: Node2D = trail_scr.new()
+		host.add_child(trail)
+		trail._last_pos = Vector2(100.0, 200.0)
+		trail._line.add_point(Vector2(100.0, 200.0))
+		trail.on_wrap_world_shift(Vector2(3072.0, -3072.0))
+		_assert(trail._last_pos == Vector2(3172.0, -2872.0) and trail._line.get_point_position(0) == Vector2(3172.0, -2872.0),
+			"IMP-037: CorpoDroneTrail.on_wrap_world_shift shifts _last_pos and Line2D points atomically")
+		remove_child(host)
+		host.free()
+
+	# 4. WeaponBase packed-position queries (_find_nearest_enemy, _get_enemies_in_radius, _get_enemies_in_cone)
+	var arena := Node2D.new()
+	add_child(arena)
+	var owner_p := Node2D.new()
+	owner_p.global_position = Vector2(500.0, 500.0)
+	arena.add_child(owner_p)
+	var e_near := Node2D.new()
+	e_near.add_to_group(&"enemy")
+	e_near.global_position = Vector2(580.0, 500.0) # 80px east
+	arena.add_child(e_near)
+	var e_mid := Node2D.new()
+	e_mid.add_to_group(&"enemy")
+	e_mid.global_position = Vector2(340.0, 500.0) # 160px west
+	arena.add_child(e_mid)
+	var e_far := Node2D.new()
+	e_far.add_to_group(&"enemy")
+	e_far.global_position = Vector2(1200.0, 500.0) # 700px east
+	arena.add_child(e_far)
+	var wb := WeaponBase.new()
+	arena.add_child(wb)
+	wb.setup(owner_p, func(): return Vector2.RIGHT)
+	if EnemyQueryCache:
+		EnemyQueryCache.invalidate()
+	var nearest := wb._find_nearest_enemy(300.0)
+	var in_rad := wb._get_enemies_in_radius(200.0)
+	var in_cone := wb._get_enemies_in_cone(Vector2.RIGHT, PI * 0.25, 200.0)
+	_assert(nearest == e_near,
+		"IMP-037: WeaponBase._find_nearest_enemy returns closest enemy via packed positions")
+	_assert(in_rad.size() == 2 and e_near in in_rad and e_mid in in_rad,
+		"IMP-037: WeaponBase._get_enemies_in_radius returns exact 2 enemies within 200px (got %d)" % in_rad.size())
+	_assert(in_cone.size() == 1 and in_cone[0] == e_near,
+		"IMP-037: WeaponBase._get_enemies_in_cone returns exact 1 east-cone enemy (got %d)" % in_cone.size())
+	remove_child(arena)
+	arena.free()
+	if EnemyQueryCache:
+		EnemyQueryCache.invalidate()
 	await get_tree().process_frame
 
 

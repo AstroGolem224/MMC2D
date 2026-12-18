@@ -189,6 +189,39 @@ func _ready() -> void:
 	# Alle Reader prüfen bereits auf null (short-circuit / is_instance_valid).
 
 
+## Bitmask of lifecycle methods overridden by subclasses strictly above EnemyBase:
+## bit 1 = _process, bit 2 = _physics_process, bit 4 = _notification.
+static var _script_override_cache: Dictionary = {}
+
+
+static func _get_script_override_mask(scr: Script) -> int:
+	if scr == null:
+		return 7
+	var cached = _script_override_cache.get(scr, -1)
+	if cached != -1:
+		return int(cached)
+	var mask: int = 0
+	var cur: Script = scr
+	while cur != null and cur.get_base_script() != null:
+		var src: String = cur.source_code
+		if src.is_empty():
+			# Stripped bytecode export fallback: assume overrides exist to stay 100% safe.
+			mask = 7
+			break
+		for raw_line in src.split("\n"):
+			if not raw_line.begins_with("func "):
+				continue
+			if raw_line.begins_with("func _process("):
+				mask |= 1
+			elif raw_line.begins_with("func _physics_process("):
+				mask |= 2
+			elif raw_line.begins_with("func _notification("):
+				mask |= 4
+		cur = cur.get_base_script()
+	_script_override_cache[scr] = mask
+	return mask
+
+
 func _sync_perf_flags() -> void:
 	if not is_inside_tree():
 		return
@@ -196,14 +229,18 @@ func _sync_perf_flags() -> void:
 	_wants_sep_cached = _wants_separation_steering()
 	_auto_flip_sprite = sprite != null and ("flip_h" in sprite) and not ("default_flip_h" in sprite)
 	_perf_flags_synced = true
-	# Only disable _process, transform notifications, and consolidate child _physics_process
-	# on direct EnemyBase instances (subclasses/bosses may override _physics_process without super()).
-	var scr: Script = get_script()
-	if scr != null and scr.get_base_script() == null:
-		if not _deco_passthrough_cached:
-			set_process(false)
-		_inline_z_sort = true
-		set_notify_transform(false)
+	# Introspect overrides once per subclass script so ALL non-overriding non-boss subclasses
+	# (not only direct EnemyBase instances) benefit from _process disable + child consolidation.
+	var mask: int = _get_script_override_mask(get_script())
+	var overrides_proc: bool = (mask & 1) != 0
+	var overrides_phys: bool = (mask & 2) != 0
+	var overrides_notif: bool = (mask & 4) != 0
+	if not overrides_proc and not overrides_phys and not _deco_passthrough_cached:
+		set_process(false)
+	if not overrides_phys:
+		if not overrides_notif:
+			_inline_z_sort = true
+			set_notify_transform(false)
 		var sm := get_node_or_null("StateMachine") as StateMachine
 		if sm != null and sm.is_physics_processing():
 			sm.external_physics_driver = true
@@ -1194,7 +1231,9 @@ var _nav_cache_next_tick: int = -1
 var _nav_cache_gen: int = -1
 
 const _NAV_CACHE_TICKS: int = 4
+const _NAV_CACHE_TICKS_OFFSCREEN: int = 8
 const _NAV_CLOSE_RANGE_SQ: float = 110.0 * 110.0
+const _NAV_GEN_IMMEDIATE_SQ: float = 360.0 * 360.0
 
 
 func get_direction_to_player() -> Vector2:
@@ -1220,15 +1259,17 @@ func get_navigation_direction_to_player(known_dist_sq: float = -1.0) -> Vector2:
 		var cur_tick := int(Engine.get_physics_frames())
 		var my_pos := global_position
 		var dsq := known_dist_sq if known_dist_sq >= 0.0 else my_pos.distance_squared_to(tpos)
-		if wall_hit or dsq <= _NAV_CLOSE_RANGE_SQ or cur_tick >= _nav_cache_next_tick or _nav_cache_gen != ff.flow_gen:
+		var gen_stale := _nav_cache_gen != ff.flow_gen and dsq <= _NAV_GEN_IMMEDIATE_SQ
+		if wall_hit or dsq <= _NAV_CLOSE_RANGE_SQ or cur_tick >= _nav_cache_next_tick or gen_stale:
 			var deco_pass := _deco_passthrough_cached if _perf_flags_synced else _wants_decoration_passthrough()
 			dir = ff.sample_direction(my_pos, tpos, deco_pass)
 			_nav_cached_dir = dir
 			_nav_cache_gen = ff.flow_gen
+			var cadence := _NAV_CACHE_TICKS if (deco_pass or is_on_screen_cached()) else _NAV_CACHE_TICKS_OFFSCREEN
 			if _nav_cache_next_tick < 0:
-				_nav_cache_next_tick = cur_tick + 1 + (get_instance_id() & (_NAV_CACHE_TICKS - 1))
+				_nav_cache_next_tick = cur_tick + 1 + (get_instance_id() & (cadence - 1))
 			else:
-				_nav_cache_next_tick = cur_tick + _NAV_CACHE_TICKS
+				_nav_cache_next_tick = cur_tick + cadence
 		else:
 			dir = _nav_cached_dir
 	else:
@@ -1264,7 +1305,7 @@ func has_line_of_sight_to_player() -> bool:
 	if not t:
 		return false
 	if is_instance_valid(WrapFlowField.active):
-		return WrapFlowField.active.has_wall_los(global_position, t.global_position)
+		return WrapFlowField.active.has_wall_los(global_position, _get_target_pos_fast(t))
 	return true
 
 

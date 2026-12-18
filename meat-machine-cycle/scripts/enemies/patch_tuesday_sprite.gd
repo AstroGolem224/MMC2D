@@ -37,9 +37,18 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _enemy_parent != null and not _enemy_parent.is_on_screen_cached():
-		return
-	_frame_timer += delta
+	var step_dt := delta
+	if _enemy_parent != null:
+		if (int(Engine.get_physics_frames()) & 1) != (_enemy_parent._sep_phase & 1):
+			return
+		if not _enemy_parent.is_on_screen_cached():
+			return
+		step_dt = delta * 2.0
+	step_anim(step_dt)
+
+
+func step_anim(step_dt: float) -> void:
+	_frame_timer += step_dt
 	if _frame_timer < _FRAME_DUR:
 		return
 	_frame_timer -= _FRAME_DUR

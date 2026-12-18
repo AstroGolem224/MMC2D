@@ -182,16 +182,23 @@ func _find_nearest_enemy(max_range_px: float = INF) -> Node2D:
 	if not _owner_body or not is_instance_valid(_owner_body):
 		return null
 	var origin := _owner_body.global_position
+	var ox := origin.x
+	var oy := origin.y
+	var enemies := _snapshot_enemies()
+	var positions := EnemyQueryCache.get_enemy_positions()
+	var n := mini(enemies.size(), positions.size())
 	var closest: Node2D = null
-	var max_range_sq := max_range_px * max_range_px
-	var closest_dist_sq: float = max_range_sq
-	for enemy: Node2D in _snapshot_enemies():
-		if not is_instance_valid(enemy):
-			continue
-		var dist_sq := origin.distance_squared_to(enemy.global_position)
+	var closest_dist_sq: float = max_range_px * max_range_px
+	for i in n:
+		var ep := positions[i]
+		var dx := ep.x - ox
+		var dy := ep.y - oy
+		var dist_sq := dx * dx + dy * dy
 		if dist_sq < closest_dist_sq:
-			closest_dist_sq = dist_sq
-			closest = enemy
+			var enemy := enemies[i]
+			if is_instance_valid(enemy):
+				closest_dist_sq = dist_sq
+				closest = enemy
 	return closest
 
 
@@ -308,12 +315,24 @@ func _snapshot_enemies() -> Array[Node2D]:
 func _get_enemies_in_radius(radius: float, from_pos: Vector2 = Vector2.INF) -> Array[Node2D]:
 	var result: Array[Node2D] = []
 	var origin := _owner_body.global_position if from_pos == Vector2.INF else from_pos
+	var ox := origin.x
+	var oy := origin.y
 	var radius_sq := radius * radius
-	for enemy: Node2D in _snapshot_enemies():
-		if not is_instance_valid(enemy):
+	var enemies := _snapshot_enemies()
+	var positions := EnemyQueryCache.get_enemy_positions()
+	var n := mini(enemies.size(), positions.size())
+	for i in n:
+		var ep := positions[i]
+		var dx := ep.x - ox
+		if dx > radius or dx < -radius:
 			continue
-		if origin.distance_squared_to(enemy.global_position) <= radius_sq:
-			result.append(enemy)
+		var dy := ep.y - oy
+		if dy > radius or dy < -radius:
+			continue
+		if dx * dx + dy * dy <= radius_sq:
+			var enemy := enemies[i]
+			if is_instance_valid(enemy):
+				result.append(enemy)
 	return result
 
 
@@ -325,25 +344,42 @@ func _get_enemies_in_cone(direction: Vector2, half_angle_rad: float, range_px: f
 	if not _owner_body or not is_instance_valid(_owner_body):
 		return result
 	var origin := _owner_body.global_position
+	var ox := origin.x
+	var oy := origin.y
 	var dir_norm := direction.normalized()
+	var dnx := dir_norm.x
+	var dny := dir_norm.y
 	var range_sq := range_px * range_px
 	var cos_half := cos(half_angle_rad)
 	var cos_half_sq := cos_half * cos_half
-	for enemy: Node2D in _snapshot_enemies():
-		if not is_instance_valid(enemy):
+	var enemies := _snapshot_enemies()
+	var positions := EnemyQueryCache.get_enemy_positions()
+	var n := mini(enemies.size(), positions.size())
+	for i in n:
+		var ep := positions[i]
+		var dx := ep.x - ox
+		if dx > range_px or dx < -range_px:
 			continue
-		var to_enemy := enemy.global_position - origin
-		var dist_sq := to_enemy.length_squared()
+		var dy := ep.y - oy
+		if dy > range_px or dy < -range_px:
+			continue
+		var dist_sq := dx * dx + dy * dy
 		if dist_sq > range_sq:
 			continue
 		if dist_sq < 0.0001:
-			result.append(enemy)
+			var enemy0 := enemies[i]
+			if is_instance_valid(enemy0):
+				result.append(enemy0)
 			continue
-		var dot := dir_norm.dot(to_enemy)
+		var dot := dnx * dx + dny * dy
 		if cos_half >= 0.0:
 			if dot >= 0.0 and dot * dot >= cos_half_sq * dist_sq:
-				result.append(enemy)
+				var enemy1 := enemies[i]
+				if is_instance_valid(enemy1):
+					result.append(enemy1)
 		else:
 			if dot >= 0.0 or dot * dot <= cos_half_sq * dist_sq:
-				result.append(enemy)
+				var enemy2 := enemies[i]
+				if is_instance_valid(enemy2):
+					result.append(enemy2)
 	return result

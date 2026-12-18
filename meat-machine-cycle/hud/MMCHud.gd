@@ -1059,20 +1059,37 @@ class _DirectionIndicators extends Control:
 
 	func _draw_enemy_arrows(player_pos: Vector2, view_rect: Rect2, vp_size: Vector2) -> void:
 		var enemies := EnemyQueryCache.get_enemy_nodes_2d()
+		var positions := EnemyQueryCache.get_enemy_positions()
+		var n_count := mini(enemies.size(), positions.size())
 		var has_bosses := get_tree().get_node_count_in_group(&"boss") > 0
+		var px := player_pos.x
+		var py := player_pos.y
+		var vx0 := view_rect.position.x
+		var vy0 := view_rect.position.y
+		var vx1 := vx0 + view_rect.size.x
+		var vy1 := vy0 + view_rect.size.y
 		_candidates.clear()
 		_dists_sq.clear()
-		for n in enemies:
+		for idx in n_count:
+			var npos := positions[idx]
+			var nx := npos.x
+			var ny := npos.y
+			var dx := nx - px
+			if dx > ENEMY_PROXIMITY_CAP or dx < -ENEMY_PROXIMITY_CAP:
+				continue
+			var dy := ny - py
+			if dy > ENEMY_PROXIMITY_CAP or dy < -ENEMY_PROXIMITY_CAP:
+				continue
+			var dsq := dx * dx + dy * dy
+			if dsq > ENEMY_PROXIMITY_CAP_SQ:
+				continue
+			if nx >= vx0 and nx <= vx1 and ny >= vy0 and ny <= vy1:
+				continue  ## on-screen → kein Arrow nötig
+			var n := enemies[idx]
 			if not is_instance_valid(n):
 				continue
 			if has_bosses and n.is_in_group(&"boss"):
 				continue  ## Bosse werden separat gezeichnet
-			var npos := n.global_position
-			var dsq := player_pos.distance_squared_to(npos)
-			if dsq > ENEMY_PROXIMITY_CAP_SQ:
-				continue
-			if view_rect.has_point(npos):
-				continue  ## on-screen → kein Arrow nötig
 			_candidates.append(n)
 			_dists_sq.append(dsq)
 		## Partial-Selection: nur die MAX_ENEMY_ARROWS nächsten werden gebraucht.

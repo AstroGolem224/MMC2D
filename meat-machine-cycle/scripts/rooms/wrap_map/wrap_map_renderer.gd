@@ -532,13 +532,25 @@ func _update_frustum_culling() -> void:
 			anim.set_view_cull_rect(view_rect, tile_size, _anim_time)
 
 
+const _INTERACT_INTERVAL: float = 1.0 / 60.0
+var _interact_accum: float = _INTERACT_INTERVAL
+
+
 func _refresh_door_enemy_proximity() -> void:
 	var n_doors := _door_centers.size()
 	for i in n_doors:
 		_door_enemy_near[i] = 0
-	var tree := get_tree()
-	var enemies: Array = EnemyQueryCache.get_enemy_nodes_2d() if EnemyQueryCache else (tree.get_nodes_in_group("enemy") if tree != null else [])
-	if enemies.is_empty():
+	var positions: PackedVector2Array
+	if EnemyQueryCache:
+		positions = EnemyQueryCache.get_enemy_positions()
+	else:
+		var tree := get_tree()
+		var enemies: Array = tree.get_nodes_in_group("enemy") if tree != null else []
+		positions = PackedVector2Array()
+		for e in enemies:
+			if is_instance_valid(e) and e is Node2D:
+				positions.append((e as Node2D).global_position)
+	if positions.is_empty():
 		return
 
 	var w := map_data.width
@@ -546,13 +558,13 @@ func _refresh_door_enemy_proximity() -> void:
 	var hw := w * 0.5
 	var hh := h * 0.5
 	var wrap_y := map_data.wrap_y
+	var open_count := 0
 
 	# Wrap enemy positions into canonical [0, W) x [0, H) once, then test against doors with fast axis reject.
-	for e in enemies:
-		if not is_instance_valid(e) or not (e is Node2D):
-			continue
-		var ep := (e as Node2D).global_position
+	for ep in positions:
 		if not is_finite(ep.x) or not is_finite(ep.y):
+			continue
+		if ep.x > 1e8:
 			continue
 		var ex := ep.x
 		if ex < 0.0 or ex >= w:
@@ -583,6 +595,9 @@ func _refresh_door_enemy_proximity() -> void:
 				continue
 			if dx * dx + dy * dy <= r * r:
 				_door_enemy_near[i] = 1
+				open_count += 1
+				if open_count >= n_doors:
+					return
 
 
 func _process(delta: float) -> void:
@@ -599,6 +614,13 @@ func _process(delta: float) -> void:
 	var has_plants := not _plant_centers.is_empty()
 	if not has_doors and not has_plants:
 		return
+
+	# Cap proximity door/plant scans to 60 Hz so unlocked 145+ FPS render loops don't rescan redundantly.
+	_interact_accum += delta
+	if _interact_accum < _INTERACT_INTERVAL:
+		return
+	var step_dt := _interact_accum
+	_interact_accum = 0.0
 
 	var w := map_data.width
 	var h := map_data.height
@@ -620,9 +642,9 @@ func _process(delta: float) -> void:
 		_player_wrapped_pos_scratch.append(Vector2(wx, wy))
 	var n_players := _player_wrapped_pos_scratch.size()
 
-	# 1) Update automatic proximity sliding doors (all players checked every frame; enemies throttled to 15 Hz)
+	# 1) Update automatic proximity sliding doors (all players checked at <=60 Hz; enemies throttled to 15 Hz)
 	if has_doors:
-		_door_enemy_accum += delta
+		_door_enemy_accum += step_dt
 		if _door_enemy_accum >= _DOOR_ENEMY_INTERVAL:
 			_door_enemy_accum = 0.0
 			_refresh_door_enemy_proximity()
@@ -656,7 +678,7 @@ func _process(delta: float) -> void:
 
 			var target := 1.0 if want_open else 0.0
 			var spd := 6.8 if want_open else 3.4
-			var nxt := move_toward(cur, target, delta * spd)
+			var nxt := move_toward(cur, target, step_dt * spd)
 			var moved := absf(nxt - cur) > 0.0005
 			_door_moving[i] = 1 if moved else 0
 			if moved:
@@ -703,7 +725,7 @@ func _process(delta: float) -> void:
 			if not near:
 				if r_cur <= 0.0:
 					continue
-				r_cur = maxf(0.0, r_cur - delta * 2.4)
+				r_cur = maxf(0.0, r_cur - step_dt * 2.4)
 			if absf(r_cur - r_prev) > 0.002 or (r_cur == 0.0 and r_prev > 0.0):
 				_plant_rustle[i] = r_cur
 				if i < _plant_sprites_by_idx.size():

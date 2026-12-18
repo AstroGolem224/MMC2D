@@ -987,6 +987,35 @@
   - `tests/wrap_map/test_wrap_maps.tscn` (**184/0**), `tests/wayfinding/test_enemy_wayfinding.tscn` (**87/0**), `tests/map_quest/test_map_quests.tscn` (**163/0**), `tests/minimap_route/test_minimap_and_routes.tscn` (**153/0**), `tests/pickups/test_pickup_stability_and_magnet.tscn` (**39/0**)
   - 2-process Co-op ENet smokes: `run_player_sync_smoke.sh` (**PASS**), `run_enemy_sync_smoke.sh` (**PASS**)
   - Full 10-file `pytest`: **100 passed, 0 failed** (0.79s)
+- **Commit:** `136f6fa`
+
+### Loop 37 — `IMP-037` Third-Pass Performance & Hot-Path Profiling: Subclass Consolidation, Flow-Field Herd Elimination, Packed Enemy Queries & 60 Hz Renderer Throttle (`2026-12-18 20:09 CET`)
+- **Category:** Performance / Hot-Path CPU & Allocations / Wrap-VFX Bugfix (High)
+- **Discovery:**
+  1. **PRE Benchmark & Ablation Profiling (`bench_gameplay` 90/240, `bench_entity_density`, `soak_transitions`):**
+     - `pre37_e90`: `proc=1.88ms` (p95 `2.07ms`), `phys=2.45ms` (max `2.68ms`).
+     - `pre37_e240`: `proc=2.55ms` (p95 `2.77ms`), `phys=4.26ms` (max `4.38ms`), `frame_ms p95=10.66ms`, `1%low=91.7 FPS`.
+     - Ablation at 240 enemies revealed two primary CPU hotspots: `WrapFlowField` (`~0.85ms` in `_physics_process`) and `WrapMapRenderer` + unconsolidated `EnemyBase` subclasses (`_process` scaling `+0.67ms` from 90 -> 240 enemies).
+  2. **Unconsolidated `EnemyBase` Subclasses (`scripts/enemies/enemy_base.gd:201`):**
+     - `_sync_perf_flags()` only consolidated `scr.get_base_script() == null` (direct `EnemyBase`), skipping **48** non-boss subclasses that don't override `_process` and **34** that don't override `_physics_process` — including 5 of 11 Office enemies (`compliance_officer`, `firewall_enemy`, `hr_manager`, `performance_reviewer`, `spam_bot`), leaving separate `_process`, `StateMachine._physics_process`, `HoverLoopSprite._physics_process`, and `NOTIFICATION_TRANSFORM_CHANGED` callbacks running on half the swarm!
+     - `patch_tuesday_sprite.gd` and `enemy_sprite.gd` also lacked `step_anim()` (preventing consolidation), and `enemy_sprite.gd` skipped `is_on_screen_cached()`.
+  3. **Flow-Field `flow_gen` Thundering Herd (`scripts/enemies/enemy_base.gd:1223`):**
+     - Whenever `WrapFlowField.flow_gen` incremented (~every 0.35s), all 240 enemies simultaneously failed `_nav_cache_gen != ff.flow_gen` and ran `sample_direction()` + `has_grid_los()` on the exact same physics tick; offscreen enemies also refreshed nav every 4 ticks (66ms) instead of 8 ticks (133ms).
+  4. **Redundant `Node2D` Property Fetches & Unlocked-FPS Proximity Scans:**
+     - `WeaponBase` (`_find_nearest_enemy`, `_get_enemies_in_radius`, `_get_enemies_in_cone`), `MMCHud._DirectionIndicators._draw_enemy_arrows()`, and `WrapMapRenderer._refresh_door_enemy_proximity()` iterated `Array[Node2D]` calling `is_instance_valid()` + `.global_position` up to 240× instead of scanning `EnemyQueryCache.get_enemy_positions()` (`PackedVector2Array`).
+     - `WrapMapRenderer._process()` ran full door + plant proximity loops at unlocked render FPS (145+ Hz) instead of capping proximity scans at 60 Hz.
+     - `EnemyQueryCache._refresh()` checked `e is Node2D` before `is_instance_valid(e)`.
+     - **Bonus Wrap-VFX Bug:** `CorpoDroneTrail` (`scripts/enemies/vfx/corpo_drone_trail.gd`) joined group `wrap_shift_listener` (which calls `on_wrap_world_shift`) but implemented `on_world_shifted`, causing trails to stretch across the viewport on wrap crossings!
+- **Implementation:**
+  - `meat-machine-cycle/scripts/enemies/enemy_base.gd`: Added cached per-script `_get_script_override_mask()` (inspecting subclass top-level `func _process`/`_physics_process`/`_notification` with safe fallback if stripped) so all non-overriding non-boss subclasses disable `_process`, inline Y-sort, and consolidate `StateMachine` + `Sprite`; eliminated `flow_gen` thundering herd (immediate refresh only within `360px`, staggered 4-tick on-screen / 8-tick off-screen cadence); used `_get_target_pos_fast()` in `has_line_of_sight_to_player()`.
+  - `meat-machine-cycle/scripts/enemies/{enemy_sprite,patch_tuesday_sprite}.gd` & `vfx/corpo_drone_trail.gd`: Added `step_anim()` + offscreen culling for consolidation; fixed `on_wrap_world_shift()` callback in `CorpoDroneTrail`.
+  - `meat-machine-cycle/scripts/core/enemy_query_cache.gd`, `scripts/weapons/weapon_base.gd`, `hud/MMCHud.gd`, `scripts/rooms/wrap_map/wrap_map_renderer.gd`: Fixed `is_instance_valid` ordering; migrated targeting, HUD offscreen arrows, and door enemy proximity scans to `EnemyQueryCache.get_enemy_positions()` with fast axis rejection; capped `WrapMapRenderer` door/plant scans to 60 Hz while keeping per-frame frustum culling.
+  - Added 10 behavioral assertions in `_test_imp037_perf_consolidation_and_packed_queries()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification (PRE vs POST):**
+  - `bench_gameplay` @ 90 enemies: `proc_ms_avg` **`1.88ms -> 0.98ms` (`-47.9%`)**, `proc_ms_p95` **`2.07ms -> 1.07ms` (`-48.3%`)**.
+  - `bench_gameplay` @ 240 enemies (3-run POST median vs PRE): `proc_ms_avg` **`2.55ms -> 1.06ms` (`-58.4%`, best `0.95ms`)**, `phys_ms_avg` **`4.26ms -> 3.88ms` (`-8.9%`, best `3.57ms`)**, `frame_ms_p95` **`10.66ms -> 10.27ms` (`-3.7%`)**, `1%low FPS` **`91.7 -> 92.6` (best `97.1`)**, `0` spikes >16ms.
+  - `soak_transitions.tscn`: **49/49 PASS** (`nodes=224/224/224`, `orphans=0`, `autoload_signals=188`).
+  - `test_imp_regressions --verbose` (**614/0**, 0 `SCRIPT ERROR`s, 0 real leaks), `test_enemy_wayfinding` (**87/0**), `test_wrap_maps` (**184/0**), `perf_stability_r5` (**179/0**), `features` (**101/0**), full 10-file `pytest` (**100/0**, 0.78s).
 - **Commit:** *(pending commit)*
 
 

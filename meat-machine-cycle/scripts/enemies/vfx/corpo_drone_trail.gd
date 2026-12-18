@@ -38,7 +38,7 @@ func _ready() -> void:
 	_line.gradient = _trail_gradient
 
 
-func on_world_shifted(offset: Vector2) -> void:
+func on_wrap_world_shift(offset: Vector2) -> void:
 	if _last_pos != Vector2.INF:
 		_last_pos += offset
 	if is_instance_valid(_line) and _line.get_point_count() > 0:
@@ -46,6 +46,10 @@ func on_world_shifted(offset: Vector2) -> void:
 		for i in pts.size():
 			pts[i] += offset
 		_line.points = pts
+
+
+func on_world_shifted(offset: Vector2) -> void:
+	on_wrap_world_shift(offset)
 
 
 func _physics_process(_delta: float) -> void:

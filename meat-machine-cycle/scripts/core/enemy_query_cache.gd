@@ -72,7 +72,7 @@ func _refresh() -> void:
 	_cached_nodes = get_tree().get_nodes_in_group(&"enemy")
 	_cache_2d.clear()
 	for e: Node in _cached_nodes:
-		if e is Node2D and is_instance_valid(e):
+		if is_instance_valid(e) and e is Node2D:
 			_cache_2d.append(e as Node2D)
 
 
