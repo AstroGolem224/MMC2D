@@ -111,6 +111,8 @@ func quit_to_main_menu() -> void:
 	current_state = GameState.MAIN_MENU
 	is_paused = false
 	get_tree().paused = false
+	if CoopManager and CoopManager.is_coop():
+		CoopManager.leave()
 	if RunManager:
 		RunManager.force_reset_run()
 	if MusicManager:

@@ -472,11 +472,13 @@ func _clear_confusion(state: Dictionary) -> void:
 		return
 	if _enemy.sprite and is_instance_valid(_enemy.sprite):
 		_enemy.sprite.position = state.get("orig_pos", Vector2.ZERO)
-	var original: Node2D = state.get("original_target", null)
-	if original and is_instance_valid(original):
-		_enemy.target = original
-	else:
+	var original_raw: Variant = state.get("original_target", null)
+	if original_raw != null and is_instance_valid(original_raw) and original_raw is Node2D:
+		_enemy.target = original_raw as Node2D
+	elif _enemy.is_inside_tree():
 		_enemy._find_player()
+	else:
+		_enemy.target = null
 
 
 func _exit_tree() -> void:

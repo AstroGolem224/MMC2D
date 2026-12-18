@@ -350,6 +350,8 @@ func get_run_stats() -> Dictionary:
 	}
 
 func complete_arena() -> void:
+	# Geparkte Pool-Nodes zwischen Biomen freigeben (kein Orphan-Bestand waehrend PostBiome/EventRoom).
+	_clear_static_pools()
 	if SteamManager:
 		SteamManager.clear_rich_presence()
 	if EventBus:
@@ -391,8 +393,14 @@ func _clear_static_pools() -> void:
 	ImpactVFX.clear_pool()
 	DamageNumber.clear_pool()
 	MeatcoinPickup.clear_pool()
-	# Kein Pool, aber statischer Zaehler: gegen Vergiftung ueber Run-Grenzen.
+	# Kein Pool, aber statische Zaehler: gegen Vergiftung ueber Run-/Biom-Grenzen.
 	SpamBot._active_paper_showers = 0
+	SpreadsheetWeapon._active_roi_bursts = 0
+	PlSchrottRaeuber._active_count = 0
+	BurnFlames._active_count = 0
+	ChainLightningSegment._active_count = 0
+	GroundSmoke._active_count = 0
+	WeaponBase._firing_depth = 0
 
 
 # ---- Arena-Sequenz ----

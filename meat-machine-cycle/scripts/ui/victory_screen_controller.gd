@@ -557,6 +557,8 @@ func _show_credits_confirm() -> void:
 ## wechselt zum Titelbildschirm statt das Overlay zu schliessen (sonst landet man
 ## wieder auf dem verbrauchten Victory-Screen und der Abspann loopt).
 func _show_credits() -> void:
+	if CoopManager and CoopManager.is_coop():
+		CoopManager.leave()
 	var credits := CreditsScreen.new()
 	credits.skip_to_title = true
 	add_child(credits)

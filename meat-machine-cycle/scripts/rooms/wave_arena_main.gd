@@ -253,6 +253,10 @@ func _on_coop_session_ended(_reason: String) -> void:
 	if not is_inside_tree():
 		return
 	get_tree().paused = false
+	if RunManager:
+		RunManager.force_reset_run()
+	if MusicManager:
+		MusicManager.stop_all()
 	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
 
 

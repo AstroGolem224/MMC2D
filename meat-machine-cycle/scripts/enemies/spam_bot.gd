@@ -15,6 +15,8 @@ func _on_died() -> void:
 
 
 func _spawn_paper_shower() -> void:
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return
 	if _active_paper_showers >= _MAX_ACTIVE_PAPER_SHOWERS:
 		return
 	var particles := GPUParticles2D.new()
@@ -28,15 +30,14 @@ func _spawn_paper_shower() -> void:
 	if not SceneHelper.spawn_into_scene(get_tree(), particles):
 		return
 	_active_paper_showers += 1
+	# tree_exiting feuert sowohl bei queue_free() als auch bei Szenen-Teardown —
+	# verhindert Zaehler-Vergiftung bei Biom-Wechseln waehrend aktiver Partikel.
+	particles.tree_exiting.connect(func() -> void:
+		_active_paper_showers = maxi(_active_paper_showers - 1, 0), CONNECT_ONE_SHOT)
 	particles.emitting = true
-	# An particles binden, nicht an self: der SpamBot wird im selben Aufruf
-	# queue_free()d — ein self-gebundener Tween stirbt mit ihm, der Callback
-	# liefe nie und der statische Zaehler waere dauerhaft vergiftet.
 	var tw := particles.create_tween()
 	tw.tween_interval(2.5)
-	tw.tween_callback(func() -> void:
-		_active_paper_showers = maxi(_active_paper_showers - 1, 0)
-		particles.queue_free())
+	tw.tween_callback(particles.queue_free)
 
 
 ## Einmalig gebautes, geteiltes ParticleProcessMaterial statt Neuanlage pro Tod.

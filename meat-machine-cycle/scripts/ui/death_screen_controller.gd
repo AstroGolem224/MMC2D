@@ -523,6 +523,10 @@ func _on_continue_pressed() -> void:
 		return
 	_leaving = true
 	if SFX: SFX.play("menu_select", -5.0)
+	if CoopManager and CoopManager.is_coop():
+		CoopManager.leave()
+	if RunManager:
+		RunManager.force_reset_run()
 	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
 
 

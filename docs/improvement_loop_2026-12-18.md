@@ -690,7 +690,31 @@
   - `design_review` (**1035/0**), `cloud_bosses` (**45/0**), `perf_stability_r3` (**14/0**), `perf_stability_r5` (**179/0**), `upgrades` (**4/0**), `passives` (**10/0**), `coop` (**50/0**)
   - `soak_biome`: `main_cloud` & `main_kantine` (**2/2 PASS, 8/8 checks each**)
   - Full Python `pytest` (all 10 `.py` files): **100 passed, 0 failed** (0.79s)
+- **Commit:** `75bc6f2`
+
+### Loop 26 — `IMP-026` Multi-Cycle Active-Combat Transition Soak Harness, Static Counter/Pool Cleanup, Co-op Exit Hygiene & `StatusEffectComponent` Freed-Target Teardown Fix (`2026-12-18 18:23 CET`)
+- **Category:** Stability / Memory & Leak Hygiene / Co-op Lifecycle / Regression Tooling (High)
+- **Discovery:**
+  1. **No permanent multi-cycle active-combat scene-transition leak soak existed:** Individual unit/soak tests checked single arenas, leaving cross-scene Autoload signal accumulation, pooled orphan nodes, and mid-combat pause-abort transitions untested across repeated full runs.
+  2. **Static VFX counter poisoning on mid-burst scene teardown (`spreadsheet_weapon.gd`, `spam_bot.gd`):** `_active_roi_bursts` and `_active_paper_showers` were decremented inside tween completion callbacks; aborting an arena mid-burst freed the particle nodes without running the callback, permanently latching the counters near their caps across subsequent runs. Neither burst honored `SettingsManager.vfx_disabled()`.
+  3. **Lingering pooled orphans between biomes & unreset static counters (`run_manager.gd`):** `complete_arena()` never called `_clear_static_pools()`, leaving pooled `XPGem`/`DamageNumber`/`ImpactVFX`/`Projectile` nodes detached during `PostBiomeSelection`/`EventRoom`/`VictoryScreen`, and `_clear_static_pools()` did not reset the 7 global static counters (`SpamBot`, `SpreadsheetWeapon`, `PlSchrottRaeuber`, `BurnFlames`, `ChainLightningSegment`, `GroundSmoke`, `WeaponBase._firing_depth`).
+  4. **Stale `CoopManager._active == true` poisoning subsequent single-player runs (`game_manager.gd`, `death_screen_controller.gd`, `victory_screen_controller.gd`, `wave_arena_main.gd`):** Quitting a Co-op match to the main menu, clicking Continue on the Death/Victory screens, or returning on Co-op disconnect could leave `CoopManager._active` set or leave static pools and boss music active.
+  5. **`SCRIPT ERROR: Trying to assign invalid previously freed instance` in `StatusEffectComponent._clear_confusion()` (`status_effect_component.gd:475`):** Caught live by `test_imp_regressions --verbose`! Typing `var original: Node2D = state.get("original_target", null)` threw a Godot 4 Variant-assignment error *before* `is_instance_valid()` ran whenever a confused enemy exited the tree after its original target had already been freed, and `_enemy._find_player()` ran unguarded during teardown.
+- **Implementation:**
+  - **NEW** `meat-machine-cycle/tests/improvement_loop/soak_transitions.{tscn,gd}`: Permanent 3-cycle active-combat soak exercising 14 scenes × 3 cycles (UI screens, `EventRoom`, `arena_main`, `main_gym`, `main_cloud` with enemy/boss spawns, kills, XP level-up triggers, and mid-combat pause-abort transitions), asserting zero orphan nodes, bounded node/ObjectDB growth, and zero Autoload signal leaks.
+  - `meat-machine-cycle/scripts/weapons/spreadsheet_weapon.gd` & `scripts/enemies/spam_bot.gd`: Switched `_active_roi_bursts` / `_active_paper_showers` decrements to `tree_exiting.connect(..., CONNECT_ONE_SHOT)` and gated bursts on `SettingsManager.vfx_disabled()`.
+  - `meat-machine-cycle/scripts/core/run_manager.gd`: Called `_clear_static_pools()` in `complete_arena()` and reset all 7 static counters inside `_clear_static_pools()`.
+  - `meat-machine-cycle/scripts/core/game_manager.gd`, `scripts/ui/death_screen_controller.gd`, `scripts/ui/victory_screen_controller.gd`, `scripts/rooms/wave_arena_main.gd`: Added `CoopManager.leave()`, `RunManager.force_reset_run()`, and `MusicManager.stop_all()` cleanup on menu/result/disconnect exits.
+  - `meat-machine-cycle/scripts/components/status_effect_component.gd`: Read `state.get("original_target", null)` into untyped `Variant` before `is_instance_valid()` + `is Node2D` check, and guarded `_enemy._find_player()` with `_enemy.is_inside_tree()`.
+  - Added 10 behavioral & contract assertions in `_test_imp026_static_counters_pools_and_coop_exit()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions --verbose`: **423 passed, 0 failed**, **0 `SCRIPT ERROR`s**, 0 real Node/Timer/RefCounted leaks
+  - `soak_transitions --verbose`: **49 passed, 0 failed** (`nodes=226→226→226`, `orphans=0→0→0`, `autoload_signals=188→188→188`, `objects=3630→3635→3636`, 0 `SCRIPT ERROR`s, 0 real leaks)
+  - `spreadsheet_weapon` (**20/0**), `perf_stability_r5` (**179/0**), `test_result_screens` (**85/0**), `coop` (**50/0**)
+  - Live 2-process ENet `run_disconnect_smoke.sh`: **PASS**
+  - Full Python `pytest` (all 10 `.py` files): **100 passed, 0 failed** (0.78s)
 - **Commit:** *(pending commit)*
+
 
 
 

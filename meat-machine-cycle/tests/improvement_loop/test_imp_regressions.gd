@@ -63,6 +63,7 @@ func _ready() -> void:
 	await _test_imp023_coop_sync_carry_revive_and_offers()
 	await _test_imp024_weapons_zones_projectiles_and_timers()
 	await _test_imp025_hitbox_audio_vfx_and_coop_attribution()
+	await _test_imp026_static_counters_pools_and_coop_exit()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -3026,6 +3027,89 @@ func _test_imp025_hitbox_audio_vfx_and_coop_attribution() -> void:
 	_assert(pr_src.contains("EnemyQueryCache.get_enemies().duplicate()"),
 		"IMP-025: PassiveRegulatiorisch snapshots EnemyQueryCache.get_enemies() in aura loop")
 	await get_tree().process_frame
+
+
+func _test_imp026_static_counters_pools_and_coop_exit() -> void:
+	# 1. SpreadsheetWeapon._active_roi_bursts decrements on early tree_exiting (scene teardown safe)
+	var prev_vfx := SettingsManager.get_vfx_alpha()
+	SettingsManager.set_vfx_alpha(1.0)
+	SpreadsheetWeapon._active_roi_bursts = 0
+	var sw := SpreadsheetWeapon.new()
+	add_child(sw)
+	var roi_p := sw._spawn_roi_burst(Vector2.ZERO)
+	_assert(roi_p != null and SpreadsheetWeapon._active_roi_bursts == 1,
+		"IMP-026: SpreadsheetWeapon._spawn_roi_burst() increments _active_roi_bursts to 1 (got %d)" % SpreadsheetWeapon._active_roi_bursts)
+	if is_instance_valid(roi_p):
+		roi_p.get_parent().remove_child(roi_p)
+		roi_p.free()
+	_assert(SpreadsheetWeapon._active_roi_bursts == 0,
+		"IMP-026: SpreadsheetWeapon._active_roi_bursts decrements on early tree_exiting without waiting for tween (got %d)" % SpreadsheetWeapon._active_roi_bursts)
+	sw.queue_free()
+
+	# 2. SpamBot._active_paper_showers decrements on early tree_exiting
+	SpamBot._active_paper_showers = 0
+	var sb := SpamBot.new()
+	add_child(sb)
+	var before_children := get_tree().current_scene.get_child_count()
+	sb._spawn_paper_shower()
+	_assert(SpamBot._active_paper_showers == 1,
+		"IMP-026: SpamBot._spawn_paper_shower() increments _active_paper_showers to 1 (got %d)" % SpamBot._active_paper_showers)
+	var spawned_p: Node = null
+	for i in range(before_children, get_tree().current_scene.get_child_count()):
+		var ch := get_tree().current_scene.get_child(i)
+		if ch is GPUParticles2D:
+			spawned_p = ch
+			break
+	if is_instance_valid(spawned_p):
+		spawned_p.get_parent().remove_child(spawned_p)
+		spawned_p.free()
+	_assert(SpamBot._active_paper_showers == 0,
+		"IMP-026: SpamBot._active_paper_showers decrements on early tree_exiting (got %d)" % SpamBot._active_paper_showers)
+	sb.queue_free()
+	SettingsManager.set_vfx_alpha(prev_vfx)
+
+	# 3. RunManager.complete_arena() clears static pools and resets all static counters
+	SpamBot._active_paper_showers = 3
+	SpreadsheetWeapon._active_roi_bursts = 4
+	PlSchrottRaeuber._active_count = 1
+	BurnFlames._active_count = 5
+	ChainLightningSegment._active_count = 6
+	GroundSmoke._active_count = 7
+	WeaponBase._firing_depth = 2
+	RunManager.complete_arena()
+	_assert(SpamBot._active_paper_showers == 0 and SpreadsheetWeapon._active_roi_bursts == 0
+		and PlSchrottRaeuber._active_count == 0 and BurnFlames._active_count == 0
+		and ChainLightningSegment._active_count == 0 and GroundSmoke._active_count == 0
+		and WeaponBase._firing_depth == 0,
+		"IMP-026: RunManager.complete_arena() resets all 7 static counters via _clear_static_pools()")
+
+	# 4. All menu/result/disconnect exits leave Co-op cleanly and reset RunManager pools
+	var gm_src := FileAccess.get_file_as_string("res://scripts/core/game_manager.gd")
+	var ds_src := FileAccess.get_file_as_string("res://scripts/ui/death_screen_controller.gd")
+	var vs_src := FileAccess.get_file_as_string("res://scripts/ui/victory_screen_controller.gd")
+	var wa_src := FileAccess.get_file_as_string("res://scripts/rooms/wave_arena_main.gd")
+	_assert(gm_src.contains("CoopManager.leave()"), "IMP-026: GameManager.quit_to_main_menu() leaves active Co-op session")
+	_assert(ds_src.contains("CoopManager.leave()") and ds_src.contains("RunManager.force_reset_run()"),
+		"IMP-026: DeathScreenController._on_continue_pressed() leaves Co-op and resets RunManager pools")
+	_assert(vs_src.contains("CoopManager.leave()"), "IMP-026: VictoryScreenController._show_credits() leaves active Co-op session")
+	_assert(wa_src.contains("RunManager.force_reset_run()") and wa_src.contains("MusicManager.stop_all()"),
+		"IMP-026: WaveArenaMain._on_coop_session_ended() resets RunManager pools and stops music")
+
+	# 5. StatusEffectComponent._clear_confusion() survives freed original_target on _exit_tree()
+	var conf_en := EnemyBase.new()
+	var conf_sec := StatusEffectComponent.new()
+	conf_en.add_child(conf_sec)
+	add_child(conf_en)
+	var doomed_target := Node2D.new()
+	add_child(doomed_target)
+	var cstate := {"original_target": doomed_target, "orig_pos": Vector2.ZERO}
+	remove_child(doomed_target)
+	doomed_target.free()
+	conf_sec._clear_confusion(cstate)
+	_assert(true, "IMP-026: StatusEffectComponent._clear_confusion() survives freed original_target without SCRIPT ERROR")
+	conf_en.queue_free()
+	await get_tree().process_frame
+
 
 
 

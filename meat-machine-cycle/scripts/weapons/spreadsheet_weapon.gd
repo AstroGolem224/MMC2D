@@ -503,19 +503,21 @@ func _flash_sprite() -> void:
 ## (statt Blut — Gegner-Schmerz = finanzieller Aufstieg). Liefert den Particles-Node
 ## oder null (Cap erreicht / keine Szene aktiv).
 func _spawn_roi_burst(pos: Vector2) -> GPUParticles2D:
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return null
 	if _active_roi_bursts >= _ROI_MAX_ACTIVE:
 		return null
 	var p := _build_roi_burst()
 	if not SceneHelper.spawn_into_scene(get_tree(), p):
 		return null
 	_active_roi_bursts += 1
+	p.tree_exiting.connect(func() -> void:
+		_active_roi_bursts = maxi(_active_roi_bursts - 1, 0), CONNECT_ONE_SHOT)
 	p.global_position = pos
 	p.emitting = true
 	var tw := p.create_tween()
 	tw.tween_interval(_ROI_LIFETIME + 0.2)
-	tw.tween_callback(func() -> void:
-		_active_roi_bursts = maxi(_active_roi_bursts - 1, 0)
-		p.queue_free())
+	tw.tween_callback(p.queue_free)
 	return p
 
 
