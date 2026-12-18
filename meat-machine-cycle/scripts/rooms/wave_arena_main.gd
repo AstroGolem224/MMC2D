@@ -250,6 +250,9 @@ func _load_packed_scene(scene_path: String) -> PackedScene:
 
 ## M5 Disconnect: Koop-Session beendet (Host weg / Verbindung verloren) → zurück ins Hauptmenü.
 func _on_coop_session_ended(_reason: String) -> void:
+	if not is_inside_tree():
+		return
+	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
 
 

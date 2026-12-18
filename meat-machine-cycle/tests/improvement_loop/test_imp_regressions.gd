@@ -60,6 +60,7 @@ func _ready() -> void:
 	await _test_imp019_focus_loc_and_dashboard_data()
 	await _test_imp021_tribunal_event_room_and_kiosk()
 	await _test_imp022_await_guards_revive_signal_and_npcs()
+	await _test_imp023_coop_sync_carry_revive_and_offers()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -2661,6 +2662,129 @@ func _test_imp022_await_guards_revive_signal_and_npcs() -> void:
 	_assert(unguarded_bosses.is_empty(),
 		"IMP-022: All 4 boss scripts guard post-await _ready()/coroutines with is_inside_tree() (missing: %s)" % ", ".join(unguarded_bosses))
 	await get_tree().process_frame
+
+
+func _test_imp023_coop_sync_carry_revive_and_offers() -> void:
+	# Save CoopManager state cleanly
+	var prev_active := CoopManager._active
+	var prev_host := CoopManager._is_host
+	var prev_peers := CoopManager._peers.duplicate(true)
+	var prev_roster := CoopManager._roster.duplicate()
+	var prev_down := CoopManager._down_peers.duplicate()
+	var prev_meta := CoopManager._peer_meta.duplicate(true)
+	var prev_density := CoopManager._peer_density.duplicate()
+	var prev_carry := CoopManager._player_carry.duplicate(true)
+	var prev_ready := CoopManager._arena_ready_peers.duplicate()
+
+	# 1. _rpc_set_roster clears client _down_peers on biome transition so downed clients revive
+	CoopManager._active = true
+	CoopManager._is_host = false
+	CoopManager._down_peers = {42: true}
+	CoopManager._rpc_set_roster([1, 42])
+	_assert(not CoopManager.is_peer_down(42),
+		"IMP-023: CoopManager._rpc_set_roster() clears client _down_peers across biome transitions")
+
+	# 2. _on_peer_disconnected cleans up per-peer dicts and ignores non-roster lobby disconnects for down-state
+	CoopManager._is_host = true
+	CoopManager._roster = [1]
+	CoopManager._down_peers.clear()
+	CoopManager._peers = {1: {"name": "Host", "ready": true}, 99: {"name": "LobbyGuest", "ready": false}}
+	CoopManager._peer_meta[99] = {"damage": 1.2}
+	CoopManager._peer_density[99] = 0.8
+	CoopManager._player_carry[99] = {"hp_fraction": 0.9}
+	CoopManager._on_peer_disconnected(99)
+	_assert(not CoopManager._peers.has(99) and not CoopManager._peer_meta.has(99)
+		and not CoopManager._peer_density.has(99) and not CoopManager._player_carry.has(99)
+		and not CoopManager.is_peer_down(99),
+		"IMP-023: _on_peer_disconnected() cleans peer meta/density/carry and does not mark lobby-only peer down")
+
+	# 3. CharacterController.coop_carry_restore(): revives downed peer at 50% HP & prevents weapon duplication
+	var p := CharacterController.new()
+	p.name = "Player_1"
+	p.stats = CharacterStats.new()
+	p.stats.max_hp = 100.0
+	var hc := HealthComponent.new()
+	hc.name = "HealthComponent"
+	hc.max_hp = 100.0
+	p.add_child(hc)
+	p.health_component = hc
+	var wm := WeaponManager.new()
+	wm.name = "WeaponManager"
+	var starter_scene := load("res://scenes/weapons/staubsauger.tscn") as PackedScene
+	if starter_scene:
+		wm.add_child(starter_scene.instantiate())
+	p.add_child(wm)
+	add_child(p)
+	p._coop_peer_id = CoopManager.local_peer_id()
+	p.coop_carry_restore({"hp_fraction": 0.0, "weapon_ids": ["staubsauger"]})
+	_assert(is_equal_approx(hc.current_hp, 50.0) and is_equal_approx(p.stats.current_hp, 50.0),
+		"IMP-023: coop_carry_restore() revives downed peer (hp_fraction=0) at 50%% HP (hc=%.1f, stats=%.1f)" % [hc.current_hp, p.stats.current_hp])
+	_assert(wm.get_weapon_count() == 1,
+		"IMP-023: coop_carry_restore() clears starter weapon before restore to prevent 2x/3x duplication (count=%d)" % wm.get_weapon_count())
+
+	# 4. Duplicate/inactive _rpc_pick_upgrade ignored when _coop_offer_active == false
+	p._on_coop_leveled_up(2)
+	var before_cnt: int = p._coop_upgrades.get_collected_count()
+	p.coop_pick_upgrade("pierce")
+	var after_first: int = p._coop_upgrades.get_collected_count()
+	p.coop_pick_upgrade("pierce")  # replay while _coop_offer_active == false
+	var after_replay: int = p._coop_upgrades.get_collected_count()
+	_assert(after_first == before_cnt + 1 and after_replay == after_first,
+		"IMP-023: _rpc_pick_upgrade() ignores replay picks when _coop_offer_active is false (%d->%d->%d)" % [before_cnt, after_first, after_replay])
+
+	# 5. UpgradeSelectionController releases Host _coop_offer_active on empty lookup (no permanent deadlock)
+	p._on_coop_leveled_up(3)
+	_assert(p._coop_offer_active, "IMP-023: Host offer active before unknown-ID fallback test")
+	var usc_scene := load("res://scenes/ui/upgrade_selection.tscn") as PackedScene
+	if usc_scene:
+		var usc := usc_scene.instantiate()
+		add_child(usc)
+		await get_tree().process_frame
+		usc._coop_local_player = p
+		usc._on_coop_upgrade_offered(PackedStringArray(["nonexistent_upgrade_id_xyz"]))
+		_assert(not p._coop_offer_active,
+			"IMP-023: UpgradeSelectionController releases Host offer on empty upgrade lookup (no deadlock)")
+		p._on_coop_leveled_up(5)
+		var saw_fallback_upgrade := [false]
+		p.coop_upgrade_offered.connect(func(_ids: PackedStringArray) -> void: saw_fallback_upgrade[0] = true, CONNECT_ONE_SHOT)
+		usc._on_coop_weapon_offered(PackedStringArray(["nonexistent_weapon_id_xyz"]))
+		_assert(saw_fallback_upgrade[0],
+			"IMP-023: UpgradeSelectionController recycles empty weapon lookup into upgrade offer fallback")
+		usc.queue_free()
+	p.queue_free()
+
+	# 6. WebRTCTransport survives freed SignalingClient in _on_session/_on_ice & closes connections in teardown()
+	var sig := SignalingClient.new()
+	var wt := WebRTCTransport.new()
+	add_child(wt)
+	wt._sig = sig
+	sig.free()
+	wt._on_ice("0", 0, "cand", 1)
+	wt._on_session("offer", "v=0", 1)
+	wt.teardown()
+	_assert(wt._conns.is_empty(), "IMP-023: WebRTCTransport handles freed SignalingClient safely and clears _conns on teardown()")
+	wt.queue_free()
+
+	# 7. Unpause guards on scene changes in CoopManager._rpc_load_scene & WaveArenaMain._on_coop_session_ended
+	var cm_src := FileAccess.get_file_as_string("res://scripts/coop/coop_manager.gd")
+	var wa_src := FileAccess.get_file_as_string("res://scripts/rooms/wave_arena_main.gd")
+	_assert(cm_src.contains("tree.paused = false") and cm_src.contains("multiplayer.get_remote_sender_id()"),
+		"IMP-023: CoopManager unpauses tree before _rpc_load_scene and validates sender ID in _rpc_arena_ready")
+	_assert(wa_src.contains("func _on_coop_session_ended") and wa_src.contains("if not is_inside_tree():\n\t\treturn\n\tget_tree().paused = false"),
+		"IMP-023: WaveArenaMain._on_coop_session_ended() guards is_inside_tree() and resets tree.paused")
+
+	# Restore CoopManager state
+	CoopManager._active = prev_active
+	CoopManager._is_host = prev_host
+	CoopManager._peers = prev_peers
+	CoopManager._roster = prev_roster
+	CoopManager._down_peers = prev_down
+	CoopManager._peer_meta = prev_meta
+	CoopManager._peer_density = prev_density
+	CoopManager._player_carry = prev_carry
+	CoopManager._arena_ready_peers = prev_ready
+	await get_tree().process_frame
+
 
 
 

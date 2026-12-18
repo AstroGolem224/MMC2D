@@ -274,15 +274,27 @@ func coop_carry_restore(data: Dictionary) -> void:
 		if stats and hc.max_hp != stats.max_hp:
 			hc.set_max_hp(stats.max_hp, false)
 		if data.has("hp_fraction"):
-			hc.set_hp_from_fraction(float(data["hp_fraction"]))
+			# Down-Spieler (hp_fraction <= 0) reviven im nächsten Biom mit 50 % HP statt 0 HP.
+			var frac: float = float(data["hp_fraction"])
+			if frac <= 0.0:
+				frac = 0.5
+			hc.set_hp_from_fraction(frac)
+		if stats:
+			stats.current_hp = hc.current_hp
 	var wm := get_node_or_null("WeaponManager") as WeaponManager
 	if wm and data.has("weapon_ids"):
-		for s: String in data["weapon_ids"]:
-			var scene := load("res://scenes/weapons/%s.tscn" % s) as PackedScene
-			if scene:
-				var w := scene.instantiate() as WeaponBase
-				if w:
-					wm.add_weapon(w, true)
+		var carried_wids: Array = data["weapon_ids"]
+		if not carried_wids.is_empty():
+			# Vorherige Startwaffe entfernen — verhindert 2x/3x/4x Waffen-Duplikation je Biom-Wechsel.
+			wm.clear_weapons()
+			for s: String in carried_wids:
+				var scene := load("res://scenes/weapons/%s.tscn" % s) as PackedScene
+				if scene:
+					var w := scene.instantiate() as WeaponBase
+					if w:
+						wm.add_weapon(w, true)
+						if CoopManager.is_coop() and CoopManager.is_host() and multiplayer.has_multiplayer_peer() and not multiplayer.get_peers().is_empty():
+							rpc("_rpc_sync_add_weapon", s)
 	if data.has("xp_level") or _coop_xp != null:
 		_ensure_coop_xp()
 		if _coop_xp:
@@ -410,14 +422,19 @@ func coop_pick_weapon(weapon_id: String) -> void:
 ## Fix 4: Nach apply_chosen aktives Angebot schliessen + naechstes aus Queue absenden.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_pick_upgrade(upgrade_id: String) -> void:
+	if CoopManager.is_coop() and not CoopManager.is_host():
+		return
+	if not _coop_offer_active:
+		return
 	var sender := multiplayer.get_remote_sender_id()
 	if sender != 0 and sender != _coop_peer_id:
 		return
 	if not _coop_upgrades:
 		return
-	var ud: UpgradeData = _coop_upgrades.get_upgrade_by_id(upgrade_id)
-	if ud:
-		_coop_upgrades.apply_chosen(ud)
+	if not upgrade_id.is_empty():
+		var ud: UpgradeData = _coop_upgrades.get_upgrade_by_id(upgrade_id)
+		if ud:
+			_coop_upgrades.apply_chosen(ud)
 	## Fix 4: Angebot geschlossen → naechstes aus der Queue (falls Mehrfach-Level-Up).
 	_coop_offer_active = false
 	_send_next_coop_offer()
@@ -426,6 +443,10 @@ func _rpc_pick_upgrade(upgrade_id: String) -> void:
 ## Client → Host: Waffen-Wahl (oder leerer String = Recycle → sofortiges Upgrade-Angebot).
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_pick_weapon(weapon_id: String) -> void:
+	if CoopManager.is_coop() and not CoopManager.is_host():
+		return
+	if not _coop_offer_active:
+		return
 	var sender := multiplayer.get_remote_sender_id()
 	if sender != 0 and sender != _coop_peer_id:
 		return

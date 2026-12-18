@@ -603,7 +603,35 @@
   - Full Python `pytest` (all 10 `.py` files): **100 passed, 0 failed** (0.78s)
   - `boss_spec_fixes` (**53/0**), `cloud_bosses` (**45/0**), `server_boss` (**30/0**), `ceo_boss` (**19/0**), `design_review` (**1035/0**)
   - `soak_biome`: `arena_main`, `main_ceo_arena`, `main_gym`, `main_cloud` (**4/4 PASS, 8/8 checks each**)
+- **Commit:** `40e8289`
+
+### Loop 23 — `IMP-023` Full 25-Test Live ENet Co-op Integration Sweep, Carry-Restore Weapon Duplication & Downed-Revive Fix, Client Down-State Reset & Offer Deadlock Hardening (`2026-12-18 18:02 CET`)
+- **Category:** Co-op / Networking / Stability / Progression (Critical)
+- **Discovery:**
+  1. **Ran ALL 25 local 2-process ENet Co-op integration smoke tests (`tests/coop/integration/run_*_smoke.sh`):**
+     - `run_progression_levelup_smoke.sh` hung at pick #4 because Level 5 now offers Co-op weapon choices (`coop_weapon_offered`, added in `IMP-012`) while `progression_levelup_client_harness.gd` only connected `coop_upgrade_offered`.
+  2. **Deep audit of `coop_manager.gd`, `character_controller.gd`, `upgrade_selection_controller.gd`, `wave_arena_main.gd`, and `webrtc_transport.gd` surfaced 7 real Co-op gameplay & lifecycle bugs:**
+     - **Downed client permanently stuck in Spectator camera in Biome 2+ (`coop_manager.gd`):** `host_start_session()` cleared `_down_peers` ONLY on Host — clients kept `_down_peers[my_id] = true`, so `WaveArenaMain._update_spectator_camera()` hijacked the revived client's camera onto P1 forever.
+     - **Downed teammate revived at 0 HP in Biome 2+ (`character_controller.gd`):** `coop_carry_snapshot()` saved `hp_fraction = 0.0` for downed peers, and `coop_carry_restore()` applied `hc.set_hp_from_fraction(0.0)` without syncing `stats.current_hp`.
+     - **2×/3×/4× weapon duplication across biome transitions (`character_controller.gd`):** `coop_carry_restore()` added carried `weapon_ids` with `ignore_limit = true` WITHOUT calling `wm.clear_weapons()` first (duplicating starter weapons on every biome transition) and never synced carried weapons to clients via `_rpc_sync_add_weapon`.
+     - **Permanent Co-op level-up queue deadlock (`upgrade_selection_controller.gd` & `character_controller.gd`):** If `_on_coop_upgrade_offered()` or `_on_coop_weapon_offered()` resolved zero valid resources, the client never sent a pick back, leaving Host `_coop_offer_active = true` forever; meanwhile `_rpc_pick_upgrade()` / `_rpc_pick_weapon()` lacked Host-only and `_coop_offer_active` replay guards.
+     - **Lobby disconnect & session restart state leaks (`coop_manager.gd`):** `_on_peer_disconnected()` left stale `_peer_meta`/`_peer_density`/`_player_carry`, marked pre-game lobby peers (not in `_roster`) as down, and omitted `_broadcast_peer_list()` to remaining clients; `_begin_host()`/`_begin_client()` retained previous-session carry/down/run_state; `_rpc_arena_ready()` trusted client-supplied `peer_id` instead of `get_remote_sender_id()`.
+     - **Pause leak on Co-op scene transitions / Host disconnect (`coop_manager.gd`, `wave_arena_main.gd`):** Neither `_rpc_load_scene()` nor `_on_coop_session_ended()` reset `get_tree().paused = false` before `change_scene_to_file()`.
+     - **WebRTC teardown cleanup (`webrtc_transport.gd`):** `teardown()` never called `conn.close()` on `WebRTCPeerConnection`s, and `_on_session()`/`_on_ice()` did not guard `is_instance_valid(_sig)`.
+- **Implementation:**
+  - `meat-machine-cycle/scripts/coop/coop_manager.gd`: Cleared `_down_peers` inside `_rpc_set_roster()` (all peers); reset all session state in `_begin_host()`/`_begin_client()`; cleaned peer dicts, roster-guarded `notify_player_down()`, and broadcast updated peer list in `_on_peer_disconnected()` (with peer-presence guard in `_broadcast_peer_list()`); validated remote sender in `_rpc_arena_ready()`; reset `tree.paused = false` in `_rpc_load_scene()`.
+  - `meat-machine-cycle/scripts/characters/character_controller.gd`: Fixed `coop_carry_restore()` to revive downed peers (`hp_fraction <= 0`) at 50% HP + sync `stats.current_hp`, call `wm.clear_weapons()` before restoring carried weapons, and replicate restored weapons to clients; added Host-only + `_coop_offer_active` guards to `_rpc_pick_upgrade()` and `_rpc_pick_weapon()`.
+  - `meat-machine-cycle/scripts/ui/upgrade_selection_controller.gd`: Added empty-lookup fallback picks (`coop_pick_upgrade("")` / `coop_pick_weapon("")`) to release Host's `_coop_offer_active`, and guarded `_coop_local_player` with `is_instance_valid()`.
+  - `meat-machine-cycle/scripts/rooms/wave_arena_main.gd`: Added `is_inside_tree()` guard and `get_tree().paused = false` in `_on_coop_session_ended()`.
+  - `meat-machine-cycle/scripts/coop/webrtc_transport.gd`: Added `conn.close()` in `teardown()` and `is_instance_valid(_sig)` guards in `_on_session()` / `_on_ice()`.
+  - `meat-machine-cycle/tests/coop/integration/progression_levelup_client_harness.gd`: Connected `coop_weapon_offered` and invoked `coop_pick_weapon("")` (Recycle→Upgrade flow) to test Level-5 Co-op weapon offers live over ENet.
+  - Added 11 behavioral & contract assertions in `_test_imp023_coop_sync_carry_revive_and_offers()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - **25/25 local 2-process ENet Co-op integration smokes PASS** (2 skipped: live Supabase `run_signaling_smoke.sh` & `run_webrtc_smoke.sh`), including re-verified `progression_levelup` (live Level-5 weapon offer + recycle!), `multiarena`, `downstate`, `disconnect`, `player_hp`, `arena_overlay`, `arena_enemy`, `enet`.
+  - `test_imp_regressions --verbose`: **379 passed, 0 failed**, 0 `SCRIPT ERROR`s, 0 real Node/Timer/RefCounted leaks
+  - `tests/coop/run_tests.tscn`: **PASS 50 / FAIL 0**; full Python `pytest`: **100 passed, 0 failed** (0.80s)
 - **Commit:** *(pending commit)*
+
 
 
 

@@ -60,6 +60,19 @@ func _on_upgrade_offered(ids: PackedStringArray) -> void:
 		get_tree().quit(0)
 
 
+## Wird bei JEDEM coop_weapon_offered (Level % 5) aufgerufen → Recycle zu Upgrade-Offer testen.
+func _on_weapon_offered(ids: PackedStringArray) -> void:
+	if _done:
+		return
+	print("PROGRESSION-LEVELUP_CLIENT_WEAPON_OFFERED ids=%s" % str(ids))
+	if ids.is_empty():
+		print("PROGRESSION-LEVELUP_CLIENT_FAIL leeres Waffen-Angebot")
+		_done = true
+		get_tree().quit(1)
+		return
+	_my_player.coop_pick_weapon("")
+
+
 func _process(d: float) -> void:
 	if not _obs or _done:
 		return
@@ -79,6 +92,8 @@ func _process(d: float) -> void:
 			_my_player = candidate
 			if _my_player.has_signal("coop_upgrade_offered"):
 				_my_player.coop_upgrade_offered.connect(_on_upgrade_offered)
+				if _my_player.has_signal("coop_weapon_offered"):
+					_my_player.coop_weapon_offered.connect(_on_weapon_offered)
 				_signal_hooked = true
 				print("PROGRESSION-LEVELUP_CLIENT_HOOKED player=%s" % _my_player.name)
 			else:

@@ -189,7 +189,8 @@ func _rpc_set_peer_ready(is_ready: bool) -> void:
 func _broadcast_peer_list() -> void:
 	if not _is_host:
 		return
-	rpc("_rpc_sync_peer_list", _peers)
+	if multiplayer.has_multiplayer_peer() and not multiplayer.get_peers().is_empty():
+		rpc("_rpc_sync_peer_list", _peers)
 	emit_signal("lobby_changed")
 
 @rpc("authority", "call_remote", "reliable")
@@ -397,6 +398,15 @@ func _begin_host(peer: MultiplayerPeer) -> void:
 	_active = true
 	_is_host = true
 	_peers.clear()
+	_roster.clear()
+	_run_state.clear()
+	_arena_ready_peers.clear()
+	_arena_ready_deadline_ms = 0
+	_player_carry.clear()
+	_down_peers.clear()
+	_peer_meta.clear()
+	_peer_density.clear()
+	_acquired_mods = PackedStringArray()
 	# Host trägt sich selbst ein (eigene unique_id, im Server immer 1).
 	_peers[multiplayer.get_unique_id()] = {"name": local_player_name, "ready": true, "character_id": local_character_id}
 	emit_signal("lobby_changed")
@@ -408,6 +418,14 @@ func _begin_client(peer: MultiplayerPeer) -> void:
 	_is_host = false
 	_peers.clear()
 	_roster.clear()
+	_run_state.clear()
+	_arena_ready_peers.clear()
+	_arena_ready_deadline_ms = 0
+	_player_carry.clear()
+	_down_peers.clear()
+	_peer_meta.clear()
+	_peer_density.clear()
+	_acquired_mods = PackedStringArray()
 
 ## Erzeugt SignalingClient + WebRTCTransport (als Kinder, damit sie prozessieren/HTTP machen).
 func _setup_net(cfg: Dictionary) -> void:
@@ -472,7 +490,8 @@ func notify_arena_ready() -> void:
 func _rpc_arena_ready(peer_id: int) -> void:
 	if not _is_host:
 		return
-	_arena_ready_peers[peer_id] = true
+	var sender := multiplayer.get_remote_sender_id()
+	_arena_ready_peers[sender if sender > 0 else peer_id] = true
 
 ## Host-Gate: true wenn alle Roster-Peers + Host ihre Arena-_ready() gemeldet haben.
 ## Im SP immer true (Aufrufer prüft is_coop() davor, aber Fallback-Sicherheit).
@@ -512,14 +531,21 @@ func _on_peer_connected(id: int) -> void:
 func _on_peer_disconnected(id: int) -> void:
 	if _peers.has(id):
 		_peers.erase(id)
+	_peer_meta.erase(id)
+	_peer_density.erase(id)
+	_player_carry.erase(id)
 	# M5 Disconnect: Peer faellt mitten im Spiel weg. Host markiert ihn als arena-ready (blockiert
 	# das Spawn-Gate nicht mehr) UND als down (all-dead-Logik/Spectator zaehlen ihn nicht mehr als
 	# lebend) → der Run laeuft mit den verbleibenden Spielern weiter, der Geister-Spieler ist inert.
 	if _is_host and _active:
-		_arena_ready_peers[id] = true
-		notify_player_down(id)
+		if id in _roster:
+			_arena_ready_peers[id] = true
+			notify_player_down(id)
+		# Verbleibende Clients über den Wegfall informieren (Lobby-Liste bleibt sonst veraltet).
+		_broadcast_peer_list()
+	else:
+		emit_signal("lobby_changed")
 	emit_signal("peer_left", id)
-	emit_signal("lobby_changed")
 
 func _on_connected_to_server() -> void:
 	# Client erfolgreich verbunden.
@@ -633,6 +659,9 @@ func _build_run_state() -> Dictionary:
 @rpc("authority", "call_local", "reliable")
 func _rpc_set_roster(roster: Array) -> void:
 	_roster = build_roster(roster)
+	# Phase 3.2: Down-State auch auf Clients je neuem Biom zurücksetzen, sonst bleibt
+	# _update_spectator_camera() bei einem im Vor-Biom gefallenen Client permanent hängen.
+	_down_peers.clear()
 
 ## M4-D.1: Cacht den Host-Run-State auf allen Peers (inkl. Host selbst via call_local).
 ## Reliable + vor _rpc_load_scene → liegt in CoopManager vor dem Arena-_ready vor.
@@ -656,7 +685,10 @@ func _rpc_sync_run_state(state: Dictionary) -> void:
 ## Läuft auf Host (call_local) UND allen Clients. Jeder lädt dieselbe Szene.
 @rpc("authority", "call_local", "reliable")
 func _rpc_load_scene(scene_path: String) -> void:
-	get_tree().change_scene_to_file(scene_path)
+	var tree := get_tree()
+	if tree:
+		tree.paused = false
+		tree.change_scene_to_file(scene_path)
 
 # ── Roster-Helfer (Spawn-Slot-Logik, headless testbar) ──────────────────────
 ## Aktuelle geordnete Peer-Liste (Kopie). Slot-Index = Position in dieser Liste.

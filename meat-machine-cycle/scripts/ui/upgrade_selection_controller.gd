@@ -125,6 +125,9 @@ func _on_coop_upgrade_offered(upgrade_ids: PackedStringArray) -> void:
 			choices.append(ud)
 	if not choices.is_empty():
 		_on_choices_offered(choices)
+	elif is_instance_valid(_coop_local_player) and _coop_local_player.has_method("coop_pick_upgrade"):
+		# Kein gültiges Upgrade auflösbar → Host-Offer freigeben, damit die Queue nicht blockiert.
+		_coop_local_player.coop_pick_upgrade("")
 
 
 func _on_coop_weapon_offered(weapon_ids: PackedStringArray) -> void:
@@ -135,6 +138,9 @@ func _on_coop_weapon_offered(weapon_ids: PackedStringArray) -> void:
 			choices.append(wd)
 	if not choices.is_empty():
 		_on_weapons_offered(choices)
+	elif is_instance_valid(_coop_local_player) and _coop_local_player.has_method("coop_pick_weapon"):
+		# Keine gültige Waffe auflösbar → Recycle-Fallback auf Upgrade-Angebot.
+		_coop_local_player.coop_pick_weapon("")
 
 
 func _coop_lookup_weapon(id: String) -> WeaponData:
@@ -408,7 +414,7 @@ func _on_choice_clicked(index: int) -> void:
 	var chosen := _choices[index]
 	## M4-D.4: Im Koop Wahl an den lokalen Spieler schicken (→ Host via RPC → apply_chosen).
 	## SP-Pfad (is_coop false) unveraendert.
-	if CoopManager.is_coop() and _coop_local_player and _coop_local_player.has_method("coop_pick_upgrade"):
+	if CoopManager.is_coop() and is_instance_valid(_coop_local_player) and _coop_local_player.has_method("coop_pick_upgrade"):
 		_coop_local_player.coop_pick_upgrade(String(chosen.upgrade_id))
 		## M5-Politur: gewähltes Mod sofort ins lokale HUD-Powerup-Panel (im Koop feuert kein
 		## globales upgrade_collected — die Wahl liegt hier vor, also optimistisch direkt anzeigen).

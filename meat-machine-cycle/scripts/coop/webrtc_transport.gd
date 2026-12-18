@@ -68,6 +68,7 @@ func teardown() -> void:
 		var ice_cb := _on_ice.bind(remote_id)
 		if conn.ice_candidate_created.is_connected(ice_cb):
 			conn.ice_candidate_created.disconnect(ice_cb)
+		conn.close()
 	_conns.clear()
 	if is_instance_valid(_sig) and _sig.signal_received.is_connected(_on_signal):
 		_sig.signal_received.disconnect(_on_signal)
@@ -84,13 +85,15 @@ func _make_conn(remote_id: int) -> WebRTCPeerConnection:
 ## Lokale SDP (offer/answer) entstand → lokal setzen + an die Gegenseite signalisieren.
 func _on_session(type: String, sdp: String, remote_id: int) -> void:
 	var conn: WebRTCPeerConnection = _conns.get(remote_id)
-	if conn == null:
+	if conn == null or not is_instance_valid(_sig):
 		return
 	conn.set_local_description(type, sdp)
 	_sig.post_signal(_room, _my_id, remote_id, type, {"sdp": sdp})
 
 ## Lokaler ICE-Candidate getrickelt → an die Gegenseite signalisieren.
 func _on_ice(media: String, index: int, sdp_name: String, remote_id: int) -> void:
+	if not is_instance_valid(_sig):
+		return
 	_sig.post_signal(_room, _my_id, remote_id, "ice", {"media": media, "index": index, "name": sdp_name})
 
 ## Signaling-Nachricht der Gegenseite verarbeiten.
