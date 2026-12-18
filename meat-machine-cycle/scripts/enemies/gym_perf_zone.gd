@@ -64,6 +64,8 @@ func _draw() -> void:
 
 
 func _on_body_entered(body: Node) -> void:
+	if not CoopManager.should_simulate():
+		return
 	if body in _buffed_bodies:
 		return
 	if not body.is_in_group("player") and not body.is_in_group("enemy"):

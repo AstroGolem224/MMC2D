@@ -74,9 +74,10 @@ func physics_update(delta: float) -> void:
 
 func _start_leap() -> void:
 	_phase = "leap"
-	var to_player: Vector2 = _enemy.target.global_position - _enemy.global_position if _enemy.target else Vector2.RIGHT
-	var dist := clampf(to_player.length(), LEAP_MIN_DIST, LEAP_MAX_DIST)
-	_leap_dir = to_player.normalized()
+	var to_player: Vector2 = _enemy.target.global_position - _enemy.global_position if is_instance_valid(_enemy.target) else Vector2.RIGHT
+	var raw_len := to_player.length()
+	var dist := clampf(raw_len, LEAP_MIN_DIST, LEAP_MAX_DIST)
+	_leap_dir = to_player / raw_len if raw_len > 0.001 else Vector2.RIGHT
 	_phase_timer = dist / LEAP_SPEED
 	_ghost_timer = 0.0
 	_enemy.is_leaping = true

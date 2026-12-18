@@ -34,6 +34,9 @@ func _spawn_afterimage() -> void:
 	var tree := get_tree()
 	if tree and tree.get_node_count_in_group(_AFTERIMAGE_GROUP) >= _MAX_AFTERIMAGES:
 		return
+	var parent := get_parent()
+	if not parent:
+		return
 	var spr := sprite as Sprite2D
 	var ghost := Sprite2D.new()
 	ghost.add_to_group(_AFTERIMAGE_GROUP)
@@ -46,7 +49,7 @@ func _spawn_afterimage() -> void:
 	ghost.global_position = global_position
 	ghost.modulate = Color(1.0, 1.0, 1.0, AFTERIMAGE_ALPHA_START)
 	ghost.z_index = z_index - 1
-	get_parent().add_child(ghost)
+	parent.add_child(ghost)
 	var tw := ghost.create_tween()
 	tw.tween_property(ghost, "modulate:a", 0.0, AFTERIMAGE_FADE_DURATION)
 	tw.tween_callback(ghost.queue_free)

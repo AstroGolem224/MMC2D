@@ -33,6 +33,10 @@ func physics_update(delta: float) -> void:
 		finished.emit("Idle", {})
 		return
 
+	if not _enemy.can_attack or _enemy.is_target_stealthed():
+		_burst_count = 0
+		return
+
 	if _burst_count > 0:
 		_burst_timer -= delta
 		if _burst_timer <= 0.0:
@@ -49,7 +53,7 @@ func physics_update(delta: float) -> void:
 
 
 func _fire_projectile() -> void:
-	if not _enemy or not _enemy.target:
+	if not _enemy or not is_instance_valid(_enemy.target) or not _enemy.can_attack or _enemy.is_target_stealthed():
 		return
 	var proj_scene: PackedScene
 	if _enemy.enemy_data and _enemy.enemy_data.projectile_scene:
@@ -66,6 +70,6 @@ func _fire_projectile() -> void:
 		return
 	proj.global_position = _enemy.global_position
 	var dir := _enemy.get_direction_to_player()
-	var dmg: float = _enemy.enemy_data.damage_on_contact if _enemy.enemy_data else 12.0
+	var dmg: float = (_enemy.enemy_data.damage_on_contact if _enemy.enemy_data else 12.0) * _enemy.outgoing_damage_multiplier
 	if proj.has_method("launch"):
 		proj.launch(dir, dmg, 200.0)

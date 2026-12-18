@@ -18,6 +18,7 @@ var _aura_timer: float = 0.0
 var _reposition_timer: float = randf_range(2.0, 6.0)
 var _reposition_target: Vector2 = Vector2.ZERO
 var _buffed_targets: Array[EnemyBase] = []
+var _applied_buffs: Dictionary = {}
 var _aura_enabled: bool = true
 
 
@@ -26,7 +27,15 @@ func _ready() -> void:
 	add_to_group("bewertungs_bot")
 
 
+func _exit_tree() -> void:
+	_remove_armor_buffs()
+	super._exit_tree()
+
+
 func _process(delta: float) -> void:
+	super._process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	_reposition_timer -= delta
 	if _reposition_timer <= 0.0:
 		_reposition_timer = REPOSITION_INTERVAL
@@ -39,6 +48,8 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	if _reposition_target == Vector2.ZERO:
 		return
 	var dist := global_position.distance_to(_reposition_target)
@@ -73,12 +84,17 @@ func _calculate_reposition() -> void:
 	_reposition_target = centroid
 
 
-func _pulse_aura() -> void:
-	# Remove buff from previous targets
+func _remove_armor_buffs() -> void:
 	for e in _buffed_targets:
 		if is_instance_valid(e) and e != self:
-			e.incoming_damage_multiplier = minf(1.0, e.incoming_damage_multiplier + ARMOR_BUFF)
+			e.incoming_damage_multiplier += float(_applied_buffs.get(e, 0.0))
 	_buffed_targets.clear()
+	_applied_buffs.clear()
+
+
+func _pulse_aura() -> void:
+	# Remove buff from previous targets (symmetric delta preserves WEAKENED > 1.0)
+	_remove_armor_buffs()
 
 	# SILENCED: skip re-application
 	if not can_attack:
@@ -94,14 +110,13 @@ func _pulse_aura() -> void:
 			continue
 		var e := node as EnemyBase
 		if global_position.distance_squared_to(e.global_position) <= AURA_RADIUS_SQ:
-			e.incoming_damage_multiplier = maxf(0.1, e.incoming_damage_multiplier - ARMOR_BUFF)
-			_buffed_targets.append(e)
+			var actual := minf(ARMOR_BUFF, e.incoming_damage_multiplier - 0.1)
+			if actual > 0.0:
+				e.incoming_damage_multiplier -= actual
+				_buffed_targets.append(e)
+				_applied_buffs[e] = actual
 
 
 func _on_died() -> void:
-	# Remove all active armor buffs on death
-	for e in _buffed_targets:
-		if is_instance_valid(e) and e != self:
-			e.incoming_damage_multiplier = minf(1.0, e.incoming_damage_multiplier + ARMOR_BUFF)
-	_buffed_targets.clear()
+	_remove_armor_buffs()
 	super._on_died()

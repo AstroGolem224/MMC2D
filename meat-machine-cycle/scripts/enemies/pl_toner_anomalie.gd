@@ -17,6 +17,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	super._process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	_puddle_timer -= delta
 	if _puddle_timer <= 0.0:
 		_puddle_timer = PUDDLE_INTERVAL

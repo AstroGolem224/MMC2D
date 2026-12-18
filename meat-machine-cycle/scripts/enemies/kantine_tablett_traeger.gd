@@ -32,6 +32,8 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	if _scatter_cooldown > 0.0:
 		_scatter_cooldown -= delta
 	_wander_timer -= delta
@@ -43,6 +45,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _on_contact_body(body: Node) -> void:
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	if body.is_in_group("player") and _scatter_cooldown <= 0.0:
 		_scatter_cooldown = SCATTER_COOLDOWN
 		call_deferred("_scatter_trays")

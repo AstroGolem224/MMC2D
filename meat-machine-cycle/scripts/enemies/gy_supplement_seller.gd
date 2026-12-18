@@ -14,6 +14,9 @@ func _ready() -> void:
 		sprite.modulate = Color(0.5, 1.0, 0.45, 1.0)
 
 func _physics_process(delta: float) -> void:
+	super._physics_process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	_heal_timer += delta
 	if _heal_timer >= (enemy_data.heal_cooldown if enemy_data and enemy_data.heal_cooldown > 0.0 else HEAL_INTERVAL):
 		_heal_timer = 0.0
@@ -22,13 +25,13 @@ func _physics_process(delta: float) -> void:
 				continue
 			if global_position.distance_to(enemy.global_position) <= (enemy_data.heal_radius if enemy_data and enemy_data.heal_radius > 0.0 else HEAL_RADIUS):
 				var hc := enemy.get_node_or_null("HealthComponent") as HealthComponent
-				if hc:
-					hc.current_hp = minf(hc.current_hp + (enemy_data.heal_amount if enemy_data and enemy_data.heal_amount > 0.0 else HEAL_AMOUNT), hc.max_hp)
+				if hc and not hc.is_dead:
+					hc.heal(enemy_data.heal_amount if enemy_data and enemy_data.heal_amount > 0.0 else HEAL_AMOUNT)
 	var player := _get_target()
 	if not player:
 		return
 	if global_position.distance_to(player.global_position) > 160.0:
-		velocity = get_navigation_direction_to_player() * (enemy_data.move_speed if enemy_data else MOVE_SPEED) * move_speed_multiplier
+		velocity = get_navigation_direction_to_player() * (enemy_data.move_speed if enemy_data else MOVE_SPEED) * move_speed_multiplier + knockback_velocity
 	else:
-		velocity = Vector2.ZERO
+		velocity = knockback_velocity
 	move_and_slide()

@@ -25,15 +25,29 @@ var _in_rage: bool = false
 var _melee_cooldown: float = 0.0
 var _nachforderung_interval: float = NACHFORDERUNG_INTERVAL_NORMAL
 var _current_scrap_drain: float = SCRAP_DRAIN_NORMAL
+var _active_buffs: Array[Dictionary] = []  ## [{targets: Array[Node], reverted: bool}]
 
 
 func _ready() -> void:
 	super._ready()
-	health_component.health_changed.connect(_on_health_changed_rage)
+	if health_component:
+		health_component.health_changed.connect(_on_health_changed_rage)
+
+
+func _exit_tree() -> void:
+	_revert_all_nachforderungen()
+	super._exit_tree()
+
+
+func _on_died() -> void:
+	_revert_all_nachforderungen()
+	super._on_died()
 
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	_attack_timer += delta
 	_nachforderung_timer += delta
 	_melee_cooldown -= delta
@@ -48,11 +62,12 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var dist := global_position.distance_to(player.global_position)
+	var move_spd := enemy_data.move_speed if enemy_data and enemy_data.move_speed > 0.0 else 80.0
 
 	## Move toward player (slowly, methodically)
 	if dist > (enemy_data.attack_range if enemy_data and enemy_data.attack_range > 0.0 else MELEE_RANGE) * 0.8 or not has_line_of_sight_to_player():
 		var dir := get_navigation_direction_to_player()
-		velocity = dir * enemy_data.move_speed * move_speed_multiplier + knockback_velocity
+		velocity = dir * move_spd * move_speed_multiplier + knockback_velocity
 	else:
 		velocity = knockback_velocity
 	move_and_slide()
@@ -73,26 +88,23 @@ func _do_melee_hit(player: Node2D) -> void:
 	if not player_hc:
 		return
 
+	var scrap_before: float = float(RunManager.scrap) if RunManager else float(player.get("scrap") if player.get("scrap") != null else 1.0)
 	## Scrap drain — attempt via player method first, fallback to EventBus
-	var _scrap_drained: float = 0.0
 	if player.has_method("drain_scrap"):
-		_scrap_drained = player.drain_scrap(_current_scrap_drain)
-	else:
-		## Fallback: emit negative scrap event; actual deduction handled by listener
-		if EventBus.has_signal("scrap_gained"):
-			EventBus.scrap_gained.emit(-_current_scrap_drain)
-		_scrap_drained = _current_scrap_drain
+		player.drain_scrap(_current_scrap_drain)
+	elif EventBus and EventBus.has_signal("scrap_gained"):
+		EventBus.scrap_gained.emit(-int(_current_scrap_drain))
 
 	## If player was at 0 scrap, deal HP damage
-	var player_scrap: float = player.get("scrap") if player.get("scrap") != null else 1.0
-	if player_scrap <= 0.0:
+	if scrap_before <= 0.0 and player.has_method("take_damage"):
 		## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
 		player.take_damage(SCRAP_ZERO_HP_PENALTY * outgoing_damage_multiplier, self)
 
 	## Aktenkofferschlag on melee range — stun
 	if _melee_cooldown <= 0.0:
 		_melee_cooldown = 6.0
-		player.take_damage((enemy_data.damage_on_contact if enemy_data and enemy_data.damage_on_contact > 0.0 else MELEE_DAMAGE) * outgoing_damage_multiplier, self)
+		if player.has_method("take_damage"):
+			player.take_damage((enemy_data.damage_on_contact if enemy_data and enemy_data.damage_on_contact > 0.0 else MELEE_DAMAGE) * outgoing_damage_multiplier, self)
 		if player.has_method("stun"):
 			player.stun(MELEE_STUN)
 
@@ -105,15 +117,37 @@ func _trigger_nachforderung() -> void:
 			continue
 		enemy.outgoing_damage_multiplier += NACHFORDERUNG_BUFF
 		buffed.append(enemy)
+	if buffed.is_empty():
+		return
+	var entry := {"targets": buffed, "reverted": false}
+	_active_buffs.append(entry)
 	## Remove buff after duration (coroutine)
-	_revert_nachforderung(buffed)
+	_revert_nachforderung(entry)
 
 
-func _revert_nachforderung(buffed: Array[Node]) -> void:
+func _revert_nachforderung(entry: Dictionary) -> void:
+	if not is_inside_tree():
+		_revert_entry(entry)
+		return
 	await get_tree().create_timer(NACHFORDERUNG_DURATION).timeout
-	for enemy in buffed:
+	_revert_entry(entry)
+	if is_instance_valid(self):
+		_active_buffs.erase(entry)
+
+
+func _revert_entry(entry: Dictionary) -> void:
+	if entry.get("reverted", false):
+		return
+	entry["reverted"] = true
+	for enemy in entry.get("targets", []):
 		if is_instance_valid(enemy):
 			enemy.outgoing_damage_multiplier -= NACHFORDERUNG_BUFF
+
+
+func _revert_all_nachforderungen() -> void:
+	for entry in _active_buffs:
+		_revert_entry(entry)
+	_active_buffs.clear()
 
 
 func _on_health_changed_rage(_old: float, current: float, max_hp: float) -> void:

@@ -39,6 +39,9 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	super._physics_process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	_attack_timer += delta
 	var player := _get_target()
 	if not player:

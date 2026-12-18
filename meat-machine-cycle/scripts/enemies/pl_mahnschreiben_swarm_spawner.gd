@@ -15,6 +15,9 @@ const MAHN_SCENE := preload("res://scenes/enemies/06_recycling/pl_mahnschreiben.
 
 
 func _ready() -> void:
+	if not CoopManager.should_simulate():
+		queue_free()
+		return
 	var parent := get_parent()
 	if not parent:
 		queue_free()

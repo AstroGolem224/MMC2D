@@ -56,6 +56,7 @@ func _ready() -> void:
 	await _test_imp015_victory_save_safety_upgrade_leaks_and_achievements()
 	await _test_imp016_hud_reduced_motion_modals_and_shaders()
 	await _test_imp017_coop_upgrades_passives_and_effects()
+	await _test_imp018_non_boss_enemies_hazards_and_cleanup()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -2004,6 +2005,295 @@ func _test_imp017_coop_upgrades_passives_and_effects() -> void:
 		if is_instance_valid(n):
 			n.queue_free()
 	await get_tree().process_frame
+
+
+func _test_imp018_non_boss_enemies_hazards_and_cleanup() -> void:
+	# 1. CryoHazardZone: multi-player slow + external buff preservation + _exit_tree() restore + zero-lifetime guard
+	var p1 := _DummyPlayer.new()
+	p1.add_to_group("player")
+	p1.stats.move_speed = 200.0
+	var p2 := _DummyPlayer.new()
+	p2.add_to_group("player")
+	p2.stats.move_speed = 240.0
+	add_child(p1)
+	add_child(p2)
+
+	var cryo := CryoHazardZone.new()
+	cryo.setup(0.0, 60.0, 0.0)
+	add_child(cryo)
+	cryo._on_body_entered(p1)
+	cryo._on_body_entered(p2)
+	_assert(is_equal_approx(p1.stats.move_speed, 200.0 * CryoHazardZone.SLOW_MULTIPLIER)
+		and is_equal_approx(p2.stats.move_speed, 240.0 * CryoHazardZone.SLOW_MULTIPLIER),
+		"IMP-018: CryoHazardZone slows multiple Co-op players independently")
+	# Simulate external speed buff while inside cryo zone
+	p1.stats.move_speed *= 1.25
+	remove_child(cryo)
+	cryo.free()
+	_assert(is_equal_approx(p1.stats.move_speed, 250.0) and is_equal_approx(p2.stats.move_speed, 240.0),
+		"IMP-018: CryoHazardZone._exit_tree() restores speeds & preserves external buff (p1=%.2f, p2=%.2f)" % [p1.stats.move_speed, p2.stats.move_speed])
+
+	# 2. KantinePfuetze: slow_fraction=1.0 safe (no zero-div) & _exit_tree() cleanup
+	var pf := KantinePfuetze.new()
+	pf.slow_fraction = 1.0
+	pf.duration = 0.0
+	add_child(pf)
+	p1.stats.move_speed = 200.0
+	pf._on_body_entered(p1)
+	_assert(is_finite(p1.stats.move_speed) and p1.stats.move_speed > 0.0,
+		"IMP-018: KantinePfuetze clamps slow_fraction=1.0 safely (speed=%.2f)" % p1.stats.move_speed)
+	remove_child(pf)
+	pf.free()
+	_assert(is_equal_approx(p1.stats.move_speed, 200.0),
+		"IMP-018: KantinePfuetze._exit_tree() restores player speed (got %.2f)" % p1.stats.move_speed)
+
+	# 3. KantineBewertungsBot: preserves WEAKENED (incoming_damage_multiplier > 1.0) on _exit_tree()
+	var ally := EnemyBase.new()
+	ally.add_to_group("enemy")
+	ally.incoming_damage_multiplier = 1.35
+	ally.global_position = Vector2(20, 0)
+	add_child(ally)
+	var bot := KantineBewertungsBot.new()
+	bot.global_position = Vector2.ZERO
+	add_child(bot)
+	await get_tree().physics_frame
+	bot._pulse_aura()
+	_assert(is_equal_approx(ally.incoming_damage_multiplier, 1.35 - KantineBewertungsBot.ARMOR_BUFF),
+		"IMP-018: KantineBewertungsBot subtracts exact ARMOR_BUFF from weakened ally (got %.3f)" % ally.incoming_damage_multiplier)
+	remove_child(bot)
+	bot.free()
+	_assert(is_equal_approx(ally.incoming_damage_multiplier, 1.35),
+		"IMP-018: KantineBewertungsBot._exit_tree() preserves WEAKENED multiplier (got %.3f)" % ally.incoming_damage_multiplier)
+
+	# 4. GymBetriebspruefer: reverts Nachforderung ally buff on _exit_tree() (no permanent damage leak)
+	var prev_scrap := RunManager.scrap
+	RunManager.scrap = 0
+	ally.outgoing_damage_multiplier = 1.0
+	ally.move_speed_multiplier = 1.0
+	var bp := GymBetriebspruefer.new()
+	bp.global_position = Vector2.ZERO
+	add_child(bp)
+	await get_tree().process_frame
+	bp._trigger_nachforderung()
+	_assert(ally.outgoing_damage_multiplier > 1.0,
+		"IMP-018: GymBetriebspruefer Nachforderung buffs nearby enemies' outgoing damage")
+	remove_child(bp)
+	bp.free()
+	_assert(is_equal_approx(ally.outgoing_damage_multiplier, 1.0),
+		"IMP-018: GymBetriebspruefer._exit_tree() reverts Nachforderung buffs cleanly (dmg=%.3f)" % ally.outgoing_damage_multiplier)
+	RunManager.scrap = prev_scrap
+
+	# 5. GymPersonalTrainer: reverts aura buffs on _exit_tree()
+	var pt := GymPersonalTrainer.new()
+	pt.global_position = Vector2.ZERO
+	add_child(pt)
+	await get_tree().process_frame
+	pt._pulse_aura()
+	_assert(ally.outgoing_damage_multiplier > 1.0 and ally.move_speed_multiplier > 1.0,
+		"IMP-018: GymPersonalTrainer aura buffs nearby ally")
+	remove_child(pt)
+	pt.free()
+	_assert(is_equal_approx(ally.outgoing_damage_multiplier, 1.0) and is_equal_approx(ally.move_speed_multiplier, 1.0),
+		"IMP-018: GymPersonalTrainer._exit_tree() reverts aura buffs cleanly")
+
+	# 6. ClBandbreitenVampir & ClRansomwareWaechter revert attack_speed_multiplier on Co-op target switch & _exit_tree()
+	p1.stats.attack_speed_multiplier = 2.0
+	p2.stats.attack_speed_multiplier = 2.0
+	var vamp := ClBandbreitenVampir.new()
+	add_child(vamp)
+	vamp.on_projectile_hit_player(p1)
+	_assert(vamp._debuff_active and is_equal_approx(p1.stats.attack_speed_multiplier, 2.0 - ClBandbreitenVampir.ATTACK_SPEED_DRAIN),
+		"IMP-018: ClBandbreitenVampir applies attack_speed_multiplier debuff")
+	vamp.on_projectile_hit_player(p2)
+	_assert(is_equal_approx(p1.stats.attack_speed_multiplier, 2.0) and is_equal_approx(p2.stats.attack_speed_multiplier, 2.0 - ClBandbreitenVampir.ATTACK_SPEED_DRAIN),
+		"IMP-018: ClBandbreitenVampir restores P1 when switching debuff to P2")
+	remove_child(vamp)
+	vamp.free()
+	_assert(is_equal_approx(p2.stats.attack_speed_multiplier, 2.0),
+		"IMP-018: ClBandbreitenVampir._exit_tree() restores P2 attack_speed_multiplier (got %.3f)" % p2.stats.attack_speed_multiplier)
+
+	var rw := ClRansomwareWaechter.new()
+	add_child(rw)
+	rw.on_hitbox_hit_player(p1)
+	_assert(rw._debuff_active and is_equal_approx(p1.stats.attack_speed_multiplier, 2.0 - ClRansomwareWaechter.ATTACK_SPEED_PENALTY),
+		"IMP-018: ClRansomwareWaechter applies attack_speed_multiplier debuff")
+	remove_child(rw)
+	rw.free()
+	_assert(is_equal_approx(p1.stats.attack_speed_multiplier, 2.0),
+		"IMP-018: ClRansomwareWaechter._exit_tree() restores attack_speed_multiplier (got %.3f)" % p1.stats.attack_speed_multiplier)
+
+	# 7. BetriebsratMember: is_active_speaker setter is a strict No-Op on repeated same-value sets
+	var br := BetriebsratMember.new()
+	add_child(br)
+	var base_br_spd := br.move_speed_multiplier
+	br.is_active_speaker = false
+	br.is_active_speaker = false
+	_assert(is_equal_approx(br.move_speed_multiplier, base_br_spd),
+		"IMP-018: BetriebsratMember repeated is_active_speaker=false does not corrupt speed (got %.3f)" % br.move_speed_multiplier)
+	br.is_active_speaker = true
+	var speaker_spd := br.move_speed_multiplier
+	br.is_active_speaker = true
+	_assert(is_equal_approx(br.move_speed_multiplier, speaker_spd),
+		"IMP-018: BetriebsratMember repeated is_active_speaker=true does not double-boost speed")
+	br.is_active_speaker = false
+	_assert(is_equal_approx(br.move_speed_multiplier, base_br_spd),
+		"IMP-018: BetriebsratMember restores exact speed when returning to non-speaker")
+	br.queue_free()
+
+	# 8. GymSpinningKlasse: dynamically scales hp_per_bike from max_hp
+	var spin := GymSpinningKlasse.new()
+	var spin_hc := HealthComponent.new()
+	spin_hc.name = "HealthComponent"
+	spin_hc.max_hp = 1000.0
+	spin_hc.current_hp = 1000.0
+	spin.add_child(spin_hc)
+	spin.health_component = spin_hc
+	add_child(spin)
+	spin._on_health_changed_formation(1000.0, 600.0, 1000.0)
+	_assert(spin._active_bikes == 3,
+		"IMP-018: GymSpinningKlasse scales hp_per_bike dynamically with max_hp (expected 3 bikes at 60%% HP, got %d)" % spin._active_bikes)
+	spin.queue_free()
+
+	# 9. PatchTuesdaySprite: does NOT explode when parent is freed while alive (scene teardown)
+	var pt_enemy := EnemyBase.new()
+	var pt_hc := HealthComponent.new()
+	pt_hc.name = "HealthComponent"
+	pt_hc.max_hp = 50.0
+	pt_hc.current_hp = 50.0
+	pt_hc.is_dead = false
+	pt_enemy.add_child(pt_hc)
+	pt_enemy.health_component = pt_hc
+	var pt_spr_script: GDScript = load("res://scripts/enemies/patch_tuesday_sprite.gd")
+	var pt_spr := Sprite2D.new()
+	pt_spr.set_script(pt_spr_script)
+	pt_enemy.add_child(pt_spr)
+	add_child(pt_enemy)
+	await get_tree().process_frame
+	remove_child(pt_enemy)
+	_assert(not bool(pt_spr.get("_explosion_spawned")),
+		"IMP-018: PatchTuesdaySprite skips death AoE when parent exits tree alive")
+	pt_enemy.free()
+
+	# 10. PlMahnschreiben: anti-parallel slerp with large delta stays finite (no NaN)
+	var mahn := PlMahnschreiben.new()
+	mahn.global_position = Vector2.ZERO
+	add_child(mahn)
+	mahn.target = p1
+	p1.global_position = Vector2(-200.0, 0.0)
+	mahn._vel_dir = Vector2.RIGHT
+	mahn._wobble_strength = 0.0
+	mahn._physics_process(0.5)
+	_assert(is_finite(mahn._vel_dir.x) and is_finite(mahn._vel_dir.y) and mahn._vel_dir.length_squared() > 0.5,
+		"IMP-018: PlMahnschreiben anti-parallel slerp stays finite & normalized (%s)" % str(mahn._vel_dir))
+	mahn.queue_free()
+
+	# 11. ThrownOfficeObject & TribunalMember clean up sibling nodes on _exit_tree()
+	var container := Node2D.new()
+	add_child(container)
+	var desk := ThrownOfficeObject.new()
+	container.add_child(desk)
+	desk.launch(Vector2.ZERO, Vector2(100, 0), 10.0, ThrownOfficeObject.ObjectType.DESK)
+	var shadow_ref := desk._shadow
+	_assert(is_instance_valid(shadow_ref), "IMP-018: ThrownOfficeObject creates sibling ground shadow")
+	container.remove_child(desk)
+	desk.free()
+	await get_tree().process_frame
+	_assert(not is_instance_valid(shadow_ref),
+		"IMP-018: ThrownOfficeObject._exit_tree() frees sibling ground shadow")
+
+	var trib := TribunalMember.new()
+	container.add_child(trib)
+	trib._spawn_countdown()
+	var lbl_ref := trib._countdown_label
+	_assert(is_instance_valid(lbl_ref), "IMP-018: TribunalMember creates sibling countdown label")
+	container.remove_child(trib)
+	trib.free()
+	await get_tree().process_frame
+	_assert(not is_instance_valid(lbl_ref),
+		"IMP-018: TribunalMember._exit_tree() frees sibling countdown label")
+	container.queue_free()
+
+	# 12. GySupplementSeller heals via hc.heal() (emitting health_changed) and skips dead allies
+	var hurt_ally := EnemyBase.new()
+	hurt_ally.add_to_group("enemy")
+	hurt_ally.global_position = Vector2(30, 0)
+	var hurt_hc := HealthComponent.new()
+	hurt_hc.name = "HealthComponent"
+	hurt_hc.max_hp = 100.0
+	hurt_ally.add_child(hurt_hc)
+	hurt_ally.health_component = hurt_hc
+	add_child(hurt_ally)
+	hurt_hc.current_hp = 50.0
+	var heal_sig := [false]
+	hurt_hc.health_changed.connect(func(_o, _n, _m): heal_sig[0] = true)
+
+	var dead_ally := EnemyBase.new()
+	dead_ally.add_to_group("enemy")
+	dead_ally.global_position = Vector2(40, 0)
+	var dead_hc := HealthComponent.new()
+	dead_hc.name = "HealthComponent"
+	dead_hc.max_hp = 100.0
+	dead_ally.add_child(dead_hc)
+	dead_ally.health_component = dead_hc
+	add_child(dead_ally)
+	dead_hc.current_hp = 0.0
+	dead_hc.is_dead = true
+
+	var seller := GySupplementSeller.new()
+	seller.global_position = Vector2.ZERO
+	add_child(seller)
+	await get_tree().physics_frame
+	seller._heal_timer = GySupplementSeller.HEAL_INTERVAL
+	seller._physics_process(0.016)
+	_assert(heal_sig[0] and is_equal_approx(hurt_hc.current_hp, 50.0 + GySupplementSeller.HEAL_AMOUNT),
+		"IMP-018: GySupplementSeller heals living ally via hc.heal() (ADR-4, hp=%.1f)" % hurt_hc.current_hp)
+	_assert(is_equal_approx(dead_hc.current_hp, 0.0),
+		"IMP-018: GySupplementSeller does not heal dead allies (hp=%.1f)" % dead_hc.current_hp)
+
+	# 13. ClPingAnomalie reveals for P2 in Co-op even when P1 is far away
+	p1.global_position = Vector2(5000, 5000)
+	p2.global_position = Vector2(30, 0)
+	var ping := ClPingAnomalie.new()
+	ping.global_position = Vector2.ZERO
+	add_child(ping)
+	await get_tree().physics_frame
+	ping._process(0.016)
+	_assert(ping._revealed, "IMP-018: ClPingAnomalie reveals when Co-op P2 enters DETECT_RADIUS")
+
+	# 14. Zero max_hp guard on FtOBohrLaeufer, DsKorrumpiert, PlSchrottsammler
+	var bohr := FtOBohrLaeufer.new()
+	var zero_hc := HealthComponent.new()
+	zero_hc.max_hp = 0.0
+	zero_hc.current_hp = 0.0
+	bohr.add_child(zero_hc)
+	bohr.health_component = zero_hc
+	add_child(bohr)
+	bohr._check_enrage(0.0, 0.0, 0.0)
+	_assert(not bohr._enraged, "IMP-018: FtOBohrLaeufer skips enrage check when max_hp <= 0")
+
+	var korr := DsKorrumpiert.new()
+	var zero_hc2 := HealthComponent.new()
+	zero_hc2.max_hp = 0.0
+	zero_hc2.current_hp = 0.0
+	korr.add_child(zero_hc2)
+	korr.health_component = zero_hc2
+	add_child(korr)
+	korr._process(0.016)
+	_assert(not korr._berserk_active, "IMP-018: DsKorrumpiert skips berserk check when max_hp <= 0")
+
+	# 15. EnemyAttackStationary & PerformanceReviewerAttack source contracts (damage mult + silence)
+	var stat_src := FileAccess.get_file_as_string("res://scripts/enemies/states/enemy_attack_stationary.gd")
+	var perf_src := FileAccess.get_file_as_string("res://scripts/enemies/states/performance_reviewer_attack.gd")
+	_assert(stat_src.contains("outgoing_damage_multiplier") and stat_src.contains("can_attack"),
+		"IMP-018: EnemyAttackStationary applies outgoing_damage_multiplier and respects can_attack")
+	_assert(perf_src.contains("outgoing_damage_multiplier") and perf_src.contains("can_attack") and perf_src.contains("Projectile.acquire"),
+		"IMP-018: PerformanceReviewerAttack applies outgoing_damage_multiplier, can_attack, and pools projectiles")
+
+	for n in [p1, p2, ally, hurt_ally, dead_ally, seller, ping, bohr, korr]:
+		if is_instance_valid(n):
+			n.queue_free()
+	await get_tree().process_frame
+
 
 
 

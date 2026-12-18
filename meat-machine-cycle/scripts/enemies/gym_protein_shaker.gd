@@ -23,6 +23,8 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	if _exploded:
 		return
 	## Check BURNING — early detonation
@@ -46,9 +48,15 @@ func _detonate(early: bool) -> void:
 		return
 	_exploded = true
 	var radius := EXPLOSION_RADIUS_BURNING if early else (enemy_data.suicide_radius if enemy_data and enemy_data.suicide_radius > 0.0 else EXPLOSION_RADIUS_NORMAL)
-	_apply_explosion_damage(radius)
-	_spawn_perf_zone()
-	queue_free()
+	if CoopManager.should_simulate():
+		_apply_explosion_damage(radius)
+		_spawn_perf_zone()
+	if early:
+		if health_component:
+			health_component.is_dead = true
+		_on_died()
+	else:
+		queue_free()
 
 
 func _apply_explosion_damage(radius: float) -> void:

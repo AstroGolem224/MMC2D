@@ -37,8 +37,12 @@ func _ready() -> void:
 ## Eigene _physics_process — KEIN super-Call, um flip_h-Konflikt mit der
 ## Sprite-Rotation zu vermeiden. Knockback-Decay manuell repliziert.
 func _physics_process(delta: float) -> void:
-	if knockback_velocity.length() > KNOCKBACK_STOP_THRESHOLD:
-		knockback_velocity = knockback_velocity.lerp(Vector2.ZERO, KNOCKBACK_DECAY * delta)
+	if _hit_flash_end_ms > 0:
+		_tick_hit_flash()
+	if CoopManager._active and not is_multiplayer_authority():
+		return
+	if knockback_velocity.length_squared() > KNOCKBACK_STOP_THRESHOLD * KNOCKBACK_STOP_THRESHOLD:
+		knockback_velocity = knockback_velocity.lerp(Vector2.ZERO, minf(1.0, KNOCKBACK_DECAY * delta))
 	else:
 		knockback_velocity = Vector2.ZERO
 	if not is_instance_valid(target):
@@ -49,7 +53,13 @@ func _physics_process(delta: float) -> void:
 	if to_player != Vector2.ZERO:
 		var wobble := to_player.orthogonal() * (sin(_wobble_phase + _flight_t * _wobble_freq) * _wobble_strength)
 		var desired := (to_player + wobble).normalized()
-		_vel_dir = _vel_dir.slerp(desired, _turn_rate * delta).normalized()
+		if desired != Vector2.ZERO:
+			if _vel_dir.dot(desired) < -0.999:
+				_vel_dir = _vel_dir.rotated(0.05)
+			var w := clampf(_turn_rate * delta, 0.0, 1.0)
+			var next_dir := _vel_dir.slerp(desired, w)
+			if next_dir.length_squared() > 0.0001:
+				_vel_dir = next_dir.normalized()
 	var speed: float = (enemy_data.move_speed if enemy_data else 140.0) * move_speed_multiplier * _speed_jitter
 	velocity = _vel_dir * speed + knockback_velocity
 	move_and_slide()

@@ -55,6 +55,8 @@ func _build_patrol_route() -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	_wischzone_timer -= delta
 	if _wischzone_timer <= 0.0:
 		_wischzone_timer = WISCHZONE_INTERVAL

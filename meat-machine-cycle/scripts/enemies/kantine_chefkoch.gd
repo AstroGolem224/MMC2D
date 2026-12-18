@@ -27,7 +27,10 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
-	if _casting or not is_instance_valid(target):
+	if CoopManager._active and not is_multiplayer_authority():
+		return
+	var player := _get_target()
+	if _casting or not is_instance_valid(player):
 		return
 	var dir := get_navigation_direction_to_player()
 	var spd := (enemy_data.move_speed if enemy_data else CHASE_SPEED) * move_speed_multiplier

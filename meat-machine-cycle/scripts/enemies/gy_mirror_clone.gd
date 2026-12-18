@@ -41,7 +41,7 @@ func _on_died() -> void:
 	# Parent kann waehrend Run-Teardown/Arena-Wechsel bereits geloest sein →
 	# Guard verhindert null.add_child-Crash (R2-STAB-03).
 	var parent := get_parent()
-	if not _is_clone and parent != null:
+	if not _is_clone and parent != null and CoopManager.should_simulate():
 		if _clone_scene == null:
 			_clone_scene = load(_CLONE_SCENE_PATH) as PackedScene
 		if _clone_scene:

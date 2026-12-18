@@ -11,12 +11,14 @@ const VISIBLE_ALPHA: float = 1.0
 var _revealed: bool = false
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	super._process(delta)
 	if _revealed:
 		return
-	var pl := PlayerQueryCache.get_player()
-	if pl and global_position.distance_to(pl.global_position) <= DETECT_RADIUS:
-		_reveal()
+	for pl in PlayerQueryCache.get_players():
+		if is_instance_valid(pl) and global_position.distance_to(pl.global_position) <= DETECT_RADIUS:
+			_reveal()
+			return
 
 
 func _ready() -> void:

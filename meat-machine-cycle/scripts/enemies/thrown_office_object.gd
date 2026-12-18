@@ -69,10 +69,17 @@ func _process(delta: float) -> void:
 		_on_impact()
 
 
+func _exit_tree() -> void:
+	if is_instance_valid(_shadow):
+		_shadow.queue_free()
+	_shadow = null
+
+
 func _on_impact() -> void:
 	_done = true
 	if is_instance_valid(_shadow):
 		_shadow.queue_free()
+	_shadow = null
 
 	# Spawn impact AoE hitbox
 	_spawn_impact_hitbox()
@@ -84,26 +91,21 @@ func _on_impact() -> void:
 
 
 func _spawn_impact_hitbox() -> void:
-	var hb := Hitbox.new()
-	hb.damage = _damage
-	hb.knockback_force = 250.0
-	hb.source_is_player = false
-	var shape := CircleShape2D.new()
-	shape.radius = IMPACT_RADIUS
-	var col := CollisionShape2D.new()
-	col.shape = shape
-	hb.add_child(col)
-	if not EnemyBase.spawn_into_scene(get_tree(), hb):
-		return
-	hb.global_position = global_position
+	if CoopManager.should_simulate():
+		var hb := Hitbox.new()
+		hb.damage = _damage
+		hb.knockback_force = 250.0
+		hb.source_is_player = false
+		var shape := CircleShape2D.new()
+		shape.radius = IMPACT_RADIUS
+		var col := CollisionShape2D.new()
+		col.shape = shape
+		hb.add_child(col)
+		if EnemyBase.spawn_into_scene(get_tree(), hb):
+			hb.global_position = global_position
+			var cleanup := get_tree().create_timer(0.15)
+			cleanup.timeout.connect(hb.queue_free)
 	SFX.play("enemy_slam", -3.0)
-
-	# Kurzlebige AoE-Hitbox: monitoring MUSS an bleiben, sonst feuert area_entered NIE
-	# (Hitbox ist signal-basiert). area_entered triggert genau einmal pro Overlap → kein
-	# Mehrfachschaden. Nach kurzem Fenster freigeben (deckt auch bereits ueberlappenden Spieler).
-	var cleanup := get_tree().create_timer(0.15)
-	cleanup.timeout.connect(hb.queue_free)
-
 	# Draw impact shockwave ring VFX then clean up
 	var vfx := _ImpactVFX.new(global_position, IMPACT_RADIUS)
 	EnemyBase.spawn_into_scene(get_tree(), vfx)

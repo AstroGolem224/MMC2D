@@ -45,6 +45,7 @@ func on_wrap_world_shift(shift: Vector2) -> void:
 ## STAB-101: deckt alle Freigabe-Pfade ab (Szenenwechsel, queue_free ohne _on_died).
 ## _on_died trennte nur im Tod-Fall — bei Szenenwechsel blieb die Connection stehen.
 func _exit_tree() -> void:
+	_remove_aura_buffs()
 	super._exit_tree()
 	if EventBus and EventBus.enemy_killed.is_connected(_on_any_enemy_killed):
 		EventBus.enemy_killed.disconnect(_on_any_enemy_killed)
@@ -52,6 +53,8 @@ func _exit_tree() -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	_aura_timer += delta
 	_snare_timer += delta
 	_patrol_timer += delta
@@ -90,7 +93,6 @@ func _update_movement(_delta: float) -> void:
 
 func _pulse_aura() -> void:
 	_remove_aura_buffs()
-	_aura_buffed.clear()
 	# Burning loescht die Motivations-Aura komplett
 	if _bands_disabled_timer > 0.0:
 		return
@@ -108,6 +110,7 @@ func _remove_aura_buffs() -> void:
 		if is_instance_valid(enemy):
 			enemy.move_speed_multiplier -= AURA_SPEED_BUFF
 			enemy.outgoing_damage_multiplier -= AURA_DMG_BUFF
+	_aura_buffed.clear()
 
 
 func _apply_snare(player: Node) -> void:
@@ -122,7 +125,7 @@ func _apply_snare(player: Node) -> void:
 
 
 func _trigger_rage_barrage() -> void:
-	if _rage_triggered:
+	if _rage_triggered or not is_inside_tree():
 		return
 	_rage_triggered = true
 	_snare_timer = SNARE_COOLDOWN
@@ -131,12 +134,20 @@ func _trigger_rage_barrage() -> void:
 		return
 	## 3x widerstandsband in 2s
 	for i in range(3):
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
 		await get_tree().create_timer(i * 0.65).timeout
-		if is_instance_valid(self) and is_instance_valid(player):
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
+		if health_component and health_component.is_dead:
+			return
+		if is_instance_valid(player):
 			_apply_snare(player)
 
 
 func _on_any_enemy_killed(_enemy: Node, _pos: Vector2) -> void:
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	if EnemyQueryCache.get_enemies().size() <= 1:
 		_trigger_rage_barrage()
 

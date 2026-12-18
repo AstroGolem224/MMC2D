@@ -67,12 +67,21 @@ func _enter_dead_state() -> void:
 	SFX.play("boss_tribunal_down", -1.0)
 
 
+func _exit_tree() -> void:
+	_clear_countdown()
+	super._exit_tree()
+
+
 func _physics_process(delta: float) -> void:
 	if _permanently_dead:
 		velocity = Vector2.ZERO
-		move_and_slide()
+		if not CoopManager._active or is_multiplayer_authority():
+			move_and_slide()
 		return
 	if _in_dead_state:
+		if CoopManager._active and not is_multiplayer_authority():
+			_update_countdown()
+			return
 		velocity = Vector2.ZERO
 		move_and_slide()
 		_revive_timer -= delta

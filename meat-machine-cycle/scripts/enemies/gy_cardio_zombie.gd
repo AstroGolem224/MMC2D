@@ -6,6 +6,8 @@ const MOVE_SPEED: float = 39.2
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	var player := _get_target()
 	if not player:
 		return

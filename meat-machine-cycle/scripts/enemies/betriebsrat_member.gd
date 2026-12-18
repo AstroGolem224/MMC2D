@@ -8,6 +8,8 @@ extends TribunalMember
 ## Gesetzt vom Koordinator — ob dieses Mitglied der aktive Sprecher ist.
 var is_active_speaker: bool = false:
 	set(v):
+		if v == is_active_speaker:
+			return
 		is_active_speaker = v
 		_on_speaker_changed()
 

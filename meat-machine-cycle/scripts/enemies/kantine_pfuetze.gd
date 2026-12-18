@@ -27,7 +27,7 @@ func _ready() -> void:
 	z_as_relative = false
 	z_index = -4095
 	tint.a = maxf(tint.a - 0.20, 0.05)
-	var col := $CollisionShape2D as CollisionShape2D
+	var col := get_node_or_null("CollisionShape2D") as CollisionShape2D
 	if col:
 		var shape := CircleShape2D.new()
 		shape.radius = pfuetze_radius
@@ -43,15 +43,20 @@ func _ready() -> void:
 	body_exited.connect(_on_body_exited)
 
 
+func _exit_tree() -> void:
+	_clear_slows()
+
+
 func _process(delta: float) -> void:
 	_lifetime += delta
-	if _lifetime >= duration:
+	if _lifetime >= maxf(0.05, duration):
 		_expire()
 		return
-	_dot_timer += delta
-	if _dot_timer >= DOT_TICK and not _slowed_bodies.is_empty():
-		_dot_timer = 0.0
-		_apply_dot()
+	if CoopManager.should_simulate():
+		_dot_timer += delta
+		if _dot_timer >= DOT_TICK and not _slowed_bodies.is_empty():
+			_dot_timer = 0.0
+			_apply_dot()
 	## SWARM-PERF-03: Redraw auf 20Hz gedrosselt statt pro Frame (Vorbild: aoe_zone_base).
 	_redraw_accum += delta
 	if _redraw_accum >= 0.05:
@@ -60,7 +65,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var a := tint.a * clampf(1.0 - (_lifetime / duration) * 0.55, 0.08, 1.0)
+	var a := tint.a * clampf(1.0 - (_lifetime / maxf(0.05, duration)) * 0.55, 0.08, 1.0)
 	draw_circle(Vector2.ZERO, pfuetze_radius, Color(tint.r, tint.g, tint.b, a))
 
 
@@ -76,17 +81,21 @@ func _apply_dot() -> void:
 
 
 func _on_body_entered(body: Node) -> void:
+	if not CoopManager.should_simulate():
+		return
 	if not body.is_in_group("player") or _slowed_bodies.has(body):
 		return
+	var factor := maxf(0.05, 1.0 - slow_fraction)
 	_slowed_bodies.append(body)
-	_modify_speed(body, 1.0 - slow_fraction)
+	_modify_speed(body, factor)
 
 
 func _on_body_exited(body: Node) -> void:
 	if not _slowed_bodies.has(body):
 		return
+	var factor := maxf(0.05, 1.0 - slow_fraction)
 	_slowed_bodies.erase(body)
-	_modify_speed(body, 1.0 / (1.0 - slow_fraction))
+	_modify_speed(body, 1.0 / factor)
 
 
 ## Multiplikativ auf stats.move_speed (stacking-sicher: Eintritt *factor, Verlassen /factor).
@@ -96,9 +105,14 @@ func _modify_speed(body: Node, factor: float) -> void:
 		st.move_speed *= factor
 
 
-func _expire() -> void:
+func _clear_slows() -> void:
+	var factor := maxf(0.05, 1.0 - slow_fraction)
 	for body in _slowed_bodies:
 		if is_instance_valid(body):
-			_modify_speed(body, 1.0 / (1.0 - slow_fraction))
+			_modify_speed(body, 1.0 / factor)
 	_slowed_bodies.clear()
+
+
+func _expire() -> void:
+	_clear_slows()
 	queue_free()

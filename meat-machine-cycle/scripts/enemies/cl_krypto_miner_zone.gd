@@ -36,6 +36,8 @@ func _process(delta: float) -> void:
 
 
 func _on_body_entered(body: Node) -> void:
+	if not CoopManager.should_simulate():
+		return
 	if not body.is_in_group("player") or body in _affected_players:
 		return
 	_affected_players.append(body)

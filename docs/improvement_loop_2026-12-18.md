@@ -465,6 +465,37 @@
 - **Verification:**
   - `test_imp_regressions`: **301 passed, 0 failed** (415/415 scripts compile cleanly, 0 `SCRIPT ERROR`s, 0 leaks)
   - `coop/run_tests` (**50/0**), `passives/run_tests` (**10/0**), `upgrades/run_tests` (**4/0**), `test_selection_unlocks_and_merge` (**79/0**), `perf_stability_r5` (**179/0**), `design_review` (**1035/0**)
+- **Commit:** `a0b07dc`
+
+### Loop 18 — `IMP-018` Non-Boss Enemies, Hazards & AI States: Co-op Authority Gates, Buff/Debuff/Slow Teardown, Wrap-Seam Tracking & Math Safety (`2026-12-18 16:46 CET`)
+- **Category:** Gameplay / Enemies / Hazards / Co-op / Memory Safety / ADR-4 (Critical)
+- **Discovery:**
+  1. **Permanent player slow/debuff and enemy buff leaks on scene teardown (`cryo_hazard_zone.gd`, `pl_toner_puddle.gd`, `kantine_pfuetze.gd`, `gym_betriebspruefer.gd`, `gym_personal_trainer.gd`, `cl_bandbreiten_vampir.gd`, `cl_ransomware_waechter.gd`, `kantine_bewertungs_bot.gd`, `ds_integritaet.gd`, `ft_projektmanager.gd`):**
+     - `CryoHazardZone` and `PlTonerPuddle` tracked only a single `_player_inside` + snapshot `_orig_speed` (corrupting Co-op P2 speeds and wiping external buffs), and neither they nor `KantinePfuetze` restored slowed players in `_exit_tree()`.
+     - `KantinePfuetze`, `CryoHazardZone`, and `AcidPuddle` could divide by zero if `duration`/`_lifetime == 0` or `slow_fraction == 1.0`.
+     - `KantineBewertungsBot` clamped reverted targets to `minf(1.0, incoming_damage_multiplier + ARMOR_BUFF)`, silently wiping `WEAKENED` (`> 1.0`) debuffs, and never reverted buffs in `_exit_tree()`.
+     - `GymBetriebspruefer` checked `RunManager.scrap` *after* draining it (misfiring the 0-scrap penalty), crashed if `enemy_data == null`, and leaked Nachforderung ally damage buffs when removed mid-coroutine; `GymPersonalTrainer` leaked aura buffs in `_exit_tree()` and had unguarded `await`s in `_trigger_rage_barrage()`.
+     - `ClBandbreitenVampir` and `ClRansomwareWaechter` leaked player `attack_speed_multiplier` debuffs on `_exit_tree()` or Co-op target switch; `DsIntegritaet` and `FtProjektmanager` lacked `_exit_tree()` shield/aura cleanup and `super._process()`.
+  2. **Sibling node leaks, teardown explosions, NaN steering, & broken scaling:**
+     - `PatchTuesdaySprite._on_parent_exiting()` triggered death AoE even when its parent exited the tree alive (scene transitions / room cleanup) instead of checking `health_component.is_dead`.
+     - `ThrownOfficeObject` and `TribunalMember` leaked sibling `_shadow` / `_countdown_label` nodes when freed before landing/revive.
+     - `PlMahnschreiben` passed unclamped `_turn_rate * delta` to `Vector2.slerp()` without an anti-parallel guard (producing `NaN` when flying directly away from the player on lag spikes) and skipped `_tick_hit_flash()`.
+     - `GymSpinningKlasse` used fixed `HP_PER_BIKE` instead of scaling `max_hp / BIKE_COUNT`, keeping all 5 bikes alive under scaled difficulty HP.
+     - `BetriebsratMember.is_active_speaker` setter multiplied/divided `move_speed_multiplier` even on No-Op same-value assignments.
+     - `GySupplementSeller` mutated `hc.current_hp =` directly (violating ADR-4 & healing dead allies) instead of `hc.heal()`.
+     - `DsKorrumpiert`, `FtOBohrLaeufer`, and `PlSchrottsammler` divided `current_hp / max_hp` without guarding `max_hp > 0.0`; `FtSymbiontLeap` did not guard invalid targets or zero-length leap vectors.
+     - `FtEliteQuarantaene` and `GymKpiMonster` did not listen to `wrap_shift_listener` for `_last_pos`/`_last_position`, falsely triggering trail/distance spikes across Torus wrap seams.
+  3. **Missing Co-op client gates, missing `super` calls, and AI-state damage/silence bypasses:**
+     - Over 30 non-boss enemies, hazards, and composite sub-bodies (`gy_*`, `gym_*`, `kantine_*`, `pl_*`, `ds_*`, `ft_*`, `cl_*`, `korruption_schild`, `pl_schrott_raeuber`) lacked Co-op client gates (`CoopManager._active and not is_multiplayer_authority()` / `CoopManager.should_simulate()`) or skipped `super._physics_process()`/`super._process()` (breaking knockback, z-sort, NaN guards, and hit-flash); `PlSchrottRaeuber` never broadcast `_rpc_die` on host death; `ClPingAnomalie` and `GySaunaGhost` checked only P1 instead of `PlayerQueryCache.get_players()`.
+     - `EnemyAttackStationary` and `PerformanceReviewerAttack` ignored `outgoing_damage_multiplier`, `can_attack` (SILENCED), and `is_target_stealthed()`; `PerformanceReviewerAttack` bypassed `Projectile.acquire` pooling.
+- **Implementation:**
+  - Hardened 56 enemy, hazard, and AI-state scripts across `meat-machine-cycle/scripts/enemies/` and `meat-machine-cycle/scripts/enemies/states/`.
+  - Added 32 behavioral assertions in `_test_imp018_non_boss_enemies_hazards_and_cleanup()` inside `meat-machine-cycle/tests/improvement_loop/test_imp_regressions.gd`.
+- **Verification:**
+  - `test_imp_regressions` (`--verbose`): **333 passed, 0 failed** (415/415 scripts compile cleanly, 0 `SCRIPT ERROR`s, 0 Node/Timer/RefCounted leaks)
+  - `coop/run_tests` (**50/0**), `perf_stability_r5` (**179/0**), `boss_spec_fixes` (**53/0**), `cloud_bosses` (**45/0**), `server_boss` (**30/0**), `design_review` (**1035/0**)
+  - `soak_biome`: `main_gym`, `main_kantine`, `main_recycling`, `main_fleshtek`, `main_fleshtek_outpost`, `main_cloud` — **6/6 PASS (8/8 checks each)**
 - **Commit:** *(pending commit)*
+
 
 

@@ -9,6 +9,8 @@ var _dodge_timer: float = 0.0
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	_dodge_timer += delta
 	if _dodge_timer >= DODGE_COOLDOWN:
 		_dodge_timer = 0.0

@@ -15,7 +15,7 @@ const FADE_OUT_FRACTION: float = 0.25  ## Letztes Viertel der Lifetime fadet aus
 
 var _elapsed: float = 0.0
 var _tick: float = 0.0
-var _player_inside: Node = null
+var _players_inside: Array[Node] = []
 @onready var _burn: Sprite2D = $Burn
 
 
@@ -33,14 +33,20 @@ func _process(delta: float) -> void:
 		queue_free()
 		return
 	_animate_fade()
-	if not _player_inside or not is_instance_valid(_player_inside):
+	if not CoopManager.should_simulate() or _players_inside.is_empty():
 		return
 	_tick += delta
 	if _tick >= TICK_INTERVAL:
 		_tick = 0.0
-		if _player_inside.has_method("take_damage"):
-			## SWARM-BUG-04: is_dot=true — Tick erzeugt keine I-Frames/Hurt-State.
-			_player_inside.take_damage(TICK_DAMAGE, self, true)
+		var idx := _players_inside.size() - 1
+		while idx >= 0:
+			var p := _players_inside[idx]
+			if not is_instance_valid(p):
+				_players_inside.remove_at(idx)
+			elif p.has_method("take_damage"):
+				## SWARM-BUG-04: is_dot=true — Tick erzeugt keine I-Frames/Hurt-State.
+				p.take_damage(TICK_DAMAGE, self, true)
+			idx -= 1
 
 
 func _animate_fade() -> void:
@@ -55,27 +61,25 @@ func _animate_fade() -> void:
 
 
 func _on_body_entered(body: Node) -> void:
-	if not body.is_in_group("player"):
+	if not CoopManager.should_simulate():
 		return
-	if _player_inside == body:
+	if not body.is_in_group("player") or body in _players_inside:
 		return
-	## Defensive: alten Slow zurücksetzen falls ein anderer Player-Body noch trackt.
-	if _player_inside and is_instance_valid(_player_inside):
-		_modify_speed(_player_inside, 1.0 / SLOW_MULT)
-	_player_inside = body
+	_players_inside.append(body)
 	_modify_speed(body, SLOW_MULT)
 
 
 func _on_body_exited(body: Node) -> void:
-	if body == _player_inside:
+	if body in _players_inside:
+		_players_inside.erase(body)
 		_modify_speed(body, 1.0 / SLOW_MULT)
-		_player_inside = null
 
 
 func _exit_tree() -> void:
-	if _player_inside and is_instance_valid(_player_inside):
-		_modify_speed(_player_inside, 1.0 / SLOW_MULT)
-		_player_inside = null
+	for p in _players_inside:
+		if is_instance_valid(p):
+			_modify_speed(p, 1.0 / SLOW_MULT)
+	_players_inside.clear()
 
 
 ## Spieler-Slow läuft über stats.move_speed (multiplikativ, stacking-sicher) —

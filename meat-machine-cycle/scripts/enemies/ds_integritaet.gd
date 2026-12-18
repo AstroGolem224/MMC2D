@@ -16,10 +16,18 @@ var _pulse_timer: float = 0.0
 
 
 func _process(delta: float) -> void:
+	super._process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	_pulse_timer += delta
 	if _pulse_timer >= PULSE_INTERVAL:
 		_pulse_timer = 0.0
 		_update_shields()
+
+
+func _exit_tree() -> void:
+	_remove_shields()
+	super._exit_tree()
 
 
 func _update_shields() -> void:

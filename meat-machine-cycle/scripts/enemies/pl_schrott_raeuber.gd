@@ -41,34 +41,43 @@ func _exit_tree() -> void:
 
 
 func _on_died() -> void:
+	if CoopManager.is_coop() and CoopManager.is_host():
+		rpc("_rpc_die")
 	if EventBus:
+		var prev_ep := EventBus.active_event_player
+		EventBus.active_event_player = EventBus.resolve_player_from_source(_last_hit_source)
 		EventBus.enemy_killed.emit(self, global_position)
 		if is_instance_valid(_last_hit_source) and _last_hit_source.is_in_group("ally"):
 			EventBus.ally_enemy_killed.emit()
-	var bonus := maxi(JACKPOT_FLOOR, stolen_scrap_value * JACKPOT_MULT)
-	if EventBus:
-		EventBus.scrap_gained.emit(bonus)
-	## Standard-Drops ausser _drop_scrap (Jackpot ersetzt nur den Scrap-Teil) —
-	## Reihenfolge wie enemy_base._on_died.
-	_drop_xp_gems()
-	_drop_meatcoins()
+		EventBus.active_event_player = prev_ep
+	if not CoopManager.is_coop() or CoopManager.is_host():
+		var bonus := maxi(JACKPOT_FLOOR, stolen_scrap_value * JACKPOT_MULT)
+		if EventBus:
+			EventBus.scrap_gained.emit(bonus)
+		## Standard-Drops ausser _drop_scrap (Jackpot ersetzt nur den Scrap-Teil) —
+		## Reihenfolge wie enemy_base._on_died.
+		_drop_xp_gems()
+		_drop_meatcoins()
+		if get_parent():
+			var luck: float = 0.0
+			var ctrl := target as CharacterController if is_instance_valid(target) and target is CharacterController else null
+			if ctrl and ctrl.stats:
+				luck = ctrl.stats.luck
+			HealthPickup.try_drop(get_parent(), global_position, luck)
+			MagnetPickup.try_drop(get_parent(), global_position)
 	if ScreenShakeSystem:
 		ScreenShakeSystem.hit_freeze(HIT_FREEZE_MS)
 	_spawn_jackpot_ring()
-	if get_parent():
-		var luck: float = 0.0
-		var ctrl := target as CharacterController if is_instance_valid(target) and target is CharacterController else null
-		if ctrl and ctrl.stats:
-			luck = ctrl.stats.luck
-		HealthPickup.try_drop(get_parent(), global_position, luck)
-		MagnetPickup.try_drop(get_parent(), global_position)
 	_spawn_death_vfx()
 	_play_death_sound()
 	queue_free()
 
 
 func _spawn_jackpot_ring() -> void:
-	var scene_root := get_tree().current_scene
+	if not is_inside_tree():
+		return
+	var tree := get_tree()
+	var scene_root := tree.current_scene if tree else null
 	if not scene_root:
 		return
 	var ring := Node2D.new()

@@ -50,6 +50,12 @@ func physics_update(delta: float) -> void:
 		_enemy.velocity = _enemy.knockback_velocity
 	_enemy.move_and_slide()
 
+	if not _enemy.can_attack or _enemy.is_target_stealthed():
+		_telegraphing = false
+		_burst_count = 0
+		_clear_telegraph()
+		return
+
 	# Telegraph-Phase: Linien verengen sich auf den Spieler, dann feuern.
 	if _telegraphing:
 		_telegraph_timer -= delta
@@ -118,14 +124,16 @@ func _clear_telegraph() -> void:
 
 
 func _fire_projectile() -> void:
-	if not _enemy or not _enemy.target:
+	if not _enemy or not is_instance_valid(_enemy.target) or not _enemy.can_attack or _enemy.is_target_stealthed():
 		return
 	var ps := preload("res://scenes/weapons/enemy_projectile.tscn") as PackedScene
-	var proj: Node2D = ps.instantiate()
+	var proj: Node2D = Projectile.acquire(ps)
+	if proj == null:
+		proj = ps.instantiate()
 	if not EnemyBase.spawn_into_scene(_enemy.get_tree(), proj):
 		return
 	proj.global_position = _enemy.global_position
 	var dir := _enemy.get_direction_to_player()
-	var dmg: float = _enemy.enemy_data.damage_on_contact if _enemy.enemy_data else 10.0
+	var dmg: float = (_enemy.enemy_data.damage_on_contact if _enemy.enemy_data else 10.0) * _enemy.outgoing_damage_multiplier
 	if proj.has_method("launch"):
 		proj.launch(dir, dmg, 200.0)

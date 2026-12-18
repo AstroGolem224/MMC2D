@@ -20,7 +20,7 @@ func _ready() -> void:
 func _check_enrage(_old_hp: float, _new_hp: float, _max_hp: float) -> void:
 	if _enraged:
 		return
-	if not health_component:
+	if not health_component or health_component.max_hp <= 0.0:
 		return
 	var fraction: float = health_component.current_hp / health_component.max_hp
 	if fraction <= ENRAGE_HP_THRESHOLD:

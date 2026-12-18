@@ -66,17 +66,18 @@ func _setup_collision() -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
-	if _elapsed >= _lifetime:
+	var safe_life := maxf(0.05, _lifetime)
+	if _elapsed >= safe_life:
 		queue_free()
 		return
-	var t := _elapsed / _lifetime
+	var t := _elapsed / safe_life
 	if _visual:
 		_visual.modulate.a = clampf((1.0 - t) / 0.25, 0.0, 1.0) if t > 0.75 else 1.0
 		_redraw_accum += delta
 		if _redraw_accum >= 0.05:
 			_redraw_accum = 0.0
 			_visual.queue_redraw()
-	if _players_inside.is_empty():
+	if not CoopManager.should_simulate() or _players_inside.is_empty():
 		return
 	_tick += delta
 	if _tick >= TICK_INTERVAL:

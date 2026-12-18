@@ -11,6 +11,8 @@ var _burst_active: float = 0.0
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	_burst_timer += delta
 	if _burst_active > 0.0:
 		_burst_active -= delta

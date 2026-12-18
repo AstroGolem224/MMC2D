@@ -41,14 +41,21 @@ var _base_outgoing: float = 1.0
 
 func _ready() -> void:
 	super._ready()
+	add_to_group(&"wrap_shift_listener")
 	_base_outgoing = outgoing_damage_multiplier
 	_apply_quarter(_current_quarter, true)
 	_last_position = global_position
 
 
+func on_wrap_world_shift(shift: Vector2) -> void:
+	_last_position += shift
+
+
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
 	_tick_walk_anim(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	_is_frozen_check()
 	if not _status_component or not _status_component._active.get(StatusEffectData.StatusType.FROZEN, false):
 		_quarter_timer += delta

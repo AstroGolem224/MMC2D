@@ -11,8 +11,11 @@ const BERSERK_DAMAGE_MULT: float = 1.5
 var _berserk_active: bool = false
 
 
-func _process(_delta: float) -> void:
-	if not _berserk_active and health_component:
+func _process(delta: float) -> void:
+	super._process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
+	if not _berserk_active and health_component and health_component.max_hp > 0.0:
 		var hp_frac: float = health_component.current_hp / float(health_component.max_hp)
 		if hp_frac <= BERSERK_HP_THRESHOLD:
 			_activate_berserk()

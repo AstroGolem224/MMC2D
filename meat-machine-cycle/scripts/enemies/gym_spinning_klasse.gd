@@ -39,6 +39,10 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		_orbit_angle += ORBIT_SPEED * delta
+		_update_bike_positions()
+		return
 	_contact_timer += delta
 
 	## FROZEN check
@@ -96,8 +100,9 @@ func _check_contact(player: Node2D) -> void:
 			return
 
 
-func _on_health_changed_formation(_old: float, current: float, _max: float) -> void:
-	var bikes_alive := int(ceil(current / HP_PER_BIKE))
+func _on_health_changed_formation(_old: float, current: float, max_hp: float) -> void:
+	var hp_per_bike := maxf(1.0, max_hp / float(BIKE_COUNT)) if max_hp > 0.0 else HP_PER_BIKE
+	var bikes_alive := int(ceil(current / hp_per_bike))
 	bikes_alive = clampi(bikes_alive, 0, BIKE_COUNT)
 	if bikes_alive < _active_bikes:
 		var lost := _active_bikes - bikes_alive

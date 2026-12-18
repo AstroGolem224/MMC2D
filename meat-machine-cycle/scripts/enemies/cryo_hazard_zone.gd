@@ -15,15 +15,14 @@ var _radius: float = 60.0
 var _lifetime: float = 3.5
 var _elapsed: float = 0.0
 var _tick: float = 0.0
-var _player_inside: Node = null
+var _players_inside: Array[Node] = []
 var _zone_sprite: Sprite2D = null
-var _orig_speed: float = 0.0
 
 
 func setup(p_dps: float, p_radius: float, p_lifetime: float) -> void:
 	_dps = p_dps
 	_radius = p_radius
-	_lifetime = p_lifetime
+	_lifetime = maxf(0.05, p_lifetime)
 	collision_layer = 0
 	collision_mask = 2  # Player CharacterBody2D
 	monitoring = true
@@ -46,50 +45,67 @@ func setup(p_dps: float, p_radius: float, p_lifetime: float) -> void:
 	add_child(_zone_sprite)
 
 
+func _exit_tree() -> void:
+	_restore_all_players()
+
+
 func _process(delta: float) -> void:
 	_elapsed += delta
+	var safe_life := maxf(0.05, _lifetime)
 	queue_redraw()
 	if _zone_sprite and is_instance_valid(_zone_sprite):
-		_zone_sprite.modulate.a = lerpf(0.8, 0.0, _elapsed / _lifetime)
+		_zone_sprite.modulate.a = lerpf(0.8, 0.0, clampf(_elapsed / safe_life, 0.0, 1.0))
 		_zone_sprite.rotation += delta * 0.4
-	if _player_inside != null and is_instance_valid(_player_inside):
+	if CoopManager.should_simulate() and not _players_inside.is_empty():
 		_tick += delta
 		if _tick >= TICK_INTERVAL:
 			_tick = 0.0
-			if _player_inside.has_method("take_damage"):
-				## SWARM-BUG-04: is_dot=true — Tick erzeugt keine I-Frames/Hurt-State.
-				_player_inside.take_damage(_dps * TICK_INTERVAL, self, true)
-	if _elapsed >= _lifetime:
-		_restore_player()
+			var idx := _players_inside.size() - 1
+			while idx >= 0:
+				var p := _players_inside[idx]
+				if not is_instance_valid(p):
+					_players_inside.remove_at(idx)
+				elif p.has_method("take_damage"):
+					## SWARM-BUG-04: is_dot=true — Tick erzeugt keine I-Frames/Hurt-State.
+					p.take_damage(_dps * TICK_INTERVAL, self, true)
+				idx -= 1
+	if _elapsed >= safe_life:
+		_restore_all_players()
 		queue_free()
 
 
 func _on_body_entered(body: Node2D) -> void:
-	if not body.is_in_group("player"):
+	if not CoopManager.should_simulate():
 		return
-	_player_inside = body
+	if not body.is_in_group("player") or body in _players_inside:
+		return
+	_players_inside.append(body)
 	var st: CharacterStats = body.get("stats") as CharacterStats
 	if st:
-		_orig_speed = st.move_speed
-		st.move_speed = _orig_speed * SLOW_MULTIPLIER
+		st.move_speed *= SLOW_MULTIPLIER
 
 
 func _on_body_exited(body: Node2D) -> void:
-	if body != _player_inside:
+	if body not in _players_inside:
 		return
-	_restore_player()
-	_player_inside = null
-
-
-func _restore_player() -> void:
-	if _player_inside != null and is_instance_valid(_player_inside):
-		var st: CharacterStats = _player_inside.get("stats") as CharacterStats
+	_players_inside.erase(body)
+	if is_instance_valid(body):
+		var st: CharacterStats = body.get("stats") as CharacterStats
 		if st:
-			st.move_speed = _orig_speed
+			st.move_speed /= SLOW_MULTIPLIER
+
+
+func _restore_all_players() -> void:
+	for p in _players_inside:
+		if is_instance_valid(p):
+			var st: CharacterStats = p.get("stats") as CharacterStats
+			if st:
+				st.move_speed /= SLOW_MULTIPLIER
+	_players_inside.clear()
 
 
 func _draw() -> void:
-	var t := _elapsed / _lifetime
+	var t := clampf(_elapsed / maxf(0.05, _lifetime), 0.0, 1.0)
 	var alpha := lerpf(0.7, 0.1, t)
 	var pulse := absf(sin(_elapsed * 3.5))
 	draw_circle(Vector2.ZERO, _radius, Color(0.25, 0.55, 1.0, alpha * 0.22))

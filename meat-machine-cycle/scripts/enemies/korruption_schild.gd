@@ -44,6 +44,8 @@ func setup(p_boss: Node2D, p_angle: float, p_radius: float = 95.0, p_speed: floa
 ## Orbit ersetzt das EnemyBase-Movement vollstaendig (KEIN super() — Knockback/Chase
 ## wuerden den deterministischen Kreis stoeren). y-Sort/NaN-Guard sitzt in _notification.
 func _physics_process(delta: float) -> void:
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	if not is_instance_valid(boss_ref):
 		queue_free()
 		return

@@ -25,6 +25,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	super._process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	if not _shield_active:
 		if can_attack:
 			_shield_regen_timer += delta

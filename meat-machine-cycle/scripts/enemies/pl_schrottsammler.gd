@@ -11,8 +11,11 @@ const PANIC_DURATION: float = 3.0
 var _panicked: bool = false
 
 
-func _process(_delta: float) -> void:
-	if not _panicked and health_component:
+func _process(delta: float) -> void:
+	super._process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
+	if not _panicked and health_component and health_component.max_hp > 0.0:
 		var hp_frac: float = health_component.current_hp / float(health_component.max_hp)
 		if hp_frac <= PANIC_HP_THRESHOLD:
 			_trigger_panic()

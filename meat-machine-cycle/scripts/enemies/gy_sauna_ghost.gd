@@ -15,14 +15,20 @@ func _ready() -> void:
 		sprite.modulate.a = 0.65
 
 func _physics_process(delta: float) -> void:
+	super._physics_process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	_heat_timer += delta
 	var player := _get_target()
 	if not player:
 		return
-	velocity = get_navigation_direction_to_player() * (enemy_data.move_speed if enemy_data else GHOST_SPEED) * move_speed_multiplier
+	velocity = get_navigation_direction_to_player() * (enemy_data.move_speed if enemy_data else GHOST_SPEED) * move_speed_multiplier + knockback_velocity
 	move_and_slide()
-	if _heat_timer >= HEAT_INTERVAL and global_position.distance_to(player.global_position) <= HEAT_RADIUS:
-		_heat_timer = 0.0
-		## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
-		if player.has_method("take_damage"):
-			player.take_damage(HEAT_DAMAGE * outgoing_damage_multiplier, self)
+	if _heat_timer >= HEAT_INTERVAL:
+		var hit_any := false
+		for pl in PlayerQueryCache.get_players():
+			if is_instance_valid(pl) and global_position.distance_to(pl.global_position) <= HEAT_RADIUS and pl.has_method("take_damage"):
+				pl.take_damage(HEAT_DAMAGE * outgoing_damage_multiplier, self)
+				hit_any = true
+		if hit_any:
+			_heat_timer = 0.0

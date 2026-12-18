@@ -17,13 +17,21 @@ var _aura_active_targets: Array[EnemyBase] = []
 
 
 func _process(delta: float) -> void:
+	super._process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	_aura_timer += delta
 	if _aura_timer >= AURA_PULSE_INTERVAL:
 		_aura_timer = 0.0
 		_apply_aura_pulse()
 
 
-func _apply_aura_pulse() -> void:
+func _exit_tree() -> void:
+	_remove_aura_buffs()
+	super._exit_tree()
+
+
+func _remove_aura_buffs() -> void:
 	for e: EnemyBase in _aura_active_targets:
 		if is_instance_valid(e) and e != self:
 			## Symmetrisch zum Apply (plain +=) — KEIN maxf-Clamp, der wuerde
@@ -31,6 +39,10 @@ func _apply_aura_pulse() -> void:
 			e.move_speed_multiplier -= AURA_SPEED_BONUS
 			e.outgoing_damage_multiplier -= AURA_DAMAGE_BONUS
 	_aura_active_targets.clear()
+
+
+func _apply_aura_pulse() -> void:
+	_remove_aura_buffs()
 
 	var enemies := EnemyQueryCache.get_enemies()
 	for node: Node in enemies:
@@ -46,9 +58,5 @@ func _apply_aura_pulse() -> void:
 
 
 func _on_died() -> void:
-	for e: EnemyBase in _aura_active_targets:
-		if is_instance_valid(e) and e != self:
-			e.move_speed_multiplier -= AURA_SPEED_BONUS
-			e.outgoing_damage_multiplier -= AURA_DAMAGE_BONUS
-	_aura_active_targets.clear()
+	_remove_aura_buffs()
 	super._on_died()

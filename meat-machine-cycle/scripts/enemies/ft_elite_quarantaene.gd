@@ -24,11 +24,18 @@ var _last_pos: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
 	super._ready()
+	add_to_group(&"wrap_shift_listener")
 	_last_pos = global_position
+
+
+func on_wrap_world_shift(shift: Vector2) -> void:
+	_last_pos += shift
 
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	_update_trail()
 
 
@@ -54,14 +61,15 @@ func _burst_toxic_nova() -> void:
 	if tree == null:
 		return
 	var pos := global_position
-	# Grosse Saeure-Pfuetze als bleibende Gefahrenzone
-	AcidPuddle.spawn(tree, pos, NOVA_PUDDLE_DPS, NOVA_PUDDLE_RADIUS, NOVA_PUDDLE_LIFETIME)
+	if CoopManager.should_simulate():
+		# Grosse Saeure-Pfuetze als bleibende Gefahrenzone
+		AcidPuddle.spawn(tree, pos, NOVA_PUDDLE_DPS, NOVA_PUDDLE_RADIUS, NOVA_PUDDLE_LIFETIME)
+		# Garantierter wertvoller Drop in der Pfuetzen-Mitte
+		_drop_nova_reward(pos)
 	# Nova: kurz aufpulsierender Ring (rein visuell, expandiert ueber die Pfuetze)
 	var ring := _NovaRing.new(NOVA_PUDDLE_RADIUS)
 	if EnemyBase.spawn_into_scene(tree, ring):
 		ring.global_position = pos
-	# Garantierter wertvoller Drop in der Pfuetzen-Mitte
-	_drop_nova_reward(pos)
 
 
 func _drop_nova_reward(pos: Vector2) -> void:

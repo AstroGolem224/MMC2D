@@ -49,6 +49,8 @@ func _physics_process(delta: float) -> void:
 func _on_parent_exiting() -> void:
 	if _explosion_spawned:
 		return
+	if _enemy_parent and _enemy_parent.health_component and not _enemy_parent.health_component.is_dead:
+		return
 	_explosion_spawned = true
 	## Tree kann null sein wenn der Enemy stirbt während die Szene abgebaut wird
 	## (z.B. Quit-to-Main-Menu mit aktiven Patch-Tuesday-Instanzen). Ohne diesen
@@ -65,7 +67,8 @@ func _on_parent_exiting() -> void:
 	if not scene_root:
 		return
 	var death_pos := global_position
-	_apply_death_aoe(tree, death_pos)
+	if CoopManager.should_simulate():
+		_apply_death_aoe(tree, death_pos)
 	if not _EXPLOSION_SCENE:
 		return
 	var vfx := _EXPLOSION_SCENE.instantiate() as Node2D

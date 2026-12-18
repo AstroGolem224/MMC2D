@@ -21,6 +21,8 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if CoopManager._active and not is_multiplayer_authority():
+		return
 	if _dash_cooldown > 0.0:
 		_dash_cooldown -= delta
 		return
