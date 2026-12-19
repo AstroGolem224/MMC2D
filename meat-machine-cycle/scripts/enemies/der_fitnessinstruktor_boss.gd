@@ -127,7 +127,7 @@ func _spawn_kettlebell(dir: Vector2) -> void:
 	kb.collision_layer = 0
 	kb.collision_mask = 3  # Layer 1 (World/map_wall) + Layer 2 (PlayerBody)
 	kb.monitoring = true
-	kb.monitorable = false
+	# Godot 4.8: monitorable=true belassen (bei collision_layer=0), damit body_entered gegen StaticBody2D (map_wall) feuert.
 	var vel := dir * KETTLEBELL_SPEED
 	kb.set_meta("velocity", vel)
 	kb.set_meta("damage", KETTLEBELL_DAMAGE * _instruktor.outgoing_damage_multiplier)
@@ -140,25 +140,30 @@ func _spawn_kettlebell(dir: Vector2) -> void:
 			live_kbs.append(existing_raw as Node)
 	_active_kettlebells = live_kbs
 	_active_kettlebells.append(kb)
+	var hit_used := [false]
 	kb.body_entered.connect(func(body: Node) -> void:
-		if not is_instance_valid(kb):
+		if hit_used[0] or not is_instance_valid(kb):
 			return
 		if body.is_in_group("player"):
 			if not EnemyBase.is_live_player(body):
 				return
+			hit_used[0] = true
 			## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
 			if (not CoopManager or CoopManager.should_simulate()) and body.has_method("take_damage"):
 				body.take_damage(kb.get_meta("damage"), kb)
 			kb.queue_free()
 		elif body.is_in_group("map_wall"):
+			hit_used[0] = true
 			kb.queue_free()
 	)
 	## Move kettlebell via relative tween so Wrap-Map shifts don't snap it across the seam
 	var travel_time := 800.0 / KETTLEBELL_SPEED
-	var tween := kb.create_tween()
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
+	var tween := kb.create_tween().bind_node(kb)
 	tween.set_parallel(true)
 	tween.tween_property(kb, "global_position", dir * 800.0, travel_time).as_relative()
-	tween.tween_property(vis, "rotation", TAU * 3.0, travel_time)
+	if not reduced_motion:
+		tween.tween_property(vis, "rotation", TAU * 3.0, travel_time)
 	tween.chain().tween_callback(kb.queue_free)
 
 

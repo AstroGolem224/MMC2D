@@ -1858,4 +1858,24 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **1169 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `ceo_boss` (**19/0**), `cloud_bosses` (**45/0**), `boss_spec_fixes` (**53/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.94s)
+- **Commit:** `9b07e5d`
+
+### Loop 72 (`IMP-072`) — `DerFitnessinstruktorBoss` Godot 4.8 Kettlebell Wall Collision, `BiohazardPuddle`/`CoolingFluidZone` Co-op & VFX Hardening, `PresentationWeapon` VFX/Timer Wraps & `FirstRunOverlay` Live Localization
+- **Scope:** Ran a codebase-wide static audit for remaining Godot 4.8 `Area2D` `monitorable=false` + `map_wall` collision traps, weapon/hazard VFX opacity gaps, unbounded `_process` float accumulators, and missing live `Loc.language_changed` UI listeners.
+- **Discovery:**
+  1. **P1 — `DerFitnessinstruktorBoss` Kettlebells Bypassed `map_wall` in Godot 4.8:** `_throw_kettlebell()` set `kb.monitorable = false` alongside `body_entered` checking `map_wall` (`StaticBody2D`), lacked a one-shot `hit_used` guard, left its tween unbound, and rotated under Reduced Motion.
+  2. **P1 — Downed/Dead Co-op Players Could Consume `BiohazardPuddle` or Get Slowed by `CoolingFluidZone`:** Both zones checked `body.is_in_group("player")` without `EnemyBase.is_live_player(body)` (and `KantineTabletTraeger` benefited from explicit `body.is_in_group("player")` alongside `is_live_player`); `BiohazardPuddle._process()` also overwrote `_glow.modulate.a` during its post-consume fade tween and ignored `vfx_disabled()`/`get_vfx_alpha()`.
+  3. **P2 — `PresentationWeapon` Ignored VFX Opacity & Accumulated Unbounded `_elapsed`:** Aura disc ignored `vfx_disabled()`/`get_vfx_alpha()` and accumulated unbounded `_elapsed` / `_sprite.rotation`; `MainMenuController._logo_bob_time`, `MenuPixelAtmosphere._time`, and `ResultPixelAtmosphere._time` also grew without bound.
+  4. **P2 — `FirstRunOverlay` Missing Live `Loc.language_changed` Refresh:** Switching languages via `OptionsMenu` while the First-Run Briefing overlay was visible left all 18 labels in the previous language.
+- **Implementation:**
+  - `scripts/enemies/der_fitnessinstruktor_boss.gd`: Removed `kb.monitorable = false` (preserving `collision_layer = 0`), added `hit_used := [false]` one-shot collision guard, bound tween via `.bind_node(kb)`, and gated kettlebell spin on `not get_reduced_motion()`.
+  - `scripts/weapons/biohazard_puddle.gd`: Guarded `_consumed` in `_process()`, applied `vfx_disabled()`/`get_vfx_alpha()` to `_glow`, required `body.is_in_group("player") and EnemyBase.is_live_player(body)`, and bound consume fade tween.
+  - `scripts/weapons/cooling_fluid_zone.gd` & `scripts/enemies/kantine_tablett_traeger.gd`: Scaled `CoolingFluidZone` sprite opacity with `maxf(0.25, get_vfx_alpha())` and required `is_instance_valid(body) and body.is_in_group("player") and EnemyBase.is_live_player(body)`.
+  - `scripts/weapons/presentation_weapon.gd`: Wrapped `_elapsed` via `fmod(..., TAU / 2.5)` and `_sprite.rotation` via `fmod(..., TAU)`, and scaled/hid `_sprite` via `vfx_disabled()`/`get_vfx_alpha()` while keeping damage ticks and slide bursts active.
+  - `scripts/ui/main_menu_controller.gd`, `scripts/ui/menu_pixel_atmosphere.gd`, `scripts/ui/result_pixel_atmosphere.gd`: Wrapped `_logo_bob_time` (`TAU / 1.6`) and `_time` (`3600.0`) via `fmod()`.
+  - `scripts/ui/first_run_overlay.gd`: Connected/disconnected `Loc.language_changed` in `_ready()`/`_exit_tree()` and routed all 18 labels through `_apply_localized_texts()`.
+  - Added 12 behavioral and contract assertions in `_test_imp072_fitness_kettlebell_zones_presentation_and_ui_loc()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1181 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `boss_spec_fixes` (**53/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `projectile_vfx` (**73/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.97s)
 - **Commit:** *(pending commit)*

@@ -47,7 +47,7 @@ func _physics_process(delta: float) -> void:
 func _on_contact_body(body: Node) -> void:
 	if CoopManager and not CoopManager.should_simulate():
 		return
-	if EnemyBase.is_live_player(body) and _scatter_cooldown <= 0.0:
+	if is_instance_valid(body) and body.is_in_group("player") and EnemyBase.is_live_player(body) and _scatter_cooldown <= 0.0:
 		_scatter_cooldown = SCATTER_COOLDOWN
 		call_deferred("_scatter_trays")
 
@@ -93,7 +93,7 @@ func _scatter_trays() -> void:
 				return
 			if CoopManager and not CoopManager.should_simulate():
 				return
-			if not EnemyBase.is_live_player(body):
+			if not is_instance_valid(body) or not body.is_in_group("player") or not EnemyBase.is_live_player(body):
 				return
 			_hit_used[0] = true
 			## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.

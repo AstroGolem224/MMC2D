@@ -224,7 +224,7 @@ func _init_motes() -> void:
 func _process(delta: float) -> void:
 	if SettingsManager and SettingsManager.has_method("get_reduced_motion") and SettingsManager.get_reduced_motion():
 		return
-	_time += delta
+	_time = fmod(_time + delta, 3600.0)
 	for m: Dictionary in _motes:
 		var ny: float = float(m["y"]) + float(m["vy"]) * delta
 		var nx: float = float(m["x"]) + (float(m["vx"]) + sin(_time * 1.4 + float(m["phase"])) * 3.0) * delta

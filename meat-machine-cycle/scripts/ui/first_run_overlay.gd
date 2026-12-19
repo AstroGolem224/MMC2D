@@ -12,6 +12,11 @@ var _panel: Control = null
 var _bar: ProgressBar = null
 var _dismissed: bool = false
 var _paused_tree: bool = false
+var _title_lbl: Label = null
+var _sub_lbl: Label = null
+var _tip_lbl: Label = null
+var _dismiss_lbl: Label = null
+var _hint_labels: Array[Array] = []  # [[key_lbl, val_lbl, key_id, val_id, fallback_k, fallback_v], ...]
 
 
 func _ready() -> void:
@@ -19,6 +24,8 @@ func _ready() -> void:
 	layer = 8
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
+	if Loc and Loc.has_signal(&"language_changed") and not Loc.language_changed.is_connected(_on_language_changed):
+		Loc.language_changed.connect(_on_language_changed)
 	## Arena anhalten, solange das Briefing offen ist (nur im SP — im Koop läuft Netzwerk weiter).
 	if not (CoopManager and CoopManager.is_coop()) and get_tree() and not get_tree().paused:
 		get_tree().paused = true
@@ -47,11 +54,57 @@ func _has_external_pause_owner() -> bool:
 
 
 func _exit_tree() -> void:
+	if Loc and Loc.has_signal(&"language_changed") and Loc.language_changed.is_connected(_on_language_changed):
+		Loc.language_changed.disconnect(_on_language_changed)
 	if not _dismissed and _paused_tree and get_tree():
 		_dismissed = true
 		_paused_tree = false
 		if not _has_external_pause_owner():
 			get_tree().paused = false
+
+
+func _on_language_changed(_lang: String) -> void:
+	_apply_localized_texts()
+
+
+func _apply_localized_texts() -> void:
+	if is_instance_valid(_title_lbl):
+		_title_lbl.text = Loc.t("FRO_TITLE") if Loc else "// ERSTES BRIEFING //"
+	if is_instance_valid(_sub_lbl):
+		_sub_lbl.text = Loc.t("FRO_SUBTITLE") if Loc else "Willkommen bei MeatCorp. Ueberleben ist Pflicht."
+	var hints: Array
+	if Loc:
+		hints = [
+			[Loc.t("FRO_KEY_MOVE"),    Loc.t("FRO_VAL_MOVE")],
+			[Loc.t("FRO_KEY_DASH"),    Loc.t("FRO_VAL_DASH")],
+			[Loc.t("FRO_KEY_WEAPON"),  Loc.t("FRO_VAL_WEAPON")],
+			[Loc.t("FRO_KEY_XP"),      Loc.t("FRO_VAL_XP")],
+			[Loc.t("FRO_KEY_LEVELUP"), Loc.t("FRO_VAL_LEVELUP")],
+			[Loc.t("FRO_KEY_PAUSE"),   Loc.t("FRO_VAL_PAUSE")],
+			[Loc.t("FRO_KEY_COINS"),   Loc.t("FRO_VAL_COINS")],
+		]
+	else:
+		hints = [
+			["WASD / Pfeiltasten", "Bewegen"],
+			["SHIFT / B", "Dash — kurz ausweichen"],
+			["Automatisch", "Waffe feuert von allein"],
+			["XP-Kugeln", "Einsammeln zum Leveln"],
+			["LEVEL UP", "Upgrade waehlen"],
+			["ESC", "Pause / Zurueck"],
+			["Muenzen", "Nach dem Run sammeln"],
+		]
+	for i in mini(_hint_labels.size(), hints.size()):
+		var entry: Array = _hint_labels[i]
+		var k_lbl: Label = entry[0] as Label
+		var v_lbl: Label = entry[1] as Label
+		if is_instance_valid(k_lbl):
+			k_lbl.text = str(hints[i][0])
+		if is_instance_valid(v_lbl):
+			v_lbl.text = str(hints[i][1])
+	if is_instance_valid(_tip_lbl):
+		_tip_lbl.text = Loc.t("FRO_TIP") if Loc else "Tipp: Waffen schalten sich mit Upgrades frei. Jeder Charakter hat andere Staerken."
+	if is_instance_valid(_dismiss_lbl):
+		_dismiss_lbl.text = Loc.t("FRO_DISMISS") if Loc else "[ ENTER / Klick zum Fortfahren ]"
 
 
 func _process(delta: float) -> void:
@@ -98,6 +151,7 @@ func _dismiss() -> void:
 
 
 func _build_ui() -> void:
+	_hint_labels.clear()
 	_dimmer = ColorRect.new()
 	_dimmer.name = "Dimmer"
 	_dimmer.color = Color(0.015, 0.024, 0.042, 0.72)
@@ -135,15 +189,15 @@ func _build_ui() -> void:
 	vbox.add_child(hazard)
 
 	# Title
-	var title := _lbl(Loc.t("FRO_TITLE") if Loc else "// ERSTES BRIEFING //", 28, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_constant_override("outline_size", 3)
-	title.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.06, 0.95))
-	vbox.add_child(title)
+	_title_lbl = _lbl("", 28, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD)
+	_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_lbl.add_theme_constant_override("outline_size", 3)
+	_title_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.06, 0.95))
+	vbox.add_child(_title_lbl)
 
-	var sub := _lbl(Loc.t("FRO_SUBTITLE") if Loc else "Willkommen bei MeatCorp. Ueberleben ist Pflicht.", 16, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO)
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(sub)
+	_sub_lbl = _lbl("", 16, PixelMenuStyle.COL_STEEL, PixelMenuStyle.FONT_MONO)
+	_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(_sub_lbl)
 
 	vbox.add_child(_sep())
 
@@ -161,40 +215,20 @@ func _build_ui() -> void:
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	grid_panel.add_child(grid)
 
-	var hints: Array
-	if Loc:
-		hints = [
-			[Loc.t("FRO_KEY_MOVE"),    Loc.t("FRO_VAL_MOVE")],
-			[Loc.t("FRO_KEY_DASH"),    Loc.t("FRO_VAL_DASH")],
-			[Loc.t("FRO_KEY_WEAPON"),  Loc.t("FRO_VAL_WEAPON")],
-			[Loc.t("FRO_KEY_XP"),      Loc.t("FRO_VAL_XP")],
-			[Loc.t("FRO_KEY_LEVELUP"), Loc.t("FRO_VAL_LEVELUP")],
-			[Loc.t("FRO_KEY_PAUSE"),   Loc.t("FRO_VAL_PAUSE")],
-			[Loc.t("FRO_KEY_COINS"),   Loc.t("FRO_VAL_COINS")],
-		]
-	else:
-		hints = [
-			["WASD / Pfeiltasten", "Bewegen"],
-			["SHIFT / B", "Dash — kurz ausweichen"],
-			["Automatisch", "Waffe feuert von allein"],
-			["XP-Kugeln", "Einsammeln zum Leveln"],
-			["LEVEL UP", "Upgrade waehlen"],
-			["ESC", "Pause / Zurueck"],
-			["Muenzen", "Nach dem Run sammeln"],
-		]
-	for pair in hints:
-		var key_lbl := _lbl(pair[0], 15, PixelMenuStyle.COL_CYAN, PixelMenuStyle.FONT_PIXEL_BOLD)
+	for _i in 7:
+		var key_lbl := _lbl("", 15, PixelMenuStyle.COL_CYAN, PixelMenuStyle.FONT_PIXEL_BOLD)
 		key_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var val_lbl := _lbl(pair[1], 16, PixelMenuStyle.COL_PAPER, PixelMenuStyle.FONT_MONO)
+		var val_lbl := _lbl("", 16, PixelMenuStyle.COL_PAPER, PixelMenuStyle.FONT_MONO)
 		val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(key_lbl)
 		grid.add_child(val_lbl)
+		_hint_labels.append([key_lbl, val_lbl])
 
 	# Tip
-	var tip := _lbl(Loc.t("FRO_TIP") if Loc else "Tipp: Waffen schalten sich mit Upgrades frei. Jeder Charakter hat andere Staerken.", 15, PixelMenuStyle.COL_GREEN_BRIGHT, PixelMenuStyle.FONT_MONO)
-	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	vbox.add_child(tip)
+	_tip_lbl = _lbl("", 15, PixelMenuStyle.COL_GREEN_BRIGHT, PixelMenuStyle.FONT_MONO)
+	_tip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(_tip_lbl)
 
 	vbox.add_child(_sp(4))
 
@@ -219,9 +253,10 @@ func _build_ui() -> void:
 	vbox.add_child(_bar)
 
 	# Dismiss hint
-	var dismiss_lbl := _lbl(Loc.t("FRO_DISMISS") if Loc else "[ ENTER / Klick zum Fortfahren ]", 14, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_MONO)
-	dismiss_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(dismiss_lbl)
+	_dismiss_lbl = _lbl("", 14, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_MONO)
+	_dismiss_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(_dismiss_lbl)
+	_apply_localized_texts()
 
 
 func _lbl(text: String, font_size: int, color: Color, font: FontFile) -> Label:

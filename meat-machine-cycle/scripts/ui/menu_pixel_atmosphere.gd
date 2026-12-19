@@ -70,7 +70,7 @@ func _init_particles() -> void:
 func _process(delta: float) -> void:
 	if SettingsManager and SettingsManager.has_method("get_reduced_motion") and SettingsManager.get_reduced_motion():
 		return
-	_time += delta
+	_time = fmod(_time + delta, 3600.0)
 	for d: Dictionary in _drops:
 		var pane: Rect2 = _WINDOW_RECTS[int(d["pane"])]
 		var spd: float = float(d["speed"])

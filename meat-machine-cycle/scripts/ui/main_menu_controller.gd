@@ -66,7 +66,7 @@ func _process(delta: float) -> void:
 	if SettingsManager and SettingsManager.has_method("get_reduced_motion") and SettingsManager.get_reduced_motion():
 		_title_image.offset_top = _logo_base_offset_top
 		return
-	_logo_bob_time += delta
+	_logo_bob_time = fmod(_logo_bob_time + delta, TAU / 1.6)
 	_title_image.offset_top = _logo_base_offset_top + roundf(sin(_logo_bob_time * 1.6) * 3.0)
 
 

@@ -74,7 +74,7 @@ func _process(delta: float) -> void:
 	if not _owner_body or not is_instance_valid(_owner_body):
 		return
 
-	_elapsed += delta
+	_elapsed = fmod(_elapsed + delta, TAU / 2.5)
 	_pulse = absf(sin(_elapsed * 2.5))
 
 	var r := _get_radius()
@@ -86,13 +86,16 @@ func _process(delta: float) -> void:
 		var s := (2.0 * r * _RING_OVERSIZE) / _TEX_DISC_PX
 		_sprite.scale = Vector2(s, s)
 
-	# Sanftes Atmen + langsame Rotation des Bodenrings (statisch unter Reduced Motion)
+	# Sanftes Atmen + langsame Rotation des Bodenrings (statisch unter Reduced Motion, skaliert mit VFX-Deckkraft)
 	# Playtest 2026-06-12: 30% transparenter (0.78..1.0 -> 0.546..0.7)
-	if SettingsManager and SettingsManager.get_reduced_motion():
-		_sprite.modulate.a = 0.62
-	else:
-		_sprite.modulate.a = lerpf(0.546, 0.7, _pulse)
-		_sprite.rotation += ROTATE_SPEED * delta
+	var vfx_scale: float = 0.0 if (SettingsManager and SettingsManager.vfx_disabled()) else (SettingsManager.get_vfx_alpha() if SettingsManager else 1.0)
+	_sprite.visible = vfx_scale > 0.001
+	if _sprite.visible:
+		if SettingsManager and SettingsManager.get_reduced_motion():
+			_sprite.modulate.a = 0.62 * vfx_scale
+		else:
+			_sprite.modulate.a = lerpf(0.546, 0.7, _pulse) * vfx_scale
+			_sprite.rotation = fmod(_sprite.rotation + ROTATE_SPEED * delta, TAU)
 
 	if CoopManager._active and not CoopManager.is_host():
 		return

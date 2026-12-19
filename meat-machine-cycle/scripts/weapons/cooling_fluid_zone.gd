@@ -30,7 +30,8 @@ func _ready() -> void:
 	add_child(col)
 	var spr := Sprite2D.new()
 	spr.texture = _TEX
-	spr.modulate.a = 0.7     # 30% transparent
+	var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
+	spr.modulate.a = 0.7 * vfx_scale     # 30% transparent, skaliert mit VFX-Deckkraft (Floor 0.25)
 	spr.scale = Vector2.ONE * (RADIUS * 2.0 / float(_TEX.get_width()))
 	add_child(spr)
 	if not visual_only:
@@ -53,7 +54,7 @@ func _process(delta: float) -> void:
 func _on_body_entered(body: Node) -> void:
 	if visual_only or not CoopManager.should_simulate():
 		return
-	if is_instance_valid(body) and body.is_in_group("player") and not _slowed_players.has(body):
+	if is_instance_valid(body) and body.is_in_group("player") and EnemyBase.is_live_player(body) and not _slowed_players.has(body):
 		var st: CharacterStats = body.get("stats") as CharacterStats
 		if st:
 			_slowed_players.append(body)

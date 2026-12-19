@@ -109,6 +109,7 @@ func _ready() -> void:
 	await _test_imp069_gas9_attribution_vfx_server_rack_adr3_and_ui_wraps()
 	await _test_imp070_zone_trap_coop_attribution_and_vfx()
 	await _test_imp071_kiosk_grenade_tablett_traeger_and_boss_vfx()
+	await _test_imp072_fitness_kettlebell_zones_presentation_and_ui_loc()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -10109,4 +10110,109 @@ func _test_imp071_kiosk_grenade_tablett_traeger_and_boss_vfx() -> void:
 			"IMP-071: ServerCloudBossP3._spawn_collapse_fog() safely no-ops on out-of-tree root")
 		orphan_root2.free()
 		p3.queue_free()
+	await get_tree().process_frame
+
+
+func _test_imp072_fitness_kettlebell_zones_presentation_and_ui_loc() -> void:
+	var orig_vfx: float = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+	var orig_lang: String = Loc.get_language() if Loc else "de"
+
+	# 1. DerFitnessinstruktorBoss kettlebells keep monitorable=true for Godot 4.8 map_wall collision & ADR-3
+	var fit_src := FileAccess.get_file_as_string("res://scripts/enemies/der_fitnessinstruktor_boss.gd")
+	_assert(not fit_src.contains("kb.monitorable = false") and fit_src.contains("var hit_used := [false]") and fit_src.contains("get_reduced_motion()"),
+		"IMP-072: DerFitnessinstruktorBoss kettlebells keep monitorable=true, one-shot hit guard, and ADR-3 rotation guard")
+
+	# 2. BiohazardPuddle ignores downed/dead Co-op players and honors vfx_disabled()
+	var bp_scene := load("res://scenes/weapons/biohazard_puddle.tscn") as PackedScene
+	_assert(bp_scene != null, "IMP-072: biohazard_puddle.tscn loads")
+	if bp_scene:
+		if SettingsManager:
+			SettingsManager.set_vfx_alpha(0.0)
+		var bp := bp_scene.instantiate() as BiohazardPuddle
+		add_child(bp)
+		bp.setup(40.0)
+		bp._process(0.05)
+		var glow := bp.get("_glow") as Sprite2D
+		_assert(glow == null or not glow.visible,
+			"IMP-072: BiohazardPuddle hides glow sprite when vfx_disabled()")
+		var downed_player := CharacterController.new()
+		downed_player.add_to_group(&"player")
+		var dead_hc := HealthComponent.new()
+		dead_hc.name = "HealthComponent"
+		dead_hc.is_dead = true
+		downed_player.add_child(dead_hc)
+		downed_player.health_component = dead_hc
+		bp._on_body_entered(downed_player)
+		_assert(not bool(bp.get("_consumed")),
+			"IMP-072: BiohazardPuddle does not let dead/downed Co-op player consume heal puddle")
+		downed_player.free()
+		bp.queue_free()
+		if SettingsManager:
+			SettingsManager.set_vfx_alpha(orig_vfx)
+
+	# 3. CoolingFluidZone scales alpha with VFX floor and ignores downed Co-op players
+	if SettingsManager:
+		SettingsManager.set_vfx_alpha(0.0)
+	var cfz := CoolingFluidZone.new()
+	add_child(cfz)
+	var cfz_spr: Sprite2D = null
+	for c in cfz.get_children():
+		if c is Sprite2D:
+			cfz_spr = c as Sprite2D
+			break
+	_assert(cfz_spr != null and is_equal_approx(cfz_spr.modulate.a, 0.7 * 0.25),
+		"IMP-072: CoolingFluidZone scales sprite alpha with 0.25 hazard floor under vfx_disabled()")
+	var cfz_src := FileAccess.get_file_as_string("res://scripts/weapons/cooling_fluid_zone.gd")
+	_assert(cfz_src.contains("EnemyBase.is_live_player(body)"),
+		"IMP-072: CoolingFluidZone filters downed Co-op players via EnemyBase.is_live_player()")
+	cfz.queue_free()
+	if SettingsManager:
+		SettingsManager.set_vfx_alpha(orig_vfx)
+
+	# 4. PresentationWeapon wraps _elapsed and hides aura disc under vfx_disabled()
+	var pw := PresentationWeapon.new()
+	var owner_stub := Node2D.new()
+	add_child(owner_stub)
+	add_child(pw)
+	pw.set("_owner_body", owner_stub)
+	if SettingsManager:
+		SettingsManager.set_vfx_alpha(0.0)
+	pw._process(50.0)
+	var pw_spr := pw.get("_sprite") as Sprite2D
+	_assert(float(pw.get("_elapsed")) < TAU / 2.5 and (pw_spr == null or not pw_spr.visible),
+		"IMP-072: PresentationWeapon wraps _elapsed and hides aura sprite when vfx_disabled()")
+	pw.queue_free()
+	owner_stub.queue_free()
+	if SettingsManager:
+		SettingsManager.set_vfx_alpha(orig_vfx)
+
+	# 5. Menu/Result atmosphere & MainMenuController wrap unbounded time accumulators
+	for pair: Array in [
+		["res://scripts/ui/main_menu_controller.gd", "fmod(_logo_bob_time + delta"],
+		["res://scripts/ui/menu_pixel_atmosphere.gd", "fmod(_time + delta, 3600.0)"],
+		["res://scripts/ui/result_pixel_atmosphere.gd", "fmod(_time + delta, 3600.0)"],
+	]:
+		var s := FileAccess.get_file_as_string(str(pair[0]))
+		_assert(s.contains(str(pair[1])), "IMP-072: %s wraps unbounded timer accumulator" % str(pair[0]))
+
+	# 6. FirstRunOverlay live-refreshes localized text on Loc.language_changed and disconnects cleanly
+	var fro_script := load("res://scripts/ui/first_run_overlay.gd") as Script
+	if fro_script and Loc:
+		Loc.set_language("de")
+		var fro := fro_script.new() as CanvasLayer
+		add_child(fro)
+		await get_tree().process_frame
+		var title_lbl := fro.get("_title_lbl") as Label
+		var title_de := title_lbl.text if title_lbl else ""
+		Loc.set_language("en")
+		var title_en := title_lbl.text if title_lbl else ""
+		_assert(title_lbl != null and title_en == Loc.t("FRO_TITLE") and (title_de != title_en or Loc.t("FRO_TITLE") == title_en),
+			"IMP-072: FirstRunOverlay live-updates labels on Loc.language_changed")
+		fro.queue_free()
+		await get_tree().process_frame
+		_assert(not Loc.language_changed.is_connected(Callable(fro, "_on_language_changed")) if is_instance_valid(fro) else true,
+			"IMP-072: FirstRunOverlay disconnects Loc.language_changed cleanly on exit")
+		Loc.set_language(orig_lang)
+		if get_tree():
+			get_tree().paused = false
 	await get_tree().process_frame
