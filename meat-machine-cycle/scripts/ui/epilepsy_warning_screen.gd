@@ -92,6 +92,8 @@ func _apply_loc() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if not _accepting_input or not is_inside_tree() or (OptionsMenu and OptionsMenu.visible):
+		return
 	var pressed := false
 	if event is InputEventKey and event.pressed and not event.echo:
 		pressed = true
@@ -99,7 +101,10 @@ func _input(event: InputEvent) -> void:
 		pressed = true
 	elif event is InputEventJoypadButton and event.pressed:
 		pressed = true
-	if not pressed or not _accepting_input:
+	if not pressed:
 		return
 	_accepting_input = false
+	var vp := get_viewport()
+	if vp:
+		vp.set_input_as_handled()
 	get_tree().change_scene_to_file("res://scenes/ui/title_screen.tscn")

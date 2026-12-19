@@ -102,6 +102,7 @@ func _ready() -> void:
 	await _test_imp062_deferred_spawn_orphan_safety_and_ui_guards()
 	await _test_imp063_autoload_idle_options_close_and_shaders()
 	await _test_imp064_boss_dying_guards_adr3_tweens_and_coop_harness()
+	await _test_imp065_suppentopf_cap_enemy_death_and_modal_guards()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -9621,4 +9622,94 @@ func _test_imp064_boss_dying_guards_adr3_tweens_and_coop_harness() -> void:
 	if SettingsManager:
 		SettingsManager.set_reduced_motion(orig_rm)
 	await get_tree().process_frame
+
+
+func _test_imp065_suppentopf_cap_enemy_death_and_modal_guards() -> void:
+	var orig_rm: bool = SettingsManager.get_reduced_motion() if SettingsManager else false
+
+	# 1. kt_meat_grinder.tscn belongs to group "kt_meat_grinder"
+	var mg_ps := ResourceLoader.load("res://scenes/enemies/04_cafeteria/kt_meat_grinder.tscn") as PackedScene
+	_assert(mg_ps != null, "IMP-065: kt_meat_grinder.tscn loads cleanly")
+	if mg_ps != null:
+		var mg := mg_ps.instantiate()
+		add_child(mg)
+		_assert(mg.is_in_group(&"kt_meat_grinder"),
+			"IMP-065: KtMeatGrinder root node is registered in group 'kt_meat_grinder'")
+		mg.queue_free()
+		await get_tree().process_frame
+
+	# 2. KantineSuppentopfBoss enforces minion cap and honors Reduced Motion on warning rings
+	var boss_ps := ResourceLoader.load("res://scenes/enemies/04_cafeteria/kantine_suppentopf_boss.tscn") as PackedScene
+	_assert(boss_ps != null, "IMP-065: kantine_suppentopf_boss.tscn loads cleanly")
+	if boss_ps != null:
+		var boss := boss_ps.instantiate()
+		add_child(boss)
+		await get_tree().process_frame
+		boss.call("_spawn_minions", 3, 4)
+		boss.call("_spawn_minions", 3, 4)
+		var spawned := get_tree().get_nodes_in_group("kt_meat_grinder")
+		_assert(spawned.size() == 4,
+			"IMP-065: KantineSuppentopfBoss._spawn_minions enforces cap=4 instead of spawning infinitely (got=%d)" % spawned.size())
+		for m in spawned:
+			if is_instance_valid(m):
+				m.queue_free()
+		if SettingsManager:
+			SettingsManager.set_reduced_motion(true)
+		var ring: Line2D = boss.call("_spawn_warning_ring", Vector2.ZERO, 80.0, Color.CYAN, self) as Line2D
+		_assert(ring != null and is_equal_approx(ring.modulate.a, 0.85),
+			"IMP-065: KantineSuppentopfBoss warning ring uses steady 0.85 alpha under Reduced Motion")
+		if is_instance_valid(ring):
+			ring.queue_free()
+		boss.queue_free()
+		await get_tree().process_frame
+
+	# 3. EnemyBase._on_died disables _process and _physics_process immediately before queue_free
+	if mg_ps != null:
+		var victim := mg_ps.instantiate()
+		add_child(victim)
+		await get_tree().process_frame
+		victim.call("_on_died")
+		_assert(not victim.is_processing() and not victim.is_physics_processing() and victim.is_queued_for_deletion(),
+			"IMP-065: EnemyBase._on_died stops _process/_physics_process immediately before queue_free")
+		await get_tree().process_frame
+
+	# 4. HoverNameProbe._unhandled_input ignores inspect_freeze while OptionsMenu is open
+	var probe_script := ResourceLoader.load("res://scripts/systems/hover_name_probe.gd")
+	_assert(probe_script != null, "IMP-065: hover_name_probe.gd loads cleanly")
+	if probe_script != null and OptionsMenu != null:
+		var probe: Node2D = probe_script.new()
+		add_child(probe)
+		probe.set("_inspect_active", true)
+		OptionsMenu.open()
+		var ev := InputEventAction.new()
+		ev.action = &"inspect_freeze"
+		ev.pressed = true
+		probe._unhandled_input(ev)
+		_assert(bool(probe.get("_inspect_active")),
+			"IMP-065: HoverNameProbe ignores inspect_freeze while OptionsMenu is visible")
+		OptionsMenu.close_immediate(false)
+		probe.set("_inspect_active", false)
+		probe.queue_free()
+
+	# 5. EpilepsyWarningScreen._input ignores keypresses while OptionsMenu is open
+	var ep_ps := ResourceLoader.load("res://scenes/ui/epilepsy_warning_screen.tscn") as PackedScene
+	_assert(ep_ps != null, "IMP-065: epilepsy_warning_screen.tscn loads cleanly")
+	if ep_ps != null and OptionsMenu != null:
+		var ep := ep_ps.instantiate()
+		add_child(ep)
+		await get_tree().process_frame
+		OptionsMenu.open()
+		var kev := InputEventKey.new()
+		kev.keycode = KEY_SPACE
+		kev.pressed = true
+		ep._input(kev)
+		_assert(bool(ep.get("_accepting_input")),
+			"IMP-065: EpilepsyWarningScreen ignores key input while OptionsMenu is visible")
+		OptionsMenu.close_immediate(false)
+		ep.queue_free()
+
+	if SettingsManager:
+		SettingsManager.set_reduced_motion(orig_rm)
+	await get_tree().process_frame
+
 

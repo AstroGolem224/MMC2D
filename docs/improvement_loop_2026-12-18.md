@@ -1733,6 +1733,25 @@
   - `test_imp_regressions --verbose`: **1110 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `ceo_boss` (**19/0**), `cloud_bosses` (**45/0**), `boss_spec_fixes` (**53/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.94s)
   - `run_multiarena_smoke.sh`: **3/3 consecutive PASS** (deterministic `arena_main -> main_server_room` observation on both host & client)
+- **Commit:** `80eddde`
+
+### Loop 65 (`IMP-065`) — `KantineSuppentopfBoss` Minion Cap Fix & ADR-3 Ring, Immediate `EnemyBase` Death Process Stop & `HoverNameProbe`/`EpilepsyWarningScreen` Modal Guards
+- **Scope:** Completed a 5-way repo-wide cross-reference audit (SFX keys: 110/110 valid & 0 missing files; InputMap actions: 36/36 valid; JSON/TRES resources: 13/13 JSON valid, 0 broken `.tres` paths, 0 NaN/Inf values; group names; UI input guards), fixed the unbounded minion-cap bypass on `KantineSuppentopfBoss` (`kt_meat_grinder` group was queried but never assigned!), stopped all dead enemies/bosses from ticking `_process`/`_physics_process` before `queue_free()`, and closed the last two `OptionsMenu.visible` input-leak sites (`HoverNameProbe`, `EpilepsyWarningScreen`).
+- **Discovery:**
+  1. **P1 — Unbounded Minion Spawn Cap Bypass on `KantineSuppentopfBoss`:** `kantine_suppentopf_boss.gd:_spawn_minions()` gated spawns on `get_tree().get_nodes_in_group("kt_meat_grinder").size() >= cap`, yet neither `scenes/enemies/04_cafeteria/kt_meat_grinder.tscn` nor `_spawn_minions()` ever added minions to group `"kt_meat_grinder"` — `active` was always `0`, allowing infinite minion spawns past Phase 1's cap of 4. Additionally, `_physics_process()` lacked a `health_component.is_dead` guard, `_spawn_minions()` used raw `root.add_child()`, and `_spawn_warning_ring()` strobed alpha 3× per strike without checking Reduced Motion.
+  2. **P2 — Same-Frame Post-Death Ticks on `EnemyBase`:** `EnemyBase._on_died()` and `_rpc_die()` queued deletion via `queue_free()` without disabling `_process`/`_physics_process`, allowing subclasses to execute one extra frame between death and teardown.
+  3. **P2 — Remaining `OptionsMenu.visible` Input Leaks:** `HoverNameProbe._unhandled_input()` allowed `inspect_freeze` (`P`) while `OptionsMenu` was open, and `EpilepsyWarningScreen._input()` did not guard `OptionsMenu.visible` or `is_inside_tree()` or consume the advancing event.
+- **Implementation:**
+  - `scenes/enemies/04_cafeteria/kt_meat_grinder.tscn`: Added `groups=["kt_meat_grinder"]` to the root `CharacterBody2D` node.
+  - `scripts/enemies/kantine_suppentopf_boss.gd`: Guarded `_physics_process()` and `_spawn_minions()` on `health_component.is_dead`, registered spawned minions in `&"kt_meat_grinder"` via `EnemyBase.spawn_into_scene()`, and used steady `0.85` alpha for `STEAM_TELEGRAPH` in `_spawn_warning_ring()` when Reduced Motion is active.
+  - `scripts/enemies/enemy_base.gd`: Called `set_physics_process(false)` and `set_process(false)` right before `queue_free()` in `_on_died()` and `_rpc_die()`.
+  - `scripts/systems/hover_name_probe.gd`: Early-returned in `_unhandled_input()` when `OptionsMenu and OptionsMenu.visible`.
+  - `scripts/ui/epilepsy_warning_screen.gd`: Guarded `_input()` on `is_inside_tree()` and `OptionsMenu.visible` and called `get_viewport().set_input_as_handled()`.
+  - Added 10 behavioral assertions in `_test_imp065_suppentopf_cap_enemy_death_and_modal_guards()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1120 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `boss_spec_fixes` (**53/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `pytest` (**147/0**, 0.95s)
+  - Live Cafeteria soak (`main_kantine.tscn`): **8/0 PASS**
 - **Commit:** *(pending commit)*
 
 

@@ -67,6 +67,8 @@ func _sync_process_state() -> void:
 ## arena_main: bei get_tree().paused stoppt arena_main und empfängt kein Input mehr,
 ## sonst ließe sich der Freeze mit P nicht wieder aufheben.
 func _unhandled_input(event: InputEvent) -> void:
+	if OptionsMenu and OptionsMenu.visible:
+		return
 	var menu_open: bool = GameManager and GameManager.is_paused
 	if event.is_action_pressed(&"inspect_freeze"):
 		# Bei offenem Menü oder fremdem Modal (UpgradeSelection/WeaponSwapPanel) besitzt

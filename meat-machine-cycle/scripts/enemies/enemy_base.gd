@@ -1081,6 +1081,8 @@ func _on_died() -> void:
 			MagnetPickup.try_drop(get_parent(), global_position)
 	_spawn_death_vfx()
 	_play_death_sound()
+	set_physics_process(false)
+	set_process(false)
 	queue_free()
 
 
@@ -1092,6 +1094,8 @@ func _rpc_die() -> void:
 	# Client: Gegner synchron entfernen (+ lokales Death-VFX/Sound für Parität).
 	_spawn_death_vfx()
 	_play_death_sound()
+	set_physics_process(false)
+	set_process(false)
 	queue_free()
 
 

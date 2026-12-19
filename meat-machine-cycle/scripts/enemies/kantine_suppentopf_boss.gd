@@ -43,6 +43,8 @@ func _physics_process(delta: float) -> void:
 	if CoopManager._active and not is_multiplayer_authority():
 		super._physics_process(delta)
 		return
+	if health_component and health_component.is_dead:
+		return
 	var tgt := _get_target()
 	if not tgt:
 		return
@@ -215,10 +217,14 @@ func _spawn_warning_ring(pos: Vector2, radius: float, color: Color, root: Node) 
 	root.add_child(ring)
 	_active_markers.append(ring)
 	var tw := ring.create_tween().bind_node(ring)
-	for i in 3:
-		tw.tween_property(ring, "modulate:a", 0.2, STEAM_TELEGRAPH / 6.0)
-		tw.tween_property(ring, "modulate:a", 1.0, STEAM_TELEGRAPH / 6.0)
-	tw.tween_interval(0.05)
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		ring.modulate.a = 0.85
+		tw.tween_interval(STEAM_TELEGRAPH + 0.05)
+	else:
+		for i in 3:
+			tw.tween_property(ring, "modulate:a", 0.2, STEAM_TELEGRAPH / 6.0)
+			tw.tween_property(ring, "modulate:a", 1.0, STEAM_TELEGRAPH / 6.0)
+		tw.tween_interval(0.05)
 	tw.tween_callback(func():
 		_active_markers.erase(ring)
 		if is_instance_valid(ring):
@@ -240,21 +246,22 @@ func _exit_tree() -> void:
 
 
 func _spawn_minions(count: int, cap: int) -> void:
+	if health_component and health_component.is_dead:
+		return
 	var active := get_tree().get_nodes_in_group("kt_meat_grinder").size()
 	if active >= cap:
-		return
-	var root := get_tree().current_scene
-	if not root:
 		return
 	for i in count:
 		if active + i >= cap:
 			break
 		var m: Node2D = _MINION_SCENE.instantiate() as Node2D
+		m.add_to_group(&"kt_meat_grinder")
 		var spawn_pos := global_position + Vector2(randf_range(-80.0, 80.0), randf_range(-80.0, 80.0))
 		if WrapMapData.active_map_data != null and not WrapMapData.active_map_data.is_point_walkable(spawn_pos, 28.0):
 			spawn_pos = WrapMapData.active_map_data.find_safe_near_position(global_position, 50.0, 140.0, 28.0)
 		m.position = spawn_pos
-		root.add_child(m)
+		if not EnemyBase.spawn_into_scene(get_tree(), m):
+			break
 
 
 func _spawn_aoe_ring(pos: Vector2, radius: float, color: Color, root: Node) -> void:
