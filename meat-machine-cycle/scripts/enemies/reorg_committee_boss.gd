@@ -185,7 +185,9 @@ func _fire_dps_burst() -> void:
 	var dmg := DPS_DAMAGE_P2 if _phase >= 2 else DPS_DAMAGE_P1
 	for spread: float in [-0.2, 0.0, 0.2]:
 		var angle: float = base_dir.angle() + spread
-		var proj: Node = _PROJ_SCENE.instantiate()
+		var proj: Node2D = Projectile.acquire(_PROJ_SCENE)
+		if proj == null:
+			proj = _PROJ_SCENE.instantiate() as Node2D
 		if not EnemyBase.spawn_into_scene(get_tree(), proj):
 			return
 		proj.global_position = global_position
@@ -196,7 +198,9 @@ func _fire_dps_burst() -> void:
 func _fire_rotating_ring() -> void:
 	for i in range(12):
 		var angle := _rotation_offset + (float(i) / 12.0) * TAU
-		var proj: Node = _PROJ_SCENE.instantiate()
+		var proj: Node2D = Projectile.acquire(_PROJ_SCENE)
+		if proj == null:
+			proj = _PROJ_SCENE.instantiate() as Node2D
 		if not EnemyBase.spawn_into_scene(get_tree(), proj):
 			return
 		proj.global_position = global_position
@@ -231,7 +235,9 @@ func _advance_role() -> void:
 func _fire_healer_entry_spread() -> void:
 	for i in range(6):
 		var angle := (float(i) / 6.0) * TAU
-		var proj: Node = _PROJ_SCENE.instantiate()
+		var proj: Node2D = Projectile.acquire(_PROJ_SCENE)
+		if proj == null:
+			proj = _PROJ_SCENE.instantiate() as Node2D
 		if not EnemyBase.spawn_into_scene(get_tree(), proj):
 			return
 		proj.global_position = global_position

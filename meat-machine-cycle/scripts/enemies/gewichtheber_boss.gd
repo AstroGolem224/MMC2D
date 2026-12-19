@@ -199,7 +199,9 @@ func _fire_shockwave(slam_pos: Vector2) -> void:
 	for i in range(shockwave_count):
 		var angle := (float(i) / float(shockwave_count)) * TAU
 		var dir := Vector2(cos(angle), sin(angle))
-		var proj: Node = _PROJ_SCENE.instantiate()
+		var proj: Node2D = Projectile.acquire(_PROJ_SCENE)
+		if proj == null:
+			proj = _PROJ_SCENE.instantiate() as Node2D
 		if not EnemyBase.spawn_into_scene(get_tree(), proj):
 			return
 		proj.global_position = slam_pos

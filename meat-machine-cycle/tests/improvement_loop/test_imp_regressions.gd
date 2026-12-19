@@ -105,6 +105,7 @@ func _ready() -> void:
 	await _test_imp065_suppentopf_cap_enemy_death_and_modal_guards()
 	await _test_imp066_ai_behaviors_cloud_vfx_achievements_and_menu_bounds()
 	await _test_imp067_projectile_pooling_and_safe_scene_spawns()
+	await _test_imp068_all_boss_projectiles_pooled()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -9811,6 +9812,65 @@ func _test_imp067_projectile_pooling_and_safe_scene_spawns() -> void:
 	_assert(p3_src.contains("EnemyBase.spawn_into_scene(get_tree(), _collapse_area)") and not p3_src.contains("root.add_child(minion)"),
 		"IMP-067: ServerCloudBossP3 spawns minions and _collapse_area via EnemyBase.spawn_into_scene")
 	await get_tree().process_frame
+
+
+func _test_imp068_all_boss_projectiles_pooled() -> void:
+	# 1. All 12 newly migrated boss scripts pool projectiles via Projectile.acquire()
+	var bosses: Array[String] = [
+		"res://scripts/enemies/ceo_mech.gd",
+		"res://scripts/enemies/chef_biologin_boss.gd",
+		"res://scripts/enemies/chief_wellbeing_officer_boss.gd",
+		"res://scripts/enemies/der_betriebsrat_boss.gd",
+		"res://scripts/enemies/der_server_boss.gd",
+		"res://scripts/enemies/fleischwolf_ki.gd",
+		"res://scripts/enemies/gewichtheber_boss.gd",
+		"res://scripts/enemies/inkubator_boss.gd",
+		"res://scripts/enemies/pl_aktenvernichter_boss.gd",
+		"res://scripts/enemies/reorg_committee_boss.gd",
+		"res://scripts/enemies/rnd_prototyp_boss.gd",
+		"res://scripts/enemies/server_rack_boss.gd",
+	]
+	var missing_pool: Array[String] = []
+	for bpath: String in bosses:
+		var src := FileAccess.get_file_as_string(bpath)
+		if not src.contains("Projectile.acquire("):
+			missing_pool.append(bpath.get_file())
+	_assert(missing_pool.is_empty(),
+		"IMP-068: All 12 boss projectile spawners use Projectile.acquire() (missing=%s)" % str(missing_pool))
+
+	# 2. Behavioral round-trip pool reuse across all 8 distinct boss projectile scenes
+	var boss_projs: Array[String] = [
+		"res://scenes/weapons/en1_proj_rocket.tscn",
+		"res://scenes/weapons/en1_proj_flesh_blob.tscn",
+		"res://scenes/weapons/lab_boss_projectile.tscn",
+		"res://scenes/weapons/server_enemy_projectile.tscn",
+		"res://scenes/weapons/server_kuehl_projectile.tscn",
+		"res://scenes/weapons/en1_proj_incubator.tscn",
+		"res://scenes/weapons/boss_projectile.tscn",
+		"res://scenes/weapons/enemy_projectile.tscn",
+	]
+	var failed_reuse: Array[String] = []
+	for ppath: String in boss_projs:
+		var ps := ResourceLoader.load(ppath) as PackedScene
+		var p1 := Projectile.acquire(ps)
+		if p1 == null:
+			failed_reuse.append(ppath.get_file())
+			continue
+		add_child(p1)
+		await get_tree().process_frame
+		p1.release_to_pool()
+		await get_tree().process_frame
+		var p2 := Projectile.acquire(ps)
+		if p2 != p1:
+			failed_reuse.append(ppath.get_file())
+		if is_instance_valid(p2):
+			p2.free()
+		elif is_instance_valid(p1):
+			p1.free()
+	_assert(failed_reuse.is_empty(),
+		"IMP-068: All 8 boss projectile scenes recycle via Projectile.acquire() (failed=%s)" % str(failed_reuse))
+	await get_tree().process_frame
+
 
 
 

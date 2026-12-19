@@ -396,17 +396,15 @@ func _fire_spread_salvo() -> void:
 	SFX.play_varied("boss_ceo_salvo", -2.0, 0.08)
 	if not target or not is_instance_valid(target):
 		return
-	var root := get_tree().current_scene
-	if not root:
-		return
 	## Radiale 8er-Salve (GDD §10, Phase 1/2): gleichmaessig ueber 360°, am Spieler ausgerichtet.
 	var base_angle := get_direction_to_player().angle()
 	for i in SALVO_COUNT:
 		var angle := base_angle + TAU * float(i) / float(SALVO_COUNT)
-		var proj: Node2D = _BOSS_PROJECTILE_SCENE.instantiate() as Node2D
-		if not proj:
-			continue
-		root.add_child(proj)
+		var proj: Node2D = Projectile.acquire(_BOSS_PROJECTILE_SCENE)
+		if proj == null:
+			proj = _BOSS_PROJECTILE_SCENE.instantiate() as Node2D
+		if not EnemyBase.spawn_into_scene(get_tree(), proj):
+			return
 		proj.global_position = global_position
 		if proj.has_method("launch"):
 			proj.launch(Vector2(cos(angle), sin(angle)), SALVO_DMG, 200.0)

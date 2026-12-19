@@ -386,7 +386,9 @@ func _run_burst(dir: Vector2, count: int, dmg: float) -> void:
 
 func _shoot(dir: Vector2, dmg: float, speed: float) -> void:
 	var scene: PackedScene = _PROJ_KUEHL_SCENE if _rack_type == RackType.KUEHLSYSTEM else _PROJ_SCENE
-	var proj: Node2D = scene.instantiate()
+	var proj: Node2D = Projectile.acquire(scene)
+	if proj == null:
+		proj = scene.instantiate() as Node2D
 	if not EnemyBase.spawn_into_scene(get_tree(), proj):
 		return
 	proj.global_position = global_position

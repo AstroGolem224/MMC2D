@@ -154,7 +154,9 @@ func _activate_overclock() -> void:
 func _fire_spread(count: int) -> void:
 	for i in range(count):
 		var angle := (float(i) / float(count)) * TAU
-		var proj: Node = _PROJ_SCENE.instantiate()
+		var proj: Node2D = Projectile.acquire(_PROJ_SCENE)
+		if proj == null:
+			proj = _PROJ_SCENE.instantiate() as Node2D
 		if not EnemyBase.spawn_into_scene(get_tree(), proj):
 			return
 		proj.global_position = global_position

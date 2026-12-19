@@ -105,7 +105,9 @@ func _fire_spread_at_player() -> void:
 
 
 func _spawn_projectile(dir: Vector2) -> void:
-	var proj: Node = _PROJ_SCENE.instantiate()
+	var proj: Node2D = Projectile.acquire(_PROJ_SCENE)
+	if proj == null:
+		proj = _PROJ_SCENE.instantiate() as Node2D
 	if not EnemyBase.spawn_into_scene(get_tree(), proj):
 		return
 	proj.global_position = global_position

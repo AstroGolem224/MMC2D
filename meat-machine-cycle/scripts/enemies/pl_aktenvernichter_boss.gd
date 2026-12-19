@@ -179,7 +179,9 @@ func _fire_shred_burst() -> void:
 	for i in SHRED_COUNT:
 		var angle_offset: float = (i - SHRED_COUNT / 2.0) * (spread / float(SHRED_COUNT))
 		var dir := base_dir.rotated(angle_offset)
-		var proj: Node2D = _PROJECTILE_SCENE.instantiate()
+		var proj: Node2D = Projectile.acquire(_PROJECTILE_SCENE)
+		if proj == null:
+			proj = _PROJECTILE_SCENE.instantiate() as Node2D
 		if not EnemyBase.spawn_into_scene(get_tree(), proj):
 			return
 		proj.global_position = global_position
@@ -194,7 +196,9 @@ func _fire_confetti_storm() -> void:
 	for i in CONFETTI_COUNT:
 		var angle := (float(i) / float(CONFETTI_COUNT)) * TAU + randf() * 0.15
 		var dir := Vector2(cos(angle), sin(angle))
-		var proj: Node2D = _PROJECTILE_SCENE.instantiate()
+		var proj: Node2D = Projectile.acquire(_PROJECTILE_SCENE)
+		if proj == null:
+			proj = _PROJECTILE_SCENE.instantiate() as Node2D
 		if not EnemyBase.spawn_into_scene(get_tree(), proj):
 			return
 		proj.global_position = global_position
@@ -234,7 +238,9 @@ func _trigger_overheat() -> void:
 		tw.tween_property(self, "modulate", Color(0.9, 0.3, 0.2), OVERHEAT_RECOVERY)
 	for i in OVERHEAT_BURST_COUNT:
 		var angle := (float(i) / float(OVERHEAT_BURST_COUNT)) * TAU
-		var proj: Node2D = _PROJECTILE_SCENE.instantiate()
+		var proj: Node2D = Projectile.acquire(_PROJECTILE_SCENE)
+		if proj == null:
+			proj = _PROJECTILE_SCENE.instantiate() as Node2D
 		if not EnemyBase.spawn_into_scene(get_tree(), proj):
 			return
 		proj.global_position = global_position

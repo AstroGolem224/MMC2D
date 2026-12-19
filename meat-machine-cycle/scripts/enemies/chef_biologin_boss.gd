@@ -129,7 +129,9 @@ func _fire_tentacle_sweep() -> void:
 		var t := float(i) / float(shot_count - 1)
 		var angle := base_angle - SWEEP_SPREAD_RAD + t * SWEEP_SPREAD_RAD * 2.0
 		var dir := Vector2(cos(angle), sin(angle))
-		var proj: Node = _PROJ_SCENE.instantiate()
+		var proj: Node2D = Projectile.acquire(_PROJ_SCENE)
+		if proj == null:
+			proj = _PROJ_SCENE.instantiate() as Node2D
 		if not EnemyBase.spawn_into_scene(get_tree(), proj):
 			return
 		proj.global_position = global_position
@@ -137,7 +139,9 @@ func _fire_tentacle_sweep() -> void:
 			proj.launch(dir, SWEEP_DAMAGE * outgoing_damage_multiplier, 220.0)
 
 	if _phase == 3:
-		var tracking_proj: Node = _PROJ_SCENE.instantiate()
+		var tracking_proj: Node2D = Projectile.acquire(_PROJ_SCENE)
+		if tracking_proj == null:
+			tracking_proj = _PROJ_SCENE.instantiate() as Node2D
 		if not EnemyBase.spawn_into_scene(get_tree(), tracking_proj):
 			return
 		tracking_proj.global_position = global_position

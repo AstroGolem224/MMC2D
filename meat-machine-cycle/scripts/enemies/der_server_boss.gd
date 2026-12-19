@@ -188,7 +188,9 @@ func _fire_ring() -> void:
 
 
 func _shoot_projectile(dir: Vector2, dmg: float, speed: float) -> void:
-	var proj: Node2D = _PROJ_SCENE.instantiate()
+	var proj: Node2D = Projectile.acquire(_PROJ_SCENE)
+	if proj == null:
+		proj = _PROJ_SCENE.instantiate() as Node2D
 	if not EnemyBase.spawn_into_scene(get_tree(), proj):
 		return
 	proj.global_position = global_position

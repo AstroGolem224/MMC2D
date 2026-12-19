@@ -1790,6 +1790,18 @@
   - `test_imp_regressions --verbose`: **1138 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `cloud_bosses` (**45/0**), `boss_spec_fixes` (**53/0**), `projectile_vfx` (**73/0**), `perf_stability_r5` (**179/0**), `perf_stability_r3` (**14/0**), `design_review` (**1038/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.93s)
   - 19-screen × 4-aspect UI layout audit (`audit_ui_resolutions.gd`): **0 overlaps, 0 tiny controls, 0 unexpected clippings**
+- **Commit:** `978728c`
+
+### Loop 68 (`IMP-068`) — Complete Boss Projectile Pooling Coverage Across All Remaining 12 Bullet-Hell Bosses
+- **Scope:** Completed 100% `Projectile.acquire()` pooling coverage across every remaining unpooled boss projectile spawner in the project (12 bosses, 8 distinct boss projectile scenes), eliminating frame-time allocation bursts during boss bullet-hell rings, salvos, and spreads, and migrating `CeoMech._fire_spread_salvo()` off raw `current_scene.add_child()`.
+- **Discovery:**
+  1. **P2 — 12 Remaining Bosses Bypassed `Projectile.acquire()`:** `ceo_mech.gd` (`_fire_spread_salvo`), `chef_biologin_boss.gd` (`_fire_tentacle_sweep`), `chief_wellbeing_officer_boss.gd` (`_fire_toxic_spread`), `der_betriebsrat_boss.gd` (`_spawn_projectile`), `der_server_boss.gd` (`_shoot_projectile`), `fleischwolf_ki.gd` (`_fire_ring`, `_fire_salve`), `gewichtheber_boss.gd` (`_fire_shockwave`), `inkubator_boss.gd`, `pl_aktenvernichter_boss.gd` (`_fire_shred_salvo`, `_fire_confetti_storm`, `_trigger_overheat`), `reorg_committee_boss.gd` (`_fire_dps_burst`, `_fire_rotating_ring`, `_fire_healer_entry_spread`), `rnd_prototyp_boss.gd` (`_fire_spread`), and `server_rack_boss.gd` (`_shoot`) called `.instantiate()` directly on `Projectile`-derived scenes instead of `Projectile.acquire()`, preventing pool reuse.
+- **Implementation:**
+  - Migrated all 12 boss projectile spawners to `Projectile.acquire(...)` (with null-safe `.instantiate()` fallback for non-`Projectile` scenes) + `EnemyBase.spawn_into_scene(get_tree(), proj)`.
+  - Added contract + behavioral round-trip pool reuse assertions across all 12 bosses and 8 boss projectile scenes in `_test_imp068_all_boss_projectiles_pooled()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1140 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `ceo_boss` (**19/0**), `server_boss` (**30/0**), `cloud_bosses` (**45/0**), `boss_spec_fixes` (**53/0**), `projectile_vfx` (**73/0**), `perf_stability_r5` (**179/0**), `perf_stability_r3` (**14/0**), `design_review` (**1038/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.93s)
 - **Commit:** *(pending commit)*
 
 

@@ -148,7 +148,9 @@ func _fire_ring() -> void:
 	var dmg: float = (enemy_data.damage_on_contact if enemy_data else 18.0) * 0.6
 	for i in RING_COUNT:
 		var angle := (TAU / RING_COUNT) * float(i)
-		var proj: Node2D = _PROJ_SCENE.instantiate()
+		var proj: Node2D = Projectile.acquire(_PROJ_SCENE)
+		if proj == null:
+			proj = _PROJ_SCENE.instantiate() as Node2D
 		if not EnemyBase.spawn_into_scene(get_tree(), proj):
 			return
 		proj.global_position = global_position
@@ -169,7 +171,9 @@ func _fire_salve() -> void:
 	for i in SALVE_COUNT:
 		var t := float(i) / float(SALVE_COUNT - 1) - 0.5
 		var dir := base_dir.rotated(spread * t)
-		var proj: Node2D = _PROJ_SCENE.instantiate()
+		var proj: Node2D = Projectile.acquire(_PROJ_SCENE)
+		if proj == null:
+			proj = _PROJ_SCENE.instantiate() as Node2D
 		if not EnemyBase.spawn_into_scene(get_tree(), proj):
 			return
 		proj.global_position = global_position
