@@ -104,6 +104,7 @@ func _ready() -> void:
 	await _test_imp064_boss_dying_guards_adr3_tweens_and_coop_harness()
 	await _test_imp065_suppentopf_cap_enemy_death_and_modal_guards()
 	await _test_imp066_ai_behaviors_cloud_vfx_achievements_and_menu_bounds()
+	await _test_imp067_projectile_pooling_and_safe_scene_spawns()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -9763,6 +9764,54 @@ func _test_imp066_ai_behaviors_cloud_vfx_achievements_and_menu_bounds() -> void:
 	_assert(mm_src.contains("if step != 0 and not _ordered_buttons.is_empty():") and pm_src.contains("if step != 0 and not _ordered_buttons.is_empty():"),
 		"IMP-066: MainMenuController and PauseMenuController guard empty _ordered_buttons before modulo")
 	await get_tree().process_frame
+
+
+func _test_imp067_projectile_pooling_and_safe_scene_spawns() -> void:
+	# 1. Projectile._spawn_impact delegates spawn_on_impact to SceneHelper.add_child_deferred_safe
+	var proj_src := FileAccess.get_file_as_string("res://scripts/weapons/projectile.gd")
+	_assert(proj_src.contains("SceneHelper.add_child_deferred_safe(get_tree().current_scene, zone, global_position)"),
+		"IMP-067: Projectile._spawn_impact uses SceneHelper.add_child_deferred_safe for impact zones")
+
+	# 2. CoffeeProjectile, Voidcube, and Cauldron projectiles pool cleanly via Projectile.acquire()
+	for ppath: String in [
+		"res://scenes/weapons/coffee_projectile.tscn",
+		"res://scenes/weapons/en1_proj_voidcube.tscn",
+		"res://scenes/weapons/kantine_cauldron_projectile.tscn",
+	]:
+		var ps := ResourceLoader.load(ppath) as PackedScene
+		var p1 := Projectile.acquire(ps)
+		_assert(p1 != null and p1._pool_scene_path == ppath,
+			"IMP-067: %s acquires with valid _pool_scene_path" % ppath.get_file())
+		if p1 != null:
+			add_child(p1)
+			await get_tree().process_frame
+			p1.release_to_pool()
+			await get_tree().process_frame
+			var p2 := Projectile.acquire(ps)
+			_assert(p2 == p1,
+				"IMP-067: %s recycles pooled instance on second acquire()" % ppath.get_file())
+			if is_instance_valid(p2):
+				p2.free()
+
+	# 3. Ally spawners & boss projectile spawners use SceneHelper/EnemyBase.spawn_into_scene + Projectile.acquire
+	var ad_src := FileAccess.get_file_as_string("res://scripts/enemies/ally_drone.gd")
+	var im_src := FileAccess.get_file_as_string("res://scripts/weapons/intern_minion.gd")
+	var tt_src := FileAccess.get_file_as_string("res://scripts/weapons/tacker_turret.gd")
+	var p1_src := FileAccess.get_file_as_string("res://scripts/enemies/server_cloud_boss_p1.gd")
+	var p3_src := FileAccess.get_file_as_string("res://scripts/enemies/server_cloud_boss_p3.gd")
+	var ks_src := FileAccess.get_file_as_string("res://scripts/enemies/kantine_suppentopf_boss.gd")
+	_assert(ad_src.contains("SceneHelper.spawn_into_scene(get_tree(), proj)") and not ad_src.contains("current_scene.add_child("),
+		"IMP-067: AllyDrone uses SceneHelper.spawn_into_scene")
+	_assert(im_src.contains("Projectile.acquire(_COFFEE_PROJ)") and im_src.contains("SceneHelper.spawn_into_scene(get_tree(), proj)"),
+		"IMP-067: InternMinion pools CoffeeProjectile via Projectile.acquire + SceneHelper")
+	_assert(tt_src.contains("SceneHelper.spawn_into_scene(get_tree(), proj)") and not tt_src.contains("current_scene.add_child("),
+		"IMP-067: TackerTurret uses SceneHelper.spawn_into_scene")
+	_assert(p1_src.contains("Projectile.acquire(_PROJ_SCENE)") and p3_src.contains("Projectile.acquire(_PROJ_SCENE)") and ks_src.contains("Projectile.acquire(_PROJ_SCENE)"),
+		"IMP-067: ServerCloudBossP1, ServerCloudBossP3, and KantineSuppentopfBoss pool projectiles via Projectile.acquire")
+	_assert(p3_src.contains("EnemyBase.spawn_into_scene(get_tree(), _collapse_area)") and not p3_src.contains("root.add_child(minion)"),
+		"IMP-067: ServerCloudBossP3 spawns minions and _collapse_area via EnemyBase.spawn_into_scene")
+	await get_tree().process_frame
+
 
 
 

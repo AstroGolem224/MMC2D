@@ -1772,6 +1772,24 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **1126 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `cloud_bosses` (**45/0**), `test_pixel_menus` (**58/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `pytest` (**147/0**, 0.96s)
+- **Commit:** `f51ef19`
+
+### Loop 67 (`IMP-067`) — Zero-Leak Projectile Pooling & Scene-Transition-Safe Spawning Across Impact Zones, Allies & Bullet-Hell Bosses
+- **Scope:** Ran full 19-screen × 4-aspect UI layout audit (`audit_ui_resolutions.gd`: 0 overlaps, 0 tiny elements, 0 unexpected clippings), eliminated orphan leaks in `Projectile._spawn_impact` (`spawn_on_impact` zones) and `ServerCloudBossP3._collapse_area`, migrated `AllyDrone`, `InternMinion`, `TackerTurret`, and `ServerCloudBossP3` to `SceneHelper.spawn_into_scene()` / `EnemyBase.spawn_into_scene()`, and enabled full `Projectile.acquire()` pooling on `CoffeeProjectile` (`InternMinion`), `en1_proj_voidcube` (`ServerCloudBossP1/P3`), and `kantine_cauldron_projectile` (`KantineSuppentopfBoss`).
+- **Discovery:**
+  1. **P1 — `Projectile._spawn_impact()` Leaked `spawn_on_impact` Zones When `current_scene == null`:** When `get_tree().current_scene` was `null` during a threaded scene transition, the freshly instantiated `zone` was neither added nor freed; the inline deferred lambda also omitted `spawn_parent.is_inside_tree()`.
+  2. **P2 — Unpooled `CoffeeProjectile`, `en1_proj_voidcube`, and `kantine_cauldron_projectile` Spawners:** `InternMinion`, `ServerCloudBossP1` (16 projectiles/stream), `ServerCloudBossP3` (20 projectiles/cascade), and `KantineSuppentopfBoss` (5–9 projectiles/fan or ring) called `.instantiate()` directly instead of `Projectile.acquire()`, causing `_pool_scene_path == ""` so every despawned projectile had to be `queue_free()`'d and re-instantiated instead of recycled.
+  3. **P2 — Raw `current_scene.add_child()` in Allies & `ServerCloudBossP3`:** `AllyDrone._try_shoot()`, `InternMinion._try_throw_coffee()`, `TackerTurret._fire()`, and `ServerCloudBossP3` (`_summon_void_minions`, `_do_reality_collapse_coroutine`) bypassed `SceneHelper.spawn_into_scene()` / `EnemyBase.spawn_into_scene()`, and `ServerCloudBossP3` overwrote `_collapse_area` without freeing any prior instance.
+- **Implementation:**
+  - `scripts/weapons/projectile.gd`: Replaced manual deferred lambda in `_spawn_impact()` with `SceneHelper.add_child_deferred_safe(get_tree().current_scene, zone, global_position)`.
+  - `scripts/enemies/ally_drone.gd` & `scripts/weapons/tacker_turret.gd`: Migrated to `SceneHelper.spawn_into_scene(get_tree(), proj)`.
+  - `scripts/weapons/intern_minion.gd`: Migrated `_COFFEE_PROJ.instantiate()` to `Projectile.acquire(_COFFEE_PROJ)` + `SceneHelper.spawn_into_scene(get_tree(), proj)`.
+  - `scripts/enemies/server_cloud_boss_p1.gd`, `scripts/enemies/server_cloud_boss_p3.gd`, and `scripts/enemies/kantine_suppentopf_boss.gd`: Migrated boss projectile spawners to `Projectile.acquire(_PROJ_SCENE)` + `EnemyBase.spawn_into_scene()`; migrated `ServerCloudBossP3` minion and `_collapse_area` spawns to `EnemyBase.spawn_into_scene()` with prior `_collapse_area` cleanup.
+  - Added 12 behavioral pool-recycle and contract assertions in `_test_imp067_projectile_pooling_and_safe_scene_spawns()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1138 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `cloud_bosses` (**45/0**), `boss_spec_fixes` (**53/0**), `projectile_vfx` (**73/0**), `perf_stability_r5` (**179/0**), `perf_stability_r3` (**14/0**), `design_review` (**1038/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.93s)
+  - 19-screen × 4-aspect UI layout audit (`audit_ui_resolutions.gd`): **0 overlaps, 0 tiny controls, 0 unexpected clippings**
 - **Commit:** *(pending commit)*
 
 

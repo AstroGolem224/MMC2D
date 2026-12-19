@@ -216,11 +216,9 @@ func _try_throw_coffee() -> void:
 		return
 	if global_position.distance_squared_to(_target.global_position) > SHOOT_RANGE * SHOOT_RANGE:
 		return
-	var tree := get_tree()
-	if not tree or not tree.current_scene:
+	var proj := Projectile.acquire(_COFFEE_PROJ) as CoffeeProjectile
+	if proj == null or not SceneHelper.spawn_into_scene(get_tree(), proj):
 		return
-	var proj := _COFFEE_PROJ.instantiate() as CoffeeProjectile
-	tree.current_scene.add_child(proj)
 	proj.global_position = global_position
 	proj._owner_player = _owner_player if is_instance_valid(_owner_player) else null
 	proj.add_to_group("ally")

@@ -142,13 +142,11 @@ func _fire() -> void:
 		return
 	if not _target or not is_instance_valid(_target):
 		return
-	var tree := get_tree()
-	if not tree or not tree.current_scene:
-		return
 	var dir := global_position.direction_to(_target.global_position)
 
 	var proj := _KLAMMER_SCENE.instantiate() as TackerKlammer
-	tree.current_scene.add_child(proj)
+	if not SceneHelper.spawn_into_scene(get_tree(), proj):
+		return
 	proj.global_position = global_position
 	proj.armor_pierce = _armor_pierce
 	proj.split_count = _split_count

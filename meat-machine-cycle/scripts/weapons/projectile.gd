@@ -348,19 +348,11 @@ func _spawn_impact(enemy_category: int = -1) -> void:
 	root.add_child(vfx)
 	if spawn_on_impact:
 		var zone := spawn_on_impact.instantiate()
-		zone.global_position = global_position
 		if zone.has_method("setup") and _status_effect:
 			zone.setup(_status_effect)
 		if zone.has_method("apply_size_scale"):
 			zone.apply_size_scale(_aoe_size_scale)
-		var spawn_parent := get_tree().current_scene
-		if spawn_parent:
-			(func() -> void:
-				if is_instance_valid(spawn_parent) and is_instance_valid(zone):
-					spawn_parent.add_child(zone)
-				elif is_instance_valid(zone):
-					zone.queue_free()
-			).call_deferred()
+		SceneHelper.add_child_deferred_safe(get_tree().current_scene, zone, global_position)
 
 
 func _ready() -> void:

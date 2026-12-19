@@ -152,8 +152,8 @@ func _fire_void_cascade() -> void:
 	for i in count:
 		var angle := TAU * i / float(count)
 		var dir := Vector2(cos(angle), sin(angle))
-		var proj := _PROJ_SCENE.instantiate()
-		if not EnemyBase.spawn_into_scene(get_tree(), proj):
+		var proj := Projectile.acquire(_PROJ_SCENE)
+		if proj == null or not EnemyBase.spawn_into_scene(get_tree(), proj):
 			return
 		proj.global_position = global_position
 		var proj_sprite := proj.get_node_or_null("Sprite2D")
@@ -416,7 +416,8 @@ func _summon_void_minions() -> void:
 			if WrapMapData.active_map_data != null and not WrapMapData.active_map_data.is_point_walkable(spawn_pos, 28.0):
 				spawn_pos = WrapMapData.active_map_data.find_safe_near_position(global_position, 60.0, 140.0, 28.0)
 			minion.position = spawn_pos
-			root.add_child(minion)
+			if not EnemyBase.spawn_into_scene(get_tree(), minion):
+				return
 			minion.modulate = red_tint
 			total += 1
 
@@ -444,8 +445,13 @@ func _do_reality_collapse_coroutine() -> void:
 	## Exponierter Bosskern laedt fuer die bevorstehende Entladung gleissend weiss auf.
 	_start_core_charge()
 
+	if is_instance_valid(_collapse_area):
+		_collapse_area.queue_free()
 	_collapse_area = Area2D.new()
-	root.add_child(_collapse_area)
+	if not EnemyBase.spawn_into_scene(get_tree(), _collapse_area):
+		_collapse_area = null
+		_is_collapsing = false
+		return
 	_collapse_area.global_position = global_position
 
 	var ring := Line2D.new()

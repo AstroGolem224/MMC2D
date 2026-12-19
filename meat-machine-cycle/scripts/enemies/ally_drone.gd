@@ -203,11 +203,9 @@ func _try_shoot() -> void:
 		return
 	if global_position.distance_squared_to(_target.global_position) > SHOOT_RANGE * SHOOT_RANGE:
 		return
-	var tree := get_tree()
-	if not tree or not tree.current_scene:
-		return
 	var proj: Node2D = Projectile.acquire(_PROJ_SCENE)
-	tree.current_scene.add_child(proj)
+	if not SceneHelper.spawn_into_scene(get_tree(), proj):
+		return
 	proj.global_position = global_position
 	if proj is Projectile:
 		(proj as Projectile)._owner_player = _owner_player if is_instance_valid(_owner_player) else null

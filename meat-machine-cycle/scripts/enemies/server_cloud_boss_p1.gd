@@ -128,13 +128,14 @@ func _do_spawn_stream_batched() -> void:
 	if not root:
 		return
 	for i in COUNT:
-		if not is_instance_valid(self) or not is_inside_tree() or _dying or not is_instance_valid(root):
+		if not is_instance_valid(self) or not is_inside_tree() or _dying:
 			return
 		var t := float(i) / float(COUNT - 1)
 		var angle := base_angle - spread * 0.5 + spread * t
 		var dir := Vector2(cos(angle), sin(angle))
-		var proj := _PROJ_SCENE.instantiate()
-		root.add_child(proj)
+		var proj := Projectile.acquire(_PROJ_SCENE)
+		if proj == null or not EnemyBase.spawn_into_scene(get_tree(), proj):
+			return
 		proj.global_position = global_position
 		var proj_sprite := proj.get_node_or_null("Sprite2D")
 		if proj_sprite:

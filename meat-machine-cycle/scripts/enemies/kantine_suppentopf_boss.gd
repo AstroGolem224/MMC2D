@@ -133,17 +133,15 @@ func _advance_phase(new_phase: int) -> void:
 func _fire_soup_fan(count: int, spread: float, dmg: float) -> void:
 	if not _get_target():
 		return
-	var root := get_tree().current_scene
-	if not root:
-		return
 	var base_dir := get_direction_to_player()
 	var base_angle := base_dir.angle()
 	var half := spread * (count - 1) / 2.0
 	for i in count:
 		var angle := base_angle - half + spread * i
 		var dir := Vector2(cos(angle), sin(angle))
-		var proj: Node2D = _PROJ_SCENE.instantiate()
-		root.add_child(proj)
+		var proj: Node2D = Projectile.acquire(_PROJ_SCENE)
+		if proj == null or not EnemyBase.spawn_into_scene(get_tree(), proj):
+			return
 		proj.global_position = global_position
 		proj.launch(dir, dmg, PROJ_SPEED)
 
@@ -151,14 +149,12 @@ func _fire_soup_fan(count: int, spread: float, dmg: float) -> void:
 func _fire_radial_ring(count: int, dmg: float) -> void:
 	if not _get_target():
 		return
-	var root := get_tree().current_scene
-	if not root:
-		return
 	for i in count:
 		var angle := TAU * i / float(count)
 		var dir := Vector2(cos(angle), sin(angle))
-		var proj: Node2D = _PROJ_SCENE.instantiate()
-		root.add_child(proj)
+		var proj: Node2D = Projectile.acquire(_PROJ_SCENE)
+		if proj == null or not EnemyBase.spawn_into_scene(get_tree(), proj):
+			return
 		proj.global_position = global_position
 		proj.launch(dir, dmg, PROJ_SPEED)
 
