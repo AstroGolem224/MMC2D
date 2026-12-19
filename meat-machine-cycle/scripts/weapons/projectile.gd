@@ -348,6 +348,8 @@ func _spawn_impact(enemy_category: int = -1) -> void:
 	root.add_child(vfx)
 	if spawn_on_impact:
 		var zone := spawn_on_impact.instantiate()
+		if "_owner_player" in zone:
+			zone.set("_owner_player", _owner_player if is_instance_valid(_owner_player) else null)
 		if zone.has_method("setup") and _status_effect:
 			zone.setup(_status_effect)
 		if zone.has_method("apply_size_scale"):

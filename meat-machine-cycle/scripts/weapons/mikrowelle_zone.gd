@@ -49,12 +49,16 @@ func configure(p_dps: float, p_size_scale: float = 1.0) -> void:
 func _process(delta: float) -> void:
 	super._process(delta)
 	if is_instance_valid(_radiation_sprite):
+		var vfx_scale: float = 0.0 if (SettingsManager and SettingsManager.vfx_disabled()) else (SettingsManager.get_vfx_alpha() if SettingsManager else 1.0)
+		_radiation_sprite.visible = vfx_scale > 0.001
+		if not _radiation_sprite.visible:
+			return
 		if SettingsManager and SettingsManager.get_reduced_motion():
-			_radiation_sprite.modulate.a = 0.26
+			_radiation_sprite.modulate.a = 0.26 * vfx_scale
 		else:
 			var t := absf(sin(_elapsed * 2.0))  # langsameres Pulsieren (war 6.0)
 			# +25% transparenter (0.21..0.49 -> 0.16..0.37); radialer Verlauf via Shader
-			_radiation_sprite.modulate.a = lerpf(0.16, 0.37, t)
+			_radiation_sprite.modulate.a = lerpf(0.16, 0.37, t) * vfx_scale
 			_radiation_sprite.rotation += delta * 0.45
 
 

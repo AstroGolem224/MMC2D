@@ -10,6 +10,7 @@ const _SLOWED_DATA := preload("res://resources/status_effects/slowed_status.tres
 ## Wird über init_props in wave_arena_main._rpc_spawn_effect VOR _ready gesetzt.
 var is_player_projectile: bool = true
 var visual_only: bool = false
+var _owner_player: Node = null
 
 const _DEFAULT_PULSE_SPEED: float = 2.5
 

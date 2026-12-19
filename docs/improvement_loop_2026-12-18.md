@@ -1821,32 +1821,22 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **1148 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `server_boss` (**30/0**), `test_map_quests` (**163/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `projectile_vfx` (**73/0**), `perf_stability_r5` (**179/0**), `design_review` (**1038/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.95s)
+- **Commit:** `450c065`
+
+### Loop 70 (`IMP-070`) — Co-op Kill Attribution on `BiohazardZone`/`JurgenTrap`/`Projectile` Impact Zones, VFX Alpha & ADR-3 on `BiohazardZone`/`MikrowelleZone`, Re-Entrant Safe Overlap Iteration & `MikrowelleWeapon` Null Guard
+- **Scope:** Audited weapon hazard zones, impact-spawned AoE zones, and passive traps for Co-op kill attribution (`EventBus.resolve_player_from_source()`), VFX alpha / `vfx_disabled()` / ADR-3 Reduced Motion compliance, re-entrant `get_overlapping_areas()` safety during kill ticks, and freed-owner null guards.
+- **Discovery:**
+  1. **P1 — Missing Co-op Kill Attribution on `BiohazardZone`, `Projectile` Impact Zones & `JurgenTrap`:** Neither `BiohazardZone` nor `JurgenTrap` exposed `_owner_player`, and neither `Projectile._spawn_impact()` nor `PassiveGebaeudemanagement._spawn_trap()` propagated the owning player, causing kills from impact zones and passive traps to lose per-player Co-op attribution in `EventBus.resolve_player_from_source()`.
+  2. **P2 — `BiohazardZone` & `MikrowelleZone` Ignored `vfx_disabled()` / `vfx_alpha` / ADR-3:** `BiohazardZone` always spawned ground smoke particles and drew full-alpha pulsing circles/glow regardless of `vfx_disabled()`, `get_vfx_alpha()`, or `get_reduced_motion()`; `MikrowelleZone._radiation_sprite` ignored `vfx_disabled()` and `get_vfx_alpha()`.
+  3. **P2 — Re-Entrant Overlap Mutation & Freed Owner Crash Risk:** `BiohazardZone._apply_tick()` iterated `get_overlapping_areas()` directly while `receive_hit()` could kill and free targets mid-loop; `PassiveGebaeudemanagement._spawn_trap()` lacked an `is_instance_valid(controller) and controller.is_inside_tree()` guard; `MikrowelleWeapon._fire_impl()` dereferenced `_owner_body.global_position` even if `_owner_body` was freed.
+- **Implementation:**
+  - `scripts/weapons/biohazard_zone.gd`: Added `var _owner_player: Node = null`; skipped `_spawn_ground_smoke()` under `vfx_disabled()`; scaled glow/fill/ring opacity by `vfx_alpha` (hiding under `vfx_disabled()` while keeping damage & status ticks active); stabilized pulse under `get_reduced_motion()`; iterated `get_overlapping_areas().duplicate()` with `is_instance_valid()` checks in `_apply_tick()`.
+  - `scripts/weapons/projectile.gd`: Forwarded `_owner_player` (when valid) onto `spawn_on_impact` zones inside `_spawn_impact()`.
+  - `scripts/passives/jurgen_trap.gd` & `scripts/passives/passive_gebaeudemanagement.gd`: Added `var _owner_player: Node = null` on `JurgenTrap`, guarded `is_instance_valid(controller) and controller.is_inside_tree()`, and propagated `trap.set("_owner_player", controller)`.
+  - `scripts/weapons/mikrowelle_zone.gd`: Scaled `_radiation_sprite` opacity by `vfx_alpha` and hid it under `vfx_disabled()` while preserving damage and slow ticks.
+  - `scripts/weapons/mikrowelle_weapon.gd`: Guarded `if not is_instance_valid(_owner_body): return` at the start of `_fire_impl()`.
+  - Added 10 behavioral and contract assertions in `_test_imp070_zone_trap_coop_attribution_and_vfx()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1158 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `passives` (**10/0**), `projectile_vfx` (**73/0**), `weapon_data` (**4/0**), `weapons_softcap` (**6/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.94s)
 - **Commit:** *(pending commit)*
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

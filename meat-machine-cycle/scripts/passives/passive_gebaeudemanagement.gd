@@ -41,6 +41,8 @@ func _on_room_entered(_room_index: int, _room_type: String) -> void:
 func _spawn_trap() -> void:
 	if CoopManager and not CoopManager.should_simulate():
 		return
+	if not is_instance_valid(controller) or not controller.is_inside_tree():
+		return
 	# Ungültige (gefreete) Fallen aussortieren — KEIN Array[Node].filter(): bei einem
 	# gefreeten Element wirft der typisierte Lambda-Param ("Cannot convert argument from
 	# Object to Object"), und die Rück-Zuweisung des untypisierten Filter-Ergebnisses an die
@@ -61,6 +63,8 @@ func _spawn_trap() -> void:
 	if WrapMapData.active_map_data != null and not WrapMapData.active_map_data.is_point_walkable(trap_pos, 16.0):
 		trap_pos = WrapMapData.active_map_data.find_safe_near_position(controller.global_position, TRAP_MIN_DIST, TRAP_MAX_DIST, 16.0)
 	var trap: Node2D = _TRAP_SCENE.instantiate()
+	if "_owner_player" in trap:
+		trap.set("_owner_player", controller)
 	trap.global_position = trap_pos
 	# R3-STAB-01: Szenenwechsel-sicher (current_scene kann 1 Frame null sein).
 	if not SceneHelper.spawn_into_scene(controller.get_tree(), trap):

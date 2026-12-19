@@ -107,6 +107,7 @@ func _ready() -> void:
 	await _test_imp067_projectile_pooling_and_safe_scene_spawns()
 	await _test_imp068_all_boss_projectiles_pooled()
 	await _test_imp069_gas9_attribution_vfx_server_rack_adr3_and_ui_wraps()
+	await _test_imp070_zone_trap_coop_attribution_and_vfx()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -9929,6 +9930,74 @@ func _test_imp069_gas9_attribution_vfx_server_rack_adr3_and_ui_wraps() -> void:
 		SettingsManager.set_reduced_motion(orig_rm)
 		SettingsManager.set_vfx_alpha(orig_vfx)
 	await get_tree().process_frame
+
+
+func _test_imp070_zone_trap_coop_attribution_and_vfx() -> void:
+	var orig_vfx: float = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+	var fake_player := Node2D.new()
+	fake_player.add_to_group("player")
+	add_child(fake_player)
+
+	# 1. BiohazardZone resolves owning player via EventBus.resolve_player_from_source and honors vfx_disabled()
+	var bz_ps := ResourceLoader.load("res://scenes/weapons/biohazard_zone.tscn") as PackedScene
+	_assert(bz_ps != null, "IMP-070: biohazard_zone.tscn loads cleanly")
+	if bz_ps != null:
+		if SettingsManager:
+			SettingsManager.set_vfx_alpha(0.0)
+		var bz := bz_ps.instantiate() as BiohazardZone
+		bz._owner_player = fake_player
+		add_child(bz)
+		await get_tree().process_frame
+		_assert(EventBus.resolve_player_from_source(bz) == fake_player,
+			"IMP-070: BiohazardZone resolves _owner_player via EventBus.resolve_player_from_source()")
+		var glow := bz.get_node_or_null("Glow") as Sprite2D
+		_assert(glow == null or not glow.visible,
+			"IMP-070: BiohazardZone hides Glow sprite when vfx_disabled()")
+		bz.queue_free()
+
+	# 2. Projectile._spawn_impact forwards _owner_player to spawn_on_impact zones
+	var proj_src := FileAccess.get_file_as_string("res://scripts/weapons/projectile.gd")
+	_assert(proj_src.contains("zone.set(\"_owner_player\", _owner_player"),
+		"IMP-070: Projectile._spawn_impact forwards _owner_player to spawned impact zones")
+
+	# 3. JurgenTrap resolves _owner_player via EventBus.resolve_player_from_source and PassiveGebaeudemanagement assigns it
+	var jt_ps := ResourceLoader.load("res://scenes/passives/jurgen_trap.tscn") as PackedScene
+	_assert(jt_ps != null, "IMP-070: jurgen_trap.tscn loads cleanly")
+	if jt_ps != null:
+		var jt := jt_ps.instantiate() as JurgenTrap
+		jt._owner_player = fake_player
+		add_child(jt)
+		_assert(EventBus.resolve_player_from_source(jt) == fake_player,
+			"IMP-070: JurgenTrap resolves _owner_player via EventBus.resolve_player_from_source()")
+		jt.queue_free()
+	var pg_src := FileAccess.get_file_as_string("res://scripts/passives/passive_gebaeudemanagement.gd")
+	_assert(pg_src.contains("trap.set(\"_owner_player\", controller)") and pg_src.contains("if not is_instance_valid(controller) or not controller.is_inside_tree():"),
+		"IMP-070: PassiveGebaeudemanagement guards controller liveness and assigns _owner_player on JurgenTrap")
+
+	# 4. MikrowelleZone hides radiation sprite under vfx_disabled() and MikrowelleWeapon guards _owner_body
+	var mz_ps := ResourceLoader.load("res://scenes/weapons/mikrowelle_zone.tscn") as PackedScene
+	_assert(mz_ps != null, "IMP-070: mikrowelle_zone.tscn loads cleanly")
+	if mz_ps != null:
+		if SettingsManager:
+			SettingsManager.set_vfx_alpha(0.0)
+		var mz := mz_ps.instantiate() as MikrowelleZone
+		mz._owner_player = fake_player
+		add_child(mz)
+		mz.configure(10.0, 1.0)
+		mz._process(0.05)
+		var rad := mz.get("_radiation_sprite") as Sprite2D
+		_assert(EventBus.resolve_player_from_source(mz) == fake_player and (rad == null or not rad.visible),
+			"IMP-070: MikrowelleZone resolves _owner_player and hides radiation sprite when vfx_disabled()")
+		mz.queue_free()
+	var mw_src := FileAccess.get_file_as_string("res://scripts/weapons/mikrowelle_weapon.gd")
+	_assert(mw_src.contains("if not is_instance_valid(_owner_body):"),
+		"IMP-070: MikrowelleWeapon._fire_impl guards invalid _owner_body before global_position access")
+
+	fake_player.queue_free()
+	if SettingsManager:
+		SettingsManager.set_vfx_alpha(orig_vfx)
+	await get_tree().process_frame
+
 
 
 
