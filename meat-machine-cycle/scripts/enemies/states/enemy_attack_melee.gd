@@ -71,7 +71,7 @@ func _pulse_hitbox() -> void:
 	for area_raw: Variant in _hitbox.get_overlapping_areas().duplicate():
 		if is_instance_valid(area_raw) and area_raw is Hurtbox:
 			var hurtbox := area_raw as Hurtbox
-			if not hurtbox.is_player:
+			if not hurtbox.is_player or not EnemyBase.is_live_player(hurtbox.get_parent()):
 				continue
 			var dir := (hurtbox.global_position - _hitbox.global_position).normalized()
 			hurtbox.receive_hit(dmg, _hitbox.knockback_force, dir, _enemy)

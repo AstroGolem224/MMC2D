@@ -21,13 +21,17 @@ func set_target(t: Node2D) -> void:
 	target = t
 
 func _process(delta: float) -> void:
-	if not is_instance_valid(enemy):
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if not is_instance_valid(enemy) or not enemy.is_inside_tree():
+		return
+	if enemy is EnemyBase and (enemy as EnemyBase).health_component and (enemy as EnemyBase).health_component.is_dead:
 		return
 	enemy.velocity = Vector2.ZERO
 	if cooldown > 0.0:
 		cooldown -= delta
 		return
-	if target and is_instance_valid(target):
+	if EnemyBase.is_live_player(target):
 		var dist := enemy.global_position.distance_to(target.global_position)
 		var can_atk: bool = (enemy as EnemyBase).can_attack if enemy is EnemyBase else true
 		var stealthed: bool = false
@@ -43,7 +47,7 @@ func _process(delta: float) -> void:
 			cooldown = attack_cooldown
 
 func _try_fire() -> void:
-	if not projectile_scene or not target:
+	if not projectile_scene or not EnemyBase.is_live_player(target):
 		return
 	var dir: Vector2 = (target.global_position - enemy.global_position).normalized()
 	# R3-PERF-01: Gegner-Projektile poolen; Fallback auf instantiate bei Nicht-Projectile-Scene.
@@ -53,5 +57,6 @@ func _try_fire() -> void:
 	if not EnemyBase.spawn_into_scene(enemy.get_tree(), proj):
 		return
 	proj.global_position = enemy.global_position
+	var dmg_mult: float = (enemy as EnemyBase).outgoing_damage_multiplier if enemy is EnemyBase else 1.0
 	if proj.has_method("launch"):
-		proj.launch(dir, damage, 200.0)
+		proj.launch(dir, damage * dmg_mult, 200.0)

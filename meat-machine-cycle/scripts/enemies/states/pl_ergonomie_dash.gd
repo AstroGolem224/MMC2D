@@ -21,30 +21,33 @@ var _hitbox: Hitbox = null
 
 func enter(_previous_state_path: String, _data := {}) -> void:
 	_enemy = character as EnemyBase
-	if not _enemy:
+	if not is_instance_valid(_enemy):
+		_hitbox = null
 		return
 	_hitbox = _enemy.get_node_or_null("Hitbox") as Hitbox
+	if _enemy.enemy_data and is_instance_valid(_hitbox):
+		_hitbox.damage = _enemy.enemy_data.damage_on_contact * _enemy.outgoing_damage_multiplier
 	_phase = "telegraph"
 	_phase_timer = 0.0
 	_bounces = 0
 	_dash_dir = _enemy.get_direction_to_player()
 	if _dash_dir == Vector2.ZERO:
 		_dash_dir = Vector2.RIGHT
-	if _enemy.sprite:
+	if is_instance_valid(_enemy.sprite):
 		_enemy.sprite.modulate = Color(1.4, 1.4, 0.4, 1.0)
-	if _hitbox:
+	if is_instance_valid(_hitbox):
 		_hitbox.set_active(false)
 
 
 func exit() -> void:
-	if _enemy and _enemy.sprite:
+	if is_instance_valid(_enemy) and is_instance_valid(_enemy.sprite):
 		_enemy.sprite.modulate = Color.WHITE
-	if _hitbox:
+	if is_instance_valid(_hitbox):
 		_hitbox.set_active(false)
 
 
 func physics_update(delta: float) -> void:
-	if not _enemy:
+	if not is_instance_valid(_enemy):
 		return
 	_phase_timer += delta
 	match _phase:
@@ -54,9 +57,9 @@ func physics_update(delta: float) -> void:
 			if _phase_timer >= TELEGRAPH_TIME:
 				_phase = "dash"
 				_phase_timer = 0.0
-				if _enemy.sprite:
+				if is_instance_valid(_enemy.sprite):
 					_enemy.sprite.modulate = Color.WHITE
-				if _hitbox:
+				if is_instance_valid(_hitbox):
 					_hitbox.set_active(true)
 		"dash":
 			_enemy.velocity = _dash_dir * DASH_SPEED + _enemy.knockback_velocity
@@ -65,7 +68,12 @@ func physics_update(delta: float) -> void:
 			for i in _enemy.get_slide_collision_count():
 				var col := _enemy.get_slide_collision(i)
 				if col:
-					_dash_dir = _dash_dir.bounce(col.get_normal()).normalized()
+					var n := col.get_normal()
+					if n.length_squared() > 0.0001:
+						var bounced := _dash_dir.bounce(n.normalized())
+						_dash_dir = bounced.normalized() if bounced.length_squared() > 0.0001 else -_dash_dir
+					else:
+						_dash_dir = -_dash_dir
 					collided = true
 					break
 			if collided:

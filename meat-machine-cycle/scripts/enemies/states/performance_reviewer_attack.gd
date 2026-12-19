@@ -106,6 +106,7 @@ func _update_telegraph(progress: float) -> void:
 		return
 	var base := _enemy.get_direction_to_player().angle()
 	var spread := deg_to_rad(TELEGRAPH_SPREAD_DEG) * (1.0 - progress)
+	var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
 	var offsets := [-1.0, 0.0, 1.0]
 	for i in _telegraph_lines.size():
 		var ln := _telegraph_lines[i]
@@ -113,7 +114,11 @@ func _update_telegraph(progress: float) -> void:
 			continue
 		var a: float = base + offsets[i] * spread
 		ln.points = PackedVector2Array([Vector2.ZERO, Vector2(cos(a), sin(a)) * _line_len])
-		ln.default_color.a = lerpf(0.25, 0.95, progress)
+		ln.default_color.a = lerpf(0.25, 0.95, progress) * vfx_scale
+
+
+func _exit_tree() -> void:
+	_clear_telegraph()
 
 
 func _clear_telegraph() -> void:

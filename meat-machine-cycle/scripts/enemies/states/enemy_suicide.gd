@@ -32,6 +32,8 @@ func physics_update(_delta: float) -> void:
 
 
 func _explode() -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	_exploded = true
 	## Death-Race-Guard: Gegner als tot markieren + Hurtbox deaktivieren, sonst kann
 	## ein Treffer im selben Frame health died → _on_died → doppelte Drops ausloesen.
@@ -43,13 +45,11 @@ func _explode() -> void:
 	if hb:
 		hb.set_deferred("monitoring", false)
 		hb.set_deferred("monitorable", false)
-	var players: Array = PlayerQueryCache.get_players() if PlayerQueryCache else (_enemy.get_tree().get_nodes_in_group("player") if _enemy.get_tree() else [])
-	for player_raw: Variant in players:
-		if is_instance_valid(player_raw) and player_raw is Node2D:
-			var p := player_raw as Node2D
-			if _enemy.global_position.distance_squared_to(p.global_position) <= EXPLOSION_RADIUS * EXPLOSION_RADIUS:
-				if p.has_method("take_damage"):
-					p.take_damage(EXPLOSION_DAMAGE, _enemy)
+	var blast_dmg: float = EXPLOSION_DAMAGE * _enemy.outgoing_damage_multiplier
+	for p: Node2D in EnemyBase.get_live_players(_enemy.target):
+		if _enemy.global_position.distance_squared_to(p.global_position) <= EXPLOSION_RADIUS * EXPLOSION_RADIUS:
+			if p.has_method("take_damage"):
+				p.take_damage(blast_dmg, _enemy)
 	if EventBus:
 		EventBus.enemy_killed.emit(_enemy, _enemy.global_position)
 	_enemy._drop_scrap()
@@ -66,4 +66,6 @@ func _explode() -> void:
 	# SP-Pfad (is_coop=false): unverändertes queue_free.
 	if CoopManager.is_coop() and CoopManager.is_host():
 		_enemy.rpc("_rpc_die")
+	_enemy.set_physics_process(false)
+	_enemy.set_process(false)
 	_enemy.queue_free()

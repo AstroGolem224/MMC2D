@@ -111,6 +111,7 @@ func _ready() -> void:
 	await _test_imp071_kiosk_grenade_tablett_traeger_and_boss_vfx()
 	await _test_imp072_fitness_kettlebell_zones_presentation_and_ui_loc()
 	await _test_imp073_enemy_hazard_zones_coop_perf_and_vfx()
+	await _test_imp074_enemy_states_and_ranged_ai()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -10303,4 +10304,77 @@ func _test_imp073_enemy_hazard_zones_coop_perf_and_vfx() -> void:
 	if SettingsManager:
 		SettingsManager.set_vfx_alpha(orig_vfx)
 		SettingsManager.set_reduced_motion(orig_rm)
+	await get_tree().process_frame
+
+
+func _test_imp074_enemy_states_and_ranged_ai() -> void:
+	var orig_vfx: float = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+
+	# 1. RangedAttack does not fire at dead/downed target or when enemy is dead
+	var ra := RangedAttack.new()
+	var enemy_stub := EnemyBase.new()
+	var enemy_hc := HealthComponent.new()
+	enemy_hc.name = "HealthComponent"
+	enemy_stub.add_child(enemy_hc)
+	enemy_stub.health_component = enemy_hc
+	add_child(enemy_stub)
+	enemy_stub.add_child(ra)
+	ra.setup(enemy_stub, null)
+	ra.projectile_scene = load("res://scenes/weapons/enemy_projectile.tscn") as PackedScene
+	var dead_target := CharacterController.new()
+	dead_target.add_to_group(&"player")
+	var dead_hc := HealthComponent.new()
+	dead_hc.name = "HealthComponent"
+	dead_hc.is_dead = true
+	dead_target.add_child(dead_hc)
+	dead_target.health_component = dead_hc
+	ra.set_target(dead_target)
+	var cur_scene := get_tree().current_scene
+	var before_children: int = cur_scene.get_child_count() if cur_scene else 0
+	ra._process(0.05)
+	var after_children: int = cur_scene.get_child_count() if cur_scene else 0
+	_assert(after_children == before_children,
+		"IMP-074: RangedAttack refuses to fire at dead/downed Co-op player")
+	dead_target.free()
+	enemy_stub.queue_free()
+
+	# 2. PerformanceReviewerAttack scales telegraph laser alpha with 0.25 VFX floor and cleans up on _exit_tree()
+	var pr_script := load("res://scripts/enemies/states/performance_reviewer_attack.gd") as Script
+	_assert(pr_script != null, "IMP-074: performance_reviewer_attack.gd loads")
+	if pr_script:
+		if SettingsManager:
+			SettingsManager.set_vfx_alpha(0.0)
+		var host := EnemyBase.new()
+		add_child(host)
+		var st := pr_script.new() as Node
+		st.set("character", host)
+		host.add_child(st)
+		st.call("enter", "", {})
+		st.call("_start_telegraph")
+		var lines: Array = st.get("_telegraph_lines")
+		var scaled_ok := lines.size() == 3 and (lines[0] as Line2D).default_color.a <= 0.25 * 0.25 + 0.01
+		_assert(scaled_ok,
+			"IMP-074: PerformanceReviewerAttack scales telegraph laser opacity by 0.25 VFX floor")
+		host.remove_child(st)
+		var cleared_on_exit: bool = (st.get("_telegraph_lines") as Array).is_empty()
+		_assert(cleared_on_exit,
+			"IMP-074: PerformanceReviewerAttack cleans up telegraph Line2Ds in _exit_tree()")
+		st.free()
+		host.queue_free()
+		if SettingsManager:
+			SettingsManager.set_vfx_alpha(orig_vfx)
+
+	# 3. Contract checks across EnemySuicide, EnemyAttackRanged, EnemyAttackMelee, EnemyLooter, PlErgonomieDash & RangedAttack
+	for pair: Array in [
+		["res://scripts/enemies/states/enemy_suicide.gd", "EnemyBase.get_live_players(_enemy.target)"],
+		["res://scripts/enemies/states/enemy_suicide.gd", "EXPLOSION_DAMAGE * _enemy.outgoing_damage_multiplier"],
+		["res://scripts/enemies/ai_behaviors/ranged_attack.gd", "CoopManager.should_simulate()"],
+		["res://scripts/enemies/states/enemy_attack_ranged.gd", "is_instance_valid(_enemy.target)"],
+		["res://scripts/enemies/states/enemy_attack_melee.gd", "EnemyBase.is_live_player(hurtbox.get_parent())"],
+		["res://scripts/enemies/states/enemy_looter.gd", "CoopManager.should_simulate()"],
+		["res://scripts/enemies/states/pl_ergonomie_dash.gd", "_enemy.outgoing_damage_multiplier"],
+		["res://scripts/enemies/states/pl_ergonomie_dash.gd", "n.length_squared() > 0.0001"],
+	]:
+		var s := FileAccess.get_file_as_string(str(pair[0]))
+		_assert(s.contains(str(pair[1])), "IMP-074: %s contains '%s'" % [str(pair[0]), str(pair[1])])
 	await get_tree().process_frame

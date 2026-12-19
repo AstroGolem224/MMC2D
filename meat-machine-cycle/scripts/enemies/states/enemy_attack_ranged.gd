@@ -78,7 +78,7 @@ func physics_update(delta: float) -> void:
 
 # Projektile als Kind von current_scene – nicht vom Gegner – damit sie nach Tod des Gegners weiterfliegen
 func _fire_projectile() -> void:
-	if not _enemy or not _enemy.target or not _enemy.can_attack or _enemy.is_target_stealthed():
+	if not is_instance_valid(_enemy) or not is_instance_valid(_enemy.target) or not _enemy.can_attack or _enemy.is_target_stealthed():
 		return
 	var proj_scene: PackedScene
 	if _enemy.enemy_data and _enemy.enemy_data.projectile_scene:

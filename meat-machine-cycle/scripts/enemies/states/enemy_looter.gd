@@ -25,13 +25,17 @@ func enter(_previous_state_path: String, _data := {}) -> void:
 
 
 func physics_update(delta: float) -> void:
-	if not _enemy:
+	if not is_instance_valid(_enemy) or not _enemy.is_inside_tree():
+		return
+	if CoopManager and not CoopManager.should_simulate():
 		return
 	if _enemy.get_distance_to_player() > FLEE_DISTANCE:
 		# M4-D-Review FIX 1 (Looter): Escape-Despawn über host-autoritativen Pfad leiten.
 		# Direktes queue_free() sendet kein _rpc_die → Client-Geist (gleicher Befund wie enemy_suicide).
 		if CoopManager.is_coop() and CoopManager.is_host():
 			_enemy.rpc("_rpc_die")
+		_enemy.set_physics_process(false)
+		_enemy.set_process(false)
 		_enemy.queue_free()
 		return
 	_search_timer -= delta
@@ -54,7 +58,12 @@ func physics_update(delta: float) -> void:
 
 
 func _find_nearest_pickup() -> Node:
-	var nodes := _enemy.get_tree().get_nodes_in_group(PICKUP_GROUP)
+	if not is_instance_valid(_enemy) or not _enemy.is_inside_tree():
+		return null
+	var tree := _enemy.get_tree()
+	if not tree:
+		return null
+	var nodes := tree.get_nodes_in_group(PICKUP_GROUP)
 	var best: Node = null
 	var best_dist_sq := PICKUP_SEARCH_RADIUS * PICKUP_SEARCH_RADIUS
 	for n in nodes:
@@ -68,6 +77,8 @@ func _find_nearest_pickup() -> Node:
 
 
 func _consume_pickup(p: Node) -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	if not is_instance_valid(p):
 		return
 	## XPGem hat keinen oeffentlichen value-Getter — jede Gem zaehlt als 1.

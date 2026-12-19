@@ -1895,4 +1895,23 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **1192 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `boss_spec_fixes` (**53/0**), `projectile_vfx` (**73/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.96s)
+- **Commit:** `6185db5`
+
+### Loop 74 (`IMP-074`) — Enemy AI & State Machine Hardening (`EnemySuicide`, `RangedAttack`, `EnemyAttackRanged`, `EnemyAttackMelee`, `PerformanceReviewerAttack`, `EnemyLooter`, `PlErgonomieDash`)
+- **Scope:** Audited all enemy AI behavior scripts (`ai_behaviors/*.gd`), enemy state machine scripts (`states/*.gd`), and MapQuest POI scripts (`*poi*.gd`) for Co-op authority, dead/downed player targeting, freed-target null safety, outgoing damage scaling, VFX opacity/teardown, and degenerate collision math.
+- **Discovery:**
+  1. **P1 — `EnemySuicide` Missing Co-op Authority, Live-Player Filtering & `outgoing_damage_multiplier`:** `_explode()` iterated raw `PlayerQueryCache.get_players()` (hitting dead/downed Co-op players), ignored `_enemy.outgoing_damage_multiplier`, lacked a `CoopManager.should_simulate()` guard, and didn't stop `_enemy` processing before `queue_free()`.
+  2. **P1 — `RangedAttack` Fired on Co-op Clients, Targeted Dead Players & Ignored `outgoing_damage_multiplier`:** `_process()` lacked `CoopManager.should_simulate()`, dead-enemy (`health_component.is_dead`), and `EnemyBase.is_live_player(target)` guards, and `_try_fire()` launched unscaled `damage`.
+  3. **P1 — `EnemyAttackRanged` Freed-Target Crash & `EnemyAttackMelee` Dead-Player Hitbox Pulse:** `EnemyAttackRanged._fire_projectile()` checked bare `not _enemy.target` instead of `is_instance_valid(_enemy.target)`; `EnemyAttackMelee._pulse_hitbox()` hit dead/downed Co-op player hurtboxes without `EnemyBase.is_live_player(hurtbox.get_parent())`.
+  4. **P1/P2 — `EnemyLooter` Co-op Guard, `PlErgonomieDash` Damage Sync & Zero-Normal Bounce, `PerformanceReviewerAttack` Telegraph VFX/Teardown:** `EnemyLooter` lacked `CoopManager.should_simulate()` and `is_inside_tree()` guards; `PlErgonomieDash` skipped `_hitbox.damage` scaling with `outgoing_damage_multiplier` and could normalize a degenerate zero collision normal on bounce; `PerformanceReviewerAttack` ignored VFX opacity floor (`0.25`) on its laser telegraph and lacked `_exit_tree()` cleanup.
+- **Implementation:**
+  - `scripts/enemies/states/enemy_suicide.gd`: Guarded `CoopManager.should_simulate()`, routed blast through `EnemyBase.get_live_players(_enemy.target)` with `EXPLOSION_DAMAGE * _enemy.outgoing_damage_multiplier`, and disabled `_enemy` processing before `queue_free()`.
+  - `scripts/enemies/ai_behaviors/ranged_attack.gd`: Guarded `CoopManager.should_simulate()`, `is_inside_tree()`, dead-enemy state, and `EnemyBase.is_live_player(target)`, and scaled projectile damage by `outgoing_damage_multiplier`.
+  - `scripts/enemies/states/enemy_attack_ranged.gd` & `scripts/enemies/states/enemy_attack_melee.gd`: Guarded `is_instance_valid(_enemy.target)` and `EnemyBase.is_live_player(hurtbox.get_parent())`.
+  - `scripts/enemies/states/performance_reviewer_attack.gd`: Applied `maxf(0.25, get_vfx_alpha())` to telegraph laser lines and cleaned up in `_exit_tree()`.
+  - `scripts/enemies/states/enemy_looter.gd` & `scripts/enemies/states/pl_ergonomie_dash.gd`: Guarded `CoopManager.should_simulate()` and `is_inside_tree()` on `EnemyLooter`; synced `_hitbox.damage`, added `is_instance_valid()` checks, and guarded degenerate zero bounce normals in `PlErgonomieDash`.
+  - Added 12 behavioral and contract assertions in `_test_imp074_enemy_states_and_ranged_ai()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1204 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `boss_spec_fixes` (**53/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.96s)
 - **Commit:** *(pending commit)*
