@@ -110,6 +110,7 @@ func _ready() -> void:
 	await _test_imp070_zone_trap_coop_attribution_and_vfx()
 	await _test_imp071_kiosk_grenade_tablett_traeger_and_boss_vfx()
 	await _test_imp072_fitness_kettlebell_zones_presentation_and_ui_loc()
+	await _test_imp073_enemy_hazard_zones_coop_perf_and_vfx()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -10215,4 +10216,91 @@ func _test_imp072_fitness_kettlebell_zones_presentation_and_ui_loc() -> void:
 		Loc.set_language(orig_lang)
 		if get_tree():
 			get_tree().paused = false
+	await get_tree().process_frame
+
+
+func _test_imp073_enemy_hazard_zones_coop_perf_and_vfx() -> void:
+	var orig_vfx: float = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+	var orig_rm: bool = SettingsManager.get_reduced_motion() if SettingsManager else false
+
+	# Shared dead/downed player fixture
+	var dead_player := CharacterController.new()
+	dead_player.add_to_group(&"player")
+	var dead_hc := HealthComponent.new()
+	dead_hc.name = "HealthComponent"
+	dead_hc.is_dead = true
+	dead_player.add_child(dead_hc)
+	dead_player.health_component = dead_hc
+
+	# 1. CryoHazardZone throttles redraws, ignores dead Co-op players, and respects VFX floor & Reduced Motion
+	if SettingsManager:
+		SettingsManager.set_vfx_alpha(0.0)
+		SettingsManager.set_reduced_motion(true)
+	var cryo := CryoHazardZone.new()
+	add_child(cryo)
+	cryo.setup(10.0, 60.0, 3.0)
+	cryo._on_body_entered(dead_player)
+	var cryo_inside: Array = cryo.get("_players_inside")
+	var cryo_spr := cryo.get("_zone_sprite") as Sprite2D
+	var rot_before: float = cryo_spr.rotation if cryo_spr else 0.0
+	cryo._process(0.02)
+	_assert(cryo_inside.is_empty(),
+		"IMP-073: CryoHazardZone rejects dead/downed Co-op player on entry")
+	_assert(cryo_spr != null and is_equal_approx(cryo_spr.rotation, rot_before) and cryo_spr.modulate.a <= 0.21,
+		"IMP-073: CryoHazardZone halts rotation under Reduced Motion and scales alpha with 0.25 floor")
+	cryo.queue_free()
+
+	# 2. AcidPuddle ignores dead Co-op players and respects VFX floor & Reduced Motion
+	var acid := AcidPuddle.new()
+	acid.setup(8.0, 40.0, 3.0)
+	add_child(acid)
+	acid._on_body_entered(dead_player)
+	acid._process(0.02)
+	var acid_vis := acid.get("_visual") as Node2D
+	_assert((acid.get("_players_inside") as Array).is_empty() and acid_vis != null and is_equal_approx(acid_vis.modulate.a, 0.25),
+		"IMP-073: AcidPuddle rejects dead/downed player and scales visual alpha with 0.25 floor")
+	acid.queue_free()
+
+	# 3. KantinePfuetze rejects dead player & duplicates _slowed_bodies during DoT tick
+	var kp := KantinePfuetze.new()
+	add_child(kp)
+	kp._on_body_entered(dead_player)
+	_assert((kp.get("_slowed_bodies") as Array).is_empty(),
+		"IMP-073: KantinePfuetze rejects dead/downed Co-op player on entry")
+	kp.queue_free()
+
+	# 4. ClKryptoMinerZone rejects dead player & applies VFX floor
+	var krypto := ClKryptoMinerZone.new()
+	add_child(krypto)
+	krypto._on_body_entered(dead_player)
+	_assert((krypto.get("_affected_players") as Array).is_empty() and not bool(dead_player.get("dash_disabled")) and is_equal_approx(krypto.modulate.a, 0.25),
+		"IMP-073: ClKryptoMinerZone ignores dead player (no dash lock) and applies 0.25 VFX floor")
+	krypto.queue_free()
+
+	# 5. GymPerfZone ignores dead player & halts spin under Reduced Motion
+	var gpz := GymPerfZone.new()
+	add_child(gpz)
+	gpz._on_body_entered(dead_player)
+	var gpz_spr := gpz.get("_zone_sprite") as Sprite2D
+	var gpz_rot_before: float = gpz_spr.rotation if gpz_spr else 0.0
+	gpz._process(0.02)
+	_assert((gpz.get("_buffed_bodies") as Array).is_empty() and gpz_spr != null and is_equal_approx(gpz_spr.rotation, gpz_rot_before),
+		"IMP-073: GymPerfZone ignores dead player and halts sprite spin under Reduced Motion")
+	gpz.queue_free()
+
+	# 6. Contract assertions for PlTonerPuddle, KantineReinigungskraft, CryoHazardZone throttle, KantinePfuetze duplicate & Projectile
+	for pair: Array in [
+		["res://scripts/enemies/pl_toner_puddle.gd", "EnemyBase.is_live_player("],
+		["res://scripts/enemies/kantine_reinigungskraft.gd", "EnemyBase.get_live_players(target)"],
+		["res://scripts/enemies/kantine_pfuetze.gd", "_slowed_bodies.duplicate()"],
+		["res://scripts/enemies/cryo_hazard_zone.gd", "_redraw_accum >= 0.05"],
+		["res://scripts/weapons/projectile.gd", "body.is_in_group(\"player\") and EnemyBase.is_live_player(body)"],
+	]:
+		var s := FileAccess.get_file_as_string(str(pair[0]))
+		_assert(s.contains(str(pair[1])), "IMP-073: %s contains '%s'" % [str(pair[0]), str(pair[1])])
+
+	dead_player.free()
+	if SettingsManager:
+		SettingsManager.set_vfx_alpha(orig_vfx)
+		SettingsManager.set_reduced_motion(orig_rm)
 	await get_tree().process_frame

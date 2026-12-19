@@ -49,16 +49,21 @@ func _process(delta: float) -> void:
 	if _redraw_accum >= 0.05:
 		_redraw_accum = 0.0
 		queue_redraw()
+	var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
 	if _zone_sprite and is_instance_valid(_zone_sprite):
-		_zone_sprite.modulate.a = lerpf(0.85, 0.1, _lifetime / ZONE_DURATION)
-		_zone_sprite.rotation += delta * 0.6
+		_zone_sprite.modulate.a = lerpf(0.85, 0.1, clampf(_lifetime / ZONE_DURATION, 0.0, 1.0)) * vfx_scale
+		if not reduced_motion:
+			_zone_sprite.rotation = fmod(_zone_sprite.rotation + delta * 0.6, TAU)
 	if _lifetime >= ZONE_DURATION:
 		_expire()
 
 
 func _draw() -> void:
-	var alpha := clampf(1.0 - (_lifetime / ZONE_DURATION), 0.05, 0.55)
-	var pulse := 0.85 + sin(_lifetime * 4.0) * 0.15
+	var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
+	var alpha := clampf(1.0 - (_lifetime / ZONE_DURATION), 0.05, 0.55) * vfx_scale
+	var pulse := 0.92 if reduced_motion else (0.85 + sin(_lifetime * 4.0) * 0.15)
 	draw_circle(Vector2.ZERO, ZONE_RADIUS * pulse, Color(1.0, 0.6, 0.1, alpha * 0.35))
 	draw_arc(Vector2.ZERO, ZONE_RADIUS, 0.0, TAU, 48, Color(1.0, 0.75, 0.2, alpha * 0.7), 2.0)
 
@@ -66,9 +71,12 @@ func _draw() -> void:
 func _on_body_entered(body: Node) -> void:
 	if not CoopManager.should_simulate():
 		return
-	if body in _buffed_bodies:
+	if not is_instance_valid(body) or body in _buffed_bodies:
 		return
-	if not body.is_in_group("player") and not body.is_in_group("enemy"):
+	if body.is_in_group("player"):
+		if not EnemyBase.is_live_player(body):
+			return
+	elif not body.is_in_group("enemy"):
 		return
 	_buffed_bodies.append(body)
 	_apply_buff(body, true)

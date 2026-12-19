@@ -15,6 +15,7 @@ var _radius: float = 60.0
 var _lifetime: float = 3.5
 var _elapsed: float = 0.0
 var _tick: float = 0.0
+var _redraw_accum: float = 0.0
 var _players_inside: Array[Node] = []
 var _zone_sprite: Sprite2D = null
 
@@ -52,10 +53,16 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	_elapsed += delta
 	var safe_life := maxf(0.05, _lifetime)
-	queue_redraw()
+	var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
+	_redraw_accum += delta
+	if _redraw_accum >= 0.05:
+		_redraw_accum = 0.0
+		queue_redraw()
 	if _zone_sprite and is_instance_valid(_zone_sprite):
-		_zone_sprite.modulate.a = lerpf(0.8, 0.0, clampf(_elapsed / safe_life, 0.0, 1.0))
-		_zone_sprite.rotation += delta * 0.4
+		_zone_sprite.modulate.a = lerpf(0.8, 0.0, clampf(_elapsed / safe_life, 0.0, 1.0)) * vfx_scale
+		if not reduced_motion:
+			_zone_sprite.rotation = fmod(_zone_sprite.rotation + delta * 0.4, TAU)
 	if CoopManager.should_simulate() and not _players_inside.is_empty():
 		_tick += delta
 		if _tick >= TICK_INTERVAL:
@@ -65,7 +72,7 @@ func _process(delta: float) -> void:
 				var p := _players_inside[idx]
 				if not is_instance_valid(p):
 					_players_inside.remove_at(idx)
-				elif p.has_method("take_damage"):
+				elif EnemyBase.is_live_player(p) and p.has_method("take_damage"):
 					## SWARM-BUG-04: is_dot=true — Tick erzeugt keine I-Frames/Hurt-State.
 					p.take_damage(_dps * TICK_INTERVAL, self, true)
 				idx -= 1
@@ -77,7 +84,7 @@ func _process(delta: float) -> void:
 func _on_body_entered(body: Node2D) -> void:
 	if not CoopManager.should_simulate():
 		return
-	if not body.is_in_group("player") or body in _players_inside:
+	if not is_instance_valid(body) or not body.is_in_group("player") or not EnemyBase.is_live_player(body) or body in _players_inside:
 		return
 	_players_inside.append(body)
 	var st: CharacterStats = body.get("stats") as CharacterStats
@@ -106,8 +113,10 @@ func _restore_all_players() -> void:
 
 func _draw() -> void:
 	var t := clampf(_elapsed / maxf(0.05, _lifetime), 0.0, 1.0)
-	var alpha := lerpf(0.7, 0.1, t)
-	var pulse := absf(sin(_elapsed * 3.5))
+	var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
+	var alpha := lerpf(0.7, 0.1, t) * vfx_scale
+	var pulse := 0.5 if reduced_motion else absf(sin(_elapsed * 3.5))
 	draw_circle(Vector2.ZERO, _radius, Color(0.25, 0.55, 1.0, alpha * 0.22))
 	draw_circle(Vector2.ZERO, _radius * 0.55, Color(0.4, 0.75, 1.0, alpha * lerpf(0.10, 0.22, pulse)))
 	for i in 4:

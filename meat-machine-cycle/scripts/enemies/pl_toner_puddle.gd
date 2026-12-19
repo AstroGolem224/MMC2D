@@ -43,7 +43,7 @@ func _process(delta: float) -> void:
 			var p := _players_inside[idx]
 			if not is_instance_valid(p):
 				_players_inside.remove_at(idx)
-			elif p.has_method("take_damage"):
+			elif EnemyBase.is_live_player(p) and p.has_method("take_damage"):
 				## SWARM-BUG-04: is_dot=true — Tick erzeugt keine I-Frames/Hurt-State.
 				p.take_damage(TICK_DAMAGE, self, true)
 			idx -= 1
@@ -52,18 +52,19 @@ func _process(delta: float) -> void:
 func _animate_fade() -> void:
 	if not _burn:
 		return
-	## Fade-out im letzten Viertel der Lifetime.
+	## Fade-out im letzten Viertel der Lifetime (mit VFX-Deckkraft-Floor 0.25).
 	var t := _elapsed / LIFETIME
 	var alpha := 1.0
 	if t > 1.0 - FADE_OUT_FRACTION:
 		alpha = (1.0 - t) / FADE_OUT_FRACTION
-	_burn.modulate.a = clampf(alpha, 0.0, 1.0)
+	var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
+	_burn.modulate.a = clampf(alpha, 0.0, 1.0) * vfx_scale
 
 
 func _on_body_entered(body: Node) -> void:
 	if not CoopManager.should_simulate():
 		return
-	if not body.is_in_group("player") or body in _players_inside:
+	if not is_instance_valid(body) or not body.is_in_group("player") or not EnemyBase.is_live_player(body) or body in _players_inside:
 		return
 	_players_inside.append(body)
 	_modify_speed(body, SLOW_MULT)

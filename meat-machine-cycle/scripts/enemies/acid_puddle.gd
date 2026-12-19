@@ -72,7 +72,9 @@ func _process(delta: float) -> void:
 		return
 	var t := _elapsed / safe_life
 	if _visual:
-		_visual.modulate.a = clampf((1.0 - t) / 0.25, 0.0, 1.0) if t > 0.75 else 1.0
+		var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
+		var fade := clampf((1.0 - t) / 0.25, 0.0, 1.0) if t > 0.75 else 1.0
+		_visual.modulate.a = fade * vfx_scale
 		_redraw_accum += delta
 		if _redraw_accum >= 0.05:
 			_redraw_accum = 0.0
@@ -88,13 +90,13 @@ func _process(delta: float) -> void:
 			var p := _players_inside[idx]
 			if not is_instance_valid(p):
 				_players_inside.remove_at(idx)
-			elif p.has_method("take_damage"):
+			elif EnemyBase.is_live_player(p) and p.has_method("take_damage"):
 				p.take_damage(dmg, self, true)
 			idx -= 1
 
 
 func _on_body_entered(body: Node) -> void:
-	if body.is_in_group("player") and body not in _players_inside:
+	if is_instance_valid(body) and body.is_in_group("player") and EnemyBase.is_live_player(body) and body not in _players_inside:
 		_players_inside.append(body)
 
 
@@ -112,10 +114,13 @@ class _PuddleVisual:
 		_r = radius
 
 	func _process(delta: float) -> void:
+		if SettingsManager and SettingsManager.get_reduced_motion():
+			return
 		_phase = fmod(_phase + delta * 2.4, TAU)
 
 	func _draw() -> void:
-		var pulse := 1.0 + sin(_phase) * 0.05
+		var reduced := SettingsManager != null and SettingsManager.get_reduced_motion()
+		var pulse := 1.0 if reduced else (1.0 + sin(_phase) * 0.05)
 		draw_circle(Vector2.ZERO, _r * pulse, AcidPuddle.COLOR_FILL)
 		draw_arc(Vector2.ZERO, _r * pulse, 0.0, TAU, 40, AcidPuddle.COLOR_RIM, 2.5)
 		# Innere Blasen-Andeutung

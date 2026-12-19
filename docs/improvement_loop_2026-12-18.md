@@ -1878,4 +1878,21 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **1181 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `boss_spec_fixes` (**53/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `projectile_vfx` (**73/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.97s)
+- **Commit:** `71fd738`
+
+### Loop 73 (`IMP-073`) — Complete Enemy Hazard Zone & Projectile Co-op Live-Player Filtering, `CryoHazardZone` 20 Hz Redraw Throttle, `KantinePfuetze` Re-Entrant DoT Safety & VFX/ADR-3 Parity
+- **Scope:** Audited all remaining enemy ground hazard zones (`CryoHazardZone`, `AcidPuddle`, `KantinePfuetze`, `PlTonerPuddle`, `ClKryptoMinerZone`, `GymPerfZone`), `KantineReinigungskraft`, and `Projectile._on_body_entered()` for Co-op dead/downed-player targeting bugs, Co-op simulation authority, unthrottled redraws, re-entrant array mutation during DoT ticks, and VFX opacity/ADR-3 Reduced Motion parity.
+- **Discovery:**
+  1. **P1 — `KantineReinigungskraft` Missing Co-op Authority & Live-Player Filtering:** `_on_wischzone_player_entered()` and `_do_wischeimer_slam()` lacked `CoopManager.should_simulate()` guards and iterated raw `"player"` group nodes instead of `EnemyBase.get_live_players(target)`.
+  2. **P1 — `Projectile._on_body_entered()` Let Dead/Downed Co-op Players Absorb Enemy Projectiles:** Enemy projectiles hitting a dead/downed Co-op player's body set `_hit = true` and despawned instead of passing through (`EnemyBase.is_live_player(body)`).
+  3. **P1 — `CryoHazardZone` Redrew Every Frame (60–144 Hz) & All 6 Enemy Hazard Zones Targeted Dead/Downed Co-op Players:** `CryoHazardZone._process()` called `queue_redraw()` every frame (4×48-segment arcs + 2 circles per tick) instead of throttling to 20 Hz; `KantinePfuetze._apply_dot()` iterated `_slowed_bodies` directly without `.duplicate()` while `take_damage()` could mutate the array; all 6 hazard zones (`CryoHazardZone`, `AcidPuddle`, `KantinePfuetze`, `PlTonerPuddle`, `ClKryptoMinerZone`, `GymPerfZone`) affected dead/downed Co-op players (including dash locks in `ClKryptoMinerZone`) and ignored VFX opacity floor (`0.25`) / ADR-3 Reduced Motion.
+- **Implementation:**
+  - `scripts/enemies/kantine_reinigungskraft.gd`: Guarded `_on_wischzone_player_entered()` and `_do_wischeimer_slam()` with `CoopManager.should_simulate()` and `EnemyBase.is_live_player()` / `EnemyBase.get_live_players(target)`.
+  - `scripts/weapons/projectile.gd`: Required `EnemyBase.is_live_player(body)` for enemy projectile player-body impacts.
+  - `scripts/enemies/cryo_hazard_zone.gd`: Throttled `queue_redraw()` to 20 Hz (`_redraw_accum >= 0.05`), bounded `_zone_sprite.rotation` via `fmod(..., TAU)`, gated spin/pulse under Reduced Motion, scaled sprite/draw opacity by `maxf(0.25, get_vfx_alpha())`, and filtered dead players via `EnemyBase.is_live_player()`.
+  - `scripts/enemies/acid_puddle.gd`, `scripts/enemies/kantine_pfuetze.gd`, `scripts/enemies/pl_toner_puddle.gd`, `scripts/enemies/cl_krypto_miner_zone.gd`, `scripts/enemies/gym_perf_zone.gd`: Filtered dead/downed Co-op players via `EnemyBase.is_live_player()`, duplicated `_slowed_bodies` during `KantinePfuetze._apply_dot()`, bound `ClKryptoMinerZone` fade tween, applied `maxf(0.25, get_vfx_alpha())` hazard floor across all 5 zones, and halted pulse/rotation under Reduced Motion on `AcidPuddle` and `GymPerfZone`.
+  - Added 11 behavioral and contract assertions in `_test_imp073_enemy_hazard_zones_coop_perf_and_vfx()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1192 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `boss_spec_fixes` (**53/0**), `projectile_vfx` (**73/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.96s)
 - **Commit:** *(pending commit)*

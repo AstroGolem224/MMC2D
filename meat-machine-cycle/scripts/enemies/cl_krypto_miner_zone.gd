@@ -38,7 +38,7 @@ func _process(delta: float) -> void:
 func _on_body_entered(body: Node) -> void:
 	if not CoopManager.should_simulate():
 		return
-	if not body.is_in_group("player") or body in _affected_players:
+	if not is_instance_valid(body) or not body.is_in_group("player") or not EnemyBase.is_live_player(body) or body in _affected_players:
 		return
 	_affected_players.append(body)
 	var st: CharacterStats = body.get("stats") as CharacterStats
@@ -75,6 +75,8 @@ func _release_player() -> void:
 
 
 func _start_fade_out() -> void:
-	var tween := create_tween()
+	var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
+	modulate.a *= vfx_scale
+	var tween := create_tween().bind_node(self)
 	tween.tween_interval(DURATION * 0.6)
 	tween.tween_property(self, "modulate:a", 0.0, DURATION * 0.4)

@@ -145,13 +145,16 @@ func _spawn_wischzone() -> void:
 
 
 func _on_wischzone_player_entered(body: Node) -> void:
-	if body.is_in_group("player"):
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	if is_instance_valid(body) and body.is_in_group("player") and EnemyBase.is_live_player(body):
 		_enter_rage()
 
 
 func _do_wischeimer_slam() -> void:
-	var players := get_tree().get_nodes_in_group("player")
-	for body in players:
+	if CoopManager and not CoopManager.should_simulate():
+		return
+	for body in EnemyBase.get_live_players(target):
 		if global_position.distance_to(body.global_position) <= SLAM_RADIUS:
 			## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
 			if body.has_method("take_damage"):

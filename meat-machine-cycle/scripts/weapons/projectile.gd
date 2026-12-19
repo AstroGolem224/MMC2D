@@ -920,7 +920,7 @@ func _on_body_entered(body: Node2D) -> void:
 			body.take_damage(damage, self)
 		_spawn_impact()
 		_despawn()
-	elif not is_player_projectile and body.is_in_group("player"):
+	elif not is_player_projectile and body.is_in_group("player") and EnemyBase.is_live_player(body):
 		_hit = true
 		if body.has_method("take_damage"):
 			body.take_damage(damage, self)

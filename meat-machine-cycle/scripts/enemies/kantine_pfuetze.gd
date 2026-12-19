@@ -65,14 +65,16 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var a := tint.a * clampf(1.0 - (_lifetime / maxf(0.05, duration)) * 0.55, 0.08, 1.0)
+	var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
+	var a := tint.a * clampf(1.0 - (_lifetime / maxf(0.05, duration)) * 0.55, 0.08, 1.0) * vfx_scale
 	draw_circle(Vector2.ZERO, pfuetze_radius, Color(tint.r, tint.g, tint.b, a))
 
 
 func _apply_dot() -> void:
 	var dmg := dot_per_second * DOT_TICK
-	for body in _slowed_bodies:
-		if is_instance_valid(body):
+	for body_raw: Variant in _slowed_bodies.duplicate():
+		if is_instance_valid(body_raw) and body_raw is Node and EnemyBase.is_live_player(body_raw):
+			var body := body_raw as Node
 			## Ueber den Player-Pfad (emittiert player_damaged → SFX/HUD/Shake) und
 			## mit source fuer die Death-Screen-Attribution — analog pl_toner_puddle.
 			if body.has_method("take_damage"):
@@ -83,7 +85,7 @@ func _apply_dot() -> void:
 func _on_body_entered(body: Node) -> void:
 	if not CoopManager.should_simulate():
 		return
-	if not body.is_in_group("player") or _slowed_bodies.has(body):
+	if not is_instance_valid(body) or not body.is_in_group("player") or not EnemyBase.is_live_player(body) or _slowed_bodies.has(body):
 		return
 	var factor := maxf(0.05, 1.0 - slow_fraction)
 	_slowed_bodies.append(body)
