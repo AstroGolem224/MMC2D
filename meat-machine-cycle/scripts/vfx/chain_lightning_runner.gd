@@ -68,6 +68,8 @@ func _find_nearest_other(from_pos: Vector2, exclude: Node) -> Node2D:
 	for e_raw: Variant in EnemyQueryCache.get_enemy_nodes_2d():
 		if not is_instance_valid(e_raw) or not (e_raw is Node2D) or e_raw == exclude:
 			continue
+		if e_raw is EnemyBase and (e_raw as EnemyBase).health_component and (e_raw as EnemyBase).health_component.is_dead:
+			continue
 		var e := e_raw as Node2D
 		var d := e.global_position.distance_squared_to(from_pos)
 		if d < best_d:
@@ -87,7 +89,7 @@ func _spawn_segment(a: Vector2, b: Vector2) -> void:
 	if not is_inside_tree() or (SettingsManager and SettingsManager.vfx_disabled()):
 		return
 	var scene := get_tree().current_scene
-	if not scene:
+	if not is_instance_valid(scene) or not scene.is_inside_tree():
 		return
 	var seg := _SEGMENT.instantiate()
 	# Wichtig: setup() VOR add_child(), sonst läuft _ready() bevor _from/_to gesetzt sind

@@ -112,6 +112,7 @@ func _ready() -> void:
 	await _test_imp072_fitness_kettlebell_zones_presentation_and_ui_loc()
 	await _test_imp073_enemy_hazard_zones_coop_perf_and_vfx()
 	await _test_imp074_enemy_states_and_ranged_ai()
+	await _test_imp075_vfx_passives_and_upgrade_effects()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -8109,7 +8110,7 @@ func _test_imp055_upgrade_effects_and_character_safety() -> void:
 	var bs_src := FileAccess.get_file_as_string("res://scripts/upgrades/effects/biohazard_spitter_effect.gd")
 	var ax_src := FileAccess.get_file_as_string("res://scripts/upgrades/effects/unique_akte_x7.gd")
 	var cc_src := FileAccess.get_file_as_string("res://scripts/characters/character_controller.gd")
-	_assert(bs_src.contains("puddle.queue_free()") and ax_src.contains("pickup.queue_free()"),
+	_assert((bs_src.contains("puddle.queue_free()") or bs_src.contains("SceneHelper.add_child_deferred_safe(")) and ax_src.contains("pickup.queue_free()"),
 		"IMP-055: BiohazardSpitterEffect and UniqueAkteX7 free deferred nodes if scene_root becomes invalid")
 	_assert(cc_src.contains("rpc(\"_rpc_sync_player_hp\", health_component.current_hp, health_component.max_hp)") and cc_src.contains("Color.WHITE.lerp(Color(0.3, 2.0, 0.5, 0.65), vfx_a)"),
 		"IMP-055: CharacterController syncs HP on max_hp reduction in Co-op and scales heal flash by vfx_alpha")
@@ -10377,4 +10378,97 @@ func _test_imp074_enemy_states_and_ranged_ai() -> void:
 	]:
 		var s := FileAccess.get_file_as_string(str(pair[0]))
 		_assert(s.contains(str(pair[1])), "IMP-074: %s contains '%s'" % [str(pair[0]), str(pair[1])])
+	await get_tree().process_frame
+
+
+func _test_imp075_vfx_passives_and_upgrade_effects() -> void:
+	var orig_vfx: float = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+	var orig_rm: bool = SettingsManager.get_reduced_motion() if SettingsManager else false
+
+	# 1. BurnFlames freezes particle ages under Reduced Motion and skips loop under vfx_disabled()
+	if SettingsManager:
+		SettingsManager.set_vfx_alpha(1.0)
+		SettingsManager.set_reduced_motion(true)
+	var bf := BurnFlames.new()
+	add_child(bf)
+	bf.setup(14.0)
+	var ages_before: PackedFloat32Array = (bf.get("_fage") as PackedFloat32Array).duplicate()
+	bf._process(0.1)
+	var ages_after: PackedFloat32Array = bf.get("_fage") as PackedFloat32Array
+	_assert(ages_before == ages_after,
+		"IMP-075: BurnFlames freezes flame particle flicker under Reduced Motion")
+	bf.queue_free()
+	await get_tree().process_frame
+	if SettingsManager:
+		SettingsManager.set_reduced_motion(false)
+		SettingsManager.set_vfx_alpha(0.0)
+	var bf2 := BurnFlames.new()
+	add_child(bf2)
+	bf2.setup(14.0)
+	var ages2_before: PackedFloat32Array = (bf2.get("_fage") as PackedFloat32Array).duplicate()
+	bf2._process(0.1)
+	var ages2_after: PackedFloat32Array = bf2.get("_fage") as PackedFloat32Array
+	_assert(ages2_before == ages2_after,
+		"IMP-075: BurnFlames skips particle simulation when vfx_disabled()")
+	bf2.queue_free()
+
+	# 2. JurgenTrap syncs RingSprite alpha with vfx_alpha_changed (0.25 floor) and disconnects cleanly
+	var jt_scene := load("res://scenes/passives/jurgen_trap.tscn") as PackedScene
+	_assert(jt_scene != null, "IMP-075: jurgen_trap.tscn loads")
+	if jt_scene:
+		var jt := jt_scene.instantiate() as Node2D
+		add_child(jt)
+		var ring_spr := jt.get("_ring_spr") as Sprite2D
+		_assert(ring_spr == null or is_equal_approx(ring_spr.modulate.a, 0.25),
+			"IMP-075: JurgenTrap scales RingSprite opacity to 0.25 floor when vfx_disabled()")
+		if SettingsManager:
+			SettingsManager.set_vfx_alpha(0.8)
+		_assert(ring_spr == null or is_equal_approx(ring_spr.modulate.a, 0.8),
+			"IMP-075: JurgenTrap live-updates RingSprite opacity on vfx_alpha_changed")
+		jt.queue_free()
+
+	# 3. WischmoppSweep keeps static angle under Reduced Motion
+	if SettingsManager:
+		SettingsManager.set_vfx_alpha(1.0)
+		SettingsManager.set_reduced_motion(true)
+	var sweep := WischmoppSweep.new()
+	add_child(sweep)
+	sweep.play(Vector2.ZERO, Vector2.RIGHT)
+	_assert(is_equal_approx(sweep.rotation, 0.0),
+		"IMP-075: WischmoppSweep holds static direction angle under Reduced Motion")
+	sweep.queue_free()
+
+	# 4. ChainLightningRunner ignores dead enemies in _find_nearest_other()
+	var dead_enemy := EnemyBase.new()
+	var dead_hc := HealthComponent.new()
+	dead_hc.name = "HealthComponent"
+	dead_hc.is_dead = true
+	dead_enemy.add_child(dead_hc)
+	dead_enemy.health_component = dead_hc
+	dead_enemy.add_to_group(&"enemy")
+	dead_enemy.global_position = Vector2(50.0, 0.0)
+	add_child(dead_enemy)
+	if EnemyQueryCache:
+		EnemyQueryCache.invalidate()
+	var clr := ChainLightningRunner.new()
+	add_child(clr)
+	var picked: Node2D = clr.call("_find_nearest_other", Vector2.ZERO, null) as Node2D
+	_assert(picked != dead_enemy,
+		"IMP-075: ChainLightningRunner skips dead/dying enemies in _find_nearest_other()")
+	clr.queue_free()
+	dead_enemy.queue_free()
+
+	# 5. Contract checks for BiohazardSpitterEffect, StackOverflowEffect, PassivePraktikantenGlueck & BurnFlames signal disconnect
+	for pair: Array in [
+		["res://scripts/upgrades/effects/biohazard_spitter_effect.gd", "SceneHelper.add_child_deferred_safe("],
+		["res://scripts/upgrades/effects/stack_overflow_effect.gd", "scene_root.is_inside_tree()"],
+		["res://scripts/passives/passive_praktikanten_glueck.gd", "_rng.randi()"],
+		["res://scripts/vfx/burn_flames.gd", "reduced_motion_changed.disconnect("],
+	]:
+		var s := FileAccess.get_file_as_string(str(pair[0]))
+		_assert(s.contains(str(pair[1])), "IMP-075: %s contains '%s'" % [str(pair[0]), str(pair[1])])
+
+	if SettingsManager:
+		SettingsManager.set_vfx_alpha(orig_vfx)
+		SettingsManager.set_reduced_motion(orig_rm)
 	await get_tree().process_frame

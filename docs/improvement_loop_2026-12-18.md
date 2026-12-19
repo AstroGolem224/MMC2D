@@ -1914,4 +1914,24 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **1204 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `boss_spec_fixes` (**53/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.96s)
+- **Commit:** `5102125`
+
+### Loop 75 (`IMP-075`) — VFX ADR-3/Perf (`BurnFlames`, `WischmoppSweep`, `ChainLightningRunner`), Passives (`JurgenTrap`, `PassivePraktikantenGlueck`) & Upgrade Effect Hardening (`BiohazardSpitterEffect`, `StackOverflowEffect`)
+- **Scope:** Audited all upgrade effects (`scripts/upgrades/effects/*.gd`), passive abilities (`scripts/passives/*.gd`), and VFX scripts (`scripts/vfx/*.gd`) for ADR-3 Reduced Motion gaps, idle processing when `vfx_disabled()`, live VFX opacity sync, dead-target jumps, per-kill closure allocations, and Co-op event scoping.
+- **Discovery:**
+  1. **P2 — `BurnFlames` Ran Per-Frame Particle Loops Under `vfx_disabled()` & Flickered at 30 Hz Under Reduced Motion:** `_process()` simulated 6 particles every frame even when `_vfx_alpha <= 0.01` and had no `get_reduced_motion()` freeze or `reduced_motion_changed` listener.
+  2. **P2 — `JurgenTrap` & `WischmoppSweep` Missing Live VFX Opacity / ADR-3 Support:** `JurgenTrap` subscribed to `reduced_motion_changed` but not `vfx_alpha_changed` (ignoring VFX opacity slider); `WischmoppSweep` performed a rapid 120° whip rotation under Reduced Motion and left tweens unbound.
+  3. **P2 — `ChainLightningRunner` Could Jump to Dead/Dying Enemies & Unchecked Scene Root:** `_find_nearest_other()` did not filter out enemies with `health_component.is_dead`, and `_spawn_segment()` checked `not scene` without `scene.is_inside_tree()`.
+  4. **P2 — `BiohazardSpitterEffect` Per-Kill Closure, `StackOverflowEffect` Scene Guard & `PassivePraktikantenGlueck` Dead `_rng` / Unscoped Emit:** `BiohazardSpitterEffect` allocated a capturing deferred lambda on every kill instead of `SceneHelper.add_child_deferred_safe()`; `StackOverflowEffect._spawn_cube_vfx()` missed `scene_root.is_inside_tree()`; `PassivePraktikantenGlueck` seeded `_rng` in setup but bypassed it with global `pick_random()` and emitted `passive_bonus_gained` without setting `EventBus.active_event_player = controller`.
+- **Implementation:**
+  - `scripts/vfx/burn_flames.gd`: Short-circuited `_process()` when `_vfx_alpha <= 0.01` or `get_reduced_motion()` is active, and connected/disconnected `SettingsManager.reduced_motion_changed` cleanly.
+  - `scripts/passives/jurgen_trap.gd`: Applied `maxf(0.25, get_vfx_alpha())` to `RingSprite` and connected/disconnected `SettingsManager.vfx_alpha_changed` in `_ready()`/`_exit_tree()`.
+  - `scripts/vfx/wischmopp_sweep.gd`: Held static sweep angle with fade-out under Reduced Motion and bound tweens via `.bind_node(self)`.
+  - `scripts/vfx/chain_lightning_runner.gd`: Skipped dead/dying enemies (`health_component.is_dead`) in `_find_nearest_other()` and guarded `is_instance_valid(scene) and scene.is_inside_tree()` in `_spawn_segment()`.
+  - `scripts/upgrades/effects/biohazard_spitter_effect.gd` & `scripts/upgrades/effects/stack_overflow_effect.gd`: Replaced per-kill capturing lambda with `puddle.setup(30.0)` + `SceneHelper.add_child_deferred_safe()` and guarded `scene_root.is_inside_tree()`.
+  - `scripts/passives/passive_praktikanten_glueck.gd`: Used `_rng.randi()` for bonus selection and scoped `EventBus.active_event_player = controller` on `passive_bonus_gained` emits.
+  - Added 11 behavioral and contract assertions in `_test_imp075_vfx_passives_and_upgrade_effects()` (`test_imp_regressions.gd`, updating `IMP-055` contract check for `SceneHelper.add_child_deferred_safe()`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1215 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `passives` (**10/0**), `upgrades` (**4/0**), `projectile_vfx` (**73/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.94s)
 - **Commit:** *(pending commit)*

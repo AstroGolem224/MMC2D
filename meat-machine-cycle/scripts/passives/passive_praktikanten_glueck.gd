@@ -31,7 +31,8 @@ func _on_passive_setup() -> void:
 func _on_level_up(_new_level: int) -> void:
 	if EventBus and not EventBus.is_event_for_player(controller):
 		return
-	var bonus := LuckyBonus.values().pick_random() as LuckyBonus
+	var vals := LuckyBonus.values()
+	var bonus: LuckyBonus = vals[_rng.randi() % vals.size()] as LuckyBonus if _rng else vals.pick_random() as LuckyBonus
 	_level_bonuses.append(bonus)
 	var bonus_text: String = ""
 	match bonus:
@@ -57,7 +58,10 @@ func _on_level_up(_new_level: int) -> void:
 				EventBus.active_event_player = prev_ep
 			bonus_text = "+%.0f MAX HP" % HP_GAIN
 	if EventBus and not bonus_text.is_empty():
+		var prev_ep2: Node = EventBus.active_event_player
+		EventBus.active_event_player = controller
 		EventBus.passive_bonus_gained.emit(bonus_text)
+		EventBus.active_event_player = prev_ep2
 
 
 func process(delta: float) -> void:
@@ -81,7 +85,10 @@ func _on_boss_hp_changed(current: float, max_hp: float) -> void:
 			stats.is_stealthed = true
 			_stealth_timer = TELEGRAPH_STEALTH_DURATION
 			if EventBus:
+				var prev_ep: Node = EventBus.active_event_player
+				EventBus.active_event_player = controller
 				EventBus.passive_bonus_gained.emit("STEALTH %.0fs" % TELEGRAPH_STEALTH_DURATION)
+				EventBus.active_event_player = prev_ep
 			return
 
 

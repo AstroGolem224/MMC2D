@@ -77,7 +77,7 @@ func _apply_damage(enemy: Node, damage: float) -> void:
 func _spawn_cube_vfx(enemy: Node, scene_root: Node) -> void:
 	if SettingsManager and SettingsManager.vfx_disabled():
 		return
-	if not is_instance_valid(scene_root) or not (enemy is Node2D):
+	if not is_instance_valid(scene_root) or not scene_root.is_inside_tree() or not (enemy is Node2D):
 		return
 	var vfx := _CUBE_VFX.instantiate() as Node2D
 	if not vfx:

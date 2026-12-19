@@ -60,6 +60,8 @@ func setup(p_spread: float = 14.0) -> void:
 	_vfx_alpha = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
 	if SettingsManager and not SettingsManager.vfx_alpha_changed.is_connected(_on_vfx_alpha_changed):
 		SettingsManager.vfx_alpha_changed.connect(_on_vfx_alpha_changed)
+	if SettingsManager and SettingsManager.has_signal(&"reduced_motion_changed") and not SettingsManager.reduced_motion_changed.is_connected(_on_reduced_motion_changed):
+		SettingsManager.reduced_motion_changed.connect(_on_reduced_motion_changed)
 	z_as_relative = true
 	z_index = 1                      ## knapp über dem Gegner-Sprite
 	if not _counted:
@@ -92,12 +94,18 @@ func _on_vfx_alpha_changed(v: float) -> void:
 	queue_redraw()
 
 
+func _on_reduced_motion_changed(_enabled: bool) -> void:
+	queue_redraw()
+
+
 func _release_active_slot() -> void:
 	if _counted:
 		_active_count = maxi(0, _active_count - 1)
 		_counted = false
 	if SettingsManager and SettingsManager.vfx_alpha_changed.is_connected(_on_vfx_alpha_changed):
 		SettingsManager.vfx_alpha_changed.disconnect(_on_vfx_alpha_changed)
+	if SettingsManager and SettingsManager.has_signal(&"reduced_motion_changed") and SettingsManager.reduced_motion_changed.is_connected(_on_reduced_motion_changed):
+		SettingsManager.reduced_motion_changed.disconnect(_on_reduced_motion_changed)
 
 
 func _exit_tree() -> void:
@@ -110,14 +118,16 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if _vfx_alpha <= 0.01:
+		return
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		return
 	for i in _PARTICLE_COUNT:
 		var age := _fage[i] + delta
 		if age >= _flife[i]:
 			_reset_flame(i, 0.0)
 		else:
 			_fage[i] = age
-	if _vfx_alpha <= 0.01:
-		return
 	_redraw_accum += delta
 	if _redraw_accum >= _REDRAW_INTERVAL:
 		_redraw_accum = 0.0

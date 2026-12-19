@@ -16,6 +16,7 @@ const _DEFAULT_PULSE_SPEED: float = 2.5
 
 var _triggered: bool = false
 var _ring_mat: ShaderMaterial = null
+var _ring_spr: Sprite2D = null
 
 
 func _ready() -> void:
@@ -28,14 +29,19 @@ func _ready() -> void:
 	else:
 		monitoring = true
 		area_entered.connect(_on_area_entered)
-	var ring_spr := get_node_or_null("RingSprite") as Sprite2D
-	if ring_spr and ring_spr.material is ShaderMaterial:
-		_ring_mat = (ring_spr.material as ShaderMaterial).duplicate() as ShaderMaterial
-		ring_spr.material = _ring_mat
-		_sync_reduced_motion()
-		if SettingsManager and SettingsManager.has_signal("reduced_motion_changed"):
-			if not SettingsManager.reduced_motion_changed.is_connected(_on_reduced_motion_changed):
-				SettingsManager.reduced_motion_changed.connect(_on_reduced_motion_changed)
+	_ring_spr = get_node_or_null("RingSprite") as Sprite2D
+	if _ring_spr:
+		_sync_vfx_alpha()
+		if SettingsManager and SettingsManager.has_signal(&"vfx_alpha_changed"):
+			if not SettingsManager.vfx_alpha_changed.is_connected(_on_vfx_alpha_changed):
+				SettingsManager.vfx_alpha_changed.connect(_on_vfx_alpha_changed)
+		if _ring_spr.material is ShaderMaterial:
+			_ring_mat = (_ring_spr.material as ShaderMaterial).duplicate() as ShaderMaterial
+			_ring_spr.material = _ring_mat
+			_sync_reduced_motion()
+			if SettingsManager and SettingsManager.has_signal("reduced_motion_changed"):
+				if not SettingsManager.reduced_motion_changed.is_connected(_on_reduced_motion_changed):
+					SettingsManager.reduced_motion_changed.connect(_on_reduced_motion_changed)
 	# Falle nach 30s automatisch entfernen (child Timer wird bei fruehem Trigger/Free mit aufgeraeumt).
 	var lifetime := Timer.new()
 	lifetime.one_shot = true
@@ -49,10 +55,24 @@ func _exit_tree() -> void:
 	if SettingsManager and SettingsManager.has_signal("reduced_motion_changed"):
 		if SettingsManager.reduced_motion_changed.is_connected(_on_reduced_motion_changed):
 			SettingsManager.reduced_motion_changed.disconnect(_on_reduced_motion_changed)
+	if SettingsManager and SettingsManager.has_signal(&"vfx_alpha_changed"):
+		if SettingsManager.vfx_alpha_changed.is_connected(_on_vfx_alpha_changed):
+			SettingsManager.vfx_alpha_changed.disconnect(_on_vfx_alpha_changed)
 
 
 func _on_reduced_motion_changed(_enabled: bool) -> void:
 	_sync_reduced_motion()
+
+
+func _on_vfx_alpha_changed(_alpha: float) -> void:
+	_sync_vfx_alpha()
+
+
+func _sync_vfx_alpha() -> void:
+	if not is_instance_valid(_ring_spr):
+		return
+	var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
+	_ring_spr.modulate.a = vfx_scale
 
 
 func _sync_reduced_motion() -> void:
