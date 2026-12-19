@@ -185,6 +185,8 @@ func _apply_item_effect(item_id: String) -> void:
 
 
 func _apply_granate(player: Node) -> void:
+	if CoopManager and not CoopManager.should_simulate():
+		return
 	if not is_instance_valid(player) or not (player is Node2D):
 		return
 	var p2d := player as Node2D
@@ -196,8 +198,23 @@ func _apply_granate(player: Node) -> void:
 		var enemy := enemy_raw as Node2D
 		# Opt: Use squared distance to avoid expensive square root calculation in hot loop
 		var dist: float = enemy.global_position.distance_squared_to(p2d.global_position)
-		if dist <= 14400.0 and enemy.has_method("take_damage"):
+		if dist > 14400.0:
+			continue
+		if enemy.has_method("take_damage"):
 			enemy.take_damage(40.0, p2d)
+		else:
+			var hb = enemy.get("hurtbox")
+			if not is_instance_valid(hb):
+				hb = enemy.get_node_or_null("Hurtbox")
+			if is_instance_valid(hb) and hb.has_method("receive_hit"):
+				var hit_dir := p2d.global_position.direction_to(enemy.global_position)
+				hb.receive_hit(40.0, 0.0, hit_dir, p2d, false)
+			else:
+				var hc = enemy.get("health_component")
+				if not is_instance_valid(hc):
+					hc = enemy.get_node_or_null("HealthComponent")
+				if is_instance_valid(hc) and hc.has_method("take_damage"):
+					hc.take_damage(40.0, p2d)
 	# Visuelles Feedback via EventBus
 	if EventBus:
 		EventBus.damage_dealt.emit(40.0, p2d.global_position, false)

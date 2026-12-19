@@ -45,17 +45,20 @@ func _physics_process(delta: float) -> void:
 
 
 func _on_contact_body(body: Node) -> void:
-	if CoopManager._active and not is_multiplayer_authority():
+	if CoopManager and not CoopManager.should_simulate():
 		return
-	if body.is_in_group("player") and _scatter_cooldown <= 0.0:
+	if EnemyBase.is_live_player(body) and _scatter_cooldown <= 0.0:
 		_scatter_cooldown = SCATTER_COOLDOWN
 		call_deferred("_scatter_trays")
 
 
 func _scatter_trays() -> void:
-	if not get_parent() or not is_instance_valid(self):
+	if not is_inside_tree() or not is_instance_valid(self):
+		return
+	if health_component and health_component.is_dead:
 		return
 	var tray_dmg := TRAY_DAMAGE * outgoing_damage_multiplier
+	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
 	for i in 8:
 		var angle := i * TAU / 8.0 + randf_range(-0.25, 0.25)
 		var dir := Vector2(cos(angle), sin(angle))
@@ -73,11 +76,12 @@ func _scatter_trays() -> void:
 		rim.polygon = PackedVector2Array([Vector2(-9, -4), Vector2(9, -4), Vector2(9, 4), Vector2(-9, 4)])
 		rim.color = Color(1.0, 0.35, 0.20, 0.85)
 		vis.add_child(rim)
+		vis.rotation = angle
 		tray.add_child(vis)
 		tray.collision_layer = 0
 		tray.collision_mask = 3  # Layer 1 (World/map_wall) + Layer 2 (PlayerBody)
 		tray.monitoring = true
-		tray.monitorable = false
+		# Godot 4.8: monitorable=true belassen (bei collision_layer=0), damit body_entered gegen StaticBody2D (map_wall) feuert.
 		tray.global_position = global_position
 		var _hit_used := [false]
 		tray.body_entered.connect(func(body: Node) -> void:
@@ -87,7 +91,9 @@ func _scatter_trays() -> void:
 				_hit_used[0] = true
 				tray.queue_free()
 				return
-			if not body.is_in_group("player"):
+			if CoopManager and not CoopManager.should_simulate():
+				return
+			if not EnemyBase.is_live_player(body):
 				return
 			_hit_used[0] = true
 			## SWARM-BUG-11: Player-Pfad statt direkter HealthComponent-Zugriff.
@@ -95,10 +101,11 @@ func _scatter_trays() -> void:
 				body.take_damage(tray_dmg, tray)
 			tray.queue_free()
 		)
-		get_parent().add_child(tray)
-		var tween := tray.create_tween()
-		var end_pos := global_position + dir * TRAY_RANGE
+		if not EnemyBase.spawn_into_scene(get_tree(), tray):
+			break
+		var tween := tray.create_tween().bind_node(tray)
 		tween.set_parallel(true)
-		tween.tween_property(tray, "global_position", end_pos, TRAY_TRAVEL_TIME)
-		tween.tween_property(vis, "rotation", angle + TAU * 1.5, TRAY_TRAVEL_TIME)
+		tween.tween_property(tray, "global_position", dir * TRAY_RANGE, TRAY_TRAVEL_TIME).as_relative()
+		if not reduced_motion:
+			tween.tween_property(vis, "rotation", angle + TAU * 1.5, TRAY_TRAVEL_TIME)
 		tween.chain().tween_callback(tray.queue_free)

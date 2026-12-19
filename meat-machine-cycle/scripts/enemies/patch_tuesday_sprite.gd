@@ -83,17 +83,9 @@ func _on_parent_exiting() -> void:
 	var vfx := _EXPLOSION_SCENE.instantiate() as Node2D
 	if not vfx:
 		return
-	vfx.global_position = death_pos
 	if overload_texture and "texture" in vfx:
 		vfx.texture = overload_texture
-	(func() -> void:
-		if not is_instance_valid(vfx):
-			return
-		if is_instance_valid(scene_root) and scene_root.is_inside_tree():
-			scene_root.add_child(vfx)
-		else:
-			vfx.queue_free()
-	).call_deferred()
+	SceneHelper.add_child_deferred_safe(scene_root, vfx, death_pos)
 
 
 ## Bug #16: Death-AoE — Spieler (voll) + andere Enemies (halb) in DEATH_AOE_RADIUS.
@@ -101,23 +93,13 @@ func _on_parent_exiting() -> void:
 ## ist Design-Choice ("explodiert immer" macht das Verhalten konsistent).
 func _apply_death_aoe(tree: SceneTree, center: Vector2) -> void:
 	var r_sq: float = DEATH_AOE_RADIUS * DEATH_AOE_RADIUS
-	# 1) Spieler
-	if not CoopManager or not CoopManager.is_coop():
-		var p: Node2D = PlayerQueryCache.get_player() if PlayerQueryCache else null
-		if is_instance_valid(p) and p.global_position.distance_squared_to(center) <= r_sq and p.has_method("take_damage"):
+	# 1) Lebende Spieler (filtert gedownte Co-op-Spieler)
+	for p: Node2D in EnemyBase.get_live_players(null):
+		if p.global_position.distance_squared_to(center) <= r_sq and p.has_method("take_damage"):
 			p.take_damage(DEATH_AOE_DAMAGE_PLAYER, get_parent())
-	else:
-		for player: Variant in tree.get_nodes_in_group("player"):
-			if not is_instance_valid(player) or not (player is Node2D):
-				continue
-			var p := player as Node2D
-			if p.global_position.distance_squared_to(center) > r_sq:
-				continue
-			if p.has_method("take_damage"):
-				p.take_damage(DEATH_AOE_DAMAGE_PLAYER, get_parent())
 	# 2) Andere Enemies (nicht der sterbende selbst)
 	var self_parent := get_parent()
-	var enemies: Array = EnemyQueryCache.get_enemy_nodes_2d().duplicate() if EnemyQueryCache else tree.get_nodes_in_group("enemy")
+	var enemies: Array = EnemyQueryCache.get_enemy_nodes_2d().duplicate() if EnemyQueryCache else tree.get_nodes_in_group("enemy").duplicate()
 	for enemy in enemies:
 		if enemy == self_parent or not is_instance_valid(enemy) or not (enemy is Node2D):
 			continue

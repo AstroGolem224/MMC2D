@@ -580,6 +580,8 @@ func _player_max_hp_for(player_node: Node2D) -> float:
 
 ## Dichter Nebel ueber die Arena: mehrere ground_smoke-Instanzen verteilt um den Boss.
 func _spawn_collapse_fog(root: Node) -> void:
+	if not is_instance_valid(root) or not root.is_inside_tree():
+		return
 	if SettingsManager and SettingsManager.vfx_disabled():
 		return
 	var vfx_scale := SettingsManager.get_vfx_alpha() if SettingsManager else 1.0

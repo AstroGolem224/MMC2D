@@ -342,7 +342,8 @@ func _do_laser_sweep_coroutine() -> void:
 		var angle := start_angle + (elapsed / total_time) * TAU
 		var charge := elapsed / TELEGRAPH_TIME
 		var thickness := lerpf(0.22, 0.7, charge)
-		var alpha := lerpf(0.3, 0.75, charge)
+		var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
+		var alpha := lerpf(0.3, 0.75, charge) * vfx_scale
 		for i in beams.size():
 			var beam := beams[i]
 			if not is_instance_valid(beam):
@@ -463,24 +464,25 @@ func _do_ground_slam_coroutine() -> void:
 
 func _spawn_cubicle_drones() -> void:
 	SFX.play("boss_ceo_drones", -2.0)
-	if not get_parent():
+	if not is_inside_tree():
 		return
 	_do_add_drones.call_deferred()
 
 
 func _do_add_drones() -> void:
-	if not is_instance_valid(self) or not get_parent():
+	if not _is_valid_and_alive():
 		return
 	for i in 3:
 		var angle := TAU * i / 3.0
-		var drone: Node = _DRONE_SCENE.instantiate()
+		var drone: Node2D = _DRONE_SCENE.instantiate() as Node2D
 		if not drone:
 			continue
 		var spawn_pos := global_position + Vector2(cos(angle), sin(angle)) * 120.0
 		if WrapMapData.active_map_data != null and not WrapMapData.active_map_data.is_point_walkable(spawn_pos, 28.0):
 			spawn_pos = WrapMapData.active_map_data.find_safe_near_position(global_position, 80.0, 180.0, 28.0)
-		(drone as Node2D).position = spawn_pos
-		get_parent().add_child(drone)
+		drone.position = spawn_pos
+		if not EnemyBase.spawn_into_scene(get_tree(), drone):
+			break
 
 
 # ── Phase 3: Aerial Bombardment ───────────────────────────────────────────────
@@ -719,6 +721,7 @@ func _create_falling_bomb(target_pos: Vector2) -> Node2D:
 	spr.z_index = 4000  # über dem Spielfeld (Bombe ist in der Luft); HUD bleibt drüber (eigener CanvasLayer)
 	spr.global_position = target_pos + Vector2(0.0, -BOMB_FALL_HEIGHT)
 	spr.scale = Vector2.ONE * land_scale * 0.5  # weiter oben kleiner (Perspektive)
+	spr.modulate.a = maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
 	root.add_child(spr)
 	_active_bomb_nodes.append(spr)
 	var tw := spr.create_tween().bind_node(spr)
@@ -765,13 +768,17 @@ func _damage_player_node(player_node: Node2D, damage: float) -> void:
 
 
 func _spawn_aoe_ring(center: Vector2, radius: float, color: Color) -> void:
-	var root := get_tree().current_scene
-	if not root:
+	if SettingsManager and SettingsManager.vfx_disabled():
 		return
+	var tree := get_tree()
+	var root := tree.current_scene if tree else null
+	if not is_instance_valid(root) or not root.is_inside_tree():
+		return
+	var vfx_scale := SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
 	var ring := Line2D.new()
 	ring.global_position = center
 	ring.width = 3.0
-	ring.default_color = color
+	ring.default_color = Color(color.r, color.g, color.b, color.a * vfx_scale)
 	ring.closed = true
 	var pts := PackedVector2Array()
 	for i in 24:

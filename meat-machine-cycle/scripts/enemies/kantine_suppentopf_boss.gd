@@ -200,10 +200,13 @@ var _active_markers: Array[Node] = []
 ## Pulsierender Warn-Ring (Muster: server_cloud_boss_p1._spawn_warning_ring); räumt sich
 ## sowohl sofort beim Boss-Tod als auch über den eigenen Tween selbst auf.
 func _spawn_warning_ring(pos: Vector2, radius: float, color: Color, root: Node) -> Line2D:
+	if not is_instance_valid(root) or not root.is_inside_tree():
+		return null
+	var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
 	var ring := Line2D.new()
 	ring.global_position = pos
 	ring.width = 3.0
-	ring.default_color = color
+	ring.default_color = Color(color.r, color.g, color.b, color.a * vfx_scale)
 	ring.closed = true
 	var pts := PackedVector2Array()
 	for i in 24:
@@ -261,6 +264,8 @@ func _spawn_minions(count: int, cap: int) -> void:
 
 
 func _spawn_aoe_ring(pos: Vector2, radius: float, color: Color, root: Node) -> void:
+	if not is_instance_valid(root) or not root.is_inside_tree():
+		return
 	if SettingsManager and SettingsManager.vfx_disabled():
 		return
 	var vfx_scale := SettingsManager.get_vfx_alpha() if SettingsManager else 1.0

@@ -1839,4 +1839,23 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **1158 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `passives` (**10/0**), `projectile_vfx` (**73/0**), `weapon_data` (**4/0**), `weapons_softcap` (**6/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.94s)
+- **Commit:** `723ae7c`
+
+### Loop 71 (`IMP-071`) — `KioskNpc` Grenade Damage Pipeline Fix, `KantineTabletTraeger` Godot 4.8 Wall Collision & Wrap-Map/Co-op Fix, `PatchTuesdaySprite` Live-Player AoE & Boss Post-Death/VFX Guards
+- **Scope:** Audited all remaining enemy raw `add_child` / `take_damage` call sites plus Safe-Zone NPCs (`NpcBase`, `HannaNpc`, `KioskNpc`, `PapierloserNpc`) and `EventRoomController` for silent gameplay bugs, Godot 4.8 `Area2D` collision traps, Co-op authority/downed-player bugs, post-death spawns, and VFX alpha/root safety.
+- **Discovery:**
+  1. **P1 — `KioskNpc._apply_granate()` Dealt Zero Damage to Real Enemies:** The 8-Scrap Kiosk grenade checked only `enemy.has_method("take_damage")`, which `EnemyBase` does not define (enemy damage goes through `hurtbox.receive_hit()` / `health_component.take_damage()`), and lacked a `CoopManager.should_simulate()` guard.
+  2. **P1 — `KantineTabletTraeger` Trays Bypassed `map_wall` in Godot 4.8 & Broke on Wrap-Map / Co-op Downed Players:** `_scatter_trays()` set `tray.monitorable = false` (breaking `body_entered` against `StaticBody2D` `map_wall` in Godot 4.8), targeted downed Co-op players (`is_in_group("player")` instead of `EnemyBase.is_live_player()`), tweened absolute `end_pos` (breaking on Wrap-Map shifts), used raw `get_parent().add_child()`, and spun trays under Reduced Motion.
+  3. **P1 — `PatchTuesdaySprite` Death AoE Hit Downed Co-op Players & Allocated Deferred Lambda:** `_apply_death_aoe()` looped raw `"player"` group nodes instead of `EnemyBase.get_live_players(null)`, and `_on_parent_died()` allocated a capturing deferred lambda instead of `SceneHelper.add_child_deferred_safe()`.
+  4. **P1/P2 — `CeoMech` Post-Death Drone Spawn & Boss VFX/Root Guards:** `CeoMech._do_add_drones()` lacked a `_is_valid_and_alive()` guard (allowing 3 drones to spawn 1 frame after boss death) and used raw `get_parent().add_child()`; `CeoMech._spawn_aoe_ring()` ignored `vfx_disabled()`/`get_vfx_alpha()`; laser telegraph & falling bomb ignored VFX opacity; `KantineSuppentopfBoss` (`_spawn_warning_ring`/`_spawn_aoe_ring`) and `ServerCloudBossP3` (`_spawn_collapse_fog`) lacked `is_instance_valid(root) and root.is_inside_tree()` guards.
+- **Implementation:**
+  - `scripts/npcs/kiosk_npc.gd`: Guarded `CoopManager.should_simulate()` and routed `_apply_granate()` through `take_damage` (mock compatibility) -> `hurtbox.receive_hit()` -> `health_component.take_damage()`.
+  - `scripts/enemies/kantine_tablett_traeger.gd`: Removed `tray.monitorable = false` (preserving `collision_layer = 0`), guarded `CoopManager.should_simulate()`, `EnemyBase.is_live_player()`, and dead-state checks, migrated to `EnemyBase.spawn_into_scene()`, switched tween to `.as_relative()`, and halted tray spin under Reduced Motion.
+  - `scripts/enemies/patch_tuesday_sprite.gd`: Migrated `_on_parent_died()` to `SceneHelper.add_child_deferred_safe()`, switched `_apply_death_aoe()` to `EnemyBase.get_live_players(null)`, and added `.duplicate()` on fallback enemy group iteration.
+  - `scripts/enemies/ceo_mech.gd`: Guarded `_do_add_drones()` with `_is_valid_and_alive()` + `EnemyBase.spawn_into_scene()`; gated `_spawn_aoe_ring()` on `vfx_disabled()` + `vfx_alpha` + valid in-tree root; scaled laser telegraph and falling bomb opacity by `maxf(0.25, get_vfx_alpha())`.
+  - `scripts/enemies/kantine_suppentopf_boss.gd` & `scripts/enemies/server_cloud_boss_p3.gd`: Added `is_instance_valid(root) and root.is_inside_tree()` guards (plus warning-ring VFX opacity floor on `KantineSuppentopfBoss`).
+  - Added 11 behavioral and contract assertions in `_test_imp071_kiosk_grenade_tablett_traeger_and_boss_vfx()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1169 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `ceo_boss` (**19/0**), `cloud_bosses` (**45/0**), `boss_spec_fixes` (**53/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.94s)
 - **Commit:** *(pending commit)*

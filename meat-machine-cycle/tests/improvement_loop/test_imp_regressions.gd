@@ -108,6 +108,7 @@ func _ready() -> void:
 	await _test_imp068_all_boss_projectiles_pooled()
 	await _test_imp069_gas9_attribution_vfx_server_rack_adr3_and_ui_wraps()
 	await _test_imp070_zone_trap_coop_attribution_and_vfx()
+	await _test_imp071_kiosk_grenade_tablett_traeger_and_boss_vfx()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -9999,8 +10000,113 @@ func _test_imp070_zone_trap_coop_attribution_and_vfx() -> void:
 	await get_tree().process_frame
 
 
+func _test_imp071_kiosk_grenade_tablett_traeger_and_boss_vfx() -> void:
+	# 1. KioskNpc._apply_granate() actually damages a real EnemyBase via Hurtbox/HealthComponent
+	var kiosk := KioskNpc.new()
+	add_child(kiosk)
+	var fake_player := Node2D.new()
+	fake_player.global_position = Vector2(200.0, 200.0)
+	add_child(fake_player)
+	var enemy_scene := load("res://scenes/enemies/01_office/cubicle_drone.tscn") as PackedScene
+	_assert(enemy_scene != null, "IMP-071: cubicle_drone.tscn loads for KioskNpc grenade test")
+	if enemy_scene:
+		var enemy := enemy_scene.instantiate() as EnemyBase
+		enemy.global_position = Vector2(230.0, 200.0)
+		add_child(enemy)
+		await get_tree().process_frame
+		if EnemyQueryCache:
+			EnemyQueryCache.invalidate()
+		var hp_before: float = enemy.health_component.current_hp if enemy.health_component else 0.0
+		kiosk._apply_granate(fake_player)
+		var hp_after: float = enemy.health_component.current_hp if is_instance_valid(enemy) and enemy.health_component else 0.0
+		_assert(not is_instance_valid(enemy) or hp_after < hp_before,
+			"IMP-071: KioskNpc._apply_granate() deals real damage to EnemyBase via Hurtbox/HealthComponent (%.1f -> %.1f)" % [hp_before, hp_after])
+		if is_instance_valid(enemy):
+			enemy.queue_free()
+	kiosk.queue_free()
+	fake_player.queue_free()
 
+	# 2. KantineTabletTraeger spawned trays keep monitorable=true (Godot 4.8 map_wall collision) and relative Wrap-Map tween
+	var tt_scene := load("res://scenes/enemies/04_cafeteria/kantine_tablett_traeger.tscn") as PackedScene
+	_assert(tt_scene != null, "IMP-071: kantine_tablett_traeger.tscn loads")
+	if tt_scene:
+		var tt := tt_scene.instantiate() as KantineTabletTraeger
+		add_child(tt)
+		await get_tree().process_frame
+		var cur_scene := get_tree().current_scene
+		var before_set: Dictionary = {}
+		if cur_scene:
+			for c in cur_scene.get_children():
+				before_set[c.get_instance_id()] = true
+		tt._scatter_trays()
+		var spawned_trays: Array[Area2D] = []
+		if cur_scene:
+			for c in cur_scene.get_children():
+				if not before_set.has(c.get_instance_id()) and c is Area2D:
+					spawned_trays.append(c as Area2D)
+		var all_monitorable := spawned_trays.size() == 8
+		for tr in spawned_trays:
+			if not tr.monitorable or tr.collision_layer != 0 or tr.collision_mask != 3:
+				all_monitorable = false
+			tr.queue_free()
+		_assert(all_monitorable,
+			"IMP-071: KantineTabletTraeger trays keep monitorable=true, layer=0, mask=3 for Godot 4.8 map_wall detection")
+		tt.queue_free()
+	var tt_src := FileAccess.get_file_as_string("res://scripts/enemies/kantine_tablett_traeger.gd")
+	_assert(tt_src.contains(".as_relative()") and tt_src.contains("EnemyBase.is_live_player(body)") and tt_src.contains("EnemyBase.spawn_into_scene"),
+		"IMP-071: KantineTabletTraeger uses relative tween, EnemyBase.is_live_player, and safe scene spawning")
 
+	# 3. PatchTuesdaySprite uses SceneHelper.add_child_deferred_safe and EnemyBase.get_live_players
+	var pt_src := FileAccess.get_file_as_string("res://scripts/enemies/patch_tuesday_sprite.gd")
+	_assert(pt_src.contains("SceneHelper.add_child_deferred_safe(") and pt_src.contains("EnemyBase.get_live_players("),
+		"IMP-071: PatchTuesdaySprite uses zero-closure safe deferred VFX spawn and live-player AoE filtering")
 
+	# 4. CeoMech._do_add_drones blocked when _dying and _spawn_aoe_ring respects vfx_disabled()
+	var orig_vfx: float = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+	var ceo_scene := load("res://scenes/enemies/01_office/ceo_mech.tscn") as PackedScene
+	_assert(ceo_scene != null, "IMP-071: ceo_mech.tscn loads")
+	if ceo_scene:
+		var ceo := ceo_scene.instantiate() as Node2D
+		add_child(ceo)
+		await get_tree().process_frame
+		ceo.set("_dying", true)
+		var cur_scene := get_tree().current_scene
+		var before_children: int = cur_scene.get_child_count() if cur_scene else 0
+		ceo.call("_do_add_drones")
+		var after_drone_children: int = cur_scene.get_child_count() if cur_scene else 0
+		_assert(after_drone_children == before_children,
+			"IMP-071: CeoMech._do_add_drones() spawns 0 drones when _dying is true")
+		if SettingsManager:
+			SettingsManager.set_vfx_alpha(0.0)
+			ceo.call("_spawn_aoe_ring", Vector2.ZERO, 120.0, Color.RED)
+			var after_ring_children: int = cur_scene.get_child_count() if cur_scene else 0
+			_assert(after_ring_children == before_children,
+				"IMP-071: CeoMech._spawn_aoe_ring() skips ring creation when vfx_disabled()")
+			SettingsManager.set_vfx_alpha(orig_vfx)
+		ceo.queue_free()
 
-
+	# 5. KantineSuppentopfBoss & ServerCloudBossP3 handle invalid/out-of-tree roots without crashing
+	var suppe_scene := load("res://scenes/enemies/04_cafeteria/kantine_suppentopf_boss.tscn") as PackedScene
+	if suppe_scene:
+		var suppe := suppe_scene.instantiate() as Node2D
+		add_child(suppe)
+		await get_tree().process_frame
+		var orphan_root := Node2D.new()
+		var null_warn: Variant = suppe.call("_spawn_warning_ring", Vector2.ZERO, 64.0, Color.ORANGE, orphan_root)
+		suppe.call("_spawn_aoe_ring", Vector2.ZERO, 64.0, Color.ORANGE, orphan_root)
+		_assert(null_warn == null and orphan_root.get_child_count() == 0,
+			"IMP-071: KantineSuppentopfBoss warning/AoE rings safely no-op on out-of-tree root")
+		orphan_root.free()
+		suppe.queue_free()
+	var p3_scene := load("res://scenes/enemies/09_cloud/server_cloud_boss_p3.tscn") as PackedScene
+	if p3_scene:
+		var p3 := p3_scene.instantiate() as Node2D
+		add_child(p3)
+		await get_tree().process_frame
+		var orphan_root2 := Node2D.new()
+		p3.call("_spawn_collapse_fog", orphan_root2)
+		_assert(orphan_root2.get_child_count() == 0,
+			"IMP-071: ServerCloudBossP3._spawn_collapse_fog() safely no-ops on out-of-tree root")
+		orphan_root2.free()
+		p3.queue_free()
+	await get_tree().process_frame
