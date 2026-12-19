@@ -145,7 +145,7 @@ func _spawn_recycled_enemy() -> void:
 
 func _fire_ring() -> void:
 	SFX.play_varied("boss_fleisch_ring", -3.0, 0.06)
-	var dmg: float = (enemy_data.damage_on_contact if enemy_data else 18.0) * 0.6
+	var dmg: float = (enemy_data.damage_on_contact if enemy_data else 18.0) * 0.6 * outgoing_damage_multiplier
 	for i in RING_COUNT:
 		var angle := (TAU / RING_COUNT) * float(i)
 		var proj: Node2D = Projectile.acquire(_PROJ_SCENE)
@@ -166,7 +166,7 @@ func _fire_salve() -> void:
 		var delta_vec := player.global_position - global_position
 		if delta_vec.length_squared() > 0.0:
 			base_dir = delta_vec.normalized()
-	var dmg: float = (enemy_data.damage_on_contact if enemy_data else 18.0) * 0.7
+	var dmg: float = (enemy_data.damage_on_contact if enemy_data else 18.0) * 0.7 * outgoing_damage_multiplier
 	var spread := deg_to_rad(SALVE_SPREAD_DEG)
 	for i in SALVE_COUNT:
 		var t := float(i) / float(SALVE_COUNT - 1) - 0.5

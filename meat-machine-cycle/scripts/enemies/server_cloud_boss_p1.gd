@@ -140,7 +140,7 @@ func _do_spawn_stream_batched() -> void:
 		var proj_sprite := proj.get_node_or_null("Sprite2D")
 		if proj_sprite:
 			proj_sprite.modulate = Color(0.6, 1.0, 1.4)
-		proj.launch(dir, 12.0, 220.0)
+		proj.launch(dir, 12.0 * outgoing_damage_multiplier, 220.0)
 		if (i + 1) % BATCH == 0 and i < COUNT - 1:
 			await get_tree().process_frame
 			if not is_instance_valid(self) or not is_inside_tree() or _dying:

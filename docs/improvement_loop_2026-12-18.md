@@ -1934,4 +1934,18 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **1215 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `passives` (**10/0**), `upgrades` (**4/0**), `projectile_vfx` (**73/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.94s)
+- **Commit:** `3a3497d`
+
+### Loop 76 (`IMP-076`) — Complete `outgoing_damage_multiplier` Scaling Across All 7 Flagship Bosses & Cycle-Free `Projectile` Live-Player Helper
+- **Scope:** Audited all boss scripts for `outgoing_damage_multiplier` parity (ensuring `WEAKENED` status debuffs and Endless/time difficulty scaling apply to every boss projectile, beam, slam, and AoE attack) and resolved a cyclic `Projectile -> EnemyBase` preload warning surfaced on `spreadsheet_circular_projectile.tscn`.
+- **Discovery:**
+  1. **P1 — 7 Flagship Bosses Ignored `outgoing_damage_multiplier` on Custom Attacks:** `CeoMech` (spread salvo, laser, ground slam, aerial bombs), `ServerRackBoss` (all 3 rack projectile attacks), `DerServerBoss` (ring/spread/Ueberlast projectiles), `KantineSuppentopfBoss` (spread, radial ring, steam strikes), `FleischwolfKI` (ring & salve), `ServerCloudBossP1` (projectiles), and `ServerCloudBossP3` (projectiles, void beam, discharge, collapse) bypassed `EnemyBase.outgoing_damage_multiplier`, causing `WEAKENED` debuffs and Endless scaling to have zero effect on boss special attacks.
+  2. **P1 — `Projectile -> EnemyBase` Cyclic Preload Warning:** Referencing `EnemyBase.is_live_player()` inside `projectile.gd` introduced a cyclic GDScript class dependency that emitted `Parse Error: [ext_resource] referenced non-existent resource at: res://scripts/weapons/projectile.gd` when preloading `spreadsheet_circular_projectile.tscn`.
+- **Implementation:**
+  - `scripts/enemies/ceo_mech.gd`, `server_rack_boss.gd`, `der_server_boss.gd`, `kantine_suppentopf_boss.gd`, `fleischwolf_ki.gd`, `server_cloud_boss_p1.gd`, `server_cloud_boss_p3.gd`: Multiplied all projectile, beam, slam, and AoE damage paths by `outgoing_damage_multiplier` (achieving 100% boss damage-scaling coverage across all bosses).
+  - `scripts/weapons/projectile.gd`: Replaced `EnemyBase.is_live_player(body)` with a self-contained cycle-free `static func _is_live_player_body(body: Node) -> bool`, eliminating the `spreadsheet_circular_projectile.tscn` parse error while preserving dead/downed Co-op player filtering.
+  - Added 10 behavioral and contract assertions in `_test_imp076_boss_outgoing_damage_scaling()` (`test_imp_regressions.gd`, updating `IMP-073` projectile assertion).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1225 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 `Parse Error`s**, **0 real leaks**
+  - `spreadsheet_weapon` (**20/0**, 0 Parse Errors), `ceo_boss` (**19/0**), `server_boss` (**30/0**), `cloud_bosses` (**45/0**), `boss_spec_fixes` (**53/0**), `time_scaling` (**47/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.94s)
 - **Commit:** *(pending commit)*

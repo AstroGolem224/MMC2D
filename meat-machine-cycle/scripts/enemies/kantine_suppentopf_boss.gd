@@ -143,7 +143,7 @@ func _fire_soup_fan(count: int, spread: float, dmg: float) -> void:
 		if proj == null or not EnemyBase.spawn_into_scene(get_tree(), proj):
 			return
 		proj.global_position = global_position
-		proj.launch(dir, dmg, PROJ_SPEED)
+		proj.launch(dir, dmg * outgoing_damage_multiplier, PROJ_SPEED)
 
 
 func _fire_radial_ring(count: int, dmg: float) -> void:
@@ -156,7 +156,7 @@ func _fire_radial_ring(count: int, dmg: float) -> void:
 		if proj == null or not EnemyBase.spawn_into_scene(get_tree(), proj):
 			return
 		proj.global_position = global_position
-		proj.launch(dir, dmg, PROJ_SPEED)
+		proj.launch(dir, dmg * outgoing_damage_multiplier, PROJ_SPEED)
 
 
 func _steam_explosion(pos: Vector2) -> void:
@@ -289,6 +289,7 @@ func _spawn_aoe_ring(pos: Vector2, radius: float, color: Color, root: Node) -> v
 func _damage_player_at(pos: Vector2, dmg: float, radius: float) -> void:
 	if CoopManager and not CoopManager.should_simulate():
 		return
+	dmg *= outgoing_damage_multiplier
 	var r_sq := radius * radius
 	for p in EnemyBase.get_live_players(target):
 		if p.global_position.distance_squared_to(pos) <= r_sq:
@@ -307,7 +308,7 @@ func _damage_player(damage: float) -> void:
 		return
 	## SWARM-BUG-04: Player-Pfad statt direkter HealthComponent-Zugriff.
 	if target.has_method("take_damage"):
-		target.take_damage(damage, self)
+		target.take_damage(damage * outgoing_damage_multiplier, self)
 
 
 func _screen_flash(flash_color: Color, duration: float) -> void:

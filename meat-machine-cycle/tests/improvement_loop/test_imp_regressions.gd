@@ -113,6 +113,7 @@ func _ready() -> void:
 	await _test_imp073_enemy_hazard_zones_coop_perf_and_vfx()
 	await _test_imp074_enemy_states_and_ranged_ai()
 	await _test_imp075_vfx_passives_and_upgrade_effects()
+	await _test_imp076_boss_outgoing_damage_scaling()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -10296,7 +10297,7 @@ func _test_imp073_enemy_hazard_zones_coop_perf_and_vfx() -> void:
 		["res://scripts/enemies/kantine_reinigungskraft.gd", "EnemyBase.get_live_players(target)"],
 		["res://scripts/enemies/kantine_pfuetze.gd", "_slowed_bodies.duplicate()"],
 		["res://scripts/enemies/cryo_hazard_zone.gd", "_redraw_accum >= 0.05"],
-		["res://scripts/weapons/projectile.gd", "body.is_in_group(\"player\") and EnemyBase.is_live_player(body)"],
+		["res://scripts/weapons/projectile.gd", "_is_live_player_body(body)"],
 	]:
 		var s := FileAccess.get_file_as_string(str(pair[0]))
 		_assert(s.contains(str(pair[1])), "IMP-073: %s contains '%s'" % [str(pair[0]), str(pair[1])])
@@ -10471,4 +10472,66 @@ func _test_imp075_vfx_passives_and_upgrade_effects() -> void:
 	if SettingsManager:
 		SettingsManager.set_vfx_alpha(orig_vfx)
 		SettingsManager.set_reduced_motion(orig_rm)
+	await get_tree().process_frame
+
+
+func _test_imp076_boss_outgoing_damage_scaling() -> void:
+	# 1. Behavioral test: ServerRackBoss._shoot() scales projectile damage by outgoing_damage_multiplier
+	var rack_scene := load("res://scenes/enemies/02_server_room/server_rack_prozessor.tscn") as PackedScene
+	_assert(rack_scene != null, "IMP-076: server_rack_prozessor.tscn loads")
+	if rack_scene:
+		var rack := rack_scene.instantiate() as EnemyBase
+		add_child(rack)
+		await get_tree().process_frame
+		rack.outgoing_damage_multiplier = 0.5
+		var cur_scene := get_tree().current_scene
+		var before_ids: Dictionary = {}
+		if cur_scene:
+			for c in cur_scene.get_children():
+				before_ids[c.get_instance_id()] = true
+		rack.call("_shoot", Vector2.RIGHT, 20.0, 200.0)
+		var launched_dmg := -1.0
+		if cur_scene:
+			for c in cur_scene.get_children():
+				if not before_ids.has(c.get_instance_id()) and c is Projectile:
+					launched_dmg = (c as Projectile).damage
+					(c as Projectile)._despawn()
+					break
+		_assert(is_equal_approx(launched_dmg, 10.0),
+			"IMP-076: ServerRackBoss._shoot() applies outgoing_damage_multiplier (expected 10.0, got %.2f)" % launched_dmg)
+		rack.queue_free()
+
+	# 2. Behavioral test: CeoMech._damage_player_node() scales AoE/laser damage by outgoing_damage_multiplier
+	var ceo_scene := load("res://scenes/enemies/01_office/ceo_mech.tscn") as PackedScene
+	if ceo_scene:
+		var ceo := ceo_scene.instantiate() as EnemyBase
+		add_child(ceo)
+		await get_tree().process_frame
+		ceo.outgoing_damage_multiplier = 0.5
+		var mock_player_script := GDScript.new()
+		mock_player_script.source_code = "extends Node2D\nvar last_dmg: float = 0.0\nfunc take_damage(amount: float, _src: Node = null) -> void:\n\tlast_dmg = amount\n"
+		mock_player_script.reload()
+		var mp := Node2D.new()
+		mp.set_script(mock_player_script)
+		mp.add_to_group(&"player")
+		add_child(mp)
+		ceo.call("_damage_player_node", mp, 24.0)
+		var dmg_taken: float = float(mp.get("last_dmg"))
+		_assert(is_equal_approx(dmg_taken, 12.0),
+			"IMP-076: CeoMech._damage_player_node() applies outgoing_damage_multiplier (expected 12.0, got %.2f)" % dmg_taken)
+		mp.queue_free()
+		ceo.queue_free()
+
+	# 3. Contract verification across all 7 flagship bosses
+	for pair: Array in [
+		["res://scripts/enemies/ceo_mech.gd", "SALVO_DMG * outgoing_damage_multiplier"],
+		["res://scripts/enemies/server_rack_boss.gd", "dmg * outgoing_damage_multiplier"],
+		["res://scripts/enemies/der_server_boss.gd", "dmg * outgoing_damage_multiplier"],
+		["res://scripts/enemies/kantine_suppentopf_boss.gd", "dmg * outgoing_damage_multiplier"],
+		["res://scripts/enemies/fleischwolf_ki.gd", "* 0.6 * outgoing_damage_multiplier"],
+		["res://scripts/enemies/server_cloud_boss_p1.gd", "12.0 * outgoing_damage_multiplier"],
+		["res://scripts/enemies/server_cloud_boss_p3.gd", "amount * outgoing_damage_multiplier"],
+	]:
+		var s := FileAccess.get_file_as_string(str(pair[0]))
+		_assert(s.contains(str(pair[1])), "IMP-076: %s scales attacks with outgoing_damage_multiplier" % str(pair[0]))
 	await get_tree().process_frame

@@ -195,7 +195,7 @@ func _shoot_projectile(dir: Vector2, dmg: float, speed: float) -> void:
 		return
 	proj.global_position = global_position
 	if proj.has_method("launch"):
-		proj.launch(dir, dmg, speed)
+		proj.launch(dir, dmg * outgoing_damage_multiplier, speed)
 
 
 func _spawn_minions() -> void:

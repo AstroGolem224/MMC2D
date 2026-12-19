@@ -408,7 +408,7 @@ func _fire_spread_salvo() -> void:
 			return
 		proj.global_position = global_position
 		if proj.has_method("launch"):
-			proj.launch(Vector2(cos(angle), sin(angle)), SALVO_DMG, 200.0)
+			proj.launch(Vector2(cos(angle), sin(angle)), SALVO_DMG * outgoing_damage_multiplier, 200.0)
 
 
 # ── Phase 2: Ground Slam ──────────────────────────────────────────────────────
@@ -759,12 +759,13 @@ func _damage_player_node(player_node: Node2D, damage: float) -> void:
 		return
 	if not EnemyBase.is_live_player(player_node):
 		return
+	var scaled: float = damage * outgoing_damage_multiplier
 	## SWARM-BUG-04: Player-Pfad statt direkter HealthComponent-Zugriff —
 	## respektiert I-Frames, Armor, Dodge und Revive-on-Lethal.
 	if player_node.has_method("take_damage"):
-		player_node.take_damage(damage, self)
+		player_node.take_damage(scaled, self)
 	if is_inside_tree() and get_tree().current_scene:
-		DamageNumber.spawn(get_tree().current_scene, player_node.global_position, damage, false)
+		DamageNumber.spawn(get_tree().current_scene, player_node.global_position, scaled, false)
 
 
 func _spawn_aoe_ring(center: Vector2, radius: float, color: Color) -> void:

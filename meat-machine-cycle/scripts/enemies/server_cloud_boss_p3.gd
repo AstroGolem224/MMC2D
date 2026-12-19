@@ -159,7 +159,7 @@ func _fire_void_cascade() -> void:
 		var proj_sprite := proj.get_node_or_null("Sprite2D")
 		if proj_sprite:
 			proj_sprite.modulate = Color(0.9, 0.05, 0.15)
-		proj.launch(dir, 14.0, 80.0)
+		proj.launch(dir, 14.0 * outgoing_damage_multiplier, 80.0)
 
 
 func _trigger_void_beam() -> void:
@@ -735,4 +735,4 @@ func _damage_player_node(player_node: Node2D, amount: float) -> void:
 		return
 	## SWARM-BUG-04: Player-Pfad statt direkter HealthComponent-Zugriff.
 	if player_node.has_method("take_damage"):
-		player_node.take_damage(amount, self)
+		player_node.take_damage(amount * outgoing_damage_multiplier, self)

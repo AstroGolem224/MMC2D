@@ -920,9 +920,18 @@ func _on_body_entered(body: Node2D) -> void:
 			body.take_damage(damage, self)
 		_spawn_impact()
 		_despawn()
-	elif not is_player_projectile and body.is_in_group("player") and EnemyBase.is_live_player(body):
+	elif not is_player_projectile and _is_live_player_body(body):
 		_hit = true
 		if body.has_method("take_damage"):
 			body.take_damage(damage, self)
 		_spawn_impact()
 		_despawn()
+
+
+static func _is_live_player_body(body: Node) -> bool:
+	if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_in_group("player"):
+		return false
+	var hc: Variant = body.get("health_component")
+	if is_instance_valid(hc) and bool(hc.get("is_dead")):
+		return false
+	return true
