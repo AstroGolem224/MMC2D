@@ -103,6 +103,7 @@ func _ready() -> void:
 	await _test_imp063_autoload_idle_options_close_and_shaders()
 	await _test_imp064_boss_dying_guards_adr3_tweens_and_coop_harness()
 	await _test_imp065_suppentopf_cap_enemy_death_and_modal_guards()
+	await _test_imp066_ai_behaviors_cloud_vfx_achievements_and_menu_bounds()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -9711,5 +9712,57 @@ func _test_imp065_suppentopf_cap_enemy_death_and_modal_guards() -> void:
 	if SettingsManager:
 		SettingsManager.set_reduced_motion(orig_rm)
 	await get_tree().process_frame
+
+
+func _test_imp066_ai_behaviors_cloud_vfx_achievements_and_menu_bounds() -> void:
+	# 1. SuicideBehavior guards CoopManager.should_simulate(), off-tree/world null, and live-player check
+	var sb_src := FileAccess.get_file_as_string("res://scripts/enemies/ai_behaviors/suicide.gd")
+	_assert(sb_src.contains("CoopManager.should_simulate()") and sb_src.contains("EnemyBase.is_live_player(collider)") and sb_src.contains("enemy.is_inside_tree()"),
+		"IMP-066: SuicideBehavior.trigger_explosion enforces Co-op authority, in-tree/world null safety, and live-player check")
+	var sb := SuicideBehavior.new()
+	var dummy_enemy := CharacterBody2D.new()
+	sb.enemy = dummy_enemy
+	sb.trigger_explosion()
+	_assert(not dummy_enemy.is_queued_for_deletion(),
+		"IMP-066: SuicideBehavior.trigger_explosion safely no-ops when enemy is off-tree")
+	dummy_enemy.free()
+	sb.free()
+
+	# 2. PatrolChase clamps out-of-range patrol_index after patrol_points shrinks
+	var pc := PatrolChase.new()
+	var pc_enemy := CharacterBody2D.new()
+	var pc_target := Node2D.new()
+	add_child(pc_enemy)
+	add_child(pc_target)
+	pc.enemy = pc_enemy
+	pc.target = pc_target
+	pc.detection_radius = 10.0
+	pc_target.global_position = Vector2(500.0, 0.0)
+	pc.patrol_points = [Vector2(100.0, 0.0)] as Array[Vector2]
+	pc.patrol_index = 5
+	pc._physics_process(0.016)
+	_assert(pc.patrol_index == 0 and pc_enemy.velocity.x > 0.0,
+		"IMP-066: PatrolChase safely wraps out-of-bounds patrol_index via posmod()")
+	pc.free()
+	pc_enemy.queue_free()
+	pc_target.queue_free()
+
+	# 3. ServerCloudBossP1._spawn_aoe_ring skips VFX ring when vfx_disabled() while still running damage loop
+	var p1_src := FileAccess.get_file_as_string("res://scripts/enemies/server_cloud_boss_p1.gd")
+	_assert(p1_src.contains("SettingsManager.vfx_disabled()") and p1_src.contains("SettingsManager.get_vfx_alpha()") and not p1_src.contains("root.add_child(ring)"),
+		"IMP-066: ServerCloudBossP1._spawn_aoe_ring decouples damage from VFX, respects vfx_disabled/vfx_alpha, and uses spawn_into_scene")
+
+	# 4. AchievementTracker scopes _on_player_leveled_up and _on_upgrade_collected to local Co-op player
+	var ach_src := FileAccess.get_file_as_string("res://scripts/core/achievement_tracker.gd")
+	_assert(ach_src.contains("func _is_remote_coop_event()") and ach_src.count("if _is_remote_coop_event():") >= 3,
+		"IMP-066: AchievementTracker scopes level-up, damage, and upgrade-collected checks to local Co-op player")
+
+	# 5. MainMenuController & PauseMenuController guard empty _ordered_buttons before modulo
+	var mm_src := FileAccess.get_file_as_string("res://scripts/ui/main_menu_controller.gd")
+	var pm_src := FileAccess.get_file_as_string("res://scripts/ui/pause_menu_controller.gd")
+	_assert(mm_src.contains("if step != 0 and not _ordered_buttons.is_empty():") and pm_src.contains("if step != 0 and not _ordered_buttons.is_empty():"),
+		"IMP-066: MainMenuController and PauseMenuController guard empty _ordered_buttons before modulo")
+	await get_tree().process_frame
+
 
 

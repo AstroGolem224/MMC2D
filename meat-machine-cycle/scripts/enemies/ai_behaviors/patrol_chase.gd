@@ -19,10 +19,10 @@ func setup(enemy_body: CharacterBody2D, data: EnemyData) -> void:
 func set_target(t: Node2D) -> void:
 	target = t
 
-func _physics_process(delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	if not is_instance_valid(enemy):
 		return
-	if not target or not is_instance_valid(target):
+	if not target or not EnemyBase.is_live_player(target):
 		enemy.velocity = Vector2.ZERO
 		enemy.move_and_slide()
 		return
@@ -43,6 +43,7 @@ func _physics_process(delta: float) -> void:
 		if patrol_points.is_empty():
 			enemy.velocity = Vector2.ZERO
 		else:
+			patrol_index = posmod(patrol_index, patrol_points.size())
 			var to_point := patrol_points[patrol_index] - enemy.global_position
 			if to_point.length() < 8.0:
 				patrol_index = (patrol_index + 1) % patrol_points.size()

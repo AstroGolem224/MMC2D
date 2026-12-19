@@ -185,7 +185,17 @@ func _on_boss_died() -> void:
 	_check_boss_count()
 
 
+func _is_remote_coop_event() -> bool:
+	if CoopManager and CoopManager.is_coop() and EventBus and is_instance_valid(EventBus.active_event_player):
+		var ep := EventBus.active_event_player
+		if ep.has_method("_is_my_coop_player") and not ep._is_my_coop_player():
+			return true
+	return false
+
+
 func _on_player_leveled_up(new_level: int) -> void:
+	if _is_remote_coop_event():
+		return
 	if new_level >= 10:
 		unlock(&"aufstieg")
 	if new_level >= 20:
@@ -193,14 +203,14 @@ func _on_player_leveled_up(new_level: int) -> void:
 
 
 func _on_player_damaged(_amount: float, _source: Node) -> void:
-	if CoopManager and CoopManager.is_coop() and EventBus and is_instance_valid(EventBus.active_event_player):
-		var ep := EventBus.active_event_player
-		if ep.has_method("_is_my_coop_player") and not ep._is_my_coop_player():
-			return
+	if _is_remote_coop_event():
+		return
 	_arena_took_damage = true
 
 
 func _on_upgrade_collected(_data: Resource) -> void:
+	if _is_remote_coop_event():
+		return
 	_check_unique_upgrades()
 
 

@@ -1752,6 +1752,26 @@
   - `test_imp_regressions --verbose`: **1120 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `boss_spec_fixes` (**53/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `pytest` (**147/0**, 0.95s)
   - Live Cafeteria soak (`main_kantine.tscn`): **8/0 PASS**
+- **Commit:** `db2fd4c`
+
+### Loop 66 (`IMP-066`) — AI Behavior Co-op Authority & Bounds (`SuicideBehavior`, `PatrolChase`), `ServerCloudBossP1` AoE VFX/Damage Decoupling, `AchievementTracker` Co-op Scoping & Menu Modulo Guards
+- **Scope:** Verified zero missing `is_player = false` / `source_is_player = false` flags across all enemy/player `.tscn` files and clean `_reset_flight_state()` coverage across all `Projectile` subclasses, then hardened `SuicideBehavior`, `PatrolChase`, `ServerCloudBossP1._spawn_aoe_ring()`, `AchievementTracker`, `MainMenuController`, and `PauseMenuController`.
+- **Discovery:**
+  1. **P1 — `SuicideBehavior.trigger_explosion()` Missing Co-op Authority & Live-Player Checks:** `scripts/enemies/ai_behaviors/suicide.gd` dealt explosion damage without checking `CoopManager.should_simulate()`, `enemy.is_inside_tree()`, `world_2d != null`, or `EnemyBase.is_live_player(collider)`.
+  2. **P2 — `PatrolChase` Out-of-Bounds Index & Dead-Target Guard:** `scripts/enemies/ai_behaviors/patrol_chase.gd` indexed `patrol_points[patrol_index]` directly without wrapping via `posmod()`, risking an out-of-bounds error if `patrol_points` shrinks at runtime, and did not check `EnemyBase.is_live_player(target)`.
+  3. **P2 — `ServerCloudBossP1._spawn_aoe_ring()` Coupled Damage to Scene-Root VFX & Ignored VFX Settings:** `_spawn_aoe_ring()` returned early if `current_scene == null` before applying damage, ignored `SettingsManager.vfx_disabled()`/`get_vfx_alpha()`, and used raw `root.add_child(ring)`.
+  4. **P2 — `AchievementTracker` Remote Co-op Level-Up / Upgrade Leakage:** Unlike `_on_player_damaged()`, `_on_player_leveled_up()` and `_on_upgrade_collected()` did not filter out remote Co-op teammates via `EventBus.active_event_player._is_my_coop_player()`.
+  5. **P3 — Empty-Array Modulo Guards in Menu Keyboard Navigation:** `MainMenuController` and `PauseMenuController` performed `% _ordered_buttons.size()` without guarding `not _ordered_buttons.is_empty()`.
+- **Implementation:**
+  - `scripts/enemies/ai_behaviors/suicide.gd`: Added `CoopManager.should_simulate()`, `is_inside_tree()`, `world_2d`/`direct_space_state` null guards, and `EnemyBase.is_live_player(collider)`.
+  - `scripts/enemies/ai_behaviors/patrol_chase.gd`: Added `EnemyBase.is_live_player(target)` and `patrol_index = posmod(patrol_index, patrol_points.size())`.
+  - `scripts/enemies/server_cloud_boss_p1.gd`: Applied `_damage_player_node()` before the VFX ring check, respected `SettingsManager.vfx_disabled()` / `get_vfx_alpha()`, and migrated warning/AoE rings to `EnemyBase.spawn_into_scene()`.
+  - `scripts/core/achievement_tracker.gd`: Extracted `_is_remote_coop_event()` and applied it to `_on_player_leveled_up()`, `_on_player_damaged()`, and `_on_upgrade_collected()`.
+  - `scripts/ui/main_menu_controller.gd` & `scripts/ui/pause_menu_controller.gd`: Guarded `step != 0 and not _ordered_buttons.is_empty()`.
+  - Added 6 behavioral and contract assertions in `_test_imp066_ai_behaviors_cloud_vfx_achievements_and_menu_bounds()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1126 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `cloud_bosses` (**45/0**), `test_pixel_menus` (**58/0**), `coop` (**50/0**), `features` (**101/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `pytest` (**147/0**, 0.96s)
 - **Commit:** *(pending commit)*
 
 

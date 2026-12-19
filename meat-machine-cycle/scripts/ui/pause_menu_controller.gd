@@ -346,7 +346,7 @@ func _input(event: InputEvent) -> void:
 				(focused as Button).emit_signal("pressed")
 				get_viewport().set_input_as_handled()
 			return
-		if step != 0:
+		if step != 0 and not _ordered_buttons.is_empty():
 			var focused := get_viewport().gui_get_focus_owner()
 			var idx := _ordered_buttons.find(focused)
 			if idx < 0:

@@ -307,7 +307,8 @@ func _spawn_warning_ring(pos: Vector2, radius: float, color: Color, dmg: float) 
 		var a := TAU * i / 24.0
 		pts.append(Vector2(cos(a), sin(a)) * (radius * 0.5))
 	ring.points = pts
-	root.add_child(ring)
+	if not EnemyBase.spawn_into_scene(get_tree(), ring):
+		return
 	_active_warning_rings.append(ring)
 
 	var pulse_tw: Tween = null
@@ -337,23 +338,24 @@ func _spawn_warning_ring(pos: Vector2, radius: float, color: Color, dmg: float) 
 
 
 func _spawn_aoe_ring(pos: Vector2, radius: float, color: Color, dmg: float) -> void:
-	var root := get_tree().current_scene
-	if not root:
+	for p in EnemyBase.get_live_players(target):
+		if p.global_position.distance_to(pos) <= radius:
+			_damage_player_node(p, dmg)
+	if SettingsManager and SettingsManager.vfx_disabled():
 		return
+	var vfx_scale := SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
 	var ring := Line2D.new()
 	ring.global_position = pos
 	ring.width = 3.0
-	ring.default_color = color
+	ring.default_color = Color(color.r, color.g, color.b, color.a * vfx_scale)
 	ring.closed = true
 	var pts := PackedVector2Array()
 	for i in 24:
 		var a := TAU * i / 24.0
 		pts.append(Vector2(cos(a), sin(a)) * 8.0)
 	ring.points = pts
-	root.add_child(ring)
-	for p in EnemyBase.get_live_players(target):
-		if p.global_position.distance_to(pos) <= radius:
-			_damage_player_node(p, dmg)
+	if not EnemyBase.spawn_into_scene(get_tree(), ring):
+		return
 	var tw := ring.create_tween()
 	tw.tween_property(ring, "scale", Vector2.ONE * (radius / 8.0), 0.35).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.35)

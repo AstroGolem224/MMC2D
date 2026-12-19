@@ -27,18 +27,22 @@ func _physics_process(_delta: float) -> void:
 	enemy.velocity = nav_dir * move_speed
 
 func trigger_explosion() -> void:
-	if not is_instance_valid(enemy):
+	if not is_instance_valid(enemy) or not enemy.is_inside_tree():
 		return
-	var space := enemy.get_world_2d().direct_space_state
-	var query := PhysicsShapeQueryParameters2D.new()
-	var circle := CircleShape2D.new()
-	circle.radius = explosion_radius
-	query.shape = circle
-	query.transform = Transform2D(0.0, enemy.global_position)
-	var results: Array = space.intersect_shape(query)
-	for r: Dictionary in results:
-		var collider: Node = r.collider
-		if collider.is_in_group("player") and collider.has_method("take_damage"):
-			collider.take_damage(explosion_damage, enemy)
+	if not CoopManager or CoopManager.should_simulate():
+		var world := enemy.get_world_2d()
+		if world != null:
+			var space := world.direct_space_state
+			if space != null:
+				var query := PhysicsShapeQueryParameters2D.new()
+				var circle := CircleShape2D.new()
+				circle.radius = explosion_radius
+				query.shape = circle
+				query.transform = Transform2D(0.0, enemy.global_position)
+				var results: Array = space.intersect_shape(query)
+				for r: Dictionary in results:
+					var collider: Node = r.collider
+					if is_instance_valid(collider) and collider.is_in_group("player") and EnemyBase.is_live_player(collider) and collider.has_method("take_damage"):
+						collider.take_damage(explosion_damage, enemy)
 	# Optional: Explosion-VFX instanziieren
 	enemy.queue_free()
