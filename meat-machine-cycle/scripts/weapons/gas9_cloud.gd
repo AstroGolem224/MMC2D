@@ -34,14 +34,22 @@ func _process(delta: float) -> void:
 	_tick    += delta
 	var t := _elapsed / LIFETIME
 	var frame := mini(int(t * 9.0), 8)
+	var vfx_scale: float = 0.0 if (SettingsManager and SettingsManager.vfx_disabled()) else (SettingsManager.get_vfx_alpha() if SettingsManager else 1.0)
+	var reduced: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
 	if is_instance_valid(_spr1):
-		_spr1.modulate.a = 0.72 * (1.0 - t)
-		_spr1.rotation  += delta * 0.35
-		_spr1.frame = frame
+		_spr1.visible = vfx_scale > 0.001
+		if _spr1.visible:
+			_spr1.modulate.a = 0.72 * (1.0 - t) * vfx_scale
+			if not reduced:
+				_spr1.rotation += delta * 0.35
+			_spr1.frame = frame
 	if is_instance_valid(_spr2):
-		_spr2.modulate.a = 0.50 * (1.0 - t)
-		_spr2.rotation  -= delta * 0.55
-		_spr2.frame = frame
+		_spr2.visible = vfx_scale > 0.001
+		if _spr2.visible:
+			_spr2.modulate.a = 0.50 * (1.0 - t) * vfx_scale
+			if not reduced:
+				_spr2.rotation -= delta * 0.55
+			_spr2.frame = frame
 	if _tick >= TICK_CD:
 		_tick = 0.0
 		_damage_tick()

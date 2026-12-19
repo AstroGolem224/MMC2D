@@ -118,10 +118,4 @@ func _spawn_splits(excluded_enemy: Node2D) -> void:
 		sp.split_count = 0  # kein Chain-Split
 		sp.owner_player = owner_player if is_instance_valid(owner_player) else null
 		sp.launch(spawn_pos.direction_to(candidates[i].global_position), _damage)
-		(func(root: Node, child: TackerKlammer, pos: Vector2) -> void:
-			if is_instance_valid(root) and root.is_inside_tree():
-				root.add_child(child)
-				child.global_position = pos
-			elif is_instance_valid(child):
-				child.queue_free()
-		).call_deferred(scene_root, sp, spawn_pos)
+		SceneHelper.add_child_deferred_safe(scene_root, sp, spawn_pos)

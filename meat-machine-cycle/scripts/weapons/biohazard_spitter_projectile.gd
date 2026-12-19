@@ -20,15 +20,6 @@ func _spawn_impact(enemy_category: int = -1) -> void:
 	var spawn_pos := global_position
 	var cloud := _GAS_CLOUD.instantiate() as Gas9Cloud
 	cloud.setup(damage)
+	cloud._owner_player = _owner_player if is_instance_valid(_owner_player) else null
 	cloud.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var scene_root := get_tree().current_scene
-	if not scene_root:
-		cloud.queue_free()
-		return
-	(func() -> void:
-		if is_instance_valid(scene_root) and is_instance_valid(cloud):
-			scene_root.add_child(cloud)
-			cloud.global_position = spawn_pos
-		elif is_instance_valid(cloud):
-			cloud.queue_free()
-	).call_deferred()
+	SceneHelper.add_child_deferred_safe(get_tree().current_scene, cloud, spawn_pos)

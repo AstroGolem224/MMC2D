@@ -78,8 +78,8 @@ func _process(delta: float) -> void:
 			_active_type = -1
 			queue_redraw()
 		return
-	_pulse_t += delta * PULSE_SPEED
-	_bob_t += delta
+	_pulse_t = fmod(_pulse_t + delta * PULSE_SPEED, TAU)
+	_bob_t = fmod(_bob_t + delta, 1.0 / maxf(BOB_HZ, 0.001))
 	_redraw_acc += delta
 	if _redraw_acc >= _REDRAW_INTERVAL:
 		_redraw_acc = 0.0

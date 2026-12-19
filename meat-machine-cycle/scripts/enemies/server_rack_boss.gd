@@ -422,6 +422,8 @@ func _do_escape_teleport() -> void:
 func _glitch_flash(color: Color) -> void:
 	if not sprite or not is_instance_valid(sprite):
 		return
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		return
 	if _flash_tween and _flash_tween.is_valid():
 		_flash_tween.kill()
 	_flash_tween = create_tween()

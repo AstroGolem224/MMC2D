@@ -1802,6 +1802,25 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **1140 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
   - `ceo_boss` (**19/0**), `server_boss` (**30/0**), `cloud_bosses` (**45/0**), `boss_spec_fixes` (**53/0**), `projectile_vfx` (**73/0**), `perf_stability_r5` (**179/0**), `perf_stability_r3` (**14/0**), `design_review` (**1038/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.93s)
+- **Commit:** `772398f`
+
+### Loop 69 (`IMP-069`) — `BiohazardSpitterProjectile` Co-op Owner Attribution, `Gas9Cloud` VFX/ADR-3, `ServerRackBoss` ADR-3 Flash, `TackerKlammer` Zero-Closure Deferred Spawn & UI Live-Loc/Phase Wraps
+- **Scope:** Audited all UI `Loc.language_changed` listeners, boss quote/flash helpers, signal disconnect parity (`size_changed`, `reduced_motion_changed`, `vfx_alpha_changed`, `language_changed` = 0 leaks repo-wide), and phase accumulators, then fixed Co-op kill attribution on `BiohazardSpitterProjectile -> Gas9Cloud`, VFX/ADR-3 support on `Gas9Cloud` and `ServerRackBoss`, per-split closure allocation in `TackerKlammer`, and live-loc/timer wraps on `TitleScreen`, `BossIndicator`, and `QuestIndicator`.
+- **Discovery:**
+  1. **P1 — Missing Co-op Kill Attribution on `BiohazardSpitterProjectile -> Gas9Cloud`:** `Gas9Cloud` exposes `_owner_player` for `EventBus.resolve_player_from_source()`, yet `BiohazardSpitterProjectile._spawn_impact()` never forwarded `_owner_player` to the spawned `Gas9Cloud` and used a manual deferred lambda without `scene_root.is_inside_tree()`.
+  2. **P2 — `Gas9Cloud` Ignored VFX Alpha / `vfx_disabled()` & Reduced Motion:** `Gas9Cloud._process()` hardcoded sprite alphas (`0.72`/`0.50`) and continuously rotated both sprite layers even when `vfx_disabled()` or `get_reduced_motion()` was active.
+  3. **P2 — `ServerRackBoss._glitch_flash()` Missing ADR-3 Check:** The last remaining boss `_glitch_flash()` without a `SettingsManager.get_reduced_motion()` guard.
+  4. **P2 — `TackerKlammer` Per-Split Closure Allocation & UI Timer/Loc Polish:** `TackerKlammer` allocated a fresh capturing lambda per split projectile instead of `SceneHelper.add_child_deferred_safe()`; `TitleScreen` lacked a `Loc.language_changed` listener and bounded `_blink_timer`; `BossIndicator`/`QuestIndicator` accumulated unbounded `_pulse_t`/`_bob_t`.
+- **Implementation:**
+  - `scripts/weapons/biohazard_spitter_projectile.gd`: Forwarded `cloud._owner_player = _owner_player` and replaced manual deferred lambda with `SceneHelper.add_child_deferred_safe(get_tree().current_scene, cloud, spawn_pos)`.
+  - `scripts/weapons/gas9_cloud.gd`: Scaled `_spr1`/`_spr2` opacity by `vfx_alpha` (hiding sprites when `vfx_disabled()` while keeping `_damage_tick()` active) and halted sprite spin under Reduced Motion.
+  - `scripts/enemies/server_rack_boss.gd`: Added `if SettingsManager and SettingsManager.get_reduced_motion(): return` to `_glitch_flash()`.
+  - `scripts/weapons/tacker_klammer.gd`: Replaced capturing deferred lambda with `SceneHelper.add_child_deferred_safe(scene_root, sp, spawn_pos)`.
+  - `scripts/ui/title_screen.gd`, `scripts/ui/boss_indicator.gd`, `scripts/ui/quest_indicator.gd`: Added `Loc.language_changed` connect/disconnect on `TitleScreen` and bounded `_blink_timer`, `_pulse_t`, and `_bob_t` via `fmod()`.
+  - Added 8 behavioral and contract assertions in `_test_imp069_gas9_attribution_vfx_server_rack_adr3_and_ui_wraps()` (`test_imp_regressions.gd`).
+- **Verification:**
+  - `test_imp_regressions --verbose`: **1148 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 real leaks**
+  - `server_boss` (**30/0**), `test_map_quests` (**163/0**), `test_pixel_menus` (**58/0**), `test_remaining_menus` (**66/0**), `projectile_vfx` (**73/0**), `perf_stability_r5` (**179/0**), `design_review` (**1038/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.95s)
 - **Commit:** *(pending commit)*
 
 

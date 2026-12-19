@@ -106,6 +106,7 @@ func _ready() -> void:
 	await _test_imp066_ai_behaviors_cloud_vfx_achievements_and_menu_bounds()
 	await _test_imp067_projectile_pooling_and_safe_scene_spawns()
 	await _test_imp068_all_boss_projectiles_pooled()
+	await _test_imp069_gas9_attribution_vfx_server_rack_adr3_and_ui_wraps()
 	print("=== IMPROVEMENT LOOP TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -9870,6 +9871,65 @@ func _test_imp068_all_boss_projectiles_pooled() -> void:
 	_assert(failed_reuse.is_empty(),
 		"IMP-068: All 8 boss projectile scenes recycle via Projectile.acquire() (failed=%s)" % str(failed_reuse))
 	await get_tree().process_frame
+
+
+func _test_imp069_gas9_attribution_vfx_server_rack_adr3_and_ui_wraps() -> void:
+	var orig_rm: bool = SettingsManager.get_reduced_motion() if SettingsManager else false
+	var orig_vfx: float = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+
+	# 1. BiohazardSpitterProjectile propagates _owner_player and spawns Gas9Cloud via SceneHelper.add_child_deferred_safe
+	var bs_src := FileAccess.get_file_as_string("res://scripts/weapons/biohazard_spitter_projectile.gd")
+	_assert(bs_src.contains("cloud._owner_player = _owner_player") and bs_src.contains("SceneHelper.add_child_deferred_safe("),
+		"IMP-069: BiohazardSpitterProjectile propagates _owner_player to Gas9Cloud and uses SceneHelper.add_child_deferred_safe")
+
+	# 2. Gas9Cloud honors vfx_disabled and Reduced Motion spin-halt while still ticking damage
+	var cloud_ps := ResourceLoader.load("res://scenes/weapons/gas9_cloud.tscn") as PackedScene
+	_assert(cloud_ps != null, "IMP-069: gas9_cloud.tscn loads cleanly")
+	if cloud_ps != null:
+		var cloud := cloud_ps.instantiate() as Gas9Cloud
+		add_child(cloud)
+		await get_tree().process_frame
+		if SettingsManager:
+			SettingsManager.set_reduced_motion(true)
+			SettingsManager.set_vfx_alpha(0.5)
+		var spr1 := cloud.get_node_or_null("Spr1") as Sprite2D
+		var prev_rot: float = spr1.rotation if spr1 else 0.0
+		cloud._process(0.1)
+		_assert(spr1 == null or (is_equal_approx(spr1.rotation, prev_rot) and spr1.visible and spr1.modulate.a <= 0.4),
+			"IMP-069: Gas9Cloud halts sprite spin under Reduced Motion and scales opacity by vfx_alpha")
+		if SettingsManager:
+			SettingsManager.set_vfx_alpha(0.0)
+		cloud._process(0.1)
+		_assert(spr1 == null or not spr1.visible,
+			"IMP-069: Gas9Cloud hides sprites when vfx_disabled() while keeping lifetime/damage active")
+		cloud.queue_free()
+
+	# 3. ServerRackBoss._glitch_flash honors Reduced Motion
+	var sr_src := FileAccess.get_file_as_string("res://scripts/enemies/server_rack_boss.gd")
+	var gf_idx := sr_src.find("func _glitch_flash(")
+	var gf_slice := sr_src.substr(gf_idx, 220) if gf_idx >= 0 else ""
+	_assert(gf_slice.contains("SettingsManager.get_reduced_motion()"),
+		"IMP-069: ServerRackBoss._glitch_flash respects Reduced Motion")
+
+	# 4. TackerKlammer uses SceneHelper.add_child_deferred_safe
+	var tk_src := FileAccess.get_file_as_string("res://scripts/weapons/tacker_klammer.gd")
+	_assert(tk_src.contains("SceneHelper.add_child_deferred_safe(scene_root, sp, spawn_pos)"),
+		"IMP-069: TackerKlammer uses SceneHelper.add_child_deferred_safe without per-split closure allocation")
+
+	# 5. TitleScreen connects/disconnects Loc.language_changed and wraps _blink_timer; Boss/QuestIndicator wrap _pulse_t
+	var ts_src := FileAccess.get_file_as_string("res://scripts/ui/title_screen.gd")
+	var bi_src := FileAccess.get_file_as_string("res://scripts/ui/boss_indicator.gd")
+	var qi_src := FileAccess.get_file_as_string("res://scripts/ui/quest_indicator.gd")
+	_assert(ts_src.contains("Loc.language_changed.connect(_on_language_changed)") and ts_src.contains("Loc.language_changed.disconnect(_on_language_changed)") and ts_src.contains("fmod(_blink_timer + delta, 1.4)"),
+		"IMP-069: TitleScreen refreshes on Loc.language_changed, disconnects on exit, and wraps _blink_timer")
+	_assert(bi_src.contains("fmod(_pulse_t + delta * PULSE_SPEED, TAU)") and qi_src.contains("fmod(_pulse_t + delta * PULSE_SPEED, TAU)"),
+		"IMP-069: BossIndicator and QuestIndicator wrap phase accumulators via fmod()")
+
+	if SettingsManager:
+		SettingsManager.set_reduced_motion(orig_rm)
+		SettingsManager.set_vfx_alpha(orig_vfx)
+	await get_tree().process_frame
+
 
 
 

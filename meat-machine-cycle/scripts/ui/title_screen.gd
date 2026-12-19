@@ -50,6 +50,8 @@ func _ready() -> void:
 	add_child(ver_lbl)
 
 	press_any_key.text = Loc.t("TITLE_PRESS_ANY") if Loc else "[ TASTE DRUECKEN ]"
+	if Loc and Loc.has_signal(&"language_changed") and not Loc.language_changed.is_connected(_on_language_changed):
+		Loc.language_changed.connect(_on_language_changed)
 	press_any_key.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	press_any_key.offset_left = -280.0
 	press_any_key.offset_right = 280.0
@@ -74,6 +76,11 @@ func _ready() -> void:
 	_accepting_input = true
 	if is_instance_valid(bg_video):
 		bg_video.play()
+
+
+func _on_language_changed(_lang: String) -> void:
+	if is_instance_valid(press_any_key) and Loc:
+		press_any_key.text = Loc.t("TITLE_PRESS_ANY")
 
 
 func _setup_16_9_wrapper() -> void:
@@ -101,8 +108,8 @@ func _process(delta: float) -> void:
 	if SettingsManager and SettingsManager.get_reduced_motion():
 		press_any_key.modulate.a = 1.0
 		return
-	_blink_timer += delta
-	press_any_key.modulate.a = 1.0 if fmod(_blink_timer, 1.4) < 0.9 else 0.0
+	_blink_timer = fmod(_blink_timer + delta, 1.4)
+	press_any_key.modulate.a = 1.0 if _blink_timer < 0.9 else 0.0
 
 
 func _input(event: InputEvent) -> void:
@@ -132,6 +139,8 @@ func _go_to_menu() -> void:
 
 
 func _exit_tree() -> void:
+	if Loc and Loc.has_signal(&"language_changed") and Loc.language_changed.is_connected(_on_language_changed):
+		Loc.language_changed.disconnect(_on_language_changed)
 	# PERF-202: User-FPS-Limit beim Verlassen des Menüs wiederherstellen.
 	# Folge-Menüs cappen in ihrem _ready erneut; Gameplay läuft wieder am Limit.
 	if SettingsManager:

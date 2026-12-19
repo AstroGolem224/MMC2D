@@ -99,7 +99,7 @@ func _process(delta: float) -> void:
 			queue_redraw()  ## letzten Pfeil einmalig löschen
 		return
 	if not (SettingsManager != null and SettingsManager.get_reduced_motion()):
-		_pulse_t += delta * PULSE_SPEED
+		_pulse_t = fmod(_pulse_t + delta * PULSE_SPEED, TAU)
 	_redraw_accum += delta
 	if _redraw_accum >= REDRAW_INTERVAL:
 		_redraw_accum = 0.0
