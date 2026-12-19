@@ -1948,4 +1948,43 @@
 - **Verification:**
   - `test_imp_regressions --verbose`: **1225 passed, 0 failed**, **0 `SCRIPT ERROR`s**, **0 `Parse Error`s**, **0 real leaks**
   - `spreadsheet_weapon` (**20/0**, 0 Parse Errors), `ceo_boss` (**19/0**), `server_boss` (**30/0**), `cloud_bosses` (**45/0**), `boss_spec_fixes` (**53/0**), `time_scaling` (**47/0**), `design_review` (**1038/0**), `perf_stability_r5` (**179/0**), `coop` (**50/0**), `features` (**101/0**), `pytest` (**147/0**, 0.94s)
-- **Commit:** *(pending commit)*
+- **Commit:** `09c35a9`
+
+---
+
+## Final Verification & Executive Summary (`2026-12-19 01:48 CET`)
+
+- **Stop Condition:** Triggered cleanly upon reaching **`Gemini Models Weekly Limit Remaining: 6%`** (target stop threshold `~5%`, well before `2026-12-19 09:00 CET`).
+- **Duration & Output:** **Loops 0–76** completed (`2026-12-18 13:57 CET` → `2026-12-19 01:48 CET`) — **77 local atomic commits on `main`** (`9ae6ea7..HEAD`, **NO push / NO deploy**).
+- **Zero Pending Items:** All `IMP-001` through `IMP-076` entries verified and committed with final commit hashes.
+
+### Full Final Verification Sweep (`FINAL SWEEP TOTAL FAILS: 0`)
+| Verification Category | Result | Details |
+|---|---|---|
+| `test_imp_regressions.tscn --verbose` | **1225 / 0 PASS** | `SCRIPT_ERRORS=0`, `PARSE_ERRORS=0`, `NON_AUDIO_LEAKS=0` |
+| All 20 other Godot `.tscn` Suites | **20 / 20 PASS** | `2149` counted assertions + 2 `RESULT: 0 failures` suites, `0 SCRIPT ERROR`s |
+| All 15 standalone `-s` `run_tests.gd` Suites | **15 / 15 PASS** | `1652` assertions, `0 SCRIPT ERROR`s (was 13/15 at Loop 0 baseline) |
+| Full Active Asset Load Audit (`audit_all_scenes.gd`) | **962 / 962 PASS** | `gd=427 (bad=0)`, `tres=201 (bad=0)`, `tscn=334 (bad=0)` |
+| 19-Screen × 4-Aspect UI Layout Audit (`audit_ui_resolutions.gd`) | **PASS** | `0` overlaps, `0` tiny controls, `0` unexpected clippings |
+| All 9 Biome Arena Soaks (`soak_biome.tscn`) | **9 / 9 PASS** | `72/72` checks across all 9 arenas in `campaign_data.json`, `0 SCRIPT ERROR`s |
+| Menu↔Arena Lifecycle Soak (`soak_transitions.tscn`) | **49 / 0 PASS** | `c1_nodes=226`, `c2_nodes=226`, `c3_nodes=226`, `orphans=0` (zero drift/leaks) |
+| Local 2-Process ENet Co-op Integration Smokes | **25 / 25 PASS** | Every local `run_*.sh` smoke passed (live Supabase smokes intentionally excluded) |
+| Full-Repo `pytest` (Python regressions + `tools/tests/`) | **147 / 0 PASS** | `0.94s` (was 3 failed regression scripts at Loop 0 baseline) |
+| Static Cross-Reference Audits | **100% CLEAN** | `752/752` Loc keys × 5 languages, `110/110` SFX keys, `36/36` InputMap actions, `13/13` JSON, `0` broken `.tres` |
+| **Total Verified Automated Checks** | **5,294+ PASS / 0 FAIL** | Across 36 Godot suites, 10 live soaks, 25 2-process Co-op smokes & 147 pytest tests |
+
+### Final Performance Benchmarks vs. Loop 0 Baseline (`arena_main.tscn`, headless, Q-Route ON)
+| Benchmark | Metric | Loop 0 Baseline | Final (Post Loop 76) | Delta |
+|---|---|---|---|---|
+| `bench_gameplay` (90 enemies) | `proc_ms` avg | `1.76 ms` | **`1.18 ms`** | **-33.0%** |
+| `bench_gameplay` (90 enemies) | `phys_ms` avg / max | `4.25 ms` / `4.59 ms` | **`2.93 ms` / `3.47 ms`** | **-31.1% / -24.4%** |
+| `bench_gameplay` (90 enemies) | `1% low FPS` / `frame max` | `96.9 FPS` / `11.51 ms` | **`104.8 FPS` / `10.30 ms`** | **+8.2% / -10.5%** |
+| `bench_gameplay` (90 enemies) | Spikes `> 16 ms` | `0` | **`0`** | Clean |
+| `bench_gameplay` (240 enemies) | `avg FPS` / `frame avg` / Spikes `> 16 ms` | `145.0` / `6.90 ms` / `0` | **`144.9` / `6.90 ms` / `0`** | Stable @ 145 FPS cap |
+| `bench_entity_density` (`--fixed-fps 60`) | Wall `ms/frame` (`n=0 / 60 / 120 / 240 / 480 / 120+200p`) | — | **`0.003 / 0.251 / 0.535 / 1.189 / 2.702 / 0.644 ms`** | `0` orphans across all 6 phases |
+
+### Key Improvement Pillars Delivered Across Loops 1–76
+1. **Combat, Bosses & Gameplay Correctness:** Fixed broken hazard/boss collision masks & Godot 4.8 `monitorable` wall-collision traps (`KantineTabletTraeger`, `DerFitnessinstruktorBoss`), fixed `KioskNpc` grenade zero-damage pipeline, `KantineSuppentopfBoss` minion cap, boss `_dying` attack-loop leaks (`CeoMech`, `ServerCloudBossP1`), 100% `outgoing_damage_multiplier` coverage across all flagship bosses, and complete `Projectile.acquire()` pooling across every weapon, ally, mob, and boss.
+2. **Co-op Authority, Attribution & Synchronization:** Eliminated dead/downed Co-op player targeting across all enemy hazard zones, AI states, bosses, and projectiles; added complete per-player Co-op kill attribution (`_owner_player` / `EventBus.resolve_player_from_source()`) across hazard zones, impact zones, and passive traps; hardened `AchievementTracker`, `NpcBase`, `EventRoomController`, and multi-arena Co-op harness determinism (**25/25 ENet smokes PASS**).
+3. **Performance & Stability:** Eliminated idle 60–144 Hz autoload processing (`MMCOptions._RecDot`, `DebugLogger`, `GamepadManager`), throttled `CryoHazardZone` redraws to 20 Hz, eliminated per-kill/per-split deferred closure leaks via `SceneHelper.add_child_deferred_safe()`, wrapped unbounded shader `TIME` and GDScript phase accumulators, broke the `Projectile -> EnemyBase` preload cycle, and confirmed **0 orphans / 0 node drift** across repeated menu↔arena transitions.
+4. **UX, Accessibility (ADR-3), Multi-Resolution & Localization:** Enforced `vfx_disabled()`, `get_vfx_alpha()` (with `0.25` telegraph/hazard floor), and `get_reduced_motion()` (including live signal teardown) across bosses, hazard zones, weapons, and VFX; hardened modal guards (`OptionsMenu` cross-scene auto-close, `HoverNameProbe`, `EpilepsyWarningScreen`, `FirstRunOverlay` live `Loc.language_changed`); verified **19×4 multi-resolution UI layout** and **752/752 5-language localization parity**.
