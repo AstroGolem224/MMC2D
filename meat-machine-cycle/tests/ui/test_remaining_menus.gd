@@ -159,6 +159,109 @@ func _test_options_menu() -> void:
 		SettingsManager.set_scanlines_enabled(orig_crt)
 		SettingsManager.set_postprocess_enabled(orig_pp)
 
+	# Verify Audio tab Track dropdown displays active track even when global_music is OFF
+	if MusicManager and SettingsManager:
+		var orig_gm_enabled: bool = SettingsManager.get_global_music_enabled()
+		var orig_gm_idx: int = SettingsManager.get_global_music_track_index()
+		var orig_arena_tracks: Array[AudioStream] = MusicManager.arena_tracks.duplicate()
+		var orig_boss_tracks: Array[AudioStream] = MusicManager.boss_tracks.duplicate()
+		var orig_menu_track: AudioStream = MusicManager.menu_track
+
+		var s_biome_a := AudioStreamWAV.new()
+		s_biome_a.resource_name = "biome_track_alpha"
+		var s_biome_b := AudioStreamWAV.new()
+		s_biome_b.resource_name = "biome_track_beta"
+		var s_boss := AudioStreamWAV.new()
+		s_boss.resource_name = "boss_track_omega"
+		var s_menu := AudioStreamWAV.new()
+		s_menu.resource_name = "menu_track_main"
+
+		SettingsManager.set_global_music_enabled(false)
+		SettingsManager.set_global_music_track_index(0)
+		MusicManager.arena_tracks = [s_biome_a, s_biome_b]
+		MusicManager.boss_tracks = [s_boss]
+		MusicManager.menu_track = s_menu
+		MusicManager.play_specific_track(0)
+
+		opts.call("_pull_from_settings_manager")
+		opts.set_tab("audio")
+		await get_tree().process_frame
+
+		var find_track_ob := func() -> OptionButton:
+			for n in _all_descendants(rows_node):
+				if n is OptionButton and n.has_meta("setting_key") and str(n.get_meta("setting_key")) == "music_track":
+					return n as OptionButton
+			return null
+		var track_ob := find_track_ob.call() as OptionButton
+		var track_row := find_row_hbox.call("music_track") as Control
+		var track_desc := track_row.find_child("DescLabel", true, false) as Label if track_row else null
+		var tg_global := find_toggle.call("global_music") as BaseButton
+
+		_assert(track_ob != null and not track_ob.disabled, "MMCOptions Audio tab creates active music_track OptionButton")
+		if track_ob != null:
+			_assert(track_ob.get_item_text(track_ob.selected) == "biome_track_alpha" and track_ob.item_count == 2,
+				"MMCOptions Audio tab shows active biome track when global_music is OFF (got '%s', count=%d)" % [track_ob.get_item_text(track_ob.selected), track_ob.item_count])
+			_assert(track_desc != null and track_desc.text == Loc.t("OPT_DESC_TRACK_CURRENT"),
+				"MMCOptions Audio tab shows current-track description when global_music is OFF")
+
+			MusicManager.next_track()
+			await get_tree().process_frame
+			_assert(track_ob.get_item_text(track_ob.selected) == "biome_track_beta",
+				"MMCOptions Audio tab live-updates track dropdown on MusicManager.next_track()")
+
+			track_ob.select(0)
+			track_ob.item_selected.emit(0)
+			await get_tree().process_frame
+			_assert(MusicManager.get_current_track_name() == "biome_track_alpha",
+				"MMCOptions Audio tab selects biome track via play_specific_track when global_music is OFF")
+
+			MusicManager.play_boss()
+			await get_tree().process_frame
+			_assert(track_ob.get_item_text(track_ob.selected) == "boss_track_omega",
+				"MMCOptions Audio tab live-updates to active boss track")
+
+			MusicManager.play_menu()
+			await get_tree().process_frame
+			_assert(track_ob.get_item_text(track_ob.selected) == "menu_track_main",
+				"MMCOptions Audio tab live-updates to active menu track")
+
+			MusicManager.stop_all()
+			await get_tree().process_frame
+			_assert(track_ob.get_item_text(track_ob.selected) == "—",
+				"MMCOptions Audio tab displays '—' when music is stopped")
+
+			MusicManager.play_specific_track(1)
+			await get_tree().process_frame
+			if tg_global != null:
+				tg_global.button_pressed = true
+				await get_tree().process_frame
+				var global_names := MusicManager.get_global_track_display_names()
+				_assert(track_ob.item_count == global_names.size() and track_desc != null and track_desc.text == Loc.t("OPT_DESC_TRACK"),
+					"MMCOptions Audio tab switches to global track list when global_music is toggled ON")
+				_assert(track_ob.get_item_text(track_ob.selected) == MusicManager.get_current_track_name(),
+					"MMCOptions Audio tab selects active global track when global_music is ON")
+
+				track_ob.select(2)
+				track_ob.item_selected.emit(2)
+				await get_tree().process_frame
+				_assert(int(opts.get_settings().get("global_music_track", -1)) == 2 and MusicManager.get_current_track_index() == 2,
+					"MMCOptions Audio tab changes global track when selected in global mode")
+
+				tg_global.button_pressed = false
+				await get_tree().process_frame
+				var cur_biome := MusicManager.get_current_track_name()
+				_assert(track_desc != null and track_desc.text == Loc.t("OPT_DESC_TRACK_CURRENT") \
+						and track_ob.get_item_text(track_ob.selected) == cur_biome \
+						and (cur_biome == "biome_track_alpha" or cur_biome == "biome_track_beta"),
+					"MMCOptions Audio tab returns to active biome track when global_music is toggled OFF (got '%s')" % cur_biome)
+
+		MusicManager.stop_all()
+		MusicManager.arena_tracks = orig_arena_tracks
+		MusicManager.boss_tracks = orig_boss_tracks
+		MusicManager.menu_track = orig_menu_track
+		SettingsManager.set_global_music_track_index(orig_gm_idx)
+		SettingsManager.set_global_music_enabled(orig_gm_enabled)
+
 	opts.close()
 	await opts.closed
 	_assert(not opts.visible, "OptionsMenu closes cleanly")

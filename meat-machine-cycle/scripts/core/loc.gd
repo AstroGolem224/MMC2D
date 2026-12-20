@@ -158,6 +158,7 @@ const _STRINGS: Dictionary = {
 	"OPT_DESC_SFX_VOL":      {"de": "Effekte",                         "en": "Effects",                      "fr": "Effets",                       "it": "Effetti",                      "es": "Efectos"},
 	"OPT_DESC_GLOBAL_MUSIC": {"de": "Biom-Musik überschreiben",        "en": "Override biome music",         "fr": "Remplacer la musique",         "it": "Sovrascrive la musica",        "es": "Anular música del bioma"},
 	"OPT_DESC_TRACK":        {"de": "Globaler Musik-Track",             "en": "Global music track",           "fr": "Piste musicale globale",       "it": "Traccia musicale globale",     "es": "Pista musical global"},
+	"OPT_DESC_TRACK_CURRENT":{"de": "Aktueller Track",                  "en": "Current track",                "fr": "Piste actuelle",               "it": "Traccia attuale",              "es": "Pista actual"},
 	"OPT_DESC_RESOLUTION":   {"de": "Fenster-Auflösung",               "en": "Window resolution",            "fr": "Résolution de fenêtre",        "it": "Risoluzione finestra",         "es": "Resolución de ventana"},
 	"OPT_DESC_VSYNC":        {"de": "Vertikale Synchronisation",       "en": "Vertical sync",                "fr": "Synchronisation verticale",    "it": "Sincronizzazione verticale",   "es": "Sincronización vertical"},
 	"OPT_DESC_MAX_FPS":      {"de": "Maximale Bildrate (Hitze/Akku)",  "en": "Max frame rate (heat/battery)","fr": "Limite d'images (chaleur/batt)","it": "Frame rate massimo (calore/batt)","es": "Tasa máx. de fotogramas (calor/bat)"},

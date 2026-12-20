@@ -6,6 +6,8 @@ extends Node
 
 enum MusicState { MENU, ARENA, BOSS, VICTORY, SILENCE }
 
+signal track_changed(track_name: String)
+
 const CROSSFADE_DURATION: float = 1.5
 
 var _arena_player: AudioStreamPlayer
@@ -97,6 +99,52 @@ func get_global_track_display_names() -> Array[String]:
 	return names
 
 
+func _stream_display_name(s: AudioStream) -> String:
+	if s == null:
+		return ""
+	if not s.resource_path.is_empty():
+		return s.resource_path.get_file().get_basename()
+	if not s.resource_name.is_empty():
+		return s.resource_name
+	return "Track"
+
+
+## Liefert den Anzeigenamen des aktuell laufenden Tracks (Boss, Arena/Biom, Global oder Menü).
+func get_current_track_name() -> String:
+	if _current_state == MusicState.SILENCE:
+		return ""
+	if _current_state == MusicState.BOSS and is_instance_valid(_boss_player) and _boss_player.stream != null:
+		return _stream_display_name(_boss_player.stream)
+	if is_instance_valid(_arena_player) and _arena_player.stream != null \
+			and (_arena_player.playing or _current_state == MusicState.ARENA or _current_state == MusicState.MENU):
+		return _stream_display_name(_arena_player.stream)
+	if _current_state == MusicState.MENU and menu_track != null:
+		return _stream_display_name(menu_track)
+	if _current_state == MusicState.ARENA:
+		var tracks := _get_active_tracks()
+		if not tracks.is_empty():
+			return _stream_display_name(tracks[clampi(_current_arena_index, 0, tracks.size() - 1)])
+	return ""
+
+
+## Liefert den Index des aktuellen Tracks in der aktiven Arena-/Global-Liste (oder -1 bei Menü/Boss/Stille).
+func get_current_track_index() -> int:
+	if _current_state != MusicState.ARENA:
+		return -1
+	var tracks := _get_active_tracks()
+	if tracks.is_empty():
+		return -1
+	if is_instance_valid(_arena_player) and _arena_player.stream != null:
+		var stream_idx := tracks.find(_arena_player.stream)
+		if stream_idx >= 0:
+			return stream_idx
+	return clampi(_current_arena_index, 0, tracks.size() - 1)
+
+
+func _emit_track_changed() -> void:
+	track_changed.emit(get_current_track_name())
+
+
 func _kill_duck_tween() -> void:
 	if _duck_tween and _duck_tween.is_valid():
 		_duck_tween.kill()
@@ -133,6 +181,7 @@ func set_global_override(enabled: bool, start_index: int) -> void:
 				_arena_player.stream = arena_tracks[_current_arena_index]
 				_arena_player.volume_db = -5.0
 				_arena_player.play()
+	_emit_track_changed()
 
 
 func _on_global_music_changed(enabled: bool, track_index: int) -> void:
@@ -178,6 +227,7 @@ func play_arena() -> void:
 	_kill_all_tweens()
 	_boss_player.stop()
 	if tracks.is_empty():
+		_emit_track_changed()
 		return
 	if not _global_music_override:
 		_current_arena_index = randi() % tracks.size()
@@ -186,6 +236,7 @@ func play_arena() -> void:
 	_arena_player.stream = tracks[_current_arena_index]
 	_arena_player.volume_db = -5.0
 	_arena_player.play()
+	_emit_track_changed()
 
 
 func play_boss() -> void:
@@ -212,6 +263,7 @@ func play_boss() -> void:
 	_boss_player.play()
 	_fade_tween_boss = create_tween()
 	_fade_tween_boss.tween_property(_boss_player, "volume_db", -3.0, CROSSFADE_DURATION)
+	_emit_track_changed()
 
 func play_menu() -> void:
 	if not is_instance_valid(_arena_player) or not is_instance_valid(_boss_player):
@@ -231,15 +283,18 @@ func play_menu() -> void:
 		_fade_tween_boss.tween_callback(_boss_player.stop)
 	if not menu_track:
 		_arena_player.stop()
+		_emit_track_changed()
 		return
 	_arena_player.stream = menu_track
 	_arena_player.volume_db = -8.0
 	_arena_player.play()
+	_emit_track_changed()
 
 
 func stop_all() -> void:
 	_current_state = MusicState.SILENCE
 	_stop_all_fade()
+	_emit_track_changed()
 
 
 func _stop_all_fade() -> void:
@@ -277,16 +332,18 @@ func _on_arena_track_finished() -> void:
 			_current_arena_index = 0
 		_arena_player.stream = tracks[_current_arena_index]
 		_arena_player.play()
+		_emit_track_changed()
 	elif _current_state == MusicState.MENU and menu_track:
 		_arena_player.stream = menu_track
 		_arena_player.play()
+		_emit_track_changed()
 
 
 func get_track_names() -> Array[String]:
 	var names: Array[String] = []
 	for t: AudioStream in arena_tracks:
-		var path: String = t.resource_path if t and t.resource_path else "Track"
-		names.append(path.get_file().get_basename())
+		var display := _stream_display_name(t)
+		names.append(display if not display.is_empty() else "Track")
 	return names
 
 
@@ -302,6 +359,7 @@ func play_specific_track(index: int) -> void:
 	_arena_player.stream = arena_tracks[_current_arena_index]
 	_arena_player.volume_db = -5.0
 	_arena_player.play()
+	_emit_track_changed()
 
 
 ## Duckt die Musik kurz (z.B. für einen großen Explosion-Impact).
@@ -349,6 +407,7 @@ func skip_track() -> void:
 	_arena_player.stream = tracks[_current_arena_index]
 	_arena_player.volume_db = -5.0
 	_arena_player.play()
+	_emit_track_changed()
 
 
 ## Nächster Track in der Arena-Liste (deterministisch, wraparound).
@@ -375,6 +434,7 @@ func _step_track(direction: int) -> void:
 	_arena_player.stream = tracks[_current_arena_index]
 	_arena_player.volume_db = -5.0
 	_arena_player.play()
+	_emit_track_changed()
 
 
 ## Global Input-Hook: reagiert auf music_prev/music_next in allen Scenes (Menu, Arena, Pause).

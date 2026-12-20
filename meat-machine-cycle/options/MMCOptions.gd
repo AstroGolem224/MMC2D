@@ -79,6 +79,8 @@ var _toast_tween: Tween = null
 var _nav_buttons: Array[Button] = []
 var _rec_dot: _RecDot = null
 var _dependent_toggles: Dictionary = {}  # master_key -> Array[{row, tg, readout, key}]
+var _audio_track_dropdown: OptionButton = null
+var _audio_track_desc: Label = null
 
 ## Mapping MMCOptions-Key-IDs → InputMap-Actions (Keybind-Persistenz via SettingsManager).
 const _KEY_TO_ACTION: Dictionary = {
@@ -111,6 +113,8 @@ func _ready() -> void:
 	settings_changed.connect(_on_internal_settings_changed)
 	if Loc and not Loc.language_changed.is_connected(_on_language_changed):
 		Loc.language_changed.connect(_on_language_changed)
+	if MusicManager and MusicManager.has_signal(&"track_changed") and not MusicManager.track_changed.is_connected(_on_music_track_changed):
+		MusicManager.track_changed.connect(_on_music_track_changed)
 	if not visibility_changed.is_connected(_sync_rec_dot_process):
 		visibility_changed.connect(_sync_rec_dot_process)
 	var tree := get_tree()
@@ -137,6 +141,8 @@ func _exit_tree() -> void:
 		tree.scene_changed.disconnect(_on_scene_changed)
 	if Loc and Loc.language_changed.is_connected(_on_language_changed):
 		Loc.language_changed.disconnect(_on_language_changed)
+	if MusicManager and MusicManager.has_signal(&"track_changed") and MusicManager.track_changed.is_connected(_on_music_track_changed):
+		MusicManager.track_changed.disconnect(_on_music_track_changed)
 	var uploader := get_node_or_null("/root/BugUploader")
 	if uploader != null and uploader.has_signal("upload_finished") and uploader.upload_finished.is_connected(_on_bug_upload_finished):
 		uploader.upload_finished.disconnect(_on_bug_upload_finished)
@@ -417,8 +423,12 @@ func _on_internal_settings_changed(s: Dictionary) -> void:
 	SettingsManager.set_screen_shake(bool(s.get("screen_shake", true)))
 	SettingsManager.set_reduced_motion(bool(s.get("reduced_motion", false)))
 	SettingsManager.set_colorblind_mode(_cb_str_to_int(str(s.get("colorblind", "off"))))
-	SettingsManager.set_global_music_enabled(bool(s.get("global_music", false)))
+	var prev_global: bool = SettingsManager.get_global_music_enabled()
+	var next_global: bool = bool(s.get("global_music", false))
+	SettingsManager.set_global_music_enabled(next_global)
 	SettingsManager.set_global_music_track_index(int(s.get("global_music_track", 0)))
+	if current_tab == "audio" and prev_global != next_global:
+		_refresh_audio_track_row()
 	# RENDER-306: Hat ein Einzelschalter das Preset auf CUSTOM gekippt, das
 	# Quality-Dropdown im Video-Tab nachziehen (sonst zeigt es ein veraltetes Preset).
 	var live_preset: int = SettingsManager.get_quality_preset()
@@ -701,6 +711,8 @@ func _rebuild_rows() -> void:
 						prev_ctrl_idx = ci
 					break
 	_dependent_toggles.clear()
+	_audio_track_dropdown = null
+	_audio_track_desc = null
 	for c in rows.get_children():
 		rows.remove_child(c)
 		c.queue_free()
@@ -737,11 +749,112 @@ func _build_audio() -> void:
 	_slider_row(Loc.t("OPT_MUSIC_VOL"), Loc.t("OPT_DESC_MUSIC_VOL"), "music_vol", 0, 100, 1, "%")
 	_slider_row(Loc.t("OPT_SFX_VOL"), Loc.t("OPT_DESC_SFX_VOL"), "sfx_vol", 0, 100, 1, "%")
 	_toggle_row(Loc.t("OPT_GLOBAL_MUSIC_ROW"), Loc.t("OPT_DESC_GLOBAL_MUSIC"), "global_music")
-	var track_names := MusicManager.get_global_track_display_names()
-	var track_opts: Array = []
-	for i in track_names.size():
-		track_opts.append({"value": i, "label": track_names[i]})
-	_dropdown_row(Loc.t("OPT_TRACK_ROW"), Loc.t("OPT_DESC_TRACK"), "global_music_track", track_opts)
+	_music_track_row()
+
+
+## Track-Zeile im Audio-Tab:
+## - Bei Globalmusik AN: Auswahl der 19 Global-Tracks (zeigt laufenden Global-Track, falls aktiv).
+## - Bei Globalmusik AUS: zeigt immer den aktuell laufenden Track (Biom, Boss, Menü oder "—")
+##   und erlaubt im Biom/Bosskampf direktes Umschalten zwischen den Biom-Tracks.
+func _music_track_row() -> void:
+	var is_global := bool(settings.get("global_music", false))
+	var desc_key := "OPT_DESC_TRACK" if is_global else "OPT_DESC_TRACK_CURRENT"
+	var parts = _row_shell(Loc.t("OPT_TRACK_ROW"), Loc.t(desc_key))
+	var val_col: HBoxContainer = parts[0]
+	(parts[1] as Label).text = ""
+	var row: HBoxContainer = parts[2]
+	row.set_meta("setting_key", "music_track")
+	if row.get_parent() != null:
+		row.get_parent().set_meta("setting_key", "music_track")
+
+	var ob := OptionButton.new()
+	ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ob.set_meta("setting_key", "music_track")
+	val_col.add_child(ob)
+	CyberDropdownScript.apply(ob)
+
+	_audio_track_dropdown = ob
+	_audio_track_desc = row.find_child("DescLabel", true, false) as Label
+	_refresh_audio_track_row()
+
+	ob.item_selected.connect(func(i: int):
+		var meta: Variant = ob.get_item_metadata(i)
+		if not (meta is Dictionary):
+			return
+		var mode := str(meta.get("mode", ""))
+		var idx := int(meta.get("index", -1))
+		if mode == "global" and idx >= 0:
+			settings["global_music_track"] = idx
+			_emit_changed()
+			if MusicManager and bool(settings.get("global_music", false)) \
+					and MusicManager._current_state == MusicManager.MusicState.ARENA \
+					and MusicManager.get_current_track_index() != idx:
+				MusicManager.set_global_override(true, idx)
+		elif mode == "biome" and idx >= 0:
+			if MusicManager:
+				MusicManager.play_specific_track(idx)
+	)
+
+
+func _refresh_audio_track_row() -> void:
+	if not is_instance_valid(_audio_track_dropdown):
+		return
+	var ob := _audio_track_dropdown
+	var is_global := bool(settings.get("global_music", false))
+	if is_instance_valid(_audio_track_desc):
+		_audio_track_desc.text = Loc.t("OPT_DESC_TRACK" if is_global else "OPT_DESC_TRACK_CURRENT")
+
+	ob.clear()
+	if is_global:
+		var global_names: Array[String] = []
+		if MusicManager:
+			global_names = MusicManager.get_global_track_display_names()
+		var selected_idx := clampi(int(settings.get("global_music_track", 0)), 0, maxi(0, global_names.size() - 1))
+		if MusicManager and MusicManager._global_music_override:
+			var live_idx := MusicManager.get_current_track_index()
+			if live_idx >= 0 and live_idx < global_names.size():
+				selected_idx = live_idx
+		for i in global_names.size():
+			ob.add_item(global_names[i], i)
+			ob.set_item_metadata(i, {"mode": "global", "index": i})
+		if global_names.is_empty():
+			ob.add_item("—", 0)
+			ob.set_item_metadata(0, {"mode": "current", "index": -1})
+			ob.select(0)
+		else:
+			ob.select(selected_idx)
+		return
+
+	var cur_name := MusicManager.get_current_track_name() if MusicManager else ""
+	var biome_names: Array[String] = []
+	if MusicManager:
+		biome_names = MusicManager.get_track_names()
+	var cur_idx := MusicManager.get_current_track_index() if MusicManager else -1
+	var in_arena := MusicManager != null and MusicManager._current_state == MusicManager.MusicState.ARENA
+	var in_boss := MusicManager != null and MusicManager._current_state == MusicManager.MusicState.BOSS
+
+	if in_arena and not biome_names.is_empty() and cur_idx >= 0 and cur_idx < biome_names.size() \
+			and (cur_name.is_empty() or biome_names[cur_idx] == cur_name):
+		for i in biome_names.size():
+			ob.add_item(biome_names[i], i)
+			ob.set_item_metadata(i, {"mode": "biome", "index": i})
+		ob.select(cur_idx)
+		return
+
+	var display_label := cur_name if not cur_name.is_empty() else "—"
+	ob.add_item(display_label, 0)
+	ob.set_item_metadata(0, {"mode": "current", "index": -1})
+	if in_boss and not biome_names.is_empty():
+		for i in biome_names.size():
+			var item_id := i + 1
+			ob.add_item(biome_names[i], item_id)
+			ob.set_item_metadata(item_id, {"mode": "biome", "index": i})
+	ob.select(0)
+
+
+func _on_music_track_changed(_track_name: String) -> void:
+	if current_tab == "audio" and is_instance_valid(_audio_track_dropdown):
+		_refresh_audio_track_row()
 
 
 func _build_video() -> void:
@@ -915,6 +1028,7 @@ func _row_shell(name_txt: String, desc_txt: String, indent_px: int = 0) -> Array
 	lbl_col.add_child(nm)
 	if desc_txt != "":
 		var dc := Label.new()
+		dc.name = "DescLabel"
 		dc.text = desc_txt
 		dc.add_theme_font_override("font", FONT_MONO)
 		dc.add_theme_color_override("font_color", C_INK_FAINT)
