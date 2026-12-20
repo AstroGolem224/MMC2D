@@ -417,6 +417,9 @@ func _clear_static_pools() -> void:
 	PlTonerPuddle.clear_registry()
 	ClKryptoMinerZone.clear_registry()
 	PagerBeepOverlay.clear_all()
+	KaffekanneWeapon._active_cones = 0
+	PingPulseOverlay.clear_all()
+	PingWeapon._active_beams = 0
 
 
 # ---- Arena-Sequenz ----

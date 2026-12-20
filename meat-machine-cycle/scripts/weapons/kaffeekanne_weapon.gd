@@ -11,6 +11,13 @@ const BURN_LAYERS  := 2          # apply_status zweimal → Burn wird refreshed
 
 const _BURNING_DATA := preload("res://resources/status_effects/burning_data.tres")
 const _CONE_TEX     := preload("res://assets/weapons/wpn_flammenstrahl.png")
+const _MAX_ACTIVE_CONES := 12
+
+static var _active_cones: int = 0
+
+
+static func _on_cone_exiting() -> void:
+	_active_cones = maxi(0, _active_cones - 1)
 
 
 func _get_aoe_scale() -> float:
@@ -48,7 +55,7 @@ func _fire_impl(direction: Vector2) -> void:
 				e.apply_status(_BURNING_DATA, self)
 	var dir_norm := direction.normalized()
 	var range_sq := eff_range * eff_range
-	for deco_raw: Variant in DecorationQueryCache.get_decorations().duplicate():
+	for deco_raw: Variant in DecorationQueryCache.get_decorations():
 		if not is_instance_valid(deco_raw) or not (deco_raw is Node2D):
 			continue
 		var deco := deco_raw as Node2D
@@ -76,10 +83,15 @@ func _draw_flame_vfx(direction: Vector2, eff_range: float) -> void:
 	# LOWEND-05: Rein kosmetischer Flammen-Kegel; bei vfx_alpha~0 nicht spawnen.
 	if SettingsManager and SettingsManager.vfx_disabled():
 		return
+	if _active_cones >= _MAX_ACTIVE_CONES:
+		return
 	var alpha := SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
 	var spr_root := Node2D.new()
-	spr_root.z_index = 5
+	spr_root.z_as_relative = false
+	spr_root.z_index = 4092
 	_owner_body.add_child(spr_root)
+	_active_cones += 1
+	spr_root.tree_exiting.connect(_on_cone_exiting, CONNECT_ONE_SHOT)
 	var spr := Sprite2D.new()
 	spr.texture = _CONE_TEX
 	spr.hframes = 3
@@ -89,13 +101,11 @@ func _draw_flame_vfx(direction: Vector2, eff_range: float) -> void:
 	spr.position = direction.normalized() * (eff_range * 0.45)
 	spr.scale = Vector2(eff_range * 0.9 / 256.0, (2.0 * eff_range * tan(ARC_HALF)) * 0.9 / 144.0)
 	spr_root.add_child(spr)
-	var ftw := spr.create_tween()
-	ftw.tween_method(func(idx: int) -> void:
-		if is_instance_valid(spr):
-			spr.frame = clampi(idx, 0, 8)
-	, 0, 8, VFX_DURATION)
 	var tw := spr.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(spr, "frame", 8, VFX_DURATION).from(0)
 	tw.tween_property(spr, "modulate:a", alpha * 0.9, 0.09).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(VFX_DURATION - 0.20)
-	tw.tween_property(spr, "modulate:a", 0.0, 0.11).set_ease(Tween.EASE_IN)
-	tw.tween_callback(spr_root.queue_free)
+	var fade := spr.create_tween()
+	fade.tween_interval(VFX_DURATION - 0.11)
+	fade.tween_property(spr, "modulate:a", 0.0, 0.11).set_ease(Tween.EASE_IN)
+	fade.tween_callback(spr_root.queue_free)

@@ -579,7 +579,7 @@ func _ensure_trail_nodes() -> void:
 		line.begin_cap_mode = Line2D.LINE_CAP_ROUND
 		line.end_cap_mode = Line2D.LINE_CAP_ROUND
 		line.z_as_relative = false
-		line.z_index = 4093  # knapp unter dem Projektil (4096)
+		line.z_index = 4091  # batch trails below sparks/glow/projectiles
 		line.gradient = _make_trail_gradient()
 		line.width_curve = _TRAIL_WIDTH_CURVE
 		if trail_additive:
@@ -599,7 +599,7 @@ func _ensure_trail_nodes() -> void:
 		ps.randomness = 0.4
 		ps.process_material = _make_smoke_material()
 		ps.z_as_relative = false
-		ps.z_index = 4093
+		ps.z_index = 4092
 		ps.visible = false
 		ps.emitting = false
 		_smoke = ps
@@ -639,7 +639,7 @@ func _ensure_glow() -> void:
 	s.scale = src.scale * (1.0 + glow_outline_width * 0.05)
 	s.self_modulate = glow_color
 	s.z_as_relative = false
-	s.z_index = 4093  # knapp unter dem Projektil-Sprite (4096)
+	s.z_index = 4093  # batch glow halos together on their own z-layer
 	s.material = _ADDITIVE_MAT
 	s.visible = false
 	_glow = s
@@ -658,7 +658,7 @@ func _ensure_sparks() -> void:
 	ps.amount = 14
 	ps.randomness = 0.6
 	ps.z_as_relative = false
-	ps.z_index = 4093
+	ps.z_index = 4092
 	ps.material = _ADDITIVE_MAT
 	var key := sparks_color.to_rgba32()
 	var pm: ParticleProcessMaterial

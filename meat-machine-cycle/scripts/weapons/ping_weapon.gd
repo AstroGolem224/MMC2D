@@ -5,6 +5,13 @@ extends WeaponBase
 const _MARKED_DATA := preload("res://resources/status_effects/marked_status.tres")
 const MARK_BONUS   := 1.20
 const BEAM_MAX_DIST := 700.0
+const _MAX_ACTIVE_BEAMS := 8
+
+static var _active_beams: int = 0
+
+
+static func _on_beam_exiting() -> void:
+	_active_beams = maxi(0, _active_beams - 1)
 
 
 func _find_beam_end_distance(direction: Vector2) -> float:
@@ -22,29 +29,24 @@ func _find_beam_end_distance(direction: Vector2) -> float:
 	return beam_end
 
 func _draw_beam_vfx(direction: Vector2) -> void:
-	if not _owner_body or (SettingsManager and SettingsManager.vfx_disabled()):
+	if not _owner_body or (SettingsManager and SettingsManager.vfx_disabled()) or _active_beams >= _MAX_ACTIVE_BEAMS:
 		return
-	
 	var beam_end := _find_beam_end_distance(direction)
-	
-	var vfx := Node2D.new()
-	if not SceneHelper.spawn_into_scene(get_tree(), vfx):
+	var line := Line2D.new()
+	if not SceneHelper.spawn_into_scene(get_tree(), line):
 		return  # R3-STAB-02: Szenenwechsel-sicher
-	vfx.global_position = _owner_body.global_position
-	vfx.z_index = 3
-	var end_pt := direction.normalized() * beam_end
-	vfx.set_meta("ep", end_pt)
-	var peak_alpha := 0.5 * (SettingsManager.get_vfx_alpha() if SettingsManager else 1.0)
-	vfx.modulate.a = peak_alpha
-	var _draw_beam := func() -> void:
-		var ep: Vector2 = vfx.get_meta("ep", Vector2.RIGHT * 100.0)
-		vfx.draw_line(Vector2.ZERO, ep, Color(0.4, 0.9, 1.0, 0.35), 5.0)
-		vfx.draw_line(Vector2.ZERO, ep, Color(0.6, 1.0, 1.0, 1.0), 1.5)
-	vfx.draw.connect(_draw_beam)
-	vfx.queue_redraw()
-	var tw := vfx.create_tween()
-	tw.tween_property(vfx, "modulate:a", 0.0, 0.10)
-	tw.tween_callback(vfx.queue_free)
+	_active_beams += 1
+	line.tree_exiting.connect(_on_beam_exiting, CONNECT_ONE_SHOT)
+	line.global_position = _owner_body.global_position
+	line.z_as_relative = false
+	line.z_index = 4092
+	line.width = 3.0
+	line.default_color = Color(0.5, 0.95, 1.0, 0.65 * (SettingsManager.get_vfx_alpha() if SettingsManager else 1.0))
+	line.add_point(Vector2.ZERO)
+	line.add_point(direction.normalized() * beam_end)
+	var tw := line.create_tween()
+	tw.tween_property(line, "modulate:a", 0.0, 0.10)
+	tw.tween_callback(line.queue_free)
 
 
 func _fire_impl(direction: Vector2) -> void:
