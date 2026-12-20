@@ -1,7 +1,7 @@
 class_name TaschenmesserWeapon
 extends WeaponBase
 ## Improvisiertes Taschenmesser — Melee mit Backstab-Crit.
-## 18 DMG, 2.2/s, 50px, +-45deg. Backstab: +50% Crit-Chance wenn von hinten.
+## 16 DMG, 2.0/s, 50px, +-45deg. Backstab: +50% Crit-Chance wenn von hinten.
 
 const MELEE_RANGE  := 50.0
 const ARC_HALF     := PI / 4.0

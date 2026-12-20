@@ -1,7 +1,7 @@
 class_name Gas9Weapon
 extends WeaponBase
-## Gehaltsabrechnungs-Schrotflinte GAS-9 — feuert 3 Lohnabzugszettel im Kegel.
-## 15 DMG/Pellet (45 max), 0.7/s, 180px Reichweite, +-45deg Faecher.
+## Gehaltsabrechnungs-Schrotflinte GAS-9 — feuert Lohnabzugszettel (skaliert mit Multishot).
+## 18 DMG/Projektil, 1.0/s, 180px Reichweite, +-45deg Faecher (bei Multishot).
 ## WEAKENED 35% Chance pro Pellet.
 
 const PELLET_COUNT := 1

@@ -46,3 +46,16 @@
   - `loc.gd` + `first_run_overlay.gd`: deutsche ASCII-Umlaute (`Überleben`, `wählen`, `Zurück`, `Münzen`, `Stärken`) bereinigt.
 - **Verify:** `IMP 1231/0`, `MINIMAP & ROUTES 153/0`, `UPGRADES 79/0`, `PIXEL MENUS 58/0`, `REMAINING MENUS 101/0`, Xvfb-Vulkan-Screenshots von HUD & `UpgradeSelection` geprüft.
 
+### IMP-R4 · Balance-Audit, Waffen-Sync, Domänenkarte & Umlaute
+- **13-Charakter-Audit (ECP):** Bestätigt als eng gebalancet (`974–1312` ECP: Glaskanonen/Speedster `974–1052`, Tanks `1263–1312`) — keine unnötigen Änderungen.
+- **32-Waffen-Audit (echte Skript-DPS):**
+  - `locher_shotgun_data.tres`: `damage 22.0 → 18.0` (war `56.1` max DPS + `armor_pierce=3.0`; nun exakt passend zum Header `18 DMG/Pellet (54 max)` = `45.9` max DPS).
+  - `kabel_peitsche_data.tres`: `damage 14.0 → 10.0` (war `35.0` Basis-DPS *vor* Overclock-3x-Fächer, 3-Jump-Kettenblitz & `SHOCK`; nun `25.0` Basis / `29.2` Single-Target-Ø + Blitz = Zielkorridor `28–32`).
+  - `aktenkoffer_data.tres`: `damage 17.0 → 15.0` (synchron zu `AktenkofferWeapon.MELEE_DMG`).
+  - `schluesselband_data.tres`: `damage 10.0 → 12.0` (synchron zu `SchluesselBandWeapon.CONTACT_DMG`; Header korrigiert).
+  - Veraltete Header-Kommentare in `gas9_weapon.gd`, `papier_shuriken_weapon.gd` und `taschenmesser_weapon.gd` an `.tres`/Skript-Realität angeglichen.
+- **Domänenkarte (GD-REV P4.3):** `hud_toast_requested` und `overclock_updated` in `docs/eventbus_domain_map_2026-06-01.md` nachgetragen (`design_review` von `1042/2` → **`1044/0`**).
+- **Deutsche Umlaute:** 23 ASCII-Umlaute in `card_localization.gd` + 2 in `loc.gd` (`SHOP_ART_*`) bereinigt (Snapshot `upgrade_pool_snapshot.json` bleibt unangetastet).
+- **Neuer Regressionstest:** `tests/weapon_data/test_weapon_data_sync.gd` (prüft alle 32 `WeaponData`-Ressourcen + Sync/Balance-Caps).
+- **Verify:** `design_review 1044/0`, `weapon_data 73/0`, `weapons_softcap 6/0`, `spreadsheet_weapon 20/0`, `features 101/0`, `puss_shop 163/0`, `IMP 1231/0`, `UPGRADES 79/0`, `SHOP/CHAR/BIOME 34/0`.
+

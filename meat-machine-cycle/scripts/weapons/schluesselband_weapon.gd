@@ -1,6 +1,6 @@
 class_name SchluesselBandWeapon
 extends WeaponBase
-## Schluesselband des Ruins — Orbit-Kontakt (10 DMG) + Rechts-Klick Sky-Drop (35 DMG + Knockback).
+## Schluesselband des Ruins — Orbit-Kontakt (12 DMG) + Rechts-Klick Sky-Drop (42 DMG + Knockback).
 ## Orbit wie Tabellenkalkulation (spreadsheet_weapon.gd). Sky-Drop: Schluesselbund fällt auf Mauspos.
 
 const _SKY_DROP_TEX := preload("res://assets/weapons/schluesselbund_neu.png")

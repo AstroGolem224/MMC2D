@@ -1,7 +1,7 @@
 class_name PapierShurikenWeapon
 extends WeaponBase
-## Papier-Shuriken Set — feuert 3 rotierende Sterne im Faecherstrahl.
-## 22 DMG/Stern, 1.1/s, 250px Reichweite, +-30deg Spread.
+## Papier-Shuriken Set — feuert rotierende Sterne (skaliert mit Multishot).
+## 18 DMG/Stern, 1.1/s, 250px Reichweite, +-30deg Spread.
 ## Durchdringt 1 Gegner (pierce=1). SLOWED 30% Chance.
 
 const PELLET_COUNT := 1

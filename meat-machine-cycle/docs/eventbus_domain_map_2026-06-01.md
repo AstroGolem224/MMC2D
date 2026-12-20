@@ -97,6 +97,8 @@ Emissionsfrequenz. **Ziel: Beobachtbarkeit + fundierte Refactor-Kandidaten — K
 | `achievement_unlocked` | id, title | LOW | KEEP |
 | `passive_bonus_gained` | bonus_text | LOW | KEEP |
 | `passive_bonus_lost` | bonus_text | LOW | KEEP |
+| `hud_toast_requested` | text, color, duration | LOW | KEEP (Quest/Combo/Synergie→HUD-Toast-Banner) |
+| `overclock_updated` | remaining_s | MED | KEEP (Overclock-Buff-Badge im HUD; max 4 Hz) |
 
 ## Map Quests & Weapon Swap
 | Signal | Args | Freq | Empfehlung |

@@ -71,7 +71,7 @@ const STRINGS: Dictionary = {
 		"es": "Implante Cafeína",
 	},
 	"UPGRADE_PRAEZISIONS_CHIP_NAME": {
-		"de": "Praezisions-Chip",
+		"de": "Präzisions-Chip",
 		"en": "Precision Chip",
 		"fr": "Puce de Précision",
 		"it": "Chip di Precisione",
@@ -364,7 +364,7 @@ const STRINGS: Dictionary = {
 		"es": "+5% Velocidad de Movimiento.",
 	},
 	"UPGRADE_DISCOUNT_PANZERUNG_DESC": {
-		"de": "+10% Armor, aber 5% Chance dass sie abfaellt.",
+		"de": "+10% Armor, aber 5% Chance dass sie abfällt.",
 		"en": "+10% Armor, but 5% chance it falls off.",
 		"fr": "+10% Armor, mais 5% de chance qu'elle se détache.",
 		"it": "+10% Armor, ma 5% di probabilità che si stacchi.",
@@ -448,21 +448,21 @@ const STRINGS: Dictionary = {
 		"es": "+20% radio de recogida. Los cristales vuelan por toda la sala.",
 	},
 	"UPGRADE_GLUECK_CHIP_S_DESC": {
-		"de": "+5% Luck. Seltenere Powerups haeufiger.",
+		"de": "+5% Luck. Seltenere Powerups häufiger.",
 		"en": "+5% Luck. Rarer powerups more often.",
 		"fr": "+5% Chance. Powerups rares plus fréquents.",
 		"it": "+5% Fortuna. Powerup rari più frequenti.",
 		"es": "+5% Suerte. Powerups raros más frecuentes.",
 	},
 	"UPGRADE_GLUECK_CHIP_M_DESC": {
-		"de": "+10% Luck. Seltenere Powerups deutlich haeufiger.",
+		"de": "+10% Luck. Seltenere Powerups deutlich häufiger.",
 		"en": "+10% Luck. Rarer powerups significantly more often.",
 		"fr": "+10% Chance. Powerups rares nettement plus fréquents.",
 		"it": "+10% Fortuna. Powerup rari significativamente più frequenti.",
 		"es": "+10% Suerte. Powerups raros significativamente más frecuentes.",
 	},
 	"UPGRADE_GLUECK_CHIP_L_DESC": {
-		"de": "+15% Luck. Legendaere Powerups kein Traum mehr.",
+		"de": "+15% Luck. Legendäre Powerups kein Traum mehr.",
 		"en": "+15% Luck. Legendary powerups within reach.",
 		"fr": "+15% Chance. Les powerups légendaires sont enfin accessibles.",
 		"it": "+15% Fortuna. I powerup leggendari non sono più un sogno.",
@@ -504,7 +504,7 @@ const STRINGS: Dictionary = {
 		"es": "Los proyectiles perforan +1 enemigo.",
 	},
 	"UPGRADE_SPLIT_DESC": {
-		"de": "Projektile splitten beim Aufprall in Richtung naechster Gegner.",
+		"de": "Projektile splitten beim Aufprall in Richtung nächster Gegner.",
 		"en": "Projectiles split on impact toward nearest enemy.",
 		"fr": "Les projectiles se fragmentent à l'impact vers l'ennemi le plus proche.",
 		"it": "I proiettili si frammentano all'impatto verso il nemico più vicino.",
@@ -518,7 +518,7 @@ const STRINGS: Dictionary = {
 		"es": "+25% tamaño e hitbox de proyectiles. +15% radio de zonas.",
 	},
 	"UPGRADE_BIOHAZARD_SPITTER_DESC": {
-		"de": "Gegner-Leichen heilen dich um 1 HP wenn du darueberlaeufst.",
+		"de": "Gegner-Leichen heilen dich um 1 HP wenn du darüberläufst.",
 		"en": "Enemy corpses heal 1 HP when you walk over them.",
 		"fr": "Les cadavres ennemis soignent 1 HP quand tu les franchis.",
 		"it": "I cadaveri nemici curano 1 HP quando ci passi sopra.",
@@ -659,14 +659,14 @@ const STRINGS: Dictionary = {
 		"es": "NERVE+VOLT: el Dash genera un rayo en cadena (DMG = valor actual de Move Speed).",
 	},
 	"UPGRADE_VIRAL_CODE_DESC": {
-		"de": "GLITCH+FLESH: Status-Effekte springen mit 30% Chance auf naechsten Gegner.",
+		"de": "GLITCH+FLESH: Status-Effekte springen mit 30% Chance auf nächsten Gegner.",
 		"en": "GLITCH+FLESH: Status effects jump to the next enemy with 30% chance.",
 		"fr": "GLITCH+FLESH: les effets de statut sautent vers l'ennemi suivant avec 30% de chance.",
 		"it": "GLITCH+FLESH: gli effetti di stato saltano al nemico successivo con 30% di probabilità.",
 		"es": "GLITCH+FLESH: los efectos de estado saltan al siguiente enemigo con 30% de probabilidad.",
 	},
 	"UPGRADE_PRECISION_ENGINEERING_DESC": {
-		"de": "CHROME+NERVE: Kritische Treffer ignorieren Armor vollstaendig.",
+		"de": "CHROME+NERVE: Kritische Treffer ignorieren Armor vollständig.",
 		"en": "CHROME+NERVE: Critical hits fully ignore Armor.",
 		"fr": "CHROME+NERVE: les coups critiques ignorent entièrement l'Armor.",
 		"it": "CHROME+NERVE: i colpi critici ignorano completamente l'Armor.",
@@ -699,7 +699,7 @@ const STRINGS: Dictionary = {
 		"es": "Ligeramente dopado. Suficiente.",
 	},
 	"UPGRADE_DISCOUNT_PANZERUNG_FLAVOR": {
-		"de": "MeatCorp™ Qualitaet.",
+		"de": "MeatCorp™ Qualität.",
 		"en": "MeatCorp™ Quality.",
 		"fr": "Qualité MeatCorp™.",
 		"it": "Qualità MeatCorp™.",
@@ -741,7 +741,7 @@ const STRINGS: Dictionary = {
 		"es": "El temblor es una característica.",
 	},
 	"UPGRADE_PRAEZISIONS_CHIP_FLAVOR": {
-		"de": "Jeder Schuss zaehlt. Dieser mehr.",
+		"de": "Jeder Schuss zählt. Dieser mehr.",
 		"en": "Every shot counts. This one more.",
 		"fr": "Chaque tir compte. Celui-ci encore plus.",
 		"it": "Ogni colpo conta. Questo di più.",
@@ -755,7 +755,7 @@ const STRINGS: Dictionary = {
 		"es": "Más carne, más resistencia.",
 	},
 	"UPGRADE_XP_BOOSTER_FLAVOR": {
-		"de": "Lernen durch Toeten.",
+		"de": "Lernen durch Töten.",
 		"en": "Learning through killing.",
 		"fr": "Apprendre par le meurtre.",
 		"it": "Imparare uccidendo.",
@@ -860,7 +860,7 @@ const STRINGS: Dictionary = {
 		"es": "Nada se desperdicia, nada falta.",
 	},
 	"UPGRADE_STACK_OVERFLOW_FLAVOR": {
-		"de": "Der Call-Stack hat Gefuehle.",
+		"de": "Der Call-Stack hat Gefühle.",
 		"en": "The call stack has feelings.",
 		"fr": "La pile d'appels a des émotions.",
 		"it": "Lo stack delle chiamate ha sentimenti.",
@@ -874,14 +874,14 @@ const STRINGS: Dictionary = {
 		"es": "Solo un poco más rápido. Totalmente inofensivo.",
 	},
 	"UPGRADE_ATTACKSPEED_M_FLAVOR": {
-		"de": "Haende zittern. Schuesse auch. Passt.",
+		"de": "Hände zittern. Schüsse auch. Passt.",
 		"en": "Hands shake. Shots too. Works.",
 		"fr": "Les mains tremblent. Les tirs aussi. Ça marche.",
 		"it": "Le mani tremano. I colpi anche. Va bene.",
 		"es": "Las manos tiemblan. Los disparos también. Funciona.",
 	},
 	"UPGRADE_ATTACKSPEED_L_FLAVOR": {
-		"de": "Das Herz hat aufgehoert zu fragen.",
+		"de": "Das Herz hat aufgehört zu fragen.",
 		"en": "The heart stopped asking.",
 		"fr": "Le cœur a cessé de demander.",
 		"it": "Il cuore ha smesso di chiedere.",
@@ -916,7 +916,7 @@ const STRINGS: Dictionary = {
 		"es": "Error: Damage not found.",
 	},
 	"UPGRADE_GLASS_CANNON_CHIP_FLAVOR": {
-		"de": "Fragil. Toedlich. Keine Kompromisse.",
+		"de": "Fragil. Tödlich. Keine Kompromisse.",
 		"en": "Fragile. Lethal. No compromises.",
 		"fr": "Fragile. Mortel. Sans compromis.",
 		"it": "Fragile. Letale. Nessun compromesso.",
@@ -952,7 +952,7 @@ const STRINGS: Dictionary = {
 		"es": "Error 000 siempre conoció los puntos débiles.",
 	},
 	"UPGRADE_KAFFEEFASS_EXZESS_FLAVOR": {
-		"de": "Klaus haette wirklich rechtzeitig aufhoeren sollen.",
+		"de": "Klaus hätte wirklich rechtzeitig aufhören sollen.",
 		"en": "Klaus really should have stopped in time.",
 		"fr": "Klaus aurait vraiment dû s'arrêter à temps.",
 		"it": "Klaus avrebbe davvero dovuto fermarsi in tempo.",
@@ -1001,7 +1001,7 @@ const STRINGS: Dictionary = {
 		"es": "Virus biológicos. Propagación digital.",
 	},
 	"UPGRADE_PRECISION_ENGINEERING_FLAVOR": {
-		"de": "Kalkuliert. Chirurgisch. Toedlich.",
+		"de": "Kalkuliert. Chirurgisch. Tödlich.",
 		"en": "Calculated. Surgical. Lethal.",
 		"fr": "Calculé. Chirurgical. Mortel.",
 		"it": "Calcolato. Chirurgico. Letale.",
@@ -1015,7 +1015,7 @@ const STRINGS: Dictionary = {
 		"es": "Error crítico. No hay copia de seguridad disponible.",
 	},
 	"UPGRADE_HOSTILE_TAKEOVER_FLAVOR": {
-		"de": "Wachstum hat einen Preis. Meistens zaehlen die anderen.",
+		"de": "Wachstum hat einen Preis. Meistens zählen die anderen.",
 		"en": "Growth has a price. Usually paid by others.",
 		"fr": "La croissance a un prix. Généralement payé par les autres.",
 		"it": "La crescita ha un prezzo. Di solito pagato dagli altri.",
@@ -1270,7 +1270,7 @@ const STRINGS: Dictionary = {
 		"es": "Párrafo 12c: los becarios no son personal. Las bajas no se informan.",
 	},
 	"WEAPON_AUTOMATISCHE_HEFTMASCHINE_FLAVOR": {
-		"de": "Heftet Dokumente, Anhaenge und renitente Praktikanten vollautomatisch und fachgerecht ab. Antraege auf Entfernung der Klammern sind in dreifacher Ausfertigung einzureichen und werden konsequent abgelehnt.",
+		"de": "Heftet Dokumente, Anhänge und renitente Praktikanten vollautomatisch und fachgerecht ab. Anträge auf Entfernung der Klammern sind in dreifacher Ausfertigung einzureichen und werden konsequent abgelehnt.",
 		"en": "Staples documents, attachments, and unruly interns fully automatically and professionally. Requests to remove staples must be submitted in triplicate and will be consistently denied.",
 		"fr": "Agrafe documents, pièces jointes et stagiaires récalcitrants de manière entièrement automatique. Les demandes de retrait d'agrafes doivent être soumises en triple exemplaire et seront systématiquement refusées.",
 		"it": "Cucina documenti, allegati e tirocinanti recalcitranti in modo completamente automatico. Le richieste di rimozione delle graffette devono essere presentate in triplice copia e verranno sistematicamente respinte.",
@@ -1305,14 +1305,14 @@ const STRINGS: Dictionary = {
 		"es": "Número de diapositivas: 847. Duración estimada: Ilimitada. Se recomienda protección audiovisual.",
 	},
 	"WEAPON_FALLAKTE_FLAVOR": {
-		"de": "Drei Meter Schadensersatzklage, komprimiert auf DIN A4. Rechtskraeftig bei Beruehrung.",
+		"de": "Drei Meter Schadensersatzklage, komprimiert auf DIN A4. Rechtskräftig bei Berührung.",
 		"en": "Three meters of liability claim, compressed to A4. Legally binding on contact.",
 		"fr": "Trois mètres de recours en dommages, compressés en A4. Juridiquement contraignant au contact.",
 		"it": "Tre metri di richiesta danni, compressa in A4. Legalmente vincolante al contatto.",
 		"es": "Tres metros de reclamación de daños, comprimida en A4. Legalmente vinculante al contacto.",
 	},
 	"WEAPON_GAS9_FLAVOR": {
-		"de": "Drei Lohnabzuege auf einmal — plus Bearbeitungsgebuehr. Zahlung sofort faellig.",
+		"de": "Drei Lohnabzüge auf einmal — plus Bearbeitungsgebühr. Zahlung sofort fällig.",
 		"en": "Three salary deductions at once — plus processing fee. Payment due immediately.",
 		"fr": "Trois déductions salariales à la fois — plus frais de traitement. Paiement immédiat exigé.",
 		"it": "Tre trattenute stipendio in una volta — più spese di gestione. Pagamento immediato.",
