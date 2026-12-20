@@ -240,6 +240,9 @@ func _exit_tree() -> void:
 	_loaded_scene_cache.clear()
 	_enemy_scene_keys.clear()
 	_enemy_scene_keys_count = -1
+	if _wrap_router != null and WrapMapRouter.active == _wrap_router:
+		WrapMapRouter.active = null
+	_wrap_router = null
 
 
 func _load_packed_scene(scene_path: String) -> PackedScene:
@@ -1347,6 +1350,7 @@ func _setup_map_quests() -> void:
 	# 1) Walkable wrap-map router & Q-triggered glowing floor chevrons (all 9 wrap-around biomes)
 	if _wrap_map_data != null:
 		_wrap_router = WrapMapRouter.new(_wrap_map_data)
+		WrapMapRouter.active = _wrap_router
 		_route_guide = RouteGuide2D.new()
 		_route_guide.name = "RouteGuide2D"
 		add_child(_route_guide)

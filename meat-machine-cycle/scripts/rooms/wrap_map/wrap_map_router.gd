@@ -14,6 +14,9 @@ const COST_ORTHO: int = 10
 const COST_DIAG: int = 14
 const INF_COST: int = 0x3fffffff
 
+## Active arena router (set by WaveArenaMain._setup_map_quests, cleared in _exit_tree).
+static var active: WrapMapRouter = null
+
 var map_data: WrapMapData = null
 var grid_w: int = 0
 var grid_h: int = 0

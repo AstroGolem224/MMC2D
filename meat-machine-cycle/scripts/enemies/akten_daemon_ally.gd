@@ -34,8 +34,18 @@ const RETARGET_INTERVAL: float = 0.3
 const BASE_SCALE: float = 0.546
 ## Leash: Daemon entfernt sich nie weiter als LEASH_RADIUS vom Summoner
 const LEASH_RADIUS: float = 700.0
+const BODY_COLLISION_RADIUS: float = 20.0
+const _NAV_REPATH_MS: int = 250
+const _NAV_WAYPOINT_REACHED_SQ: float = 18.0 * 18.0
+
 var _frame_timer: float = 0.0
 var _dead: bool = false
+var _nav_path: PackedVector2Array = PackedVector2Array()
+var _nav_wp_idx: int = 0
+var _nav_target_id: int = 0
+var _nav_next_repath_ms: int = 0
+var _nav_slide_sign: float = 0.0
+var _nav_slide_until_ms: int = 0
 ## MEM-03: Eine einmal vorkonfigurierte Slow-Instanz (duration = SLOW_DURATION) statt
 ## pro Gegner/Tick zu duplizieren. StatusEffectComponent haelt die Resource read-only
 ## (kein Write auf data.*, per-Gegner-State liegt im Wrapper-Dict) → Sharing ist sicher.
@@ -51,14 +61,49 @@ func setup(player: Node2D, dmg: float, level: int = 1) -> void:
 
 
 func _ready() -> void:
+	# Gleiche Welt-Restriktionen wie normale Gegner (EnemyBase): Floating-Top-Down-Body,
+	# kollidiert mit World Layer 1 (Waende, Moebel/LowProps, Destructibles, Cloud-Chasms),
+	# bleibt selbst auf Layer 0 damit Spieler/Gegner nicht geblockt werden.
+	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	collision_layer = 0
-	collision_mask = 0
+	collision_mask = 1
 	add_to_group("ally")
 	add_to_group("akten_daemon")
+	add_to_group(&"wrap_shift_listener")
+	z_as_relative = false
+	set_notify_transform(true)
+	if is_finite(global_position.y):
+		z_index = clampi(int(global_position.y * 0.25), -4095, 4096)
+	_ensure_body_collision()
 	_slowed_template = _SLOWED_DATA.duplicate() as StatusEffectData
 	_slowed_template.duration = SLOW_DURATION
 	_build_visuals()
 	_build_aura()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSFORM_CHANGED:
+		if is_finite(global_position.y):
+			var new_z := clampi(int(global_position.y * 0.25), -4095, 4096)
+			if new_z != z_index:
+				z_index = new_z
+
+
+func on_wrap_world_shift(shift: Vector2) -> void:
+	for i in _nav_path.size():
+		_nav_path[i] += shift
+
+
+func _ensure_body_collision() -> void:
+	for c in get_children():
+		if c is CollisionShape2D:
+			return
+	var col := CollisionShape2D.new()
+	col.name = "CollisionShape2D"
+	var shape := CircleShape2D.new()
+	shape.radius = BODY_COLLISION_RADIUS
+	col.shape = shape
+	add_child(col)
 
 
 func _build_visuals() -> void:
@@ -182,11 +227,67 @@ func _physics_process(_delta: float) -> void:
 		_die()
 		return
 	if _target and is_instance_valid(_target):
-		velocity = global_position.direction_to(_target.global_position) * MOVE_SPEED
+		var nav_dir := _compute_navigation_direction(_target)
+		velocity = nav_dir * MOVE_SPEED
 	else:
 		velocity = Vector2.ZERO
 	move_and_slide()
 	_clamp_to_leash()
+
+
+## Hindernis-umfahrende Verfolgungsrichtung (analog EnemyBase.get_navigation_direction_to_player):
+## Direktlinie bei freiem Segment, A*-Routing via WrapMapRouter um Waende/Moebel, plus lokaler
+## Tangenten-Slip gegen dynamische Destructibles oder Tuerecken.
+func _compute_navigation_direction(target_node: Node2D) -> Vector2:
+	var my_pos := global_position
+	var tpos := target_node.global_position
+	if not (is_finite(my_pos.x) and is_finite(my_pos.y) and is_finite(tpos.x) and is_finite(tpos.y)):
+		return Vector2.ZERO
+	var wall_hit := is_on_wall() and get_slide_collision_count() > 0
+	var dir := my_pos.direction_to(tpos)
+	var router := WrapMapRouter.active
+	if router != null and router.map_data != null:
+		if not wall_hit and router.is_segment_walkable(my_pos, tpos):
+			_nav_path = PackedVector2Array()
+			_nav_wp_idx = 0
+		else:
+			var now := Time.get_ticks_msec()
+			var tid := target_node.get_instance_id()
+			if wall_hit or tid != _nav_target_id or _nav_path.is_empty() or _nav_wp_idx >= _nav_path.size() or now >= _nav_next_repath_ms:
+				_nav_path = router.find_path(my_pos, tpos)
+				_nav_wp_idx = 0
+				_nav_target_id = tid
+				_nav_next_repath_ms = now + _NAV_REPATH_MS
+			while _nav_wp_idx < _nav_path.size() and (_nav_path[_nav_wp_idx] - my_pos).length_squared() <= _NAV_WAYPOINT_REACHED_SQ:
+				_nav_wp_idx += 1
+			if _nav_wp_idx < _nav_path.size():
+				var d := _nav_path[_nav_wp_idx] - my_pos
+				if d.length_squared() > 0.001:
+					dir = d.normalized()
+			elif not _nav_path.is_empty():
+				var last_d := _nav_path[_nav_path.size() - 1] - my_pos
+				if last_d.length_squared() > 0.001:
+					dir = last_d.normalized()
+
+	if dir.length_squared() < 0.0001:
+		return Vector2.ZERO
+
+	if wall_hit:
+		var n := get_slide_collision(0).get_normal()
+		if dir.dot(n) < -0.35:
+			var t1 := Vector2(-n.y, n.x)
+			var now_ms := Time.get_ticks_msec()
+			if now_ms >= _nav_slide_until_ms or _nav_slide_sign == 0.0:
+				var proj := dir.dot(t1)
+				if absf(proj) > 0.10:
+					_nav_slide_sign = 1.0 if proj > 0.0 else -1.0
+				else:
+					_nav_slide_sign = 1.0 if ((get_instance_id() & 1) == 0) else -1.0
+				_nav_slide_until_ms = now_ms + 350
+			var tangent := t1 * _nav_slide_sign
+			dir = (dir * 0.25 + tangent * 0.95).normalized()
+
+	return dir
 
 
 ## Harte Positions-Klammer: Minion kann sich NIE weiter als LEASH_RADIUS vom Spieler
@@ -202,9 +303,13 @@ func _clamp_to_leash() -> void:
 	var from_owner := global_position - owner.global_position
 	if from_owner.length() > LEASH_RADIUS:
 		var clamped := owner.global_position + from_owner.normalized() * LEASH_RADIUS
-		if WrapMapData.active_map_data != null and not WrapMapData.active_map_data.is_point_walkable(clamped, 20.0):
-			clamped = WrapMapData.active_map_data.find_safe_near_position(owner.global_position, 60.0, 240.0, 20.0)
+		if WrapMapData.active_map_data != null and not WrapMapData.active_map_data.is_point_walkable(clamped, BODY_COLLISION_RADIUS):
+			clamped = WrapMapData.active_map_data.find_safe_near_position(owner.global_position, 48.0, 240.0, BODY_COLLISION_RADIUS)
+			if not WrapMapData.active_map_data.is_point_walkable(clamped, BODY_COLLISION_RADIUS):
+				clamped = owner.global_position
 		global_position = clamped
+		_nav_path = PackedVector2Array()
+		_nav_wp_idx = 0
 
 
 ## Targeting-Regeln:

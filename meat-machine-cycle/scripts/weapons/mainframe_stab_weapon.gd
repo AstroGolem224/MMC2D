@@ -69,7 +69,39 @@ func _try_spawn_daemons() -> void:
 		daemon.setup(_owner_body, base_dmg * DAEMON_DAMAGE_MULT, _current_level)
 		if not SceneHelper.spawn_into_scene(get_tree(), daemon):
 			return  # R3-STAB-02: Szenenwechsel-sicher
-		var angle := randf() * TAU
-		daemon.global_position = _owner_body.global_position + Vector2(cos(angle), sin(angle)) * 52.0
+		daemon.global_position = _pick_walkable_spawn_pos(_owner_body.global_position, 52.0)
 	if ScreenShakeSystem:
 		ScreenShakeSystem.shake(0.3)
+
+
+func _pick_walkable_spawn_pos(origin: Vector2, radius: float) -> Vector2:
+	var base_angle := randf() * TAU
+	var map_data := WrapMapData.active_map_data
+	var router := WrapMapRouter.active
+	var world := get_world_2d()
+	var space := world.direct_space_state if world != null else null
+	var probe_shape: CircleShape2D = null
+	var probe_params: PhysicsShapeQueryParameters2D = null
+	if space != null:
+		probe_shape = CircleShape2D.new()
+		probe_shape.radius = AktenDaemonAlly.BODY_COLLISION_RADIUS
+		probe_params = PhysicsShapeQueryParameters2D.new()
+		probe_params.shape = probe_shape
+		probe_params.collision_mask = 1  # World walls, furniture & destructibles
+	for step in 12:
+		var angle := base_angle + float(step) * (TAU / 12.0)
+		var cand := origin + Vector2(cos(angle), sin(angle)) * radius
+		if map_data != null and not map_data.is_point_walkable(cand, AktenDaemonAlly.BODY_COLLISION_RADIUS):
+			continue
+		if router != null and router.map_data != null and not router.is_segment_walkable(origin, cand, 16.0):
+			continue
+		if space != null and probe_params != null:
+			probe_params.transform = Transform2D(0.0, cand)
+			if not space.intersect_shape(probe_params, 1).is_empty():
+				continue
+		return cand
+	if map_data != null:
+		var safe := map_data.find_safe_near_position(origin, 24.0, 140.0, AktenDaemonAlly.BODY_COLLISION_RADIUS)
+		if map_data.is_point_walkable(safe, AktenDaemonAlly.BODY_COLLISION_RADIUS):
+			return safe
+	return origin

@@ -7212,6 +7212,72 @@ func _test_imp051_pickups_components_allies_pool_and_gamepad() -> void:
 		"IMP-051: AktenDaemonAlly & AllyDrone detect freed owner instead of hijacking P1 leash")
 	d_orphan.free()
 	ad_orphan.free()
+	_assert(d1.collision_layer == 0 and d1.collision_mask == 1 and d1.motion_mode == CharacterBody2D.MOTION_MODE_FLOATING,
+		"IMP-051: AktenDaemonAlly uses World Layer 1 collision_mask=1, collision_layer=0, MOTION_MODE_FLOATING")
+	var d_body_col := d1.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	_assert(d_body_col != null and d_body_col.shape != null,
+		"IMP-051: AktenDaemonAlly ensures a solid body CollisionShape2D even when constructed via new()")
+
+	# Physical wall blocking test: daemon chasing a target behind a Layer 1 wall/furniture block must NOT pass through!
+	var test_wall := StaticBody2D.new()
+	test_wall.collision_layer = 1
+	test_wall.collision_mask = 0
+	var wall_col := CollisionShape2D.new()
+	var wall_rect := RectangleShape2D.new()
+	wall_rect.size = Vector2(40.0, 400.0)
+	wall_col.shape = wall_rect
+	test_wall.add_child(wall_col)
+	test_wall.global_position = Vector2(2000.0, 2000.0)
+	add_child(test_wall)
+	var wall_target := Node2D.new()
+	wall_target.global_position = Vector2(2120.0, 2000.0)
+	add_child(wall_target)
+	p1.global_position = Vector2(1900.0, 2000.0)
+	d1.global_position = Vector2(1940.0, 2000.0)
+	d1._target = wall_target
+	var prev_router := WrapMapRouter.active
+	var prev_map := WrapMapData.active_map_data
+	WrapMapRouter.active = null
+	WrapMapData.active_map_data = null
+	for _i in 20:
+		await get_tree().physics_frame
+	_assert(d1.global_position.x < 1985.0,
+		"IMP-051: AktenDaemonAlly is physically blocked by World Layer 1 wall/furniture (x=%.1f < 1985)" % d1.global_position.x)
+
+	# WrapMapRouter routing & MainframeStabWeapon walkable spawn test around furniture/walls
+	var mdata := WrapMapData.new()
+	mdata.width = 1024.0
+	mdata.height = 1024.0
+	mdata.wrap_y = true
+	mdata.wall_rects = [Rect2(480.0, 320.0, 64.0, 384.0)]
+	mdata.low_prop_rects = [Rect2(340.0, 480.0, 96.0, 48.0)]
+	var test_router := WrapMapRouter.new(mdata)
+	WrapMapData.active_map_data = mdata
+	WrapMapRouter.active = test_router
+	d1.global_position = Vector2(440.0, 512.0)
+	wall_target.global_position = Vector2(580.0, 512.0)
+	d1._nav_path = PackedVector2Array()
+	var routed_dir := d1._compute_navigation_direction(wall_target)
+	_assert(absf(routed_dir.y) > 0.25 and not d1._nav_path.is_empty(),
+		"IMP-051: AktenDaemonAlly routes around WrapMapRouter wall/furniture obstacles (dir=%s, wps=%d)" % [str(routed_dir), d1._nav_path.size()])
+	var ms_weapon := MainframeStabWeapon.new()
+	add_child(ms_weapon)
+	var all_spawns_walkable := true
+	for _s in 16:
+		var spos := ms_weapon._pick_walkable_spawn_pos(Vector2(455.0, 512.0), 52.0)
+		if not mdata.is_point_walkable(spos, AktenDaemonAlly.BODY_COLLISION_RADIUS):
+			all_spawns_walkable = false
+			break
+	_assert(all_spawns_walkable, "IMP-051: MainframeStabWeapon never spawns AktenDaemonAlly inside walls or furniture")
+	remove_child(ms_weapon)
+	ms_weapon.free()
+	WrapMapRouter.active = prev_router
+	WrapMapData.active_map_data = prev_map
+	remove_child(wall_target)
+	wall_target.free()
+	remove_child(test_wall)
+	test_wall.free()
+
 	remove_child(d1)
 	d1.free()
 	remove_child(d2)
