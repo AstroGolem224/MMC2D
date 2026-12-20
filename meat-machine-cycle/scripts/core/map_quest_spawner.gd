@@ -350,6 +350,7 @@ func _on_quest_poi_completed(poi: Node, quest_type: int) -> void:
 			_emit_quest_toast(etxt, Color("f2a544"), 2.8, "crystal_collection")
 			_spawn_elite.call_deferred(pos)
 		Type.OVERCLOCK_SHRINE:
+			_record_progress(&"shrine_activated")
 			for p in _players():
 				if is_instance_valid(p) and p.has_method("apply_overclock_buff"):
 					p.call("apply_overclock_buff", OVERCLOCK_DURATION_S, 1.30, 1.25, 1.25)

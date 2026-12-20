@@ -66,6 +66,9 @@ var last_damage_source: String = ""
 # ---- Unlock Tracking (pro Run) ----
 var ally_kills_this_run: int = 0
 var event_rooms_this_run: int = 0
+var max_combo_this_run: int = 0
+var quests_completed_this_run: int = 0
+var quest_elites_killed_this_run: int = 0
 var selected_character_id: StringName = &""
 var is_victory: bool = false
 
@@ -159,6 +162,9 @@ const _RUN_STATE_DEFAULTS: Dictionary = {
 	"total_damage_dealt": 0.0,
 	"ally_kills_this_run": 0,
 	"event_rooms_this_run": 0,
+	"max_combo_this_run": 0,
+	"quests_completed_this_run": 0,
+	"quest_elites_killed_this_run": 0,
 	"is_victory": false,
 	"last_damage_source": "",
 	"weapon_offer_pending": false,
@@ -210,6 +216,8 @@ func _ready() -> void:
 			EventBus.player_damaged.connect(_on_player_damaged)
 		if not EventBus.player_killed_by.is_connected(_on_player_killed_by):
 			EventBus.player_killed_by.connect(_on_player_killed_by)
+		if not EventBus.map_quest_progressed.is_connected(_on_map_quest_progressed):
+			EventBus.map_quest_progressed.connect(_on_map_quest_progressed)
 
 
 func _exit_tree() -> void:
@@ -237,6 +245,8 @@ func _exit_tree() -> void:
 			EventBus.player_damaged.disconnect(_on_player_damaged)
 		if EventBus.player_killed_by.is_connected(_on_player_killed_by):
 			EventBus.player_killed_by.disconnect(_on_player_killed_by)
+		if EventBus.map_quest_progressed.is_connected(_on_map_quest_progressed):
+			EventBus.map_quest_progressed.disconnect(_on_map_quest_progressed)
 
 
 ## character_id wird von den Call-Sites injiziert (GameManager-Zugriff gehört auf
@@ -263,6 +273,17 @@ func start_run(character_id: StringName) -> void:
 func _on_enemy_killed(_enemy: Node, _position: Vector2) -> void:
 	kills_this_run += 1
 	kills_this_room += 1
+
+func _on_map_quest_progressed(kind: StringName) -> void:
+	match kind:
+		&"zone_completed", &"chest_opened", &"shrine_activated":
+			quests_completed_this_run += 1
+		&"elite_killed":
+			quest_elites_killed_this_run += 1
+
+func record_combo(combo: int) -> void:
+	if combo > max_combo_this_run:
+		max_combo_this_run = combo
 
 func _on_room_cleared() -> void:
 	rooms_cleared += 1
@@ -349,6 +370,9 @@ func get_run_stats() -> Dictionary:
 		"total_damage": total_damage_dealt,
 		"ally_kills": ally_kills_this_run,
 		"event_rooms": event_rooms_this_run,
+		"max_combo": max_combo_this_run,
+		"quests_completed": quests_completed_this_run,
+		"quest_elites_killed": quest_elites_killed_this_run,
 		"character_id": selected_character_id,
 		"applied_upgrade_ids": applied_upgrade_ids.duplicate(),
 		"is_victory": is_victory,

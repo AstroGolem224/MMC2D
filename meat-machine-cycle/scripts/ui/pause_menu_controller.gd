@@ -384,7 +384,14 @@ func _update_stats() -> void:
 	var t_time := Loc.t("HUD_TIME") if Loc else "ZEIT"
 	var t_kills := Loc.t("HUD_KILLS") if Loc else "KILLS"
 	var t_level := Loc.t("HUD_LEVEL") if Loc else "LEVEL"
-	_stats_label.text = "%s %02d:%02d   |   %s %d   |   %s %d" % [t_time, mins, secs, t_kills, kills, t_level, level]
+	var parts := "%s %02d:%02d   |   %s %d   |   %s %d" % [t_time, mins, secs, t_kills, kills, t_level, level]
+	var max_combo: int = int(stats.get("max_combo", 0))
+	if max_combo > 0:
+		parts += "   |   %s x%d" % [Loc.t("RUN_STAT_MAX_COMBO") if Loc else "MAX COMBO", max_combo]
+	var quests_done: int = int(stats.get("quests_completed", 0))
+	if quests_done > 0:
+		parts += "   |   %s %d" % [Loc.t("RUN_STAT_QUESTS") if Loc else "QUESTS", quests_done]
+	_stats_label.text = parts
 
 
 func _update_context_and_weapons() -> void:

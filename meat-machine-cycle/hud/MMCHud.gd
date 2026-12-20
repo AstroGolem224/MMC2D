@@ -139,6 +139,15 @@ var _toast_label: Label = null
 var _toast_tween: Tween = null
 var _overclock_panel: PanelContainer = null
 var _overclock_label: Label = null
+var _combo_tween: Tween = null
+var _last_combo_milestone: int = 0
+var _weapons_strip: HBoxContainer = null
+var _weapon_slot_panels: Array[PanelContainer] = []
+var _weapon_slot_icons: Array[TextureRect] = []
+var _weapon_slot_labels: Array[Label] = []
+var _weapon_by_id: Dictionary = {}
+var _weapons_seeded: bool = false
+const _COMBO_MILESTONES: Array[int] = [25, 50, 100, 200, 500]
 
 
 func _ready() -> void:
@@ -204,6 +213,9 @@ func _ready() -> void:
 	## Flash-Overlay hart resetten — verhindert einen eingefrorenen Magenta-Tint.
 	_connect_event_bus_signal(&"upgrade_choice_offered", _on_upgrade_screen_opened)
 	_connect_event_bus_signal(&"weapon_choice_offered", _on_upgrade_screen_opened)
+	_connect_event_bus_signal(&"weapon_acquired", _on_weapon_changed_deferred)
+	_connect_event_bus_signal(&"weapon_chosen", _on_weapon_changed_deferred)
+	_connect_event_bus_signal(&"weapon_swap_chosen", _on_weapon_swap_refresh)
 	_connect_event_bus_signal(&"boss_spawned", _on_boss_spawned)
 	_connect_event_bus_signal(&"boss_hp_changed", _on_boss_hp_changed)
 	_connect_event_bus_signal(&"boss_died", _on_boss_died)
@@ -214,6 +226,8 @@ func _ready() -> void:
 		_connect_external_signal(SettingsManager, &"reduced_motion_changed", _on_reduced_motion_changed)
 	_setup_hover_ui()
 	_setup_toast_and_buff_ui()
+	_setup_weapons_strip()
+	call_deferred("_refresh_weapons_strip")
 
 
 func _exit_tree() -> void:
@@ -232,6 +246,9 @@ func _exit_tree() -> void:
 	if _toast_tween and _toast_tween.is_valid():
 		_toast_tween.kill()
 	_toast_tween = null
+	if _combo_tween and _combo_tween.is_valid():
+		_combo_tween.kill()
+	_combo_tween = null
 	for entry: Dictionary in _external_connections:
 		var emitter: Variant = entry.get("emitter")
 		var signal_name: StringName = entry.get("signal", &"")
@@ -349,6 +366,138 @@ func _on_overclock_updated(remaining_s: float) -> void:
 	_overclock_label.text = (Loc.t("HUD_OVERCLOCK_BADGE") % secs) if Loc else ("OVERCLOCK · %ds" % secs)
 
 
+func _setup_weapons_strip() -> void:
+	if root == null:
+		return
+	for w: WeaponData in ArenaBootstrap.ALL_WEAPON_DATA:
+		if w != null:
+			_weapon_by_id[str(w.weapon_id)] = w
+	_weapons_strip = HBoxContainer.new()
+	_weapons_strip.name = "EquippedWeaponsStrip"
+	_weapons_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_weapons_strip.anchor_top = 1.0
+	_weapons_strip.anchor_bottom = 1.0
+	_weapons_strip.offset_left = 22.0
+	_weapons_strip.offset_top = -246.0
+	_weapons_strip.offset_right = 460.0
+	_weapons_strip.offset_bottom = -208.0
+	_weapons_strip.add_theme_constant_override("separation", 8)
+	root.add_child(_weapons_strip)
+
+	_weapon_slot_panels.clear()
+	_weapon_slot_icons.clear()
+	_weapon_slot_labels.clear()
+	for slot_idx in WeaponManager.MAX_WEAPONS:
+		var slot := PanelContainer.new()
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.custom_minimum_size = Vector2(148.0, 36.0)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.02, 0.03, 0.06, 0.84)
+		sb.border_color = C_SECONDARY if slot_idx == 0 else C_INK_DIM
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(3)
+		sb.content_margin_left = 8.0
+		sb.content_margin_right = 10.0
+		sb.content_margin_top = 4.0
+		sb.content_margin_bottom = 4.0
+		slot.add_theme_stylebox_override("panel", sb)
+
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 6)
+		slot.add_child(row)
+
+		var idx_lbl := Label.new()
+		idx_lbl.text = "%d" % (slot_idx + 1)
+		idx_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		idx_lbl.add_theme_font_override("font", _MONO)
+		idx_lbl.add_theme_font_size_override("font_size", 11)
+		idx_lbl.add_theme_color_override("font_color", C_INK_DIM)
+		idx_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(idx_lbl)
+
+		var icon := TextureRect.new()
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.custom_minimum_size = Vector2(24.0, 24.0)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.visible = false
+		row.add_child(icon)
+
+		var lbl := Label.new()
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lbl.add_theme_font_override("font", _MONO)
+		lbl.add_theme_font_size_override("font_size", 12)
+		lbl.add_theme_color_override("font_color", C_INK_DIM)
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.text = Loc.t("HUD_WEAPON_EMPTY") if Loc else "EMPTY"
+		row.add_child(lbl)
+
+		_weapons_strip.add_child(slot)
+		_weapon_slot_panels.append(slot)
+		_weapon_slot_icons.append(icon)
+		_weapon_slot_labels.append(lbl)
+
+
+func _on_weapon_changed_deferred(_payload = null) -> void:
+	call_deferred("_refresh_weapons_strip")
+
+
+func _on_weapon_swap_refresh(_idx: int) -> void:
+	call_deferred("_refresh_weapons_strip")
+
+
+func _refresh_weapons_strip() -> void:
+	if _weapon_slot_panels.is_empty():
+		return
+	var weapon_ids: Array[StringName] = []
+	var player: Node = PlayerQueryCache.get_local_player() if PlayerQueryCache else null
+	if is_instance_valid(player):
+		var wm := player.get_node_or_null("WeaponManager")
+		if wm and wm.has_method("get_weapon_ids"):
+			weapon_ids = wm.get_weapon_ids()
+	if weapon_ids.is_empty() and RunManager and not RunManager.saved_weapon_ids.is_empty():
+		for wid in RunManager.saved_weapon_ids:
+			weapon_ids.append(StringName(wid))
+	if not weapon_ids.is_empty():
+		_weapons_seeded = true
+
+	var empty_txt := Loc.t("HUD_WEAPON_EMPTY") if Loc else "EMPTY"
+	for slot_idx in _weapon_slot_panels.size():
+		var slot := _weapon_slot_panels[slot_idx]
+		var icon := _weapon_slot_icons[slot_idx]
+		var lbl := _weapon_slot_labels[slot_idx]
+		var sb := slot.get_theme_stylebox("panel") as StyleBoxFlat
+		if slot_idx < weapon_ids.size():
+			var wid_str := str(weapon_ids[slot_idx])
+			var wdata: WeaponData = _weapon_by_id.get(wid_str, null) as WeaponData
+			var w_icon: Texture2D = null
+			var w_title := wid_str.replace("_", " ").to_upper()
+			if wdata != null:
+				var view := CardView.from_weapon(wdata)
+				w_icon = view.icon if (view != null and view.icon != null) else wdata.icon
+				var fb: String = view.title_fallback if (view != null and not view.title_fallback.is_empty()) else wdata.weapon_name
+				if view != null and not view.title_key.is_empty() and Loc:
+					var tr_title := Loc.t(view.title_key)
+					w_title = (fb if tr_title == view.title_key else tr_title).to_upper()
+				else:
+					w_title = fb.to_upper()
+			icon.texture = w_icon
+			icon.visible = w_icon != null
+			lbl.text = w_title
+			lbl.add_theme_color_override("font_color", C_WARN if slot_idx == 1 else C_INK)
+			if sb != null:
+				sb.border_color = C_WARN if slot_idx == 1 else C_SECONDARY
+		else:
+			icon.texture = null
+			icon.visible = false
+			lbl.text = empty_txt
+			lbl.add_theme_color_override("font_color", C_INK_DIM)
+			if sb != null:
+				sb.border_color = Color(C_INK_DIM.r, C_INK_DIM.g, C_INK_DIM.b, 0.55)
+
+
 func _setup_hover_ui() -> void:
 	_hover_name_label = Label.new()
 	_hover_name_label.name = "HoverNameLabel"
@@ -429,6 +578,7 @@ func _apply_selected_character_portrait() -> void:
 
 func _on_language_changed(_new_lang: String) -> void:
 	_apply_selected_character_portrait()
+	_refresh_weapons_strip()
 	if is_instance_valid(_inspect_label):
 		_inspect_label.text = Loc.t("HUD_INSPECT_HINT") if Loc else "[P] INSPECT"
 	if is_instance_valid(nextboss_chip) and nextboss_chip.visible:
@@ -529,6 +679,16 @@ func set_combo(n: int) -> void:
 		_combo_v_label = combo_chip.get_node_or_null("VB/V") as Label
 	if _combo_v_label:
 		_combo_v_label.text = "x%d" % n
+		var tier_col := C_PRIMARY
+		if n >= 100:
+			tier_col = Color("ffe066")
+		elif n >= 50:
+			tier_col = C_DANGER
+		elif n >= 25:
+			tier_col = C_WARN
+		elif n >= 10:
+			tier_col = C_SECONDARY
+		_combo_v_label.add_theme_color_override("font_color", tier_col)
 
 
 ## Legacy-Shim: Arenen rufen set_timer(seconds: float) — Forward in elapsed_ms.
@@ -669,6 +829,8 @@ func _on_player_stats_changed(stats: Dictionary) -> void:
 	var cur: float = stats.get("current_hp", _hp)
 	var mx: float = stats.get("max_hp", _max_hp)
 	set_hp(cur, mx)
+	if not _weapons_seeded:
+		_refresh_weapons_strip()
 	# Bug #19: temp_armor-Bar updaten (versteckt wenn 0)
 	var temp: float = stats.get("temp_armor", 0.0)
 	var base_armor: float = stats.get("armor", 0.0)
@@ -739,10 +901,35 @@ func _on_enemy_killed(_enemy: Node, _position: Vector2) -> void:
 	set_kills(_kills)
 	_combo += 1
 	set_combo(_combo)
+	if RunManager and RunManager.has_method("record_combo"):
+		RunManager.record_combo(_combo)
 	if Achievements:
 		Achievements.notify_combo(_combo)
+	if _combo in _COMBO_MILESTONES and _combo > _last_combo_milestone:
+		_last_combo_milestone = _combo
+		var key := "COMBO_MS_%d" % _combo
+		var m_col := Color("ffe066") if _combo >= 100 else (C_DANGER if _combo >= 50 else C_WARN)
+		show_toast(Loc.t(key) if Loc else ("x%d!" % _combo), m_col, 2.2)
+		if SFX:
+			SFX.play("levelup" if _combo >= 100 else "crystal_collection", -3.0)
+		_punch_combo_chip(1.22)
+	elif _combo > 0 and _combo % 5 == 0:
+		_punch_combo_chip(1.10)
 	if _combo_reset_timer:
 		_combo_reset_timer.start()
+
+
+func _punch_combo_chip(peak: float = 1.12) -> void:
+	if not is_instance_valid(combo_chip):
+		return
+	if SettingsManager and SettingsManager.get_reduced_motion():
+		return
+	if _combo_tween and _combo_tween.is_valid():
+		_combo_tween.kill()
+	combo_chip.pivot_offset = combo_chip.size * 0.5
+	combo_chip.scale = Vector2(peak, peak)
+	_combo_tween = combo_chip.create_tween()
+	_combo_tween.tween_property(combo_chip, "scale", Vector2.ONE, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 
 func _setup_combo_timer() -> void:
@@ -756,6 +943,7 @@ func _setup_combo_timer() -> void:
 
 func _reset_combo_count() -> void:
 	_combo = 0
+	_last_combo_milestone = 0
 	set_combo(0)
 
 

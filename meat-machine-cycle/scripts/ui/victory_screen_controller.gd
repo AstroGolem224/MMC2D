@@ -271,6 +271,13 @@ func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, endl
 	_add_stat(rows_vbox, Loc.t("VIC_STAT_LEVEL"), "%d" % level, PixelMenuStyle.COL_AMBER_BRIGHT, "level", pb_lvl)
 	if endless_waves > 0:
 		_add_stat(rows_vbox, Loc.t("VIC_STAT_ENDLESS"), "%d" % endless_waves, PixelMenuStyle.COL_AMBER, "endless", pb_end)
+	var v_st := RunManager.get_run_stats() if RunManager else {}
+	var v_combo := int(v_st.get("max_combo", 0))
+	var v_quests := int(v_st.get("quests_completed", 0))
+	if v_combo > 0:
+		_add_stat(rows_vbox, Loc.t("RUN_STAT_MAX_COMBO") if Loc else "MAX COMBO", "x%d" % v_combo, PixelMenuStyle.COL_CYAN, "")
+	if v_quests > 0:
+		_add_stat(rows_vbox, Loc.t("RUN_STAT_QUESTS") if Loc else "QUESTS", "%d" % v_quests, PixelMenuStyle.COL_GREEN_BRIGHT, "")
 
 	# Inter-Arena: Naechste Station (PUSS-Shop -> Naechstes Biom)
 	if not _is_final and RunManager:

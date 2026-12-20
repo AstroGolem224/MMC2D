@@ -250,6 +250,24 @@ func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, ncpf
 	_add_grid_stat(grid, Loc.t("DEATH_STAT_PAY"), "%d MC" % ncpfs, PixelMenuStyle.COL_CYAN, "", Loc.t("DEATH_PAY_NOTE"))
 	_add_grid_stat(grid, Loc.t("DEATH_DEPLOYMENTS"), "%d" % runs_done, PixelMenuStyle.COL_STEEL, "")
 
+	var run_st := RunManager.get_run_stats() if RunManager else {}
+	var r_combo := int(run_st.get("max_combo", 0))
+	var r_quests := int(run_st.get("quests_completed", 0))
+	var r_elites := int(run_st.get("quest_elites_killed", 0))
+	if r_combo > 0 or r_quests > 0 or r_elites > 0:
+		var extra_lbl := _lbl(
+			"%s x%d   ·   %s %d   ·   %s %d" % [
+				Loc.t("RUN_STAT_MAX_COMBO") if Loc else "MAX COMBO", r_combo,
+				Loc.t("RUN_STAT_QUESTS") if Loc else "QUESTS", r_quests,
+				Loc.t("RUN_STAT_ELITES") if Loc else "ELITES", r_elites,
+			],
+			13,
+			PixelMenuStyle.COL_STEEL,
+			PixelMenuStyle.FONT_MONO
+		)
+		extra_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tv.add_child(extra_lbl)
+
 	# Fail-Forward Next-Unlock Bar
 	var next_unlock := _get_cheapest_locked_unlock()
 	if not next_unlock.is_empty():
