@@ -276,13 +276,16 @@ func _boot_arena() -> void:
 		var dict: Dictionary = _arena.call("_get_enemy_scenes")
 		for k in dict.keys():
 			var ks := str(k)
-			if ks.contains("boss") or ks.contains("mech") or ks.contains("elite") or ks.contains("karen") or ks.contains("fleischwolf"):
+			if ks.contains("boss") or ks.contains("mech") or ks.contains("elite") or ks.contains("karen") or ks.contains("fleischwolf") or ks in ["pl_schrottgolem", "pl_aktenvernichter"]:
 				continue
 			if OS.get_environment("MMC_BENCH_TRASH_ONLY") == "1":
 				if ks in ["hr_manager", "compliance_officer", "performance_reviewer", "abteilungsleiter"]:
 					continue
 			var sc = dict[k]
 			if sc is PackedScene:
+				var rpath := (sc as PackedScene).resource_path.to_lower()
+				if rpath.contains("boss") or rpath.contains("fleischwolf"):
+					continue
 				_enemy_scenes_list.append(sc)
 	if _enemy_scenes_list.is_empty():
 		var fallback := load("res://scenes/enemies/01_office/office_drone.tscn") as PackedScene

@@ -15,25 +15,21 @@ const _CAT_TEXTURES: Dictionary = {
 }
 const _DEFAULT_TEXTURE := "res://assets/sfx/vfx_explosion.png"
 const _TARGET_VFX_SIZE := 72.0
-const _LIFETIME := 0.42
+const _LIFETIME := 0.15
 const _SPRITE_FADE_DUR: float = 0.15
 
 const _POOL_MAX_SIZE: int = 48
 const _MAX_ACTIVE: int = 32
-const _MAX_PARTICLE_ACTIVE: int = 18
 
 static var _pool: Array = []
 static var _active_count: int = 0
-static var _particle_active_count: int = 0
 static var _tex_cache: Dictionary = {}
 
 var _sprite: Sprite2D = null
-var _particles: CPUParticles2D = null
 var _built: bool = false
 var _generation: int = 0
 var _active: bool = false
 var _counted_active: bool = false
-var _counted_particle: bool = false
 var _life_elapsed: float = 0.0
 
 
@@ -41,6 +37,22 @@ static func can_spawn() -> bool:
 	if SettingsManager and SettingsManager.vfx_disabled():
 		return false
 	return _active_count < _MAX_ACTIVE
+
+
+static func get_layer(root: Node, enemy_category: int) -> Node:
+	if not is_instance_valid(root):
+		return root
+	var key := "ImpactVFXLayer_%d" % enemy_category
+	var existing := root.get_node_or_null(key)
+	if existing != null:
+		return existing
+	var layer := Node2D.new()
+	layer.name = key
+	# NOT in "wrap_map_container": WrapWorldController shifts world-space impact sprites seamlessly.
+	layer.z_as_relative = false
+	layer.z_index = 4092
+	root.add_child(layer)
+	return layer
 
 
 static func acquire(scene: PackedScene) -> ImpactVFX:
@@ -64,9 +76,6 @@ func _release_counters() -> void:
 	if _counted_active:
 		_counted_active = false
 		_active_count = maxi(0, _active_count - 1)
-	if _counted_particle:
-		_counted_particle = false
-		_particle_active_count = maxi(0, _particle_active_count - 1)
 
 
 func release_to_pool() -> void:
@@ -74,8 +83,6 @@ func release_to_pool() -> void:
 	_active = false
 	_release_counters()
 	set_process(false)
-	if _particles:
-		_particles.emitting = false
 	visible = false
 	if get_parent():
 		get_parent().remove_child(self)
@@ -87,11 +94,11 @@ func release_to_pool() -> void:
 
 static func clear_pool() -> void:
 	_active_count = 0
-	_particle_active_count = 0
 	for candidate: Variant in _pool:
 		if is_instance_valid(candidate) and candidate is Node:
 			(candidate as Node).free()
 	_pool.clear()
+	ImpactParticleOverlay.clear_all()
 
 
 func _ready() -> void:
@@ -121,21 +128,6 @@ func _build() -> void:
 	_sprite = get_node_or_null("Sprite") as Sprite2D
 	if _sprite:
 		_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_particles = CPUParticles2D.new()
-	_particles.one_shot = true
-	_particles.emitting = false
-	_particles.explosiveness = 0.92
-	_particles.amount = 10
-	_particles.lifetime = 0.35
-	_particles.speed_scale = 1.0
-	_particles.direction = Vector2(0.0, -1.0)
-	_particles.spread = 180.0
-	_particles.initial_velocity_min = 50.0
-	_particles.initial_velocity_max = 160.0
-	_particles.gravity = Vector2(0.0, 350.0)
-	_particles.scale_amount_min = 2.5
-	_particles.scale_amount_max = 5.5
-	add_child(_particles)
 
 
 func _activate() -> void:
@@ -143,8 +135,6 @@ func _activate() -> void:
 		_active = false
 		_release_counters()
 		visible = false
-		if _particles:
-			_particles.emitting = false
 		set_process(false)
 		call_deferred("release_to_pool")
 		return
@@ -162,17 +152,7 @@ func _activate() -> void:
 			_sprite.scale = Vector2.ONE * (_TARGET_VFX_SIZE / max_dim)
 		_sprite.modulate = Color(1.0, 1.0, 1.0, _override_alpha)
 		_sprite.visible = true
-	if _particles:
-		if _particle_active_count < _MAX_PARTICLE_ACTIVE:
-			if not _counted_particle:
-				_counted_particle = true
-				_particle_active_count += 1
-			_particles.visible = true
-			_particles.color = Color(_override_color.r, _override_color.g, _override_color.b, _override_alpha)
-			_particles.restart()
-		else:
-			_particles.emitting = false
-			_particles.visible = false
+	ImpactParticleOverlay.spawn_burst(self, global_position, _override_color, _override_alpha)
 	set_process(true)
 
 
@@ -181,17 +161,14 @@ func _process(delta: float) -> void:
 		set_process(false)
 		return
 	_life_elapsed += delta
-	if _sprite and _sprite.visible:
-		if _life_elapsed >= _SPRITE_FADE_DUR:
+	if _life_elapsed >= _SPRITE_FADE_DUR:
+		if _sprite:
 			_sprite.modulate.a = 0.0
 			_sprite.visible = false
-			if not _counted_particle:
-				release_to_pool()
-				return
-		else:
-			_sprite.modulate.a = _override_alpha * (1.0 - _life_elapsed / _SPRITE_FADE_DUR)
-	if _life_elapsed >= _LIFETIME:
 		release_to_pool()
+		return
+	if _sprite and _sprite.visible:
+		_sprite.modulate.a = _override_alpha * (1.0 - _life_elapsed / _SPRITE_FADE_DUR)
 
 
 static func _get_cached_texture(enemy_category: int) -> Texture2D:

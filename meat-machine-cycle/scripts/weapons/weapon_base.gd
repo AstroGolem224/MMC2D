@@ -322,7 +322,7 @@ func _spawn_melee_impact(pos: Vector2, enemy: Node2D) -> void:
 		SettingsManager.get_vfx_alpha() if SettingsManager else 1.0,
 		cat
 	)
-	scene_root.add_child(vfx)
+	ImpactVFX.get_layer(scene_root, cat).add_child(vfx)
 
 
 ## Gibt den shared Gegner-Snapshot zurueck — einmal pro Physics-Frame gebaut (EnemyQueryCache).

@@ -355,7 +355,7 @@ func _spawn_impact(enemy_category: int = -1) -> void:
 			SettingsManager.get_vfx_alpha() if SettingsManager else 1.0,
 			enemy_category
 		)
-		root.add_child(vfx)
+		ImpactVFX.get_layer(root, enemy_category).add_child(vfx)
 	if spawn_on_impact:
 		_spawn_impact_zone(root)
 
