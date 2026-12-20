@@ -410,6 +410,7 @@ func _clear_static_pools() -> void:
 	GroundSmoke._active_count = 0
 	WeaponBase._firing_depth = 0
 	EnemyBase.clear_frame_caches()
+	AktenDaemonAlly.clear_registry()
 
 
 # ---- Arena-Sequenz ----

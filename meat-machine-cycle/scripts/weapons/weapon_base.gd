@@ -305,7 +305,7 @@ func _fire_impl(direction: Vector2) -> void:
 
 ## Spawnt Impact-VFX an der Gegnerposition mit der passenden Kategorie-Farbe.
 func _spawn_melee_impact(pos: Vector2, enemy: Node2D) -> void:
-	if SettingsManager and SettingsManager.vfx_disabled():
+	if not ImpactVFX.can_spawn():
 		return
 	var tree := get_tree()
 	var scene_root := tree.current_scene if tree else null

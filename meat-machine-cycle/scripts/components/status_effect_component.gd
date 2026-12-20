@@ -88,9 +88,13 @@ var _tint_elapsed: float = 0.0
 var _burn_vfx: Node = null
 ## True wenn mindestens ein aktiver Effekt freq > 0 hat — nur dann muss _update_tint() jeden Frame laufen
 var _has_animated_tint: bool = false
-var _icon_container: Node2D = null
-## Vorgeallocierter Pool von ColorRects für Status-Icons (M-2 fix)
-var _icon_pool: Array[ColorRect] = []
+var _tint_accum: float = 0.0
+const _TINT_UPDATE_INTERVAL: float = 0.05
+var _icon_count: int = 0
+var _icon_colors: PackedColorArray = PackedColorArray()
+var _icon_registered: bool = false
+var _pqc_cached: Node = null
+var _pqc_checked: bool = false
 
 
 func setup(enemy: EnemyBase) -> void:
@@ -132,9 +136,11 @@ func _resolve_player_from_source(source: Node) -> Node:
 	if CoopManager and CoopManager.is_coop():
 		return null
 	if _enemy != null and is_instance_valid(_enemy) and is_inside_tree():
-		var pqc := get_node_or_null("/root/PlayerQueryCache")
-		if pqc != null and pqc.has_method("get_player"):
-			var raw_p: Variant = pqc.get_player()
+		if not _pqc_checked:
+			_pqc_checked = true
+			_pqc_cached = get_node_or_null("/root/PlayerQueryCache")
+		if is_instance_valid(_pqc_cached) and _pqc_cached.has_method("get_player"):
+			var raw_p: Variant = _pqc_cached.get_player()
 			if is_instance_valid(raw_p) and raw_p is Node:
 				return raw_p as Node
 			return null
@@ -333,7 +339,11 @@ func _process(delta: float) -> void:
 		return
 
 	if _has_animated_tint and not hit_flashing:
-		_update_tint()
+		_tint_accum += delta
+		if _tint_accum >= _TINT_UPDATE_INTERVAL:
+			_tint_accum = 0.0
+			if not is_instance_valid(_enemy) or _enemy.is_on_screen_cached():
+				_update_tint()
 	# Static tints are applied once in _rebuild_icons() — no per-frame work needed
 
 
@@ -352,7 +362,7 @@ func _apply_dot(data: StatusEffectData, stacks: int) -> void:
 		if src != null:
 			_enemy._last_hit_source = src
 		var dealt: float = _enemy.health_component.take_damage(dmg, src)
-		if dealt > 0.0 and is_instance_valid(_enemy) and _enemy.is_inside_tree():
+		if dealt > 0.0 and is_instance_valid(_enemy) and _enemy.is_inside_tree() and _enemy.is_on_screen_cached():
 			var tree := _enemy.get_tree()
 			if tree and tree.current_scene:
 				DamageNumber.spawn(
@@ -426,42 +436,26 @@ func _reset_tint() -> void:
 		_enemy.sprite.modulate = Color.WHITE
 
 
-## Baut die Icon-Reihe ueber dem HP-Balken neu auf.
-## Nutzt einen Pre-Alloc-Pool von MAX_STATUS_ICONS ColorRects — kein create/free per Frame.
+## Aktualisiert das Icon-Array fuer den zentralen Single-Draw-Call StatusIconOverlay
+## (ersetzt 1 Node2D + 8 ColorRect-Nodes pro betroffenem Gegner).
 func _rebuild_icons() -> void:
 	if not _enemy or not is_instance_valid(_enemy):
 		return
-	# Container lazy-init
-	if not _icon_container or not is_instance_valid(_icon_container):
-		_icon_container = Node2D.new()
-		_icon_container.position = Vector2(0.0, ICON_ROW_OFFSET_Y)
-		_enemy.add_child(_icon_container)
-		# Pool vorallozieren und als unsichtbare Kinder anlegen
-		for _i: int in range(MAX_STATUS_ICONS):
-			var rect := ColorRect.new()
-			rect.size = Vector2(ICON_SIZE, ICON_SIZE)
-			rect.visible = false
-			_icon_container.add_child(rect)
-			_icon_pool.append(rect)
-	# Aktive Typen in TINT_PRIORITY-Reihenfolge sammeln
-	var active_types: Array = []
+	if _icon_colors.size() < MAX_STATUS_ICONS:
+		_icon_colors.resize(MAX_STATUS_ICONS)
+	var n := 0
 	for stype: int in TINT_PRIORITY:
-		if stype in _active:
-			active_types.append(stype)
-	var n: int = mini(active_types.size(), MAX_STATUS_ICONS)
-	var total_w: float = n * ICON_SIZE + (n - 1) * ICON_GAP
-	var start_x: float = -total_w * 0.5
-	for i: int in range(_icon_pool.size()):
-		var rect: ColorRect = _icon_pool[i]
-		if not is_instance_valid(rect):
-			continue
-		if i < n:
-			var stype: int = active_types[i]
-			rect.color = TINT_COLORS[stype]
-			rect.position = Vector2(start_x + i * (ICON_SIZE + ICON_GAP), -ICON_SIZE * 0.5)
-			rect.visible = true
-		else:
-			rect.visible = false
+		if stype in _active and n < MAX_STATUS_ICONS:
+			_icon_colors[n] = TINT_COLORS[stype]
+			n += 1
+	_icon_count = n
+	if n > 0:
+		if not _icon_registered:
+			_icon_registered = true
+			StatusIconOverlay.register_enemy(_enemy)
+	elif _icon_registered:
+		_icon_registered = false
+		StatusIconOverlay.unregister_enemy(_enemy)
 	_refresh_animated_tint_flag()
 
 
@@ -553,12 +547,14 @@ func _clear_confusion(state: Dictionary) -> void:
 func _exit_tree() -> void:
 	# Alle Boni sauber zuruecksetzen wenn Komponente entfernt wird (idempotent).
 	_clear_burn_vfx()
+	_icon_count = 0
 	if not is_instance_valid(_enemy):
 		_active.clear()
-		_icon_pool.clear()
-		if is_instance_valid(_icon_container):
-			_icon_container.queue_free()
+		_icon_registered = false
 		return
+	if _icon_registered:
+		_icon_registered = false
+		StatusIconOverlay.unregister_enemy(_enemy)
 	if _enemy._status_component == self:
 		_enemy._status_component = null
 	if StatusEffectData.StatusType.CONFUSED in _active and is_instance_valid(_enemy.sprite):
@@ -584,6 +580,3 @@ func _exit_tree() -> void:
 			_clear_confusion(state)
 	_active.clear()
 	_reset_tint()
-	_icon_pool.clear()
-	if is_instance_valid(_icon_container):
-		_icon_container.queue_free()

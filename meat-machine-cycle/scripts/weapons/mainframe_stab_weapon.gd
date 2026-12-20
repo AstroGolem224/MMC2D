@@ -46,13 +46,7 @@ func _get_max_daemons() -> int:
 
 
 func _count_owned_daemons() -> int:
-	var count := 0
-	for d_raw: Variant in get_tree().get_nodes_in_group("akten_daemon"):
-		if not is_instance_valid(d_raw):
-			continue
-		if d_raw.get("_owner_player") == _owner_body:
-			count += 1
-	return count
+	return AktenDaemonAlly.count_owned(_owner_body)
 
 
 func _try_spawn_daemons() -> void:

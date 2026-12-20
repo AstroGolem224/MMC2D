@@ -328,24 +328,18 @@ func _restore_scale_baseline() -> void:
 func _spawn_impact(enemy_category: int = -1) -> void:
 	if not is_inside_tree():
 		return
-	## PERF-205: Impact-VFX aus dem Pool holen (acquire) statt instantiate(). configure()
-	## setzt die treffer-spezifischen Felder VOR add_child, da _enter_tree den Burst zündet.
-	var vfx := ImpactVFX.acquire(_IMPACT_VFX)
-	vfx.global_position = global_position
-	vfx.configure(
-		_IMPACT_COLORS.get(enemy_category, _IMPACT_COLORS[1]),
-		SettingsManager.get_vfx_alpha() if SettingsManager else 1.0,
-		enemy_category
-	)
-	## R2-STAB-01: Während eines threaded Szenenwechsels (change_scene_to_packed) gibt es einen
-	## Frame mit current_scene == null. Ohne Guard crasht add_child auf null. Das eben aus dem
-	## Pool geholte VFX wieder zurück in den Pool geben, statt es zu leaken (parentlos+inaktiv →
-	## release_to_pool ist hier sicher: kein remove_child nötig, Token-Bump verwirft nichts Aktives).
 	var root := get_tree().current_scene
 	if root == null:
-		vfx.release_to_pool()
 		return
-	root.add_child(vfx)
+	if ImpactVFX.can_spawn():
+		var vfx := ImpactVFX.acquire(_IMPACT_VFX)
+		vfx.global_position = global_position
+		vfx.configure(
+			_IMPACT_COLORS.get(enemy_category, _IMPACT_COLORS[1]),
+			SettingsManager.get_vfx_alpha() if SettingsManager else 1.0,
+			enemy_category
+		)
+		root.add_child(vfx)
 	if spawn_on_impact:
 		_spawn_impact_zone(root)
 

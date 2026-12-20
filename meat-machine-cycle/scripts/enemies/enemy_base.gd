@@ -1211,16 +1211,18 @@ func _spawn_gems(scene: PackedScene, size: XPGem.GemSize, count: int) -> void:
 		gems.append(gem)
 	var parent: Node = get_parent() if get_parent() else get_tree().current_scene
 	if parent:
-		(func() -> void:
-			var valid_parent := is_instance_valid(parent) and parent.is_inside_tree()
-			for g: XPGem in gems:
-				if not is_instance_valid(g):
-					continue
-				if valid_parent:
-					parent.add_child(g)
-				else:
-					g.release_to_pool()
-		).call_deferred()
+		_deferred_add_gems.call_deferred(parent, gems)
+
+
+static func _deferred_add_gems(parent: Variant, gems: Array[XPGem]) -> void:
+	var valid_parent: bool = is_instance_valid(parent) and parent is Node and (parent as Node).is_inside_tree()
+	for g: XPGem in gems:
+		if not is_instance_valid(g):
+			continue
+		if valid_parent:
+			(parent as Node).add_child(g)
+		else:
+			g.release_to_pool()
 
 
 ## Meatcoin-Drops: Boss → 5er-Piñata (auseinanderspritzend), Elite → 1, Trash → 0.
@@ -1248,22 +1250,24 @@ func _drop_meatcoins() -> void:
 		var coin: MeatcoinPickup = MeatcoinPickup.acquire(coin_scene)
 		if is_instance_valid(coin):
 			coins.append(coin)
-	(func() -> void:
-		var valid_parent := is_instance_valid(parent) and parent.is_inside_tree()
-		for c: MeatcoinPickup in coins:
-			if not is_instance_valid(c):
-				continue
-			if valid_parent:
-				parent.add_child(c)
-				if is_pinata and c.has_method("burst"):
-					c.burst(spawn_pos)
-				else:
-					## Elite-Coin leicht streuen (konsistent mit xp_gem DROP_SPREAD~30),
-					## damit er nicht exakt auf der Leiche klebt.
-					c.global_position = spawn_pos + Vector2(randf_range(-20.0, 20.0), randf_range(-20.0, 20.0))
+	_deferred_add_coins.call_deferred(parent, coins, is_pinata, spawn_pos)
+
+
+static func _deferred_add_coins(parent: Variant, coins: Array[MeatcoinPickup], is_pinata: bool, spawn_pos: Vector2) -> void:
+	var valid_parent: bool = is_instance_valid(parent) and parent is Node and (parent as Node).is_inside_tree()
+	for c: MeatcoinPickup in coins:
+		if not is_instance_valid(c):
+			continue
+		if valid_parent:
+			(parent as Node).add_child(c)
+			if is_pinata and c.has_method("burst"):
+				c.burst(spawn_pos)
 			else:
-				c.release_to_pool()
-	).call_deferred()
+				## Elite-Coin leicht streuen (konsistent mit xp_gem DROP_SPREAD~30),
+				## damit er nicht exakt auf der Leiche klebt.
+				c.global_position = spawn_pos + Vector2(randf_range(-20.0, 20.0), randf_range(-20.0, 20.0))
+		else:
+			c.release_to_pool()
 
 
 func _get_target() -> Node2D:
