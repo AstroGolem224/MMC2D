@@ -82,7 +82,13 @@ func add_xp(value: int) -> void:
 	var safe_biome: float = biome_xp if is_finite(biome_xp) else 1.0
 	var debug_xp: float = BalanceDebugOverlay.get_xp_mult() if BalanceDebugOverlay else 1.0
 	var safe_debug_xp: float = debug_xp if is_finite(debug_xp) else 1.0
-	var raw_gain: float = float(value) * maxf(0.0, safe_xp_mult) * maxf(0.0, safe_global) * maxf(0.0, safe_biome) * maxf(0.0, safe_debug_xp)
+	var buff_xp: float = 1.0
+	var owner_p: Node = get_parent() if _attributed else (PlayerQueryCache.get_local_player() if PlayerQueryCache else null)
+	if is_instance_valid(owner_p) and "stats" in owner_p and owner_p.stats != null:
+		var raw_buff_xp := float(owner_p.stats.temp_xp_mult)
+		if is_finite(raw_buff_xp):
+			buff_xp = clampf(raw_buff_xp, 0.1, 5.0)
+	var raw_gain: float = float(value) * maxf(0.0, safe_xp_mult) * maxf(0.0, safe_global) * maxf(0.0, safe_biome) * maxf(0.0, safe_debug_xp) * buff_xp
 	if not is_finite(raw_gain) or raw_gain <= 0.0:
 		return
 	var gain: int = mini(MAX_XP_NEEDED, int(ceilf(minf(float(MAX_XP_NEEDED), raw_gain))))

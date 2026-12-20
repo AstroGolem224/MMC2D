@@ -134,6 +134,11 @@ var _level_flash_tween: Tween = null
 var _diamond_tween: Tween = null
 var _hover_name_label: Label
 var _inspect_label: Label
+var _toast_panel: PanelContainer = null
+var _toast_label: Label = null
+var _toast_tween: Tween = null
+var _overclock_panel: PanelContainer = null
+var _overclock_label: Label = null
 
 
 func _ready() -> void:
@@ -202,10 +207,13 @@ func _ready() -> void:
 	_connect_event_bus_signal(&"boss_spawned", _on_boss_spawned)
 	_connect_event_bus_signal(&"boss_hp_changed", _on_boss_hp_changed)
 	_connect_event_bus_signal(&"boss_died", _on_boss_died)
+	_connect_event_bus_signal(&"hud_toast_requested", show_toast)
+	_connect_event_bus_signal(&"overclock_updated", _on_overclock_updated)
 	_connect_external_signal(Loc, &"language_changed", _on_language_changed)
 	if SettingsManager and SettingsManager.has_signal(&"reduced_motion_changed"):
 		_connect_external_signal(SettingsManager, &"reduced_motion_changed", _on_reduced_motion_changed)
 	_setup_hover_ui()
+	_setup_toast_and_buff_ui()
 
 
 func _exit_tree() -> void:
@@ -221,6 +229,9 @@ func _exit_tree() -> void:
 	if _diamond_tween and _diamond_tween.is_valid():
 		_diamond_tween.kill()
 	_diamond_tween = null
+	if _toast_tween and _toast_tween.is_valid():
+		_toast_tween.kill()
+	_toast_tween = null
 	for entry: Dictionary in _external_connections:
 		var emitter: Variant = entry.get("emitter")
 		var signal_name: StringName = entry.get("signal", &"")
@@ -228,6 +239,114 @@ func _exit_tree() -> void:
 		if is_instance_valid(emitter) and emitter is Object and (emitter as Object).is_connected(signal_name, callback):
 			(emitter as Object).disconnect(signal_name, callback)
 	_external_connections.clear()
+
+
+func _setup_toast_and_buff_ui() -> void:
+	if root == null:
+		return
+	_toast_panel = PanelContainer.new()
+	_toast_panel.name = "HudToastBanner"
+	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_panel.visible = false
+	_toast_panel.anchor_left = 0.5
+	_toast_panel.anchor_right = 0.5
+	_toast_panel.anchor_top = 0.0
+	_toast_panel.anchor_bottom = 0.0
+	_toast_panel.offset_left = -220.0
+	_toast_panel.offset_right = 220.0
+	_toast_panel.offset_top = 152.0
+	_toast_panel.offset_bottom = 192.0
+	var tsb := StyleBoxFlat.new()
+	tsb.bg_color = Color(0.02, 0.03, 0.06, 0.90)
+	tsb.border_color = C_SECONDARY
+	tsb.set_border_width_all(2)
+	tsb.set_corner_radius_all(3)
+	tsb.content_margin_left = 18.0
+	tsb.content_margin_right = 18.0
+	tsb.content_margin_top = 6.0
+	tsb.content_margin_bottom = 6.0
+	_toast_panel.add_theme_stylebox_override("panel", tsb)
+	_toast_label = Label.new()
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_toast_label.add_theme_font_override("font", _ORBITRON)
+	_toast_label.add_theme_font_size_override("font_size", 15)
+	_toast_label.add_theme_color_override("font_color", C_SECONDARY)
+	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_panel.add_child(_toast_label)
+	root.add_child(_toast_panel)
+
+	_overclock_panel = PanelContainer.new()
+	_overclock_panel.name = "OverclockBadge"
+	_overclock_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overclock_panel.visible = false
+	_overclock_panel.anchor_left = 0.5
+	_overclock_panel.anchor_right = 0.5
+	_overclock_panel.anchor_top = 1.0
+	_overclock_panel.anchor_bottom = 1.0
+	_overclock_panel.offset_left = -110.0
+	_overclock_panel.offset_right = 110.0
+	_overclock_panel.offset_top = -72.0
+	_overclock_panel.offset_bottom = -38.0
+	var osb := StyleBoxFlat.new()
+	osb.bg_color = Color(0.11, 0.03, 0.16, 0.90)
+	osb.border_color = Color("e058ff")
+	osb.set_border_width_all(2)
+	osb.set_corner_radius_all(3)
+	osb.content_margin_left = 14.0
+	osb.content_margin_right = 14.0
+	osb.content_margin_top = 4.0
+	osb.content_margin_bottom = 4.0
+	_overclock_panel.add_theme_stylebox_override("panel", osb)
+	_overclock_label = Label.new()
+	_overclock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_overclock_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_overclock_label.add_theme_font_override("font", _MONO)
+	_overclock_label.add_theme_font_size_override("font_size", 14)
+	_overclock_label.add_theme_color_override("font_color", Color("f2a8ff"))
+	_overclock_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overclock_panel.add_child(_overclock_label)
+	root.add_child(_overclock_panel)
+
+
+func show_toast(text: String, color: Color = C_SECONDARY, duration: float = 2.4) -> void:
+	if not is_instance_valid(_toast_panel) or not is_instance_valid(_toast_label):
+		return
+	if text.is_empty():
+		return
+	if _toast_tween and _toast_tween.is_valid():
+		_toast_tween.kill()
+	_toast_label.text = text
+	_toast_label.add_theme_color_override("font_color", color)
+	var sb := _toast_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if sb != null:
+		sb.border_color = color
+	_toast_panel.visible = true
+	var dur := clampf(duration, 0.6, 5.0)
+	var reduced: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
+	_toast_panel.modulate = Color.WHITE
+	_toast_tween = _toast_panel.create_tween()
+	if reduced:
+		_toast_tween.tween_interval(dur)
+		_toast_tween.tween_callback(_toast_panel.hide)
+	else:
+		_toast_panel.scale = Vector2(0.94, 0.94)
+		_toast_panel.pivot_offset = _toast_panel.size * 0.5
+		_toast_tween.tween_property(_toast_panel, "scale", Vector2.ONE, 0.14).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+		_toast_tween.tween_interval(maxf(0.4, dur - 0.5))
+		_toast_tween.tween_property(_toast_panel, "modulate:a", 0.0, 0.36)
+		_toast_tween.tween_callback(_toast_panel.hide)
+
+
+func _on_overclock_updated(remaining_s: float) -> void:
+	if not is_instance_valid(_overclock_panel) or not is_instance_valid(_overclock_label):
+		return
+	if remaining_s <= 0.05:
+		_overclock_panel.visible = false
+		return
+	_overclock_panel.visible = true
+	var secs := maxi(1, int(ceilf(remaining_s)))
+	_overclock_label.text = (Loc.t("HUD_OVERCLOCK_BADGE") % secs) if Loc else ("OVERCLOCK · %ds" % secs)
 
 
 func _setup_hover_ui() -> void:

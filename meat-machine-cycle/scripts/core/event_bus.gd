@@ -148,6 +148,10 @@ signal quest_poi_completed(poi: Node, type: int)
 signal map_quest_progressed(kind: StringName)
 @warning_ignore("unused_signal")
 signal weapon_swap_offered(weapon: WeaponData)
+@warning_ignore("unused_signal")
+signal hud_toast_requested(text: String, color: Color, duration: float)
+@warning_ignore("unused_signal")
+signal overclock_updated(remaining_s: float)
 
 ## Per-player event attribution context for Co-op (host simulates all players on one EventBus).
 ## Single-player and unit tests that emit signals without setting this see active_event_player == null,

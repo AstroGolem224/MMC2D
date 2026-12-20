@@ -11,12 +11,13 @@ const BOB_SWING: float = 16.0
 const BOB_HZ: float = 1.0
 const TAG_SIZE: int = 20
 
-const COLORS := [Color("58dfeb"), Color("77df82"), Color("f2a544")]
+const COLORS := [Color("58dfeb"), Color("77df82"), Color("f2a544"), Color("e058ff")]
 const COLOR_GOLD := Color("ffb84f")
 const COLOR_INK := Color(0.03, 0.05, 0.08)
 const COLOR_TRACK := Color(0.06, 0.09, 0.14)
-const LABELS := ["QUEST_TAG_ZONE", "QUEST_TAG_CHEST", "ROOM_ELITE"]
+const LABELS := ["QUEST_TAG_ZONE", "QUEST_TAG_CHEST", "ROOM_ELITE", "QUEST_TAG_SHRINE"]
 const TAG_FONT := preload("res://assets/fonts/barlowcondensed_extrabold.woff2")
+const PIXELS_PER_METER: float = 48.0
 
 var _active_poi: Node2D = null
 var _active_type: int = -1
@@ -117,6 +118,24 @@ func _player_in_zone() -> bool:
 	return player.global_position.distance_squared_to(_active_poi.global_position) <= r * r
 
 
+func _format_poi_tag(include_distance: bool, player: Node2D, poi_pos: Vector2) -> String:
+	var label_key := str(LABELS[_active_type])
+	if _active_type == QuestPoi.Type.ZONE_CAPTURE and is_instance_valid(_active_poi) and _active_poi.get("is_golden") == true:
+		label_key = "QUEST_TAG_GOLD_ZONE"
+	var txt := Loc.t(label_key) if Loc else label_key
+	if _active_type == QuestPoi.Type.ZONE_CAPTURE and is_instance_valid(_active_poi) and "_progress" in _active_poi:
+		var prog := clampf(float(_active_poi.get("_progress")), 0.0, 1.0)
+		if prog > 0.01:
+			txt += " %d%%" % int(roundf(prog * 100.0))
+	if include_distance and is_instance_valid(player):
+		var delta_v := poi_pos - player.global_position
+		if WrapMapData.active_map_data != null:
+			delta_v = WrapMapData.active_map_data.shortest_delta(player.global_position, poi_pos)
+		var meters := maxi(1, int(roundf(delta_v.length() / PIXELS_PER_METER)))
+		txt += " · %dm" % meters
+	return txt
+
+
 func _world_to_screen(world_pos: Vector2, camera: Camera2D, viewport_size: Vector2) -> Vector2:
 	var cam_center := camera.get_screen_center_position()
 	var offset := world_pos - cam_center
@@ -182,6 +201,7 @@ func _draw() -> void:
 	var color: Color = COLORS[_active_type]
 	if _active_type == QuestPoi.Type.ZONE_CAPTURE and _active_poi.get("is_golden") == true:
 		color = COLOR_GOLD
+	var player := _followed_player()
 
 	var on_screen := Rect2(Vector2.ONE * 24.0, viewport_size - Vector2.ONE * 48.0).has_point(screen)
 	if on_screen:
@@ -190,14 +210,11 @@ func _draw() -> void:
 		var lift := BOB_LIFT if reduced_motion else bob_lift(_bob_t)
 		var tip := screen - Vector2(0.0, lift)
 		_draw_pointer(tip, PI * 0.5, color, alpha)
-		var label_key := str(LABELS[_active_type])
-		var tag_txt := Loc.t(label_key) if Loc else label_key
-		_draw_tag(tag_txt, tip - Vector2(0.0, 62.0), color, alpha)
+		_draw_tag(_format_poi_tag(false, player, poi_pos), tip - Vector2(0.0, 62.0), color, alpha)
 		return
 
 	var center := viewport_size * 0.5
 	var aim_screen := screen
-	var player := _followed_player()
 	if _router != null and is_instance_valid(player):
 		var heading := _router.heading_for(player.global_position, _active_poi, poi_pos)
 		if heading.length_squared() > 0.001:
@@ -220,12 +237,10 @@ func _draw() -> void:
 	var angle := (aim_screen - center).angle()
 	var label_angle := (edge_pos - center).angle()
 	_draw_pointer(edge_pos, angle, color, alpha)
-	var tag_center := edge_pos + Vector2(-ARROW_SIZE * 2.0, 0.0).rotated(label_angle)
-	tag_center.x = clampf(tag_center.x, 56.0, viewport_size.x - 56.0)
+	var tag_center := edge_pos + Vector2(-ARROW_SIZE * 2.4, 0.0).rotated(label_angle)
+	tag_center.x = clampf(tag_center.x, 78.0, viewport_size.x - 78.0)
 	tag_center.y = clampf(tag_center.y, 28.0, viewport_size.y - 28.0)
-	var edge_label_key := str(LABELS[_active_type])
-	var edge_tag_txt := Loc.t(edge_label_key) if Loc else edge_label_key
-	_draw_tag(edge_tag_txt, tag_center, color, alpha)
+	_draw_tag(_format_poi_tag(true, player, poi_pos), tag_center, color, alpha)
 
 
 func _draw_pointer(tip: Vector2, angle: float, color: Color, alpha: float) -> void:

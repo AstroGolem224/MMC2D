@@ -274,6 +274,8 @@ func _quest_color() -> Color:
 		if is_instance_valid(_active_poi) and _active_poi.get("is_golden") == true:
 			return COLOR_GOLD
 		return COLOR_ZONE
+	if _active_poi_type == QuestPoi.Type.OVERCLOCK_SHRINE:
+		return Color("e058ff")
 	return COLOR_QUEST
 
 

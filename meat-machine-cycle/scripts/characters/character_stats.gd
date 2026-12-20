@@ -51,6 +51,9 @@ var healing_multiplier: float = 1.0    ## YOLO Protocol: skaliert empfangene Hei
 var incoming_damage_multiplier: float = 1.0  ## SWARM-BUG-10: Debuff-Slot (z.B. Aktionaers-Projektion +30%)
 var status_duration_multiplier: float = 1.0  ## VOLT 3er-Synergie: +50% Status-Effekt-Dauer pro Tier
 var flesh_synergy_heal_per_kill: float = 0.0 ## FLESH 3er-Synergie: +2 HP Heilung pro Gegner-Kill pro Tier
+var temp_attack_speed_mult: float = 1.0      ## Temporaerer Overclock-Shrine Buff (1.0 = inaktiv)
+var temp_move_speed_mult: float = 1.0        ## Temporaerer Overclock-Shrine Buff (1.0 = inaktiv)
+var temp_xp_mult: float = 1.0                ## Temporaerer Overclock-Shrine Buff (1.0 = inaktiv)
 
 ## Soft Caps (GDD Sektion 7)
 const CRIT_CHANCE_SOFT_CAP: float = 0.50
@@ -110,16 +113,17 @@ func get_effective_dodge_chance() -> float:
 
 func get_effective_move_speed() -> float:
 	var base := maxf(0.0, base_move_speed) if is_finite(base_move_speed) else 0.0
+	var buff := clampf(temp_move_speed_mult, 0.1, 3.0) if is_finite(temp_move_speed_mult) else 1.0
 	if not is_finite(move_speed):
-		return base
+		return base * buff
 	var clamped_speed := maxf(0.0, move_speed)
 	if base <= 0.0:
-		return clamped_speed
+		return clamped_speed * buff
 	var bonus_percent := (clamped_speed - base) / base
 	if bonus_percent > MOVE_SPEED_SOFT_CAP:
 		var effective_bonus := DamageCalculator.apply_soft_cap(bonus_percent, MOVE_SPEED_SOFT_CAP, 0.5)
-		return maxf(0.0, base * (1.0 + effective_bonus))
-	return clamped_speed
+		return maxf(0.0, base * (1.0 + effective_bonus) * buff)
+	return clamped_speed * buff
 
 
 func get_effective_armor() -> float:
@@ -139,4 +143,5 @@ func get_effective_damage() -> float:
 func get_effective_attack_speed() -> float:
 	var asm := maxf(0.1, attack_speed_multiplier) if is_finite(attack_speed_multiplier) else 1.0
 	var bonus := asm - 1.0
-	return maxf(0.1, 1.0 + DamageCalculator.apply_soft_cap(bonus, ATTACK_SPEED_SOFT_CAP, 0.5))
+	var buff := clampf(temp_attack_speed_mult, 0.1, 3.0) if is_finite(temp_attack_speed_mult) else 1.0
+	return maxf(0.1, (1.0 + DamageCalculator.apply_soft_cap(bonus, ATTACK_SPEED_SOFT_CAP, 0.5)) * buff)

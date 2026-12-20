@@ -63,7 +63,9 @@ func _test_pure_math() -> void:
 	_assert(is_equal_approx(EliteScaling.VISUAL_SCALE, 1.5), "Elite scale 1.5x")
 
 	_assert(Loc.t("QUEST_TAG_ZONE") != "QUEST_TAG_ZONE", "Loc QUEST_TAG_ZONE present")
+	_assert(Loc.t("QUEST_TAG_GOLD_ZONE") != "QUEST_TAG_GOLD_ZONE", "Loc QUEST_TAG_GOLD_ZONE present")
 	_assert(Loc.t("QUEST_TAG_CHEST") != "QUEST_TAG_CHEST", "Loc QUEST_TAG_CHEST present")
+	_assert(Loc.t("QUEST_TAG_SHRINE") != "QUEST_TAG_SHRINE", "Loc QUEST_TAG_SHRINE present")
 	_assert(Loc.t("SWAP_TITLE") != "SWAP_TITLE", "Loc SWAP_TITLE present")
 
 
@@ -89,7 +91,7 @@ func _test_all_9_biomes_spawn_safety() -> void:
 		sp.setup(p_node, 0.0, data.height)
 		sp._running = false
 
-		for qtype in [MapQuestSpawner.Type.ZONE_CAPTURE, MapQuestSpawner.Type.CHEST, MapQuestSpawner.Type.ELITE_TRIGGER]:
+		for qtype in [MapQuestSpawner.Type.ZONE_CAPTURE, MapQuestSpawner.Type.CHEST, MapQuestSpawner.Type.ELITE_TRIGGER, MapQuestSpawner.Type.OVERCLOCK_SHRINE]:
 			var clearance := MapQuestSpawner.ZONE_CLEARANCE if qtype == MapQuestSpawner.Type.ZONE_CAPTURE else MapQuestSpawner.POI_CLEARANCE
 			var pos := sp._pick_clear_position(qtype)
 			var canonical := data.wrap_point(pos)
@@ -338,10 +340,46 @@ func _test_live_arena_quests() -> void:
 		if wrap_ctrl and wrap_ctrl.map_data:
 			var ec := wrap_ctrl.map_data.wrap_point(spawned_elite.global_position)
 			_assert(wrap_ctrl.map_data.is_point_walkable(ec, 16.0), "Quest Elite spawned on walkable wrap-map floor")
-		# Simulate elite kill (twice to test idempotency)
+		# Simulate elite kill (twice to test idempotency + bounty payout)
+		var coins_pre_bounty := MetaProgression.meat_coins
 		EventBus.enemy_killed.emit(spawned_elite, spawned_elite.global_position)
+		var coins_after_first := MetaProgression.meat_coins
 		EventBus.enemy_killed.emit(spawned_elite, spawned_elite.global_position)
 		_assert(MetaProgression.map_quest_elites_killed == elites_before + 1, "Elite kill counted exactly once in MetaProgression")
+		_assert(coins_after_first > coins_pre_bounty and MetaProgression.meat_coins == coins_after_first,
+			"Elite kill bounty granted coins exactly once (%d -> %d -> %d)" % [coins_pre_bounty, coins_after_first, MetaProgression.meat_coins])
+
+	# 5) Test OVERCLOCK_SHRINE -> applies temp buffs + toast + HUD badge + clean restore
+	spawner._clear_poi()
+	spawner.spawn_next(MapQuestSpawner.Type.OVERCLOCK_SHRINE)
+	var shrine := spawner._active_poi as OverclockShrinePoi
+	_assert(shrine != null, "OverclockShrinePoi spawned")
+	var toasts_seen := [0]
+	var toast_cb := func(_t: String, _c: Color, _d: float) -> void: toasts_seen[0] += 1
+	EventBus.hud_toast_requested.connect(toast_cb)
+	if shrine != null:
+		shrine._complete()
+		await get_tree().process_frame
+		_assert(toasts_seen[0] >= 1, "OverclockShrinePoi emitted HUD toast")
+		var cc := player as CharacterController
+		if cc and cc.stats:
+			_assert(is_equal_approx(cc.stats.temp_attack_speed_mult, 1.30), "Overclock raised temp_attack_speed_mult to 1.30")
+			_assert(is_equal_approx(cc.stats.temp_move_speed_mult, 1.25), "Overclock raised temp_move_speed_mult to 1.25")
+			_assert(is_equal_approx(cc.stats.temp_xp_mult, 1.25), "Overclock raised temp_xp_mult to 1.25")
+			cc._clear_overclock(true)
+			_assert(is_equal_approx(cc.stats.temp_attack_speed_mult, 1.0) and is_equal_approx(cc.stats.temp_xp_mult, 1.0),
+				"Overclock buff cleared cleanly to 1.0x")
+	EventBus.hud_toast_requested.disconnect(toast_cb)
+
+	# 6) Test QuestIndicator Golden Zone label, capture %, and distance formatting
+	spawner._clear_poi()
+	spawner.spawn_next(MapQuestSpawner.Type.ZONE_CAPTURE, true)
+	var gz := spawner._active_poi as ZoneCapturePoi
+	if gz != null and indicator != null:
+		gz.set_visual_progress(0.5)
+		var tag_dist := indicator._format_poi_tag(true, player, player.global_position + Vector2(240.0, 0.0))
+		_assert(tag_dist.contains(Loc.t("QUEST_TAG_GOLD_ZONE")) and tag_dist.contains("50%") and tag_dist.contains("m"),
+			"QuestIndicator formats golden zone + progress + distance (got '%s')" % tag_dist)
 
 	spawner.stop()
 	arena.queue_free()

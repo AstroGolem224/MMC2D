@@ -4,15 +4,17 @@ extends Node2D
 ## Adapted from MMC for MMC2D_v0.4 seamless Torus/Tube wrap-around maps.
 ## Decisions and all reward amounts originate on the host/SP.
 
-enum Type { ZONE_CAPTURE, CHEST, ELITE_TRIGGER }
+enum Type { ZONE_CAPTURE, CHEST, ELITE_TRIGGER, OVERCLOCK_SHRINE }
 
 const SCENES := [
 	"res://scenes/weapons/zone_capture_poi.tscn",
 	"res://scenes/weapons/chest_poi.tscn",
 	"res://scenes/weapons/elite_trigger_poi.tscn",
+	"res://scenes/weapons/overclock_shrine_poi.tscn",
 ]
 const POI_CLEARANCE := 36.0
 const ZONE_CLEARANCE := 48.0
+const OVERCLOCK_DURATION_S: float = 12.0
 
 var _player: Node2D
 var _arena: Node
@@ -45,7 +47,7 @@ static func pick_position(player_pos: Vector2, top: float, bottom: float, rng: R
 
 
 static func pick_type(rng: RandomNumberGenerator) -> int:
-	return rng.randi_range(0, 2)
+	return rng.randi_range(0, 3)
 
 
 func setup(player_node: Node2D, top: float, bottom: float) -> void:
@@ -235,6 +237,7 @@ const _POI_SCENES: Array[PackedScene] = [
 	preload("res://scenes/weapons/zone_capture_poi.tscn"),
 	preload("res://scenes/weapons/chest_poi.tscn"),
 	preload("res://scenes/weapons/elite_trigger_poi.tscn"),
+	preload("res://scenes/weapons/overclock_shrine_poi.tscn"),
 ]
 
 
@@ -302,6 +305,13 @@ func _rpc_stop() -> void:
 	_clear_poi(true)
 
 
+func _emit_quest_toast(text: String, color: Color, duration: float = 2.6, sfx_key: String = "") -> void:
+	if not sfx_key.is_empty() and SFX:
+		SFX.play(sfx_key, -2.0)
+	if EventBus:
+		EventBus.hud_toast_requested.emit(text, color, duration)
+
+
 func _on_quest_poi_completed(poi: Node, quest_type: int) -> void:
 	if not _running or not _should_simulate() or poi != _active_poi or quest_type != _active_type:
 		return
@@ -327,11 +337,25 @@ func _on_quest_poi_completed(poi: Node, quest_type: int) -> void:
 						var um: Variant = p.get("_coop_upgrades")
 						if is_instance_valid(um) and "legendary_inject_pending" in um:
 							um.legendary_inject_pending = true
+				_emit_quest_toast(Loc.t("QUEST_TOAST_GOLD_ZONE") if Loc else "GOLD ZONE!", Color("ffb84f"), 3.2, "levelup")
+			else:
+				_emit_quest_toast(Loc.t("QUEST_TOAST_ZONE") if Loc else "ZONE SECURED", Color("58dfeb"), 2.4, "crystal_collection")
 		Type.CHEST:
-			_grant_chest_reward()
+			var r := _grant_chest_reward()
+			var txt := (Loc.t("QUEST_TOAST_CHEST") % [int(r["coins"]), int(r["xp"])]) if Loc else ("+%d MC · +%d XP" % [int(r["coins"]), int(r["xp"])])
+			_emit_quest_toast(txt, Color("77df82"), 2.4, "crystal_collection")
 		Type.ELITE_TRIGGER:
-			_grant_chest_reward(QuestRewardMath.ELITE_REWARD_MULT)
+			var er := _grant_chest_reward(QuestRewardMath.ELITE_REWARD_MULT)
+			var etxt := (Loc.t("QUEST_TOAST_ELITE_SPAWN") % int(er["coins"])) if Loc else ("ELITE +%d MC" % int(er["coins"]))
+			_emit_quest_toast(etxt, Color("f2a544"), 2.8, "crystal_collection")
 			_spawn_elite.call_deferred(pos)
+		Type.OVERCLOCK_SHRINE:
+			for p in _players():
+				if is_instance_valid(p) and p.has_method("apply_overclock_buff"):
+					p.call("apply_overclock_buff", OVERCLOCK_DURATION_S, 1.30, 1.25, 1.25)
+			_grant_chest_reward(0.5)
+			var otxt := (Loc.t("QUEST_TOAST_OVERCLOCK") % int(OVERCLOCK_DURATION_S)) if Loc else ("OVERCLOCK %ds" % int(OVERCLOCK_DURATION_S))
+			_emit_quest_toast(otxt, Color("e058ff"), 3.0, "levelup")
 
 
 func _on_enemy_killed(enemy: Node, _position: Vector2) -> void:
@@ -341,6 +365,9 @@ func _on_enemy_killed(enemy: Node, _position: Vector2) -> void:
 		return
 	enemy.set_meta("map_quest_kill_counted", true)
 	_record_progress(&"elite_killed")
+	var bounty := _grant_chest_reward(0.5)
+	var btxt := (Loc.t("QUEST_TOAST_ELITE_KILL") % [int(bounty["coins"]), int(bounty["xp"])]) if Loc else ("ELITE +%d MC · +%d XP" % [int(bounty["coins"]), int(bounty["xp"])])
+	_emit_quest_toast(btxt, Color("ffb84f"), 2.8, "crystal_collection")
 
 
 func _record_progress(kind: StringName) -> void:
@@ -378,14 +405,15 @@ func _peer_id(p: Node) -> int:
 	return int(str(p.name).trim_prefix("Player_")) if _is_coop() else 1
 
 
-func _grant_chest_reward(bonus: float = 1.0) -> void:
+func _grant_chest_reward(bonus: float = 1.0) -> Dictionary:
 	if not _should_simulate():
-		return
+		return {"coins": 0, "xp": 0}
 	var mult := _time_mult() * bonus
 	var coins := QuestRewardMath.chest_coin_count(mult, _rng)
 	var xp := QuestRewardMath.chest_xp_value(mult)
 	for p in _players():
 		_grant_currency(p, coins, xp)
+	return {"coins": coins, "xp": xp}
 
 
 func _grant_currency(p: Node, coins: int, xp: int) -> void:

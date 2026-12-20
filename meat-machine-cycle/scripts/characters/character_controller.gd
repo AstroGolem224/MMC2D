@@ -587,6 +587,51 @@ func _peer_id_from_name() -> int:
 ## resetten wir die Position bevor Camera2D einen Blackscreen produziert.
 ## Recovery-Position: letztes bekanntes finite Frame.
 var _last_finite_position: Vector2 = Vector2.ZERO
+var _overclock_active: bool = false
+var _overclock_end_ms: int = 0
+var _overclock_emit_acc: float = 0.0
+
+
+func apply_overclock_buff(duration_s: float = 12.0, atk_mult: float = 1.30, spd_mult: float = 1.25, xp_mult: float = 1.25) -> void:
+	if stats == null or not is_finite(duration_s) or duration_s <= 0.0:
+		return
+	var now_ms := Time.get_ticks_msec()
+	_overclock_end_ms = maxi(_overclock_end_ms, now_ms + int(duration_s * 1000.0))
+	_overclock_active = true
+	_overclock_emit_acc = 0.0
+	stats.temp_attack_speed_mult = clampf(atk_mult, 1.0, 3.0) if is_finite(atk_mult) else 1.30
+	stats.temp_move_speed_mult = clampf(spd_mult, 1.0, 3.0) if is_finite(spd_mult) else 1.25
+	stats.temp_xp_mult = clampf(xp_mult, 1.0, 3.0) if is_finite(xp_mult) else 1.25
+	if EventBus and (not CoopManager.is_coop() or _is_my_coop_player()):
+		EventBus.overclock_updated.emit(maxf(0.0, float(_overclock_end_ms - now_ms) * 0.001))
+
+
+func _update_overclock(delta: float) -> void:
+	if not _overclock_active:
+		return
+	var now_ms := Time.get_ticks_msec()
+	if now_ms >= _overclock_end_ms:
+		_clear_overclock(true)
+		return
+	_overclock_emit_acc += delta
+	if _overclock_emit_acc >= 0.2:
+		_overclock_emit_acc = 0.0
+		if EventBus and (not CoopManager.is_coop() or _is_my_coop_player()):
+			EventBus.overclock_updated.emit(float(_overclock_end_ms - now_ms) * 0.001)
+
+
+func _clear_overclock(emit_signal: bool = false) -> void:
+	if not _overclock_active:
+		return
+	_overclock_active = false
+	_overclock_end_ms = 0
+	_overclock_emit_acc = 0.0
+	if stats != null:
+		stats.temp_attack_speed_mult = 1.0
+		stats.temp_move_speed_mult = 1.0
+		stats.temp_xp_mult = 1.0
+	if emit_signal and EventBus and (not CoopManager.is_coop() or _is_my_coop_player()):
+		EventBus.overclock_updated.emit(0.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -611,6 +656,7 @@ func _physics_process(delta: float) -> void:
 	_update_aim()
 	_update_invincibility(delta)
 	_update_dash_cooldown(delta)
+	_update_overclock(delta)
 	_apply_knockback(delta)
 	if _passive:
 		_passive.process(delta)
@@ -632,6 +678,7 @@ func _emit_initial_stats() -> void:
 
 
 func _exit_tree() -> void:
+	_clear_overclock(true)
 	if _heal_vfx_tween and _heal_vfx_tween.is_valid():
 		_heal_vfx_tween.kill()
 	_heal_vfx_tween = null

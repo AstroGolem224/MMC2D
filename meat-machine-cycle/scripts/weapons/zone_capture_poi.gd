@@ -24,6 +24,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _triggered:
+		_tick_beacon(delta)
 	if not _can_simulate():
 		return
 	# Authoritative radius check keeps occupancy exact even across WrapWorldController window shifts.
@@ -77,12 +79,15 @@ func _fill_polygon() -> PackedVector2Array:
 
 func _draw() -> void:
 	var tone := GOLD if is_golden else CYAN
-	draw_circle(Vector2.ZERO, RADIUS, Color(tone, 0.12))
+	var pulse := 0.5 + 0.5 * sin(_anim_t * 2.0)
+	draw_circle(Vector2.ZERO, RADIUS, Color(tone, 0.11 + pulse * 0.04))
 	var fill := _fill_polygon()
 	if not fill.is_empty():
 		draw_colored_polygon(fill, Color(tone, 0.48))
 	draw_arc(Vector2.ZERO, RADIUS, 0.0, TAU, 96, Color(0.01, 0.05, 0.07, 0.95), 8.0, true)
-	draw_arc(Vector2.ZERO, RADIUS, 0.0, TAU, 96, Color(tone, 0.72), 2.5, true)
+	draw_arc(Vector2.ZERO, RADIUS, 0.0, TAU, 96, Color(tone, 0.68 + pulse * 0.28), 2.5, true)
+	if _progress > 0.01 and _progress < 1.0:
+		draw_arc(Vector2.ZERO, RADIUS - 6.0, -PI / 2.0, -PI / 2.0 + TAU * _progress, maxi(8, ceili(64 * _progress)), Color.WHITE, 3.0, true)
 	for index in 4:
 		var direction := Vector2.from_angle(index * PI / 2.0)
 		draw_line(direction * (RADIUS - 11.0), direction * (RADIUS + 5.0), tone, 3.0, true)

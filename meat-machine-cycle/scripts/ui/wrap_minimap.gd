@@ -735,6 +735,8 @@ func _poi_type(poi: Node2D) -> int:
 		return QuestPoi.Type.CHEST
 	if poi is EliteTriggerPoi:
 		return QuestPoi.Type.ELITE_TRIGGER
+	if poi is OverclockShrinePoi:
+		return QuestPoi.Type.OVERCLOCK_SHRINE
 	return QuestPoi.Type.ZONE_CAPTURE
 
 
@@ -744,6 +746,8 @@ func _poi_color(poi: Node2D) -> Color:
 		if poi.get("is_golden") == true:
 			return COL_GOLD
 		return COL_ZONE
+	if t == QuestPoi.Type.OVERCLOCK_SHRINE:
+		return Color("e058ff")
 	return COL_QUEST
 
 
@@ -756,6 +760,8 @@ func _poi_tag_text(poi: Node2D) -> String:
 			return Loc.t("QUEST_TAG_CHEST")
 		QuestPoi.Type.ELITE_TRIGGER:
 			return Loc.t("ROOM_ELITE")
+		QuestPoi.Type.OVERCLOCK_SHRINE:
+			return Loc.t("QUEST_TAG_SHRINE")
 	return Loc.t("HUD_MAP_QUEST")
 
 
