@@ -18,7 +18,7 @@ func enter(_previous_state_path: String, _data := {}) -> void:
 	_exploded = false
 
 
-func physics_update(_delta: float) -> void:
+func physics_update(delta: float) -> void:
 	if not _enemy or _exploded:
 		return
 	var kb := _enemy.knockback_velocity
@@ -33,12 +33,10 @@ func physics_update(_delta: float) -> void:
 	var speed: float = (_enemy.enemy_data.move_speed if _enemy.enemy_data else 320.0) * _enemy.move_speed_multiplier * _enemy.phase_speed_multiplier
 	var base_vel := dir * speed + kb
 	if offscreen_lod:
-		_enemy.velocity = base_vel * 2.0
-		_enemy.move_and_slide()
+		_enemy.move_with_fast_path(base_vel * 2.0, delta, false)
 		_enemy.velocity = base_vel
 	else:
-		_enemy.velocity = base_vel
-		_enemy.move_and_slide()
+		_enemy.move_with_fast_path(base_vel, delta, false)
 
 
 func _explode() -> void:

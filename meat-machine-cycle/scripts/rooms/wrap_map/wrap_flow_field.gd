@@ -715,6 +715,59 @@ func is_pos_clear(world_pos: Vector2, is_boss: bool = false) -> bool:
 	return _cell_type[cy * grid_w + cx] <= max_type
 
 
+## Fast O(1) 4-corner walkability check used by EnemyBase.move_with_fast_path() to bypass
+## CharacterBody2D.move_and_slide() BVH scans in open floor space away from walls & static props.
+func is_radius_clear(world_pos: Vector2, pad: float = 12.0) -> bool:
+	if map_data == null or grid_w <= 0:
+		return false
+	if not is_finite(world_pos.x) or not is_finite(world_pos.y):
+		return false
+	var px := world_pos.x
+	var py := world_pos.y
+	var w := grid_w
+	var h := grid_h
+	var mw := _map_w
+	var mh := _map_h
+	var inv := INV_CELL_SIZE
+	var wy := _wrap_y
+	var ct := _cell_type
+	# Check min/max X and Y corners (at most 4 cells; pad is smaller than CELL_SIZE=32).
+	var x0 := px - pad
+	if x0 < 0.0: x0 += mw
+	elif x0 >= mw: x0 -= mw
+	var x1 := px + pad
+	if x1 < 0.0: x1 += mw
+	elif x1 >= mw: x1 -= mw
+	var cx0 := int(x0 * inv)
+	var cx1 := int(x1 * inv)
+	if cx0 < 0 or cx0 >= w or cx1 < 0 or cx1 >= w:
+		return false
+	var y0 := py - pad
+	var y1 := py + pad
+	var cy0: int
+	var cy1: int
+	if wy:
+		if y0 < 0.0: y0 += mh
+		elif y0 >= mh: y0 -= mh
+		if y1 < 0.0: y1 += mh
+		elif y1 >= mh: y1 -= mh
+		cy0 = int(y0 * inv)
+		cy1 = int(y1 * inv)
+		if cy0 < 0 or cy0 >= h or cy1 < 0 or cy1 >= h:
+			return false
+	else:
+		if y0 < 0.0 or y1 >= mh:
+			return false
+		cy0 = int(y0 * inv)
+		cy1 = int(y1 * inv)
+		if cy0 < 0 or cy0 >= h or cy1 < 0 or cy1 >= h:
+			return false
+	var r0 := cy0 * w
+	var r1 := cy1 * w
+	return ct[r0 + cx0] == CELL_FREE and ct[r0 + cx1] == CELL_FREE \
+		and ct[r1 + cx0] == CELL_FREE and ct[r1 + cx1] == CELL_FREE
+
+
 ## Fast inline grid raymarch along shortest wrap delta to detect unobstructed direct pursuit.
 ## Zero world_to_cell / fposmod calls inside the stepping loop.
 func has_grid_los(from_pos: Vector2, to_pos: Vector2, max_type: int = CELL_FREE) -> bool:

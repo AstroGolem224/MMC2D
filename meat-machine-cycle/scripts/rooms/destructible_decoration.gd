@@ -22,12 +22,50 @@ var _on_destroyed: Callable
 var network_synced: bool = false
 
 
+static var _active: Array[DestructibleDecoration] = []
+
+
+static func is_near_any(pos: Vector2, pad: float = 56.0) -> bool:
+	var n := _active.size()
+	if n == 0:
+		return false
+	var pad_sq := pad * pad
+	var px := pos.x
+	var py := pos.y
+	var i := n - 1
+	while i >= 0:
+		var d: DestructibleDecoration = _active[i]
+		if not is_instance_valid(d) or d._dead or d.is_queued_for_deletion():
+			_active.remove_at(i)
+			i -= 1
+			continue
+		var dp := d.global_position
+		var dx := dp.x - px
+		if dx <= pad and dx >= -pad:
+			var dy := dp.y - py
+			if dy <= pad and dy >= -pad and (dx * dx + dy * dy <= pad_sq):
+				return true
+		i -= 1
+	return false
+
+
+func _exit_tree() -> void:
+	_active.erase(self)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_active.erase(self)
+
+
 func setup(texture: Texture2D, norm_scale: float, drop_type: DropType, on_destroyed: Callable) -> void:
 	_drop_type = drop_type
 	_on_destroyed = on_destroyed
 	collision_layer = 1
 	collision_mask = 0
 	add_to_group("decoration")
+	if not _active.has(self):
+		_active.append(self)
 
 	var sprite := Sprite2D.new()
 	sprite.texture = texture
@@ -119,22 +157,10 @@ func _drop_pickup() -> void:
 	match _drop_type:
 		DropType.HEALTH:
 			var pickup := HealthPickup.new()
-			pickup.global_position = drop_pos
-			(func() -> void:
-				if is_instance_valid(scene_root) and scene_root.is_inside_tree():
-					scene_root.add_child(pickup)
-				elif is_instance_valid(pickup):
-					pickup.queue_free()
-			).call_deferred()
+			SceneHelper.add_child_deferred_safe(scene_root, pickup, drop_pos)
 		DropType.XP_GEM:
 			var gem_scene := preload("res://scenes/pickups/xp_gem.tscn") as PackedScene
 			var gem := XPGem.acquire(XPGem.GemSize.MEDIUM, gem_scene)
 			if not is_instance_valid(gem):
 				return
-			gem.global_position = drop_pos
-			(func() -> void:
-				if is_instance_valid(scene_root) and scene_root.is_inside_tree():
-					scene_root.add_child(gem)
-				elif is_instance_valid(gem):
-					gem.release_to_pool()
-			).call_deferred()
+			SceneHelper.add_child_deferred_safe(scene_root, gem, drop_pos)

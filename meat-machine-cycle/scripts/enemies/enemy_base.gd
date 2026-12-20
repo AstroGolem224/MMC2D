@@ -1310,11 +1310,31 @@ var _nav_slide_until_ms: int = 0
 var _nav_cached_dir: Vector2 = Vector2.ZERO
 var _nav_cache_next_tick: int = -1
 var _nav_cache_gen: int = -1
+var _used_slide_last_tick: bool = true
 
 const _NAV_CACHE_TICKS: int = 6
 const _NAV_CACHE_TICKS_OFFSCREEN: int = 12
 const _NAV_CLOSE_RANGE_SQ: float = 110.0 * 110.0
 const _NAV_GEN_IMMEDIATE_SQ: float = 360.0 * 360.0
+
+
+## Bypasses GodotPhysics2D move_and_slide() BVH broadphase scans for mask=1 non-boss trash enemies
+## moving in open floor space verified clear by WrapFlowField's 4-corner grid + active destructibles.
+## Falls back seamlessly to move_and_slide() near walls, static props, destructibles, or knockback.
+func move_with_fast_path(vel: Vector2, delta: float, is_boss: bool = false) -> void:
+	velocity = vel
+	var ff := WrapFlowField.active
+	if not is_boss and collision_mask == 1 and not _deco_passthrough_cached \
+			and knockback_velocity == Vector2.ZERO and ff != null and is_instance_valid(ff):
+		var next_pos := global_position + vel * delta
+		if is_finite(next_pos.x) and is_finite(next_pos.y) \
+				and ff.is_radius_clear(next_pos, 12.0) \
+				and not DestructibleDecoration.is_near_any(next_pos, 56.0):
+			global_position = next_pos
+			_used_slide_last_tick = false
+			return
+	_used_slide_last_tick = true
+	move_and_slide()
 
 
 func get_direction_to_player() -> Vector2:
@@ -1335,7 +1355,7 @@ func get_navigation_direction_to_player(known_dist_sq: float = -1.0) -> Vector2:
 	var tpos := _get_target_pos_fast(t)
 	var dir: Vector2
 	var ff := WrapFlowField.active
-	var wall_hit := is_on_wall() and get_slide_collision_count() > 0
+	var wall_hit := _used_slide_last_tick and is_on_wall() and get_slide_collision_count() > 0
 	if ff != null and is_instance_valid(ff):
 		var cur_tick := int(Engine.get_physics_frames())
 		var my_pos := global_position

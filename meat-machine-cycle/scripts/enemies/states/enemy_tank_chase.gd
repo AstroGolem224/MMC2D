@@ -31,7 +31,7 @@ func exit() -> void:
 		_hitbox.set_active(false)
 
 
-func physics_update(_delta: float) -> void:
+func physics_update(delta: float) -> void:
 	if not _enemy:
 		return
 	var kb := _enemy.knockback_velocity
@@ -51,9 +51,7 @@ func physics_update(_delta: float) -> void:
 	var speed: float = _base_speed * _enemy.move_speed_multiplier * _enemy.phase_speed_multiplier
 	var base_vel := dir * speed + kb
 	if offscreen_lod:
-		_enemy.velocity = base_vel * 2.0
-		_enemy.move_and_slide()
+		_enemy.move_with_fast_path(base_vel * 2.0, delta, _is_boss)
 		_enemy.velocity = base_vel
 	else:
-		_enemy.velocity = base_vel
-		_enemy.move_and_slide()
+		_enemy.move_with_fast_path(base_vel, delta, _is_boss)

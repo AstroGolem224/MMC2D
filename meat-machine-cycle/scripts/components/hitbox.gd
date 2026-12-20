@@ -22,6 +22,8 @@ extends Area2D
 var _active: bool = true
 var _tick_accum: float = 0.0
 var _hurtbox_overlaps: int = 0
+var _shapes: Array[CollisionShape2D] = []
+var _polys: Array[CollisionPolygon2D] = []
 
 
 func _ready() -> void:
@@ -30,17 +32,52 @@ func _ready() -> void:
 		collision_layer = 1 << 5  # Layer 6: Player Hitbox
 		collision_mask = 1 << 4   # Layer 5: Enemy Hurtbox
 	else:
-		collision_layer = 1 << 6  # Layer 7: Enemy Hitbox
+		collision_layer = 0       # Nothing scans Layer 7; enemy hitboxes detect player Hurtbox via monitoring
 		collision_mask = 1 << 3   # Layer 4: Player Hurtbox
+		monitorable = false
+	_cache_shapes()
+	if not monitoring:
+		_active = false
+		_set_shapes_disabled(true)
 	area_entered.connect(_on_area_entered)
 	area_exited.connect(_on_area_exited)
 	set_physics_process(false)
 
 
+func _cache_shapes() -> void:
+	_shapes.clear()
+	_polys.clear()
+	for ch in get_children():
+		if ch is CollisionShape2D:
+			_shapes.append(ch as CollisionShape2D)
+		elif ch is CollisionPolygon2D:
+			_polys.append(ch as CollisionPolygon2D)
+
+
+func _set_shapes_disabled(dis: bool) -> void:
+	if _shapes.is_empty() and _polys.is_empty() and get_child_count() > 0:
+		_cache_shapes()
+	if Engine.is_in_physics_frame():
+		for s in _shapes:
+			if is_instance_valid(s) and s.disabled != dis:
+				s.set_deferred("disabled", dis)
+		for p in _polys:
+			if is_instance_valid(p) and p.disabled != dis:
+				p.set_deferred("disabled", dis)
+	else:
+		for s in _shapes:
+			if is_instance_valid(s) and s.disabled != dis:
+				s.disabled = dis
+		for p in _polys:
+			if is_instance_valid(p) and p.disabled != dis:
+				p.disabled = dis
+
+
 func set_active(active: bool) -> void:
 	_active = active
 	monitoring = active
-	monitorable = active
+	monitorable = active if source_is_player else false
+	_set_shapes_disabled(not active)
 	# Frisch aktivierte Hitbox soll nicht sofort mit vollem Akku ticken (sonst
 	# Treffer im selben Frame wie area_entered → Doppelschaden auf einen Eintritt).
 	_tick_accum = 0.0
@@ -58,7 +95,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_tick_accum = 0.0
 	var found_hurtbox := false
-	for area_raw: Variant in get_overlapping_areas().duplicate():
+	for area_raw: Variant in get_overlapping_areas():
 		if is_instance_valid(area_raw) and (area_raw is Hurtbox):
 			found_hurtbox = true
 			_deal_hit(area_raw as Hurtbox)

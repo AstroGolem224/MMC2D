@@ -360,11 +360,11 @@ func _spawn_impact_zone(root: Node) -> void:
 
 func _ready() -> void:
 	if is_player_projectile:
-		collision_layer = 1 << 5  # Layer 6: Player Hitbox
+		collision_layer = 0  # Nothing scans Layer 6; keep monitorable=true for Godot 4.8 map_wall detection
 		collision_mask = (1 << 4) | 1  # Layer 5: Enemy Hurtbox + Layer 1: Walls/Decorations
 		z_index = 4094
 	else:
-		collision_layer = 1 << 6  # Layer 7: Enemy Hitbox
+		collision_layer = 0  # Nothing scans Layer 7; keep monitorable=true for Godot 4.8 map_wall detection
 		collision_mask = (1 << 3) | 1  # Layer 4: Player Hurtbox + Layer 1: Map Walls
 		z_index = 4095
 	## Projektile rendern ueber allen y-sortierten Actors (max 4092 effektiv) und unter Overlays (4096).
