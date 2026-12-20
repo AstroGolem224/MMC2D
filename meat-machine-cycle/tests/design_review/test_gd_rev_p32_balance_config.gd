@@ -25,6 +25,8 @@ func _test_defaults() -> void:
 	var c = BalanceConfig.new()
 	_ok(c.xp_base_to_level == 16, "xp_base_to_level default != 16 (%s)" % c.xp_base_to_level)
 	_ok(is_equal_approx(c.xp_scaling, 1.2), "xp_scaling default != 1.2")
+	_ok(c.xp_post_biome1_base == 360, "xp_post_biome1_base default != 360 (%s)" % c.xp_post_biome1_base)
+	_ok(is_equal_approx(c.xp_post_biome1_scaling, 1.12), "xp_post_biome1_scaling default != 1.12")
 	_ok(is_equal_approx(c.xp_from_gems_mult, 1.1), "xp_from_gems_mult default != 1.1")
 	_ok(is_equal_approx(c.enemy_threat_mult, 0.9), "enemy_threat_mult default != 0.9")
 	_ok(is_equal_approx(c.enemy_hp_arena_factor, 1.2), "enemy_hp_arena_factor default != 1.2")
@@ -44,6 +46,10 @@ func _test_validation() -> void:
 	_ok(not c.is_valid(), "xp_base_to_level=0 sollte ungültig sein")
 	c = BalanceConfig.new(); c.xp_scaling = 1.0
 	_ok(not c.is_valid(), "xp_scaling=1.0 (kein Wachstum) sollte ungültig sein")
+	c = BalanceConfig.new(); c.xp_post_biome1_base = 0
+	_ok(not c.is_valid(), "xp_post_biome1_base=0 sollte ungültig sein")
+	c = BalanceConfig.new(); c.xp_post_biome1_scaling = 1.0
+	_ok(not c.is_valid(), "xp_post_biome1_scaling=1.0 (kein Wachstum) sollte ungültig sein")
 	c = BalanceConfig.new(); c.difficulty_mult.assign([1.0, 2.0])
 	_ok(not c.is_valid(), "difficulty_mult mit !=4 Einträgen sollte ungültig sein")
 	c = BalanceConfig.new(); c.enemy_threat_mult = 0.0

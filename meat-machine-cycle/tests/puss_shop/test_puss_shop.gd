@@ -210,24 +210,49 @@ func _test_biom1_to_biom2_level_reset_and_keep_powerups() -> void:
 	for _i in 6:
 		await get_tree().process_frame
 
+	var expected_b2_xp := int(float(BalanceConfig.get_config().xp_post_biome1_base) * 1.25)
 	_assert(b2._xp_manager.current_level == 1, "Biom 2 starts at XPManager level 1 (got %d)" % b2._xp_manager.current_level)
 	_assert(b2._xp_manager.current_xp == 0, "Biom 2 starts at 0 XP (got %d)" % b2._xp_manager.current_xp)
-	_assert(b2._xp_manager.xp_to_next_level == 16, "Biom 2 level 1->2 XP requirement resets to 16 (got %d)" % b2._xp_manager.xp_to_next_level)
+	_assert(b2._xp_manager.xp_to_next_level == expected_b2_xp, "Biom 2 level 1->2 XP requirement uses post-Biom-1 curve=%d (got %d)" % [expected_b2_xp, b2._xp_manager.xp_to_next_level])
 	_assert(b2._hud != null and b2._hud._level == 1, "Biom 2 HUD displays level 1 on start")
 	_assert(b2._upgrade_manager.get_collected_count() == 2, "Biom 2 restores both kept Power-Ups (got %d)" % b2._upgrade_manager.get_collected_count())
 
-	# Collect ~20 raw XP in Biom 2 -> must level up immediately & open UpgradeSelection!
-	for _k in 10:
-		EventBus.xp_gem_collected.emit(2)
+	# Anti-burst check: collecting an Elite Quest / Huge XP burst (50 raw XP) with 1.5x XP mult must NOT multi-level at Biom 2 start!
+	b2._xp_manager._on_xp_multiplier_changed(1.5)
+	EventBus.xp_gem_collected.emit(50)
+	await get_tree().process_frame
+	_assert(b2._xp_manager.current_level == 1 and b2._xp_manager.current_xp > 0,
+		"Biom 2 start does not burst-level on 50 raw XP pickup (lvl=%d, xp=%d/%d)" % [b2._xp_manager.current_level, b2._xp_manager.current_xp, b2._xp_manager.xp_to_next_level])
+
+	# Collecting enough XP to cross threshold levels up exactly once & opens UpgradeSelection!
+	EventBus.xp_gem_collected.emit(180)
 	await get_tree().process_frame
 	var upg_ui := b2.get_node_or_null("UI/UpgradeSelection")
-	_assert(b2._xp_manager.current_level >= 2, "Character levels up normally in Biom 2 after collecting XP (lvl=%d)" % b2._xp_manager.current_level)
+	_assert(b2._xp_manager.current_level == 2, "Character levels up cleanly once threshold is met in Biom 2 (lvl=%d)" % b2._xp_manager.current_level)
 	_assert(RunManager.xp_level == b2._xp_manager.current_level, "RunManager.xp_level stays synced during Biom 2 leveling")
 	_assert(b2._hud != null and b2._hud._level == b2._xp_manager.current_level, "Biom 2 HUD updates to new level")
 	_assert(upg_ui != null and upg_ui.visible, "UpgradeSelection opens on Biom 2 level-up")
 	_assert(RunManager.should_offer_weapon(5, 1), "Level 5 in Biom 2 offers weapon normally when < MAX_WEAPONS")
 
-	# Verify Koop carry-over also resets level to 1 while retaining Power-Ups
+	# Verify Biom 3 (arena_index=2) anti-burst: 50 raw XP at 1.5x XP mult must NOT burst 5 levels!
+	var prev_idx := RunManager.arena_index
+	var prev_bxp := RunManager.biome_xp_multiplier
+	RunManager.arena_index = 2
+	RunManager.biome_xp_multiplier = 1.5
+	var b3_xpm := XPManager.new()
+	b3_xpm.setup_attributed()
+	add_child(b3_xpm)
+	b3_xpm.xp_multiplier = 1.5
+	var expected_b3_xp := int(float(BalanceConfig.get_config().xp_post_biome1_base) * 1.5)
+	_assert(b3_xpm.xp_to_next_level == expected_b3_xp, "Biom 3 level 1->2 XP requirement scales to %d (got %d)" % [expected_b3_xp, b3_xpm.xp_to_next_level])
+	b3_xpm.add_xp(50)
+	_assert(b3_xpm.current_level == 1, "Biom 3 does not burst-level on 50 raw XP pickup (got lvl=%d)" % b3_xpm.current_level)
+	remove_child(b3_xpm)
+	b3_xpm.free()
+	RunManager.arena_index = prev_idx
+	RunManager.biome_xp_multiplier = prev_bxp
+
+	# Verify Koop carry-over also resets level to 1 with post-Biom-1 curve while retaining Power-Ups
 	if b2.player is CharacterController:
 		var cc := b2.player as CharacterController
 		var cxp := XPManager.new()
@@ -244,7 +269,8 @@ func _test_biom1_to_biom2_level_reset_and_keep_powerups() -> void:
 		cc._coop_upgrades = cum
 		cc.coop_carry_restore({"xp_level": 28, "xp_current": 300, "upgrade_ids": ["attackspeed_s", "pierce"]})
 		_assert(cc.get_coop_xp_manager().current_level == 1, "Koop carry-over resets level to 1 at biome start")
-		_assert(cc.get_coop_xp_manager().current_xp == 0 and cc.get_coop_xp_manager().xp_to_next_level == 16, "Koop carry-over resets XP curve to 0/16")
+		_assert(cc.get_coop_xp_manager().current_xp == 0 and cc.get_coop_xp_manager().xp_to_next_level == expected_b2_xp,
+			"Koop carry-over resets XP curve to 0/%d (got %d/%d)" % [expected_b2_xp, cc.get_coop_xp_manager().current_xp, cc.get_coop_xp_manager().xp_to_next_level])
 		_assert(cc.get_coop_upgrade_manager().get_collected_count() == 2, "Koop carry-over keeps all existing Power-Ups")
 
 	get_tree().paused = false

@@ -114,10 +114,29 @@ func reset_level_for_biome() -> void:
 	_emit_xp_changed()
 
 
+func _get_current_arena_index() -> int:
+	if CoopManager and CoopManager.is_coop():
+		return maxi(0, int(CoopManager.run_state_value("arena_index", 0)))
+	if RunManager:
+		return maxi(0, RunManager.arena_index)
+	return 0
+
+
 func _recalc_xp_needed() -> void:
 	# Cap exponent & float result before int() cast so extreme Endless levels never overflow int64 to negative -> 1.
-	var exp_pow: float = minf(float(maxi(0, current_level - 1)), 120.0)
-	var needed_f: float = float(_balance.xp_base_to_level) * pow(_balance.xp_scaling, exp_pow)
+	var exp_pow: float = minf(float(maxi(0, current_level - 1)), 200.0)
+	var arena_idx: int = _get_current_arena_index()
+	var needed_f: float
+	if arena_idx <= 0:
+		# Biom 1: schneller Build-Aufbau (16 * 1.2^(level-1))
+		needed_f = float(_balance.xp_base_to_level) * pow(_balance.xp_scaling, exp_pow)
+	else:
+		# Ab Biom 2 (nach Biom 1): Ziel-Pacing ~1 Power-Up/Minute ohne Level-1-Startburst.
+		# Skaliert mit arena_scale (= 1 + arena_index * 0.25), sodass die Biom-Tiefen-XP
+		# (biome_xp_multiplier) ausgeglichen wird, waehrend Biomspezifische Normalisierungen
+		# (z. B. Cloud *= 1.5 fuer Low-HP-Mobs) wirksam bleiben.
+		var arena_scale: float = 1.0 + float(arena_idx) * 0.25
+		needed_f = float(_balance.xp_post_biome1_base) * arena_scale * pow(_balance.xp_post_biome1_scaling, exp_pow)
 	if not is_finite(needed_f) or needed_f > float(MAX_XP_NEEDED):
 		xp_to_next_level = MAX_XP_NEEDED
 	else:

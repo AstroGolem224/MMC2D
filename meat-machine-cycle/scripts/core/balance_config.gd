@@ -10,9 +10,14 @@ extends Resource
 
 const CONFIG_PATH := "res://resources/balance_config.tres"
 
-## XP-Kurve: xp_to_next(level) = max(1, int(xp_base_to_level * xp_scaling^(level-1)))
+## XP-Kurve Biom 1: xp_to_next(level) = max(1, int(xp_base_to_level * xp_scaling^(level-1)))
 @export var xp_base_to_level: int = 16
 @export var xp_scaling: float = 1.2
+## XP-Kurve nach Biom 1 (arena_index >= 1): verhindert Level-1-Powerup-Bursts beim Biom-Wechsel
+## und zielt auf ca. 1 Power-Up pro Minute ueber Biom 2–9:
+## xp_to_next(level) = max(1, int(xp_post_biome1_base * (1 + arena_index * 0.25) * xp_post_biome1_scaling^(level-1)))
+@export var xp_post_biome1_base: int = 360
+@export var xp_post_biome1_scaling: float = 1.12
 ## Globaler XP-Faktor auf eingesammelte Gems.
 @export var xp_from_gems_mult: float = 1.1
 
@@ -54,6 +59,10 @@ func is_valid() -> bool:
 	if xp_base_to_level < 1:
 		return false
 	if not is_finite(xp_scaling) or xp_scaling <= 1.0:           # XP-Bedarf muss mit dem Level wachsen
+		return false
+	if xp_post_biome1_base < 1:
+		return false
+	if not is_finite(xp_post_biome1_scaling) or xp_post_biome1_scaling <= 1.0:
 		return false
 	if not is_finite(xp_from_gems_mult) or xp_from_gems_mult <= 0.0:
 		return false
