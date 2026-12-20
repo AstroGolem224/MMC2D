@@ -43,7 +43,11 @@ func physics_update(delta: float) -> void:
 	var dist_sq := _enemy.get_distance_squared_to_player()
 	var attack_range: float = _enemy.enemy_data.attack_range if _enemy.enemy_data else 200.0
 
-	if dist_sq > (attack_range * 2.0) * (attack_range * 2.0) or not _enemy.has_line_of_sight_to_player():
+	if ((int(Engine.get_physics_frames()) + _enemy.get_instance_id()) % 6) == 0:
+		if not _enemy.has_line_of_sight_to_player():
+			finished.emit("Chase", {})
+			return
+	if dist_sq > (attack_range * 2.0) * (attack_range * 2.0):
 		finished.emit("Chase", {})
 		return
 
@@ -51,9 +55,12 @@ func physics_update(delta: float) -> void:
 	if dist_sq < 10000.0:
 		var away := -_enemy.get_direction_to_player()
 		_enemy.velocity = away * _retreat_speed + _enemy.knockback_velocity
-	else:
+		_enemy.move_and_slide()
+	elif _enemy.knockback_velocity != Vector2.ZERO:
 		_enemy.velocity = _enemy.knockback_velocity
-	_enemy.move_and_slide()
+		_enemy.move_and_slide()
+	else:
+		_enemy.velocity = Vector2.ZERO
 
 	if not _enemy.can_attack:
 		_burst_count = 0

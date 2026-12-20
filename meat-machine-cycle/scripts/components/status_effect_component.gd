@@ -101,16 +101,34 @@ func setup(enemy: EnemyBase) -> void:
 	_enemy = enemy
 
 
+var _cached_dur_src_id: int = 0
+var _cached_dur_mult: float = 1.0
+var _cached_dur_ms: int = -10000
+
+
 func _resolve_status_duration_mult(source: Node) -> float:
+	var src_id := source.get_instance_id() if source != null and is_instance_valid(source) else 0
+	var now_ms := Time.get_ticks_msec()
+	if src_id != 0 and src_id == _cached_dur_src_id and (now_ms - _cached_dur_ms) < 500:
+		return _cached_dur_mult
 	var player_node := _resolve_player_from_source(source)
-	if player_node == null:
-		return 1.0
-	var st = player_node.get("stats")
-	if st != null and "status_duration_multiplier" in st:
-		var mult := float(st.status_duration_multiplier)
-		if is_finite(mult):
-			return clampf(mult, 0.1, 10.0)
-	return 1.0
+	var mult := 1.0
+	if player_node != null:
+		if player_node is CharacterController:
+			var cc_st := (player_node as CharacterController).stats
+			if cc_st != null and is_finite(cc_st.status_duration_multiplier):
+				mult = clampf(cc_st.status_duration_multiplier, 0.1, 10.0)
+		else:
+			var st = player_node.get("stats")
+			if st != null and "status_duration_multiplier" in st:
+				var m := float(st.status_duration_multiplier)
+				if is_finite(m):
+					mult = clampf(m, 0.1, 10.0)
+	if src_id != 0:
+		_cached_dur_src_id = src_id
+		_cached_dur_mult = mult
+		_cached_dur_ms = now_ms
+	return mult
 
 
 func _resolve_player_from_source(source: Node) -> Node:

@@ -1199,18 +1199,16 @@ func _drop_xp_gems() -> void:
 
 func _spawn_gems(scene: PackedScene, size: XPGem.GemSize, count: int) -> void:
 	# Gem count is independent of difficulty — harder should not give more XP.
+	var parent: Node = get_parent() if get_parent() else get_tree().current_scene
+	if not parent:
+		return
 	var gems: Array[XPGem] = []
 	var spawn_pos := global_position
 	for i in range(count):
-		## Pooling: acquire() gibt entweder ein recyceltes Gem aus dem Pool zurück oder
-		## instanziert frisch — ruft _reset_for_reuse() und stellt neutralen Zustand her.
-		var gem: XPGem = XPGem.acquire(size, scene)
-		if not is_instance_valid(gem):
-			continue  ## R3: acquire-Robustheit — nie global_position auf Nil schreiben
-		gem.global_position = spawn_pos
-		gems.append(gem)
-	var parent: Node = get_parent() if get_parent() else get_tree().current_scene
-	if parent:
+		var gem: XPGem = XPGem.spawn_or_merge(spawn_pos, size, scene)
+		if is_instance_valid(gem):
+			gems.append(gem)
+	if not gems.is_empty():
 		_deferred_add_gems.call_deferred(parent, gems)
 
 
@@ -1332,12 +1330,12 @@ func get_navigation_direction_to_player(known_dist_sq: float = -1.0) -> Vector2:
 		var my_pos := global_position
 		var dsq := known_dist_sq if known_dist_sq >= 0.0 else my_pos.distance_squared_to(tpos)
 		var gen_stale := _nav_cache_gen != ff.flow_gen and dsq <= _NAV_GEN_IMMEDIATE_SQ and (cur_tick & 3) == _sep_phase
-		if wall_hit or dsq <= _NAV_CLOSE_RANGE_SQ or cur_tick >= _nav_cache_next_tick or gen_stale:
+		if wall_hit or cur_tick >= _nav_cache_next_tick or gen_stale:
 			var deco_pass := _deco_passthrough_cached if _perf_flags_synced else _wants_decoration_passthrough()
 			dir = ff.sample_direction(my_pos, tpos, deco_pass)
 			_nav_cached_dir = dir
 			_nav_cache_gen = ff.flow_gen
-			var cadence := 4 if deco_pass else (_NAV_CACHE_TICKS if is_on_screen_cached() else _NAV_CACHE_TICKS_OFFSCREEN)
+			var cadence := 3 if dsq <= _NAV_CLOSE_RANGE_SQ else (4 if deco_pass else (_NAV_CACHE_TICKS if is_on_screen_cached() else _NAV_CACHE_TICKS_OFFSCREEN))
 			if _nav_cache_next_tick < 0:
 				_nav_cache_next_tick = cur_tick + 1 + (get_instance_id() % cadence)
 			else:

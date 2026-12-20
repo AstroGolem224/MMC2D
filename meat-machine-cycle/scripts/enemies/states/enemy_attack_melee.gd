@@ -46,7 +46,10 @@ func physics_update(delta: float) -> void:
 	_attack_timer -= delta
 	var dist_sq := _enemy.get_distance_squared_to_player()
 
-	if dist_sq > _lose_range_sq or not _enemy.has_line_of_sight_to_player():
+	if dist_sq > _lose_range_sq:
+		finished.emit("Chase", {})
+		return
+	if ((int(Engine.get_physics_frames()) + _enemy.get_instance_id()) % 6) == 0 and not _enemy.has_line_of_sight_to_player():
 		finished.emit("Chase", {})
 		return
 

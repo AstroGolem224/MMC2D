@@ -89,11 +89,19 @@ func _sweep_pickups_by_distance(owner_node: Node2D) -> void:
 	if not is_finite(ppos.x) or not is_finite(ppos.y):
 		return
 	var radius_sq := magnet_radius * magnet_radius
-	for p_raw: Variant in tree.get_nodes_in_group(&"pickup").duplicate():
+	for p_raw: Variant in tree.get_nodes_in_group(&"pickup"):
 		if not is_instance_valid(p_raw) or not (p_raw is Node2D):
 			continue
 		var p := p_raw as Node2D
 		if p.is_queued_for_deletion():
+			continue
+		if p is XPGem:
+			var xg := p as XPGem
+			if xg._being_magnetized or xg._being_collected:
+				continue
+			if xg.global_position.distance_squared_to(ppos) > radius_sq:
+				continue
+			xg.start_magnetize(owner_node)
 			continue
 		var pos := p.global_position
 		if not is_finite(pos.x) or not is_finite(pos.y):

@@ -49,8 +49,14 @@ const _PULSE_MAT := preload("res://shaders/xp_gem_pulse.tres")
 ## normal freigegeben, damit idle-leaks nicht für hunderte Nodes sorgen.
 const _POOL_MAX_SIZE: int = 200
 
+const _MAX_ACTIVE: int = 80
+const _MERGE_DIST_SQ: float = 48.0 * 48.0
+const _MERGE_CROWD_THRESHOLD: int = 40
+const _MERGE_CROWD_DIST_SQ: float = 128.0 * 128.0
+
 ## Statischer Pool — klassenweit, überlebt Szenenwechsel (Nodes sitzen ohne Parent im Pool).
 static var _pool: Array = []
+static var _active: Array[XPGem] = []
 
 var _xp_value: int = 1
 var _being_magnetized: bool = false
@@ -62,6 +68,8 @@ var _visuals_built: bool = false
 var _signal_connected: bool = false
 ## R3: true solange das Gem (parentlos) im statischen Pool liegt — verhindert Doppel-Einreihung.
 var _pooled: bool = false
+var _pending_pos: Vector2 = Vector2.ZERO
+var _queued_attach: bool = false
 var _sprite: Sprite2D = null
 var _collision_shape: CollisionShape2D = null
 var _spawn_tween: Tween = null
@@ -72,6 +80,62 @@ var _anim_t: float = 0.0
 
 
 ## ─── Pool-API ─────────────────────────────────────────────────────────────
+
+## Spawns a gem or merges its exact XP value into a nearby idle uncollected gem (upgrades visual tier).
+## Returns the newly acquired gem if caller needs to attach it, or null if merged into an existing gem.
+static func spawn_or_merge(spawn_pos: Vector2, size: GemSize, scene: PackedScene) -> XPGem:
+	var add_xp: int = int(XP_VALUES.get(size, 1))
+	var merge_d2: float = _MERGE_CROWD_DIST_SQ if _active.size() >= _MERGE_CROWD_THRESHOLD else _MERGE_DIST_SQ
+	var at_cap: bool = _active.size() >= _MAX_ACTIVE
+	var nearest_gem: XPGem = null
+	var nearest_d2: float = INF
+	var i := _active.size() - 1
+	while i >= 0:
+		var g: XPGem = _active[i]
+		if not is_instance_valid(g) or g.is_queued_for_deletion() or (not g._queued_attach and not g.is_inside_tree()):
+			_active.remove_at(i)
+			i -= 1
+			continue
+		if not g._being_magnetized and not g._being_collected and not g._pooled:
+			var gpos := g._pending_pos if g._queued_attach else g.global_position
+			var d2 := gpos.distance_squared_to(spawn_pos)
+			if d2 <= merge_d2:
+				g._add_xp_value(add_xp)
+				return null
+			if at_cap and d2 < nearest_d2:
+				nearest_d2 = d2
+				nearest_gem = g
+		i -= 1
+	if at_cap and nearest_gem != null:
+		nearest_gem._add_xp_value(add_xp)
+		return null
+	var gem := acquire(size, scene)
+	if gem != null:
+		gem.global_position = spawn_pos
+		gem._pending_pos = spawn_pos
+		gem._queued_attach = true
+		_active.append(gem)
+	return gem
+
+
+func _add_xp_value(amount: int) -> void:
+	_xp_value += amount
+	var target_size: GemSize = gem_size
+	if _xp_value >= int(XP_VALUES[GemSize.HUGE]):
+		target_size = GemSize.HUGE
+	elif _xp_value >= int(XP_VALUES[GemSize.LARGE]):
+		target_size = GemSize.LARGE
+	elif _xp_value >= int(XP_VALUES[GemSize.MEDIUM]):
+		target_size = GemSize.MEDIUM
+	if target_size != gem_size:
+		gem_size = target_size
+		if _sprite:
+			var tex: Texture2D = GEM_TEX.get(gem_size, GEM_TEX[GemSize.SMALL])
+			_sprite.texture = tex
+			_sprite.scale = _scale_for(gem_size, tex)
+		if _collision_shape and _collision_shape.shape is CircleShape2D:
+			(_collision_shape.shape as CircleShape2D).radius = GEM_SIZES.get(gem_size, 18.0) * 0.6 + 6.0
+
 
 ## Öffentlicher Spawn-Pfad: liefert ein frisches oder recyceltes Gem.
 ## Caller muss den Node selber in den Tree hängen und global_position setzen.
@@ -94,6 +158,8 @@ func release_to_pool() -> void:
 	## instance im Pool liegt und acquire() crasht.
 	if _pooled:
 		return
+	_queued_attach = false
+	_active.erase(self)
 	## Tweens killen, Aktiv-Flags zurücksetzen.
 	_kill_tweens()
 	_being_magnetized = false
@@ -123,6 +189,7 @@ func release_to_pool() -> void:
 ## Aufgerufen aus RunManager (persistentes Autoload) bei end_run/force_reset_run/_exit_tree —
 ## kein instanzgebundenes Signal, das beim Parken/Freigeben des Nodes mit-stirbt.
 static func clear_pool() -> void:
+	_active.clear()
 	## R3: Pool ZUERST leeren, dann aus Snapshot freigeben. free() löst NOTIFICATION_PREDELETE
 	## → _notification ruft _pool.erase(self) — würde sonst mitten in dieser Iteration laufen
 	## und Einträge überspringen.
@@ -136,6 +203,7 @@ static func clear_pool() -> void:
 func _reset_for_reuse(size: GemSize) -> void:
 	gem_size = size
 	_pooled = false  ## R3: verlässt den Pool → wieder doppel-release-fähig nach dem nächsten Einsammeln
+	_queued_attach = false
 	_xp_value = XP_VALUES.get(size, 1)
 	_being_magnetized = false
 	_being_collected = false
@@ -164,6 +232,7 @@ func _reset_for_reuse(size: GemSize) -> void:
 ## ─── Lifecycle ────────────────────────────────────────────────────────────
 
 func _ready() -> void:
+	_queued_attach = false
 	collision_layer = 1 << 7  # Layer 8: Pickup layer (shared with all pickups for magnet detection)
 	collision_mask = 2  # Player layer
 	add_to_group("xp_gem")
@@ -172,7 +241,8 @@ func _ready() -> void:
 	## Chips liegen sauber am Boden UND alle 100+ Gems batchen in 1 GPU-Draw-Call.
 	z_as_relative = false
 	z_index = GROUND_Z_INDEX
-	_xp_value = XP_VALUES.get(gem_size, 1)
+	if _xp_value <= 1:
+		_xp_value = XP_VALUES.get(gem_size, 1)
 	if not _visuals_built:
 		_create_visual()
 		_create_collision()
@@ -180,6 +250,8 @@ func _ready() -> void:
 	if not _signal_connected:
 		body_entered.connect(_on_body_entered)
 		_signal_connected = true
+	if not _active.has(self):
+		_active.append(self)
 	## LOAD-404: Frisches Gem startet idle — _physics_process erst bei start_magnetize().
 	set_process(false)
 	set_physics_process(false)
@@ -191,13 +263,21 @@ func _ready() -> void:
 ## Pool-Reuse-Path: _ready rennt nur einmal pro Node-Lifetime. Bei Reuse feuert _enter_tree
 ## erneut — hier Entry-Effekte triggern, damit recycelte Gems identisch zu frischen aussehen.
 func _enter_tree() -> void:
+	_queued_attach = false
 	if _visuals_built and _signal_connected:
+		if not _active.has(self):
+			_active.append(self)
 		_apply_spawn_spread()
 		_start_spawn_effects()
 
 
+func _exit_tree() -> void:
+	_active.erase(self)
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
+		_active.erase(self)
 		## R3 Root-Cause-Fix: Wird ein Gem freigegeben (Szenen-Teardown / queue_free / clear_pool),
 		## MÜSSEN alle Referenzen aus dem statischen Pool raus. Sonst poppt acquire() später eine
 		## freed instance → "Trying to assign invalid previously freed instance" bzw. acquire liefert

@@ -293,6 +293,10 @@ func _reset_flight_state() -> void:
 	pass
 
 
+var _col_shape: CollisionShape2D = null
+var _scale_dirty: bool = false
+var _shape_duplicated: bool = false
+
 ## apply_size_scale-Baseline einmalig erfassen (vor der ERSTEN Skalierung, Identity-Zustand).
 func _capture_scale_baseline() -> void:
 	if _scale_baseline_captured:
@@ -301,28 +305,27 @@ func _capture_scale_baseline() -> void:
 	for child in get_children():
 		if child is CollisionShape2D:
 			var col := child as CollisionShape2D
+			_col_shape = col
 			if col.shape is CircleShape2D:
 				_baseline_collision_radius = (col.shape as CircleShape2D).radius
 		elif child is Sprite2D:
+			if _sprite == null:
+				_sprite = child as Sprite2D
 			_baseline_sprite_scale = (child as Sprite2D).scale
 
 
 ## Skalierung auf erfasste Baseline zurücksetzen (Idempotenz für Pool-Reuse).
-var _shape_duplicated: bool = false
-
 func _restore_scale_baseline() -> void:
-	if not _scale_baseline_captured:
+	if not _scale_baseline_captured or not _scale_dirty:
 		return
-	for child in get_children():
-		if child is CollisionShape2D:
-			var col := child as CollisionShape2D
-			if col.shape is CircleShape2D and _baseline_collision_radius >= 0.0:
-				if not _shape_duplicated:
-					col.shape = col.shape.duplicate()
-					_shape_duplicated = true
-				(col.shape as CircleShape2D).radius = _baseline_collision_radius
-		elif child is Sprite2D:
-			(child as Sprite2D).scale = _baseline_sprite_scale
+	_scale_dirty = false
+	if is_instance_valid(_col_shape) and _col_shape.shape is CircleShape2D and _baseline_collision_radius >= 0.0:
+		if not _shape_duplicated:
+			_col_shape.shape = _col_shape.shape.duplicate()
+			_shape_duplicated = true
+		(_col_shape.shape as CircleShape2D).radius = _baseline_collision_radius
+	if is_instance_valid(_sprite):
+		_sprite.scale = _baseline_sprite_scale
 
 
 func _spawn_impact(enemy_category: int = -1) -> void:
@@ -449,22 +452,19 @@ func apply_size_scale(sc: float) -> void:
 	_capture_scale_baseline()
 	if is_equal_approx(sc, 1.0):
 		return
-	for child in get_children():
-		if child is CollisionShape2D:
-			var col := child as CollisionShape2D
-			if col.shape is CircleShape2D:
-				if not _shape_duplicated:
-					col.shape = col.shape.duplicate()
-					_shape_duplicated = true
-				(col.shape as CircleShape2D).radius *= sc
-		elif child is Sprite2D:
-			(child as Sprite2D).scale *= sc
-		elif child is ColorRect:
-			var cr := child as ColorRect
-			cr.offset_left   *= sc
-			cr.offset_top    *= sc
-			cr.offset_right  *= sc
-			cr.offset_bottom *= sc
+	_scale_dirty = true
+	if is_instance_valid(_col_shape) and _col_shape.shape is CircleShape2D:
+		if not _shape_duplicated:
+			_col_shape.shape = _col_shape.shape.duplicate()
+			_shape_duplicated = true
+		(_col_shape.shape as CircleShape2D).radius *= sc
+	if is_instance_valid(_sprite):
+		_sprite.scale *= sc
+	if is_instance_valid(_color_rect):
+		_color_rect.offset_left   *= sc
+		_color_rect.offset_top    *= sc
+		_color_rect.offset_right  *= sc
+		_color_rect.offset_bottom *= sc
 
 
 func _apply_vfx_alpha(alpha: float) -> void:

@@ -21,14 +21,24 @@ func enter(_previous_state_path: String, _data := {}) -> void:
 func physics_update(_delta: float) -> void:
 	if not _enemy or _exploded:
 		return
+	var kb := _enemy.knockback_velocity
+	var offscreen_lod := (not _enemy.is_on_screen_cached()) and kb == Vector2.ZERO
+	if offscreen_lod and (int(Engine.get_physics_frames()) & 1) != (_enemy._sep_phase & 1):
+		return
 	var dist_sq := _enemy.get_distance_squared_to_player()
 	if dist_sq <= 900.0:
 		_explode()
 		return
-	var dir := _enemy.get_navigation_direction_to_player()
+	var dir := _enemy.get_navigation_direction_to_player(dist_sq)
 	var speed: float = (_enemy.enemy_data.move_speed if _enemy.enemy_data else 320.0) * _enemy.move_speed_multiplier * _enemy.phase_speed_multiplier
-	_enemy.velocity = dir * speed + _enemy.knockback_velocity
-	_enemy.move_and_slide()
+	var base_vel := dir * speed + kb
+	if offscreen_lod:
+		_enemy.velocity = base_vel * 2.0
+		_enemy.move_and_slide()
+		_enemy.velocity = base_vel
+	else:
+		_enemy.velocity = base_vel
+		_enemy.move_and_slide()
 
 
 func _explode() -> void:

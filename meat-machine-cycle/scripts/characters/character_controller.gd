@@ -1013,15 +1013,23 @@ func heal(amount: float) -> void:
 	_show_heal_vfx()
 
 
+var _heal_vfx_last_ms: int = -1000
+const _HEAL_VFX_COOLDOWN_MS: int = 300
+
+
 func _show_heal_vfx() -> void:
 	# BUG-10: guard before allocating — vfx Node leaks if scene is null and add_child never called.
 	if not is_inside_tree():
 		return
 	if SettingsManager and SettingsManager.vfx_disabled():
 		return
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - _heal_vfx_last_ms < _HEAL_VFX_COOLDOWN_MS:
+		return
 	var scene := get_tree().current_scene
 	if not is_instance_valid(scene):
 		return
+	_heal_vfx_last_ms = now_ms
 	# Ring-VFX in Welt-Koordinaten
 	var vfx := _HEAL_VFX.new()
 	vfx.global_position = global_position
