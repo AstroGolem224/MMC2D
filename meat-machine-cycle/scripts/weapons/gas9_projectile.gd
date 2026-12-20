@@ -121,24 +121,12 @@ func _explode() -> void:
 	if not CoopManager.should_simulate():
 		queue_free()
 		return
-	var cloud: Gas9Cloud = _CLOUD.instantiate()
-	cloud._owner_player = _owner_player if is_instance_valid(_owner_player) else null
-	var spawn_pos := global_position
-	var dmg := _damage * 0.4
-	# R3-STAB-01: Szenenwechsel-sicher; deferred bleibt (Aufruf aus Physik-Callback) ohne Orphan-Leak.
 	var scn := get_tree().current_scene
 	if not is_instance_valid(scn):
-		cloud.queue_free()
 		queue_free()
 		return
-	var attach_cloud := func() -> void:
-		if is_instance_valid(scn) and scn.is_inside_tree() and is_instance_valid(cloud):
-			scn.add_child(cloud)
-			cloud.global_position = spawn_pos
-			cloud.setup(dmg)
-		elif is_instance_valid(cloud):
-			cloud.queue_free()
-	attach_cloud.call_deferred()
+	var owner_p: Node = _owner_player if is_instance_valid(_owner_player) else null
+	Gas9Cloud.spawn_or_merge(scn, global_position, _damage * 0.4, owner_p, _CLOUD)
 	queue_free()
 
 

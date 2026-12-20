@@ -8177,7 +8177,7 @@ func _test_imp055_upgrade_effects_and_character_safety() -> void:
 	var bs_src := FileAccess.get_file_as_string("res://scripts/upgrades/effects/biohazard_spitter_effect.gd")
 	var ax_src := FileAccess.get_file_as_string("res://scripts/upgrades/effects/unique_akte_x7.gd")
 	var cc_src := FileAccess.get_file_as_string("res://scripts/characters/character_controller.gd")
-	_assert((bs_src.contains("puddle.queue_free()") or bs_src.contains("SceneHelper.add_child_deferred_safe(")) and ax_src.contains("pickup.queue_free()"),
+	_assert((bs_src.contains("puddle.queue_free()") or bs_src.contains("SceneHelper.add_child_deferred_safe(") or bs_src.contains("BiohazardPuddle.spawn_or_merge(")) and ax_src.contains("pickup.queue_free()"),
 		"IMP-055: BiohazardSpitterEffect and UniqueAkteX7 free deferred nodes if scene_root becomes invalid")
 	_assert(cc_src.contains("rpc(\"_rpc_sync_player_hp\", health_component.current_hp, health_component.max_hp)") and cc_src.contains("Color.WHITE.lerp(Color(0.3, 2.0, 0.5, 0.65), vfx_a)"),
 		"IMP-055: CharacterController syncs HP on max_hp reduction in Co-op and scales heal flash by vfx_alpha")
@@ -9844,7 +9844,7 @@ func _test_imp066_ai_behaviors_cloud_vfx_achievements_and_menu_bounds() -> void:
 func _test_imp067_projectile_pooling_and_safe_scene_spawns() -> void:
 	# 1. Projectile._spawn_impact delegates spawn_on_impact to SceneHelper.add_child_deferred_safe
 	var proj_src := FileAccess.get_file_as_string("res://scripts/weapons/projectile.gd")
-	_assert(proj_src.contains("SceneHelper.add_child_deferred_safe(get_tree().current_scene, zone, global_position)"),
+	_assert(proj_src.contains("SceneHelper.add_child_deferred_safe(root, zone, global_position)") or proj_src.contains("SceneHelper.add_child_deferred_safe(get_tree().current_scene, zone, global_position)"),
 		"IMP-067: Projectile._spawn_impact uses SceneHelper.add_child_deferred_safe for impact zones")
 
 	# 2. CoffeeProjectile, Voidcube, and Cauldron projectiles pool cleanly via Projectile.acquire()
@@ -10527,7 +10527,7 @@ func _test_imp075_vfx_passives_and_upgrade_effects() -> void:
 
 	# 5. Contract checks for BiohazardSpitterEffect, StackOverflowEffect, PassivePraktikantenGlueck & BurnFlames signal disconnect
 	for pair: Array in [
-		["res://scripts/upgrades/effects/biohazard_spitter_effect.gd", "SceneHelper.add_child_deferred_safe("],
+		["res://scripts/upgrades/effects/biohazard_spitter_effect.gd", "BiohazardPuddle.spawn_or_merge("],
 		["res://scripts/upgrades/effects/stack_overflow_effect.gd", "scene_root.is_inside_tree()"],
 		["res://scripts/passives/passive_praktikanten_glueck.gd", "_rng.randi()"],
 		["res://scripts/vfx/burn_flames.gd", "reduced_motion_changed.disconnect("],

@@ -38,18 +38,22 @@ static func add_child_deferred_safe(parent: Node, child: Node, set_global_pos: V
 		else:
 			child.queue_free()
 		return
-	(func() -> void:
-		if not is_instance_valid(child) or child.is_queued_for_deletion():
-			return
-		if is_instance_valid(parent) and parent.is_inside_tree() and not parent.is_queued_for_deletion():
-			parent.add_child(child)
-			if set_global_pos is Vector2 and child is Node2D:
-				var gp := set_global_pos as Vector2
-				if is_finite(gp.x) and is_finite(gp.y):
-					(child as Node2D).global_position = gp
-		elif child.has_method(&"release_to_pool"):
-			child.call(&"release_to_pool")
-		else:
-			child.queue_free()
-	).call_deferred()
+	_deferred_add_child.call_deferred(parent, child, set_global_pos)
 
+
+static func _deferred_add_child(parent: Variant, child: Variant, set_global_pos: Variant) -> void:
+	if not is_instance_valid(child) or not (child is Node):
+		return
+	var child_node := child as Node
+	if child_node.is_queued_for_deletion():
+		return
+	if is_instance_valid(parent) and parent is Node and (parent as Node).is_inside_tree() and not (parent as Node).is_queued_for_deletion():
+		(parent as Node).add_child(child_node)
+		if set_global_pos is Vector2 and child_node is Node2D:
+			var gp := set_global_pos as Vector2
+			if is_finite(gp.x) and is_finite(gp.y):
+				(child_node as Node2D).global_position = gp
+	elif child_node.has_method(&"release_to_pool"):
+		child_node.call(&"release_to_pool")
+	else:
+		child_node.queue_free()

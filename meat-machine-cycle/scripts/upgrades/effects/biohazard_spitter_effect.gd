@@ -19,12 +19,7 @@ func on_enemy_killed(_enemy: Node, enemy_position: Vector2) -> void:
 	var scene_root := _get_scene_root()
 	if not scene_root:
 		return
-	var puddle := _PUDDLE_SCENE.instantiate() as Node2D
-	if not puddle:
-		return
-	if puddle.has_method("setup"):
-		puddle.setup(30.0)
-	SceneHelper.add_child_deferred_safe(scene_root, puddle, enemy_position)
+	BiohazardPuddle.spawn_or_merge(scene_root, enemy_position, 30.0, _PUDDLE_SCENE)
 
 func _get_scene_root() -> Node:
 	if is_instance_valid(player_node) and player_node.is_inside_tree():

@@ -398,6 +398,9 @@ func _clear_static_pools() -> void:
 	ImpactVFX.clear_pool()
 	DamageNumber.clear_pool()
 	MeatcoinPickup.clear_pool()
+	Gas9Cloud.clear_pool()
+	BiohazardZone.clear_pool()
+	BiohazardPuddle.clear_pool()
 	# Kein Pool, aber statische Zaehler: gegen Vergiftung ueber Run-/Biom-Grenzen.
 	SpamBot._active_paper_showers = 0
 	SpreadsheetWeapon._active_roi_bursts = 0

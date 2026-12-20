@@ -44,9 +44,15 @@ static func _ensure_ring() -> void:
 		_unit_ring[i] = Vector2(cos(a), sin(a))
 
 
+static func can_spawn() -> bool:
+	if SettingsManager and SettingsManager.vfx_disabled():
+		return false
+	return _active_count < _MAX_ACTIVE
+
+
 func setup(p_radius: float, p_duration: float = 3.0) -> void:
 	# LOWEND-05: Rein kosmetischer Boden-Rauch — bei vfx_alpha~0 oder Cap gar nicht aufbauen.
-	if (SettingsManager and SettingsManager.vfx_disabled()) or _active_count >= _MAX_ACTIVE:
+	if not can_spawn():
 		set_process(false)
 		queue_free()
 		return
