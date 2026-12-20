@@ -977,18 +977,7 @@ func _is_unlocked(data: CharacterData) -> bool:
 func _get_unlock_progress(char_id: StringName) -> String:
 	if not MetaProgression:
 		return ""
-	var mp := MetaProgression
-	match char_id:
-		&"unit_404":   return "[%d/3]" % mini(mp.total_bosses_killed, 3)
-		&"dr_fleisch": return "[%d/50]" % mini(mp.map_quest_elites_killed, 50)
-		&"robert":     return "[%d/50]" % mini(mp.map_quest_zones_completed, 50)
-		&"albune":     return "[%d/100]" % mini(mp.map_quest_chests_opened, 100)
-		&"ingrid":     return "[%d/50]" % mini(mp.ally_kills_lifetime, 50)
-		&"kosta":      return "[%d/5]" % mini(mp.runs_completed, 5)
-		&"sabine":     return "[%d/5]" % mini(mp.total_bosses_killed, 5)
-		&"jurgen":     return "[%d/15]" % mini(mp.event_rooms_completed, 15)
-		&"null":       return "[%d/9]" % mini(mp.count_null_unlock_wins(), 9)
-	return ""
+	return MetaProgression.get_character_unlock_progress(char_id)
 
 
 func _on_start() -> void:

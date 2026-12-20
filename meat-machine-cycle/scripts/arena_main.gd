@@ -239,6 +239,7 @@ func _show_arena_intro(title: String, subtitle: String, accent: Color) -> void:
 	overlay.add_child(container)
 	if ui_layer:
 		ui_layer.add_child(overlay)
+		ui_layer.move_child(overlay, 0)
 	else:
 		add_child(overlay)
 

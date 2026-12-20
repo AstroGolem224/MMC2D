@@ -59,3 +59,11 @@
 - **Neuer Regressionstest:** `tests/weapon_data/test_weapon_data_sync.gd` (prüft alle 32 `WeaponData`-Ressourcen + Sync/Balance-Caps).
 - **Verify:** `design_review 1044/0`, `weapon_data 73/0`, `weapons_softcap 6/0`, `spreadsheet_weapon 20/0`, `features 101/0`, `puss_shop 163/0`, `IMP 1231/0`, `UPGRADES 79/0`, `SHOP/CHAR/BIOME 34/0`.
 
+### IMP-R5 · Gameplay, Fun, Visuelle Klarheit & UI-Politur
+- **`QuestEliteBeacon` (`scripts/weapons/quest_elite_beacon.gd` + `wave_arena_main.gd`):** Prozeduraler, pulsierender Amber-Bounty-Bodenring + schwebender Gold-Chevron über jedem `map_quest_elite` (0 Texturen, 0 Shader, 15 Hz Cap, respektiert `reduced_motion`).
+- **Biome-Intro-Banner Z-Order (`arena_main.gd` + `wave_arena_main.gd`):** `move_child(overlay, 0)` — `BÜRO-KOMPLEX` etc. zeichnen nie mehr über `UpgradeSelection`, `PauseMenu` oder HUD.
+- **`PowerupCard` Effekt-Auto-Fit (`scenes/ui/cards/powerup_card.gd`):** `_fit_effect_to_zone()` skaliert lange Beschreibungen (wie `Stack Overflow`) von `14pt → 10pt`, sodass `EffectLabel` in allen 5 Sprachen sauber über `FlavorLabel` bleibt.
+- **Combo-Chip Border-Glow (`MMCHud.gd`):** Combo-Box-Rahmen färbt sich dynamisch nach Tier (`10+` Cyan, `25+` Amber, `50+` Rot, `100+` Gold) via gecachtem `StyleBoxFlat`-Duplikat. `PowerupsPanel` `custom_minimum_size.y = 36.0` verhindert gequetschte Corner-Brackets bei 0 Mods.
+- **Gemeinsamer Unlock-Fortschritt (`MetaProgression.get_character_unlock_progress()`):** Eine Quelle für `character_select_new_controller.gd` und `unlock_shop_controller.gd` (`[cur/target]` jetzt auch im Unlock-Shop; `IMP-035` Test entsprechend aktualisiert).
+- **Verify:** `IMP 1231/0`, `map_quest 193/0`, `ui_shop_char_biome 34/0`, `ui_rem 101/0`, `upgrades 79/0`, `meta_unlocks 67/0`, Xvfb-Vulkan-Screenshots von Bounty-Elite & `UpgradeSelection` geprüft.
+

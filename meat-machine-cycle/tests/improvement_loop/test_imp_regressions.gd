@@ -4535,7 +4535,7 @@ func _test_imp035_localization_and_data_integrity() -> void:
 		var hint_en: String = shop._localized_unlock_hint({"id": "unit_404", "unlock_hint": "3 Bosse besiegen"})
 		_assert(boni_desc == "+5% damage per tier" and art_lbl == "EMERGENCY KIT" and art_desc.contains("Max HP on run start"),
 			"IMP-035: UnlockShopController localizes Boni & Artefakt cards in EN (boni='%s', art='%s')" % [boni_desc, art_lbl])
-		_assert(weap_lbl == Loc.t("WEAPON_CO2_FEUERLOESCHER_NAME").to_upper() and hint_en == "Defeat 3 bosses",
+		_assert(weap_lbl == Loc.t("WEAPON_CO2_FEUERLOESCHER_NAME").to_upper() and hint_en.begins_with("Defeat 3 bosses") and hint_en.contains("/3]"),
 			"IMP-035: UnlockShopController localizes Weapon titles & Character unlock hints in EN (weap='%s', hint='%s')" % [weap_lbl, hint_en])
 		remove_child(shop)
 		shop.free()

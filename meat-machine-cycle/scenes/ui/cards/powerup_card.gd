@@ -96,6 +96,11 @@ func _apply_colors() -> void:
 func _apply_tag_visibility() -> void:
 	_tag.visible = _view.tag_key != "" or _view.tag_fallback != ""
 
+const _EFFECT_FONT: Font = preload("res://assets/fonts/jetbrainsmono_regular.woff2")
+const _EFFECT_MAX_SIZE: int = 14
+const _EFFECT_MIN_SIZE: int = 10
+const _EFFECT_ZONE: Vector2 = Vector2(284.0, 52.0)  # InfoPanel/EffectLabel (298-14) x (94-40-2)
+
 func _refresh_text() -> void:
 	if _view == null:
 		return
@@ -106,6 +111,7 @@ func _refresh_text() -> void:
 		var tag_text := _resolve(_view.tag_key, _view.tag_fallback)
 		_tag.text = "SYNERGY-TAG: %s" % tag_text
 	_fit_title_to_zone()
+	_fit_effect_to_zone()
 
 ## Schrumpft die Titel-Font solange in 1pt-Schritten, bis der gerenderte
 ## Text in die Titel-Zone (302 px) passt. Verhindert dass lange Titel
@@ -122,6 +128,21 @@ func _fit_title_to_zone() -> void:
 			break
 		font_size -= 1
 	_title.add_theme_font_size_override("font_size", font_size)
+
+## Schrumpft die Effekt-Font bei langen Übersetzungen, damit EffectLabel nie
+## in das FlavorLabel hineinragt (z.B. "Stack Overflow").
+func _fit_effect_to_zone() -> void:
+	if _effect.text.is_empty():
+		return
+	var font_size := _EFFECT_MAX_SIZE
+	while font_size > _EFFECT_MIN_SIZE:
+		var h: float = _EFFECT_FONT.get_multiline_string_size(
+			_effect.text, HORIZONTAL_ALIGNMENT_LEFT, _EFFECT_ZONE.x, font_size
+		).y
+		if h <= _EFFECT_ZONE.y:
+			break
+		font_size -= 1
+	_effect.add_theme_font_size_override("font_size", font_size)
 
 func _resolve(key: String, fallback: String) -> String:
 	if key.is_empty():

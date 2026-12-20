@@ -702,7 +702,12 @@ func _localized_item_desc(item: Dictionary) -> String:
 
 func _localized_unlock_hint(item: Dictionary) -> String:
 	var id_up := str(item.id).to_upper()
-	return _loc_or_fallback("SHOP_UNLOCK_%s" % id_up, str(item.get("unlock_hint", "")))
+	var base := _loc_or_fallback("SHOP_UNLOCK_%s" % id_up, str(item.get("unlock_hint", "")))
+	if MetaProgression:
+		var prog := MetaProgression.get_character_unlock_progress(StringName(item.id))
+		if prog != "":
+			return "%s  %s" % [base, prog]
+	return base
 
 
 func _make_item_card(item: Dictionary) -> PanelContainer:

@@ -1300,6 +1300,7 @@ func _show_arena_intro(title: String, subtitle: String, accent: Color) -> void:
 	overlay.add_child(container)
 	if hud_layer:
 		hud_layer.add_child(overlay)
+		hud_layer.move_child(overlay, 0)
 	else:
 		add_child(overlay)
 
@@ -1463,6 +1464,8 @@ func _instantiate_quest_elite(scene_path: String, pos: Vector2, seq: int) -> Nod
 	enemy.name = "Enemy_%d" % seq
 	enemy.scale *= EliteScaling.VISUAL_SCALE
 	enemy.set_meta("map_quest_elite", true)
+	var beacon := QuestEliteBeacon.new()
+	enemy.add_child(beacon)
 	if CoopManager and CoopManager.is_coop():
 		enemy.add_child(_make_enemy_sync())
 	var parent_room := room if is_instance_valid(room) else (get_node_or_null("Room") as Node2D)

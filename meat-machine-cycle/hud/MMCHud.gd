@@ -677,18 +677,26 @@ func set_combo(n: int) -> void:
 	_combo = n
 	if _combo_v_label == null and combo_chip:
 		_combo_v_label = combo_chip.get_node_or_null("VB/V") as Label
+	var tier_col := C_PRIMARY
+	if n >= 100:
+		tier_col = Color("ffe066")
+	elif n >= 50:
+		tier_col = C_DANGER
+	elif n >= 25:
+		tier_col = C_WARN
+	elif n >= 10:
+		tier_col = C_SECONDARY
 	if _combo_v_label:
 		_combo_v_label.text = "x%d" % n
-		var tier_col := C_PRIMARY
-		if n >= 100:
-			tier_col = Color("ffe066")
-		elif n >= 50:
-			tier_col = C_DANGER
-		elif n >= 25:
-			tier_col = C_WARN
-		elif n >= 10:
-			tier_col = C_SECONDARY
 		_combo_v_label.add_theme_color_override("font_color", tier_col)
+	if combo_chip:
+		var sb := combo_chip.get_theme_stylebox("panel") as StyleBoxFlat
+		if sb != null:
+			if not combo_chip.has_meta(&"_combo_sb_dup"):
+				sb = sb.duplicate() as StyleBoxFlat
+				combo_chip.add_theme_stylebox_override("panel", sb)
+				combo_chip.set_meta(&"_combo_sb_dup", true)
+			sb.border_color = tier_col if n >= 10 else Color(C_PRIMARY.r, C_PRIMARY.g, C_PRIMARY.b, 0.72)
 
 
 ## Legacy-Shim: Arenen rufen set_timer(seconds: float) — Forward in elapsed_ms.
@@ -1327,6 +1335,7 @@ func _style_powerups_panel() -> void:
 	empty.content_margin_top = 6.0
 	empty.content_margin_bottom = 6.0
 	powerups_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	powerups_panel.custom_minimum_size.y = 36.0
 	powerups_panel.add_theme_stylebox_override("panel", empty)
 
 

@@ -273,6 +273,20 @@ func count_null_unlock_wins() -> int:
 func _has_won_with_all_others() -> bool:
 	return count_null_unlock_wins() >= NULL_REQUIRED_CHARS.size()
 
+
+func get_character_unlock_progress(char_id: StringName) -> String:
+	match char_id:
+		&"unit_404":   return "[%d/3]" % mini(total_bosses_killed, 3)
+		&"dr_fleisch": return "[%d/50]" % mini(map_quest_elites_killed, 50)
+		&"robert":     return "[%d/50]" % mini(map_quest_zones_completed, 50)
+		&"albune":     return "[%d/100]" % mini(map_quest_chests_opened, 100)
+		&"ingrid":     return "[%d/50]" % mini(ally_kills_lifetime, 50)
+		&"kosta":      return "[%d/5]" % mini(runs_completed, 5)
+		&"sabine":     return "[%d/5]" % mini(total_bosses_killed, 5)
+		&"jurgen":     return "[%d/15]" % mini(event_rooms_completed, 15)
+		&"null":       return "[%d/%d]" % [mini(count_null_unlock_wins(), NULL_REQUIRED_CHARS.size()), NULL_REQUIRED_CHARS.size()]
+	return ""
+
 ## Zentrale Methode für alle Coin-Zugänge (Run-End, Pickups, Events).
 ## Positive Coin-Gains erhalten global den COIN_GAIN_MULTIPLIER.
 func add_coins(amount: int) -> void:
