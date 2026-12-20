@@ -1,7 +1,7 @@
 extends Node
 
 ## Verifikation für:
-## 1) Heil-Sound Lautstaerke um 50% reduziert (-21 dB -> -27 dB)
+## 1) Heil-Sound komplett entfernt (kein permanentes Regen-Gedudel)
 ## 2) Biohazard Spitter sichtbare Gift-Zone ueber WrapMapRenderer (z=-4096 vs z=-4095) + max-range Splash
 ## 3) Corporate Benefits Shop (Pixelart-Terminal, 5 Tabs, Q/E-Nav, Buy/Refund via MetaShopCatalog)
 ## 4) Charakterauswahl (Pixelart HR-Podeste, A/D-Nav, Dossier, Lock-State)
@@ -47,7 +47,7 @@ func _run_all() -> void:
 	var orig_coins: int = MetaProgression.meat_coins if MetaProgression else 0
 	var orig_max_biome: int = MetaProgression.max_unlocked_biome if MetaProgression else 0
 
-	await _test_heal_sfx_reduced()
+	await _test_heal_sfx_removed()
 	await _test_biohazard_zone_visibility_and_layering()
 	await _test_unlock_shop_pixelart()
 	await _test_character_select_pixelart()
@@ -62,11 +62,11 @@ func _run_all() -> void:
 	get_tree().quit(0 if _failed == 0 else 1)
 
 
-func _test_heal_sfx_reduced() -> void:
-	print("-- 1) Heal SFX volume (-50% = -6 dB) --")
+func _test_heal_sfx_removed() -> void:
+	print("-- 1) Heal SFX removed (no regen spam) --")
 	var src := FileAccess.get_file_as_string("res://scripts/core/sfx_connector.gd")
-	_ok(src.contains('SFX.play("pickup_health", -27.0)'), "sfx_connector.gd plays pickup_health at -27.0 dB (-6 dB / 50% of -21.0 dB)")
-	_ok(not src.contains('SFX.play("pickup_health", -21.0)'), "Old -21.0 dB heal volume removed")
+	_ok(not src.contains('SFX.play("pickup_health"'), "sfx_connector.gd no longer plays pickup_health SFX")
+	_ok(not src.contains("EventBus.player_healed.connect"), "sfx_connector.gd does not connect EventBus.player_healed")
 
 
 func _test_biohazard_zone_visibility_and_layering() -> void:

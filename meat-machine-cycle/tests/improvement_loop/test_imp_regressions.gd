@@ -4103,7 +4103,7 @@ func _test_imp033_audio_gamepad_shaders_and_rebind() -> void:
 			"IMP-033: SfxConnector remote Co-op peer is attenuated (got %.1f dB)" % sc._coop_db_offset())
 		sc._on_player_damaged(5.0, null)
 		sc._on_player_dashed()
-		sc._on_healed(5.0)
+		_assert(not sc.has_method("_on_healed"), "IMP-033: SfxConnector no longer hooks player_healed SFX")
 		EventBus.active_event_player = prev_ep
 		CoopManager._active = prev_coop_active
 		CoopManager._is_host = prev_coop_host

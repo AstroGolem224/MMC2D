@@ -23,7 +23,7 @@ func _ready() -> void:
 	
 	# Pickups & Progression
 	EventBus.xp_gem_collected.connect(_on_xp_collected)
-	EventBus.player_healed.connect(_on_healed)
+	# Heil-Sound bewusst entfernt: bei permanenter HP-Regeneration sonst dauerhaft störend.
 	EventBus.player_leveled_up.connect(_on_level_up)
 	EventBus.upgrade_collected.connect(_on_upgrade_collected)
 	EventBus.weapon_chosen.connect(_on_weapon_chosen)
@@ -47,8 +47,6 @@ func _exit_tree() -> void:
 		EventBus.player_dashed.disconnect(_on_player_dashed)
 	if EventBus.xp_gem_collected.is_connected(_on_xp_collected):
 		EventBus.xp_gem_collected.disconnect(_on_xp_collected)
-	if EventBus.player_healed.is_connected(_on_healed):
-		EventBus.player_healed.disconnect(_on_healed)
 	if EventBus.player_leveled_up.is_connected(_on_level_up):
 		EventBus.player_leveled_up.disconnect(_on_level_up)
 	if EventBus.upgrade_collected.is_connected(_on_upgrade_collected):
@@ -193,14 +191,6 @@ func _on_player_dashed() -> void:
 
 func _on_xp_collected(_value: int) -> void:
 	SFX.play_varied("crystal_subtle", -8.0, 0.3)
-
-
-func _on_healed(_amount: float) -> void:
-	var db_off: float = _coop_db_offset()
-	if db_off == 0.0:
-		SFX.play("pickup_health", -27.0)
-	else:
-		SFX.play("pickup_health", -27.0 + db_off)
 
 
 func _on_level_up(_new_level: int) -> void:
