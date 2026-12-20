@@ -1,7 +1,8 @@
 ## Floating Damage Number — spawnt an Position, schwebt hoch, faded aus.
 ## Crit-Hits sind groeßer und orange. Normale Hits weiß.
 ## Batched Single-Canvas Renderer: 1 Node2D pro Szene rendert alle aktiven Zahlen
-## direkt via draw_string/draw_string_outline (0 Label-Nodes, 0 Tree-Churn im Kampf).
+## in 4 font-/outline-sortierten Passes (normal outline -> normal fill -> bold outline -> bold fill),
+## statt pro Zahl Font-/Outline-Atlanten zu wechseln (~121 -> ~4 Draw-Calls im Peak).
 
 class_name DamageNumber
 extends Node2D
@@ -15,6 +16,7 @@ const GLITCH_JITTER_PX: float = 5.0
 const _POOL_MAX: int = 40
 const _MAX_ACTIVE: int = 96
 const _CULL_MARGIN: float = 64.0
+const _REDRAW_INTERVAL: float = 1.0 / 120.0
 
 const _COL_NORMAL := Color(1.0, 1.0, 1.0, 0.95)
 const _COL_CRIT := Color(1.0, 0.55, 0.0, 1.0)
@@ -24,8 +26,10 @@ const _COL_OUTLINE_CUSTOM := Color(0.0, 0.0, 0.0, 0.9)
 static var _pool: Array[DamageNumber] = []
 static var _active_overlay: DamageNumber = null
 static var _BOLD_FONT: Font = preload("res://assets/fonts/orbitron_bold.woff2")
+static var _str_size_cache: Dictionary = {}
 
 var _count: int = 0
+var _redraw_accum: float = 0.0
 var _pos: PackedVector2Array = PackedVector2Array()
 var _text: PackedStringArray = PackedStringArray()
 var _color: PackedColorArray = PackedColorArray()
@@ -40,6 +44,13 @@ var _pop_to: PackedFloat32Array = PackedFloat32Array()
 var _pop_dur: PackedFloat32Array = PackedFloat32Array()
 var _half_w: PackedFloat32Array = PackedFloat32Array()
 var _ascent_half: PackedFloat32Array = PackedFloat32Array()
+
+# Reusable draw-pass scratch buffers (zero per-frame allocations)
+var _norm_idx: PackedInt32Array = PackedInt32Array()
+var _bold_idx: PackedInt32Array = PackedInt32Array()
+var _draw_pos: PackedVector2Array = PackedVector2Array()
+var _draw_scale: PackedFloat32Array = PackedFloat32Array()
+var _draw_alpha: PackedFloat32Array = PackedFloat32Array()
 
 
 func _ready() -> void:
@@ -70,8 +81,6 @@ static func spawn(parent: Node, pos: Vector2, amount: float, is_crit: bool = fal
 		return
 	if not is_finite(amount) or not is_finite(pos.x) or not is_finite(pos.y):
 		return
-	## LOAD-401 / SWARM-BUG-19: current_scene ist beim threaded Szenenwechsel 1 Frame lang null —
-	## Guard VOR _acquire(), sonst leakt die Instanz.
 	if not is_instance_valid(parent):
 		return
 	var instance := _acquire()
@@ -160,6 +169,11 @@ func _ensure_buffers() -> void:
 	_pop_dur.resize(_MAX_ACTIVE)
 	_half_w.resize(_MAX_ACTIVE)
 	_ascent_half.resize(_MAX_ACTIVE)
+	_norm_idx.resize(_MAX_ACTIVE)
+	_bold_idx.resize(_MAX_ACTIVE)
+	_draw_pos.resize(_MAX_ACTIVE)
+	_draw_scale.resize(_MAX_ACTIVE)
+	_draw_alpha.resize(_MAX_ACTIVE)
 
 
 func _push_entry(
@@ -181,15 +195,22 @@ func _push_entry(
 		slot = _count
 		_count += 1
 	else:
-		# Overwrite oldest active entry when at cap
 		slot = 0
 		var max_t := _timer[0]
 		for i in range(1, _MAX_ACTIVE):
 			if _timer[i] > max_t:
 				max_t = _timer[i]
 				slot = i
-	var font: Font = _BOLD_FONT if bold else ThemeDB.fallback_font
-	var sz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize)
+	var skey := "%s|%d|%d" % [txt, fsize, 1 if bold else 0]
+	var metrics: Vector2
+	if _str_size_cache.has(skey):
+		metrics = _str_size_cache[skey]
+	else:
+		var font: Font = _BOLD_FONT if bold else ThemeDB.fallback_font
+		var sz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize)
+		metrics = Vector2(sz.x * 0.5, font.get_ascent(fsize) * 0.35)
+		if _str_size_cache.size() < 512:
+			_str_size_cache[skey] = metrics
 	_pos[slot] = p
 	_text[slot] = txt
 	_color[slot] = col
@@ -202,11 +223,11 @@ func _push_entry(
 	_pop_from[slot] = p_from
 	_pop_to[slot] = p_to
 	_pop_dur[slot] = p_dur
-	_half_w[slot] = sz.x * 0.5
-	_ascent_half[slot] = font.get_ascent(fsize) * 0.35
+	_half_w[slot] = metrics.x
+	_ascent_half[slot] = metrics.y
 	if not is_processing():
 		set_process(true)
-	queue_redraw()
+		_redraw_accum = _REDRAW_INTERVAL
 
 
 func _process(delta: float) -> void:
@@ -243,7 +264,12 @@ func _process(delta: float) -> void:
 		i += 1
 	if _count <= 0:
 		set_process(false)
-	queue_redraw()
+		queue_redraw()
+		return
+	_redraw_accum += delta
+	if _redraw_accum >= _REDRAW_INTERVAL:
+		_redraw_accum = 0.0
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -268,8 +294,9 @@ func _draw() -> void:
 			max_y = c.y + hh
 			has_cull = true
 
-	var fallback_font := ThemeDB.fallback_font
 	var reduced_motion: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
+	var n_norm := 0
+	var n_bold := 0
 	for i in _count:
 		var p := _pos[i]
 		if has_cull and (p.x < min_x or p.x > max_x or p.y < min_y or p.y > max_y):
@@ -281,7 +308,6 @@ func _draw() -> void:
 		var p_dur := _pop_dur[i]
 		var sc: float
 		if t < p_dur:
-			# Ease-out Back curve matching Tween.TRANS_BACK (c1=1.70158)
 			var u := t / p_dur
 			var um := u - 1.0
 			var eased := 1.0 + 2.70158 * um * um * um + 1.70158 * um * um
@@ -290,23 +316,58 @@ func _draw() -> void:
 			sc = _pop_to[i]
 		if _jitter[i] != 0 and not reduced_motion:
 			p += Vector2(randf_range(-GLITCH_JITTER_PX, GLITCH_JITTER_PX), randf_range(-2.0, 2.0))
-		var font: Font = _BOLD_FONT if _use_bold[i] != 0 else fallback_font
-		var fsize := _font_size[i]
-		var osize := _outline_size[i]
-		var txt := _text[i]
-		var col := _color[i]
-		var font_outline_color := _outline_color[i]
-		var draw_pos := Vector2(-_half_w[i], _ascent_half[i])
-		draw_set_transform(p, 0.0, Vector2(sc, sc))
-		draw_string_outline(font, draw_pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, osize, Color(font_outline_color.r, font_outline_color.g, font_outline_color.b, font_outline_color.a * alpha))
-		draw_string(font, draw_pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(col.r, col.g, col.b, col.a * alpha))
+		_draw_pos[i] = p
+		_draw_scale[i] = sc
+		_draw_alpha[i] = alpha
+		if _use_bold[i] != 0:
+			_bold_idx[n_bold] = i
+			n_bold += 1
+		else:
+			_norm_idx[n_norm] = i
+			n_norm += 1
+
+	var fallback_font := ThemeDB.fallback_font
+	if n_norm > 0:
+		_draw_batch(fallback_font, _norm_idx, n_norm, true)
+		_draw_batch(fallback_font, _norm_idx, n_norm, false)
+	if n_bold > 0:
+		_draw_batch(_BOLD_FONT, _bold_idx, n_bold, true)
+		_draw_batch(_BOLD_FONT, _bold_idx, n_bold, false)
 	draw_set_transform(Vector2.ZERO)
 
 
-## STAB-103: geparkte DamageNumbers sind parentlos und werden bei Quit/Reset NICHT
-## zuverlässig vom Tree mitgefreet → Orphans/Leak über Run-Grenzen. clear_pool() gibt
-## alle geparkten Nodes explizit frei (free() korrekt, da parentlos).
+func _draw_batch(font: Font, indices: PackedInt32Array, count: int, is_outline: bool) -> void:
+	var has_xform := false
+	for k in count:
+		var i := indices[k]
+		var sc := _draw_scale[i]
+		var p := _draw_pos[i]
+		var alpha := _draw_alpha[i]
+		var offset := Vector2(-_half_w[i], _ascent_half[i])
+		var pos_use: Vector2
+		if is_equal_approx(sc, 1.0):
+			if has_xform:
+				draw_set_transform(Vector2.ZERO)
+				has_xform = false
+			pos_use = p + offset
+		else:
+			draw_set_transform(p, 0.0, Vector2(sc, sc))
+			has_xform = true
+			pos_use = offset
+		if is_outline:
+			var ocol := _outline_color[i]
+			draw_string_outline(font, pos_use, _text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _font_size[i], _outline_size[i],
+				Color(ocol.r, ocol.g, ocol.b, ocol.a * alpha))
+		else:
+			var col := _color[i]
+			draw_string(font, pos_use, _text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _font_size[i],
+				Color(col.r, col.g, col.b, col.a * alpha))
+	if has_xform:
+		draw_set_transform(Vector2.ZERO)
+
+
 static func clear_pool() -> void:
+	_str_size_cache.clear()
 	if is_instance_valid(_active_overlay):
 		_active_overlay._count = 0
 		if _active_overlay.get_parent() == null:

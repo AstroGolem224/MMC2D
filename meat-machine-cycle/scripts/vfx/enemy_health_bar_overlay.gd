@@ -83,12 +83,19 @@ static func unregister_enemy(enemy: EnemyBase) -> void:
 			active.set_process(false)
 
 
-func _process(_delta: float) -> void:
+const _REDRAW_INTERVAL: float = 1.0 / 120.0
+var _redraw_accum: float = 0.0
+
+
+func _process(delta: float) -> void:
 	if _tracked.is_empty():
 		queue_redraw()
 		set_process(false)
 		return
-	queue_redraw()
+	_redraw_accum += delta
+	if _redraw_accum >= _REDRAW_INTERVAL:
+		_redraw_accum = 0.0
+		queue_redraw()
 
 
 func _ensure_cap(need_v: int, need_i: int) -> void:

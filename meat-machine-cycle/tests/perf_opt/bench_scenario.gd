@@ -506,6 +506,7 @@ func _process(delta: float) -> void:
 			_peak_areas = 0
 			_sample_acc = 0.0
 			_measure_elapsed = 0.0
+			_apply_diag_off()
 			if DisplayServer.get_name() != "headless":
 				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 			Engine.max_fps = 0
@@ -535,6 +536,60 @@ func _process(delta: float) -> void:
 
 		if (_measure_sec > 0.0 and _measure_elapsed >= _measure_sec) or (_measure_sec <= 0.0 and _frame_ms.size() >= _measure_frames):
 			_finish()
+
+
+func _apply_diag_off() -> void:
+	var cfg := OS.get_environment("MMC_DIAG_OFF")
+	if cfg.is_empty() or not is_instance_valid(_arena):
+		return
+	var parts := cfg.split(",")
+	if "flow" in parts and is_instance_valid(WrapFlowField.active):
+		WrapFlowField.active.set_physics_process(false)
+	if "anim" in parts:
+		var wr = _arena.get("_wrap_renderer")
+		if is_instance_valid(wr):
+			for ch in wr.get_children():
+				if ch is WrapMapAnimator:
+					ch.set_process(false)
+					ch.visible = false
+	if "minimap" in parts:
+		var mm = _arena.get("_wrap_minimap")
+		if is_instance_valid(mm):
+			mm.set_process(false)
+			mm.visible = false
+	if "dmgnum" in parts and SettingsManager:
+		SettingsManager.set("_show_damage_numbers", false)
+	var stack: Array[Node] = [_arena]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if not is_instance_valid(n):
+			continue
+		if "enemies_phys" in parts and n is EnemyBase:
+			n.set_physics_process(false)
+		if "enemies_vis" in parts and n is EnemyBase:
+			(n as CanvasItem).visible = false
+		if "projs_phys" in parts and n is Projectile:
+			n.set_physics_process(false)
+		if "daemons_phys" in parts and n is AktenDaemonAlly:
+			n.set_physics_process(false)
+		if "daemons_proc" in parts and n is AktenDaemonAlly:
+			n.set_process(false)
+		if "status_proc" in parts and n is StatusEffectComponent:
+			n.set_process(false)
+		if "gems_phys" in parts and n is XPGem:
+			(n as Area2D).monitoring = false
+			(n as Area2D).monitorable = false
+		if "hp_ov" in parts and n is EnemyHealthBarOverlay:
+			n.set_process(false)
+			(n as CanvasItem).visible = false
+		if "st_ov" in parts and n is StatusIconOverlay:
+			n.set_process(false)
+			(n as CanvasItem).visible = false
+		if "hud" in parts and n.name == "HUD":
+			n.set_process(false)
+			if n is CanvasItem: (n as CanvasItem).visible = false
+		for ch in n.get_children():
+			stack.append(ch)
 
 
 func _count_dict_pool(d: Dictionary) -> int:
