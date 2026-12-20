@@ -322,10 +322,8 @@ func _instantiate_rack(rack_idx: int, rack_type: int, spawn_pos: Vector2, rack_n
 
 ## M4-D-Review FIX 3: Client-RPC — instanziiert die 3 Racks ohne Sieg-Logik-Connections.
 ## HP-Sync/Tod laufen über M3 (_rpc_sync_hp/_rpc_die aus EnemyBase, Authority=1=Host).
-## M5-TODO: Revive-Schild-Zustand (has_revive_shield) wird repliziert, aber der Reboot-
-## Effekt läuft nur host-seitig (revive_handler). Client sieht HP-Sprung via _rpc_sync_hp.
-## M5-TODO: enrage()-Aufruf durch Host nicht repliziert (Client sieht kein Enrage-VFX).
-## M5-TODO: BossLinkAura nur host-seitig (Aura-Verbindungs-VFX fehlt auf dem Client).
+## Revive-Reboot, Enrage-Flash und BossLinkAura-Linien werden über M5-VFX-RPCs repliziert
+## (_coop_boss_vfx / apply_coop_vfx / _rpc_setup_aura / _rpc_aura_flash).
 @rpc("authority", "call_remote", "reliable")
 func _rpc_spawn_rack(rack_idx: int, rack_type: int, spawn_pos: Vector2, rack_name: String, has_revive: bool) -> void:
 	if not is_finite(spawn_pos.x) or not is_finite(spawn_pos.y):

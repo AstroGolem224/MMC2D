@@ -67,3 +67,22 @@
 - **Gemeinsamer Unlock-Fortschritt (`MetaProgression.get_character_unlock_progress()`):** Eine Quelle für `character_select_new_controller.gd` und `unlock_shop_controller.gd` (`[cur/target]` jetzt auch im Unlock-Shop; `IMP-035` Test entsprechend aktualisiert).
 - **Verify:** `IMP 1231/0`, `map_quest 193/0`, `ui_shop_char_biome 34/0`, `ui_rem 101/0`, `upgrades 79/0`, `meta_unlocks 67/0`, Xvfb-Vulkan-Screenshots von Bounty-Elite & `UpgradeSelection` geprüft.
 
+### IMP-R6 · FPS-Profiling (`fleisch_extreme`), CPU-Hotspots & Stabilität
+- **Diagnose (real vs. Xvfb):**
+  - Auf DRI3-losem Xvfb Vulkan erzwingt die Swapchain V-Sync-Wait (~60 Hz / `16.68 ms`), sodass `TIME_PROCESS` künstlich auf `17–23 ms` steigt (`rcpu 0.55–0.60 ms`, `rgpu 0.10–0.13 ms`).
+  - Echtes Headless-A/B-Profiling isolierte die **12 `AktenDaemonAlly`s** als größten `_process`-Faktor (`hl_no_dmn`: `6.06 → 3.66 ms`; `hl_no_st` mit 12 Daemons: `7.65 ms`!).
+  - Exit-Warnings in `test_map_quests.tscn` (`19 ObjectDB / 6 resources`) stammten ausschließlich aus aktiven `SFX`-Streams (`levelup`, `crystal_*`, `shoot_*`, `explosion`) und dem laufenden `MusicManager`-Track (`4 / 2`) — kein Gameplay-Leak. (`sfx_manager.gd` hatte bereits `_exit_tree()` in Zeile 176.)
+- **Optimierungen:**
+  - `akten_daemon_ally.gd`: `_retarget_timer` & `_aura_tick_timer` per `get_instance_id()` gestaggert (kein synchroner 12-Daemon-Spike mehr), `_aura_interval` gecacht (nur pro Tick aktualisiert), getypter `EnemyBase.health_component`-Fast-Path in `_aura_damage_tick()`.
+  - `status_effect_component.gd`: `EventBus.resolve_player_from_source(source)` überspringen, solange `source == _dot_source` und `_dot_player` gültig ist.
+  - `enemy_base.gd`: `Projectile.armor_pierce`-Fast-Path + einzelner Fallback-Lookup statt doppeltem `get("armor_pierce")`; `direction.normalized()` nur bei `knockback_force > 0.0`.
+  - `zone_capture_poi.gd`: `_fill_polygon()` gecacht (0 Allokationen während des 20-Hz-Idle-Pulses).
+  - `gas9_cloud.tscn`, `biohazard_zone.tscn`, `biohazard_puddle.tscn`: `collision_mask = 0`, `monitoring = false`, `monitorable = false` direkt in der `.tscn` (kein temporärer Physics2D-Broadphase-Eintrag beim Spawn).
+  - `server_room_main.gd`: 3 veraltete `M5-TODO`-Kommentare entfernt (`enrage`/`reboot`/`BossLinkAura` sind bereits repliziert).
+- **Saubere Vorher/Nachher-Messung (headless, `task-2285` vs. `task-2352`):**
+  - `fleisch_extreme` (`full`): `proc avg 6.06 → 4.21 ms (-30.5%)`, `p95 7.24 → 4.51 ms (-37.7%)`.
+  - `fleisch_extreme` (`no_st`, 12 Daemons): `proc avg 7.65 → 3.72 ms (-51.4%)`, `p95 9.01 → 4.89 ms (-45.7%)`.
+  - `base_e240`: `proc avg 2.01 → 1.56 ms (-22.4%)`, `p95 2.67 → 2.17 ms (-18.7%)`.
+  - `bench_entity_density` (`--fixed-fps 60`, `n=240`): `0.896 → 0.885 ms` (`max 2.293 → 1.494 ms`, `orphans=0`; pre-restore gemessen, keine Änderung an `sfx_manager.gd`).
+- **Verify:** `IMP 1231/0`, `map_quest 193/0`, `R5 179/0`, `R3 14/0`, `server_boss 30/0`.
+

@@ -30,6 +30,7 @@ var _owner_player: Node2D
 var _had_owner: bool = false
 var _lifetime: float = LIFETIME
 var _aura_tick_timer: float = 0.0
+var _aura_interval: float = AURA_TICK_INTERVAL
 var _aura_radius: float = AURA_BASE_RADIUS
 var _target: Node2D
 var _sprite: Sprite2D
@@ -110,6 +111,10 @@ func _ready() -> void:
 		_slowed_template = _SLOWED_DATA.duplicate() as StatusEffectData
 		_slowed_template.duration = SLOW_DURATION
 	_aura_radius = AURA_BASE_RADIUS * _get_aoe_scale()
+	_aura_interval = _get_tick_interval()
+	var seed_i: int = get_instance_id() & 63
+	_retarget_timer = fmod(float(seed_i) * 0.041, RETARGET_INTERVAL)
+	_aura_tick_timer = fmod(float(seed_i) * 0.053, _aura_interval)
 	_build_visuals()
 	if not _all_daemons.has(self):
 		_all_daemons.append(self)
@@ -236,8 +241,9 @@ func _process(delta: float) -> void:
 		_update_target()
 
 	_aura_tick_timer += delta
-	if _aura_tick_timer >= _get_tick_interval():
+	if _aura_tick_timer >= _aura_interval:
 		_aura_tick_timer = 0.0
+		_aura_interval = _get_tick_interval()
 		_aura_damage_tick()
 
 
@@ -497,8 +503,14 @@ func _aura_damage_tick() -> void:
 			continue
 		hb.receive_hit(dmg, 0.0, Vector2.ZERO, self)
 		if is_instance_valid(enemy) and enemy.has_method("apply_status"):
-			var hc: Variant = enemy.get("health_component")
-			if not (is_instance_valid(hc) and bool(hc.get("is_dead"))):
+			var is_dead := false
+			if enemy is EnemyBase:
+				var eb_hc := (enemy as EnemyBase).health_component
+				is_dead = eb_hc != null and eb_hc.is_dead
+			else:
+				var hc: Variant = enemy.get("health_component")
+				is_dead = is_instance_valid(hc) and bool(hc.get("is_dead"))
+			if not is_dead:
 				enemy.apply_status(_slowed_template, self)
 
 

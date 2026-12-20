@@ -177,7 +177,7 @@ func apply_effect(data: StatusEffectData, source: Node = null) -> void:
 	if data.status_type == StatusEffectData.StatusType.CONFUSED \
 			and _enemy and is_instance_valid(_enemy) and _enemy.is_in_group("boss"):
 		return
-	if source != null and is_instance_valid(source):
+	if source != null and is_instance_valid(source) and (source != _dot_source or not is_instance_valid(_dot_player)):
 		_dot_source = source
 		if EventBus:
 			var resolved_p := EventBus.resolve_player_from_source(source)

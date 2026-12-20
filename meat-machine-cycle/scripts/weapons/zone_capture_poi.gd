@@ -9,6 +9,8 @@ const GOLD := Color("ffb84f")
 var is_golden: bool = false
 var _progress: float = 0.0
 var _occupants: Array[Node] = []
+var _cached_fill_poly: PackedVector2Array = PackedVector2Array()
+var _cached_fill_progress: float = -1.0
 
 
 func _init() -> void:
@@ -63,18 +65,21 @@ func set_visual_progress(value: float) -> void:
 
 
 func _fill_polygon() -> PackedVector2Array:
-	var points := PackedVector2Array()
+	if _progress == _cached_fill_progress:
+		return _cached_fill_poly
+	_cached_fill_progress = _progress
+	_cached_fill_poly.clear()
 	if _progress <= 0.0:
-		return points
+		return _cached_fill_poly
 	if _progress >= 1.0:
 		for index in 96:
-			points.append(Vector2.from_angle(-PI / 2.0 + TAU * index / 96.0) * RADIUS)
+			_cached_fill_poly.append(Vector2.from_angle(-PI / 2.0 + TAU * index / 96.0) * RADIUS)
 	else:
-		points.append(Vector2.ZERO)
+		_cached_fill_poly.append(Vector2.ZERO)
 		var steps := maxi(2, ceili(96 * _progress))
 		for index in range(steps + 1):
-			points.append(Vector2.from_angle(-PI / 2.0 + TAU * _progress * index / steps) * RADIUS)
-	return points
+			_cached_fill_poly.append(Vector2.from_angle(-PI / 2.0 + TAU * _progress * index / steps) * RADIUS)
+	return _cached_fill_poly
 
 
 func _draw() -> void:

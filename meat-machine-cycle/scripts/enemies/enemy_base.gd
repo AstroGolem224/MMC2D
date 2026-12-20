@@ -964,8 +964,13 @@ func _on_hit_received(damage: float, knockback_force: float, direction: Vector2,
 	_last_hit_source = _source
 	last_hit_was_crit = hurtbox.last_is_crit if hurtbox else false
 	var pierce: float = 0.0
-	if is_instance_valid(_source) and _source.get("armor_pierce"):
-		pierce = float(_source.get("armor_pierce"))
+	if is_instance_valid(_source):
+		if _source is Projectile:
+			pierce = (_source as Projectile).armor_pierce
+		else:
+			var raw_ap: Variant = _source.get("armor_pierce")
+			if raw_ap is float or raw_ap is int:
+				pierce = float(raw_ap)
 	var effective_armor := maxf(0.0, armor - pierce)
 	## SWARM-BUG-05: special_damage_multiplier (Boss-Invuln/DR) eigener Faktor neben
 	## dem Status-Slot — Status-Expiry kann Boss-DR nicht mehr überschreiben.
@@ -989,11 +994,12 @@ func _on_hit_received(damage: float, knockback_force: float, direction: Vector2,
 	if health_component and effective_dmg > 0.0:
 		health_component.take_damage(effective_dmg, _source)
 	if effective_dmg > 0.0:
-		var kb_dir := direction.normalized()
-		## NaN-Quelle abdichten (Bug #42): degenerierte Richtung (z.B. 0/0 aus
-		## exakt überlappenden Positionen beim Aufrufer) nicht übernehmen.
-		if is_finite(kb_dir.x) and is_finite(kb_dir.y):
-			knockback_velocity = kb_dir * knockback_force
+		if knockback_force > 0.0:
+			var kb_dir := direction.normalized()
+			## NaN-Quelle abdichten (Bug #42): degenerierte Richtung (z.B. 0/0 aus
+			## exakt überlappenden Positionen beim Aufrufer) nicht übernehmen.
+			if is_finite(kb_dir.x) and is_finite(kb_dir.y):
+				knockback_velocity = kb_dir * knockback_force
 		_flash_white()
 		if not suppress_default_damage_number:
 			DamageNumber.spawn(get_tree().current_scene, global_position, effective_dmg, last_hit_was_crit)
