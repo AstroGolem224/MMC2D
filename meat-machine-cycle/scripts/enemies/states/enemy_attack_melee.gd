@@ -71,9 +71,12 @@ func physics_update(delta: float) -> void:
 		finished.emit("Chase", {})
 		return
 
-	var dir := _enemy.get_navigation_direction_to_player(dist_sq)
-	var base_vel := dir * _melee_speed * _enemy.move_speed_multiplier * _enemy.phase_speed_multiplier + _enemy.knockback_velocity
-	_enemy.move_with_fast_path(base_vel, delta, _is_boss)
+	if _is_boss or dist_sq > 64.0 or _enemy.knockback_velocity != Vector2.ZERO:
+		var dir := _enemy.get_navigation_direction_to_player(dist_sq)
+		var base_vel := dir * _melee_speed * _enemy.move_speed_multiplier * _enemy.phase_speed_multiplier + _enemy.knockback_velocity
+		_enemy.move_with_fast_path(base_vel, delta, _is_boss)
+	else:
+		_enemy.velocity = Vector2.ZERO
 
 	if _attack_timer <= 0.0:
 		_pulse_hitbox()

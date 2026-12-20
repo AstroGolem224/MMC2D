@@ -41,7 +41,9 @@ func physics_update(delta: float) -> void:
 	if dist_sq > _lose_range_sq:
 		finished.emit("Idle", {})
 		return
-	if _has_attack_state and _enemy.can_attack and dist_sq <= _attack_range_sq and _enemy.has_line_of_sight_to_player():
+	if _has_attack_state and _enemy.can_attack and dist_sq <= _attack_range_sq \
+			and (((int(Engine.get_physics_frames()) + _enemy.get_instance_id()) & 3) == 0) \
+			and _enemy.has_line_of_sight_to_player():
 		finished.emit("Attack", {})
 		return
 	# Offscreen / dense-swarm non-boss trash LOD: step at staggered 30 Hz (2x velocity/dt)

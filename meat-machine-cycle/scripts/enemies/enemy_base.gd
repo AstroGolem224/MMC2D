@@ -727,9 +727,13 @@ func _apply_separation_steering(_delta: float) -> void:
 	var factor := _SEPARATION_STRENGTH * _delta * float(_SEPARATION_STAGGER_TICKS)
 	var offset := Vector2(push_x * factor, push_y * factor)
 	if is_finite(offset.x) and is_finite(offset.y):
-		var deco_pass := _deco_passthrough_cached if _perf_flags_synced else _wants_decoration_passthrough()
-		if WrapFlowField.active == null or WrapFlowField.active.is_pos_clear(my_pos + offset, deco_pass):
-			global_position = my_pos + offset
+		if _driven_sm != null and not _used_slide_last_tick:
+			# Fold into next move_with_fast_path() tick to avoid a second global_position/BVH update.
+			_sep_pending = offset
+		else:
+			var deco_pass := _deco_passthrough_cached if _perf_flags_synced else _wants_decoration_passthrough()
+			if WrapFlowField.active == null or WrapFlowField.active.is_pos_clear(my_pos + offset, deco_pass):
+				global_position = my_pos + offset
 
 
 func _find_player() -> void:
@@ -1311,6 +1315,7 @@ var _nav_cached_dir: Vector2 = Vector2.ZERO
 var _nav_cache_next_tick: int = -1
 var _nav_cache_gen: int = -1
 var _used_slide_last_tick: bool = true
+var _sep_pending: Vector2 = Vector2.ZERO
 
 const _NAV_CACHE_TICKS: int = 6
 const _NAV_CACHE_TICKS_OFFSCREEN: int = 12
@@ -1323,10 +1328,12 @@ const _NAV_GEN_IMMEDIATE_SQ: float = 360.0 * 360.0
 ## Falls back seamlessly to move_and_slide() near walls, static props, destructibles, or knockback.
 func move_with_fast_path(vel: Vector2, delta: float, is_boss: bool = false) -> void:
 	velocity = vel
+	var sep := _sep_pending
+	_sep_pending = Vector2.ZERO
 	var ff := WrapFlowField.active
 	if not is_boss and collision_mask == 1 and not _deco_passthrough_cached \
 			and knockback_velocity == Vector2.ZERO and ff != null and is_instance_valid(ff):
-		var next_pos := global_position + vel * delta
+		var next_pos := global_position + vel * delta + sep
 		if is_finite(next_pos.x) and is_finite(next_pos.y) \
 				and ff.is_radius_clear(next_pos, 12.0) \
 				and not DestructibleDecoration.is_near_any(next_pos, 56.0):
@@ -1335,6 +1342,10 @@ func move_with_fast_path(vel: Vector2, delta: float, is_boss: bool = false) -> v
 			return
 	_used_slide_last_tick = true
 	move_and_slide()
+	if sep != Vector2.ZERO and ff != null and is_instance_valid(ff):
+		var deco_pass := _deco_passthrough_cached if _perf_flags_synced else _wants_decoration_passthrough()
+		if ff.is_pos_clear(global_position + sep, deco_pass):
+			global_position += sep
 
 
 func get_direction_to_player() -> Vector2:

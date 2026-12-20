@@ -47,6 +47,7 @@ const _SEG_CHECK_TICKS: int = 6
 
 var _frame_timer: float = 0.0
 var _dead: bool = false
+var _owner_hc: HealthComponent = null
 var _nav_path: PackedVector2Array = PackedVector2Array()
 var _nav_wp_idx: int = 0
 var _nav_target_id: int = 0
@@ -205,8 +206,9 @@ func _owner_is_gone_or_dead() -> bool:
 		return false
 	if not is_instance_valid(_owner_player):
 		return true
-	var hc: Variant = _owner_player.get("health_component")
-	if is_instance_valid(hc) and bool(hc.get("is_dead")):
+	if _owner_hc == null or not is_instance_valid(_owner_hc):
+		_owner_hc = _owner_player.get("health_component") as HealthComponent
+	if _owner_hc != null and _owner_hc.is_dead:
 		return true
 	return false
 
@@ -243,7 +245,7 @@ func _process(delta: float) -> void:
 		_aura_damage_tick()
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if _dead or not CoopManager.should_simulate():
 		return
 	if _owner_is_gone_or_dead():
@@ -254,6 +256,15 @@ func _physics_process(_delta: float) -> void:
 		velocity = nav_dir * MOVE_SPEED
 	else:
 		velocity = Vector2.ZERO
+	var ff := WrapFlowField.active
+	if velocity != Vector2.ZERO and ff != null and is_instance_valid(ff):
+		var next_pos := global_position + velocity * delta
+		if is_finite(next_pos.x) and is_finite(next_pos.y) \
+				and ff.is_radius_clear(next_pos, 12.0) \
+				and not DestructibleDecoration.is_near_any(next_pos, 56.0):
+			global_position = next_pos
+			_clamp_to_leash()
+			return
 	move_and_slide()
 	_clamp_to_leash()
 

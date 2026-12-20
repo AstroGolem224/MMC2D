@@ -193,7 +193,7 @@ func _trigger_stapled(enemy: Node2D) -> void:
 func _deal_aoe(radius: float, damage: float) -> void:
 	if not CoopManager.should_simulate() or not is_finite(damage) or damage <= 0.0:
 		return
-	for enemy_raw: Variant in EnemyQueryCache.get_enemy_nodes_2d().duplicate():
+	for enemy_raw: Variant in EnemyQueryCache.get_enemy_nodes_2d():
 		if not is_instance_valid(enemy_raw) or not (enemy_raw is Node2D):
 			continue
 		var enemy := enemy_raw as Node2D
@@ -222,20 +222,5 @@ func _die() -> void:
 func _spawn_death_particles() -> void:
 	if SettingsManager and SettingsManager.vfx_disabled():
 		return
-	var p := CPUParticles2D.new()
-	p.emitting = true
-	p.one_shot = true
-	p.explosiveness = 0.95
-	p.amount = 30
-	p.lifetime = 0.4
-	p.spread = 180.0
-	p.initial_velocity_min = 80.0
-	p.initial_velocity_max = 220.0
-	p.gravity = Vector2(0.0, 400.0)
-	p.color = Color(0.85, 0.85, 0.95)
-	p.global_position = global_position
-	if not SceneHelper.spawn_into_scene(get_tree(), p):
-		return
-	var tw := p.create_tween()
-	tw.tween_interval(0.6)
-	tw.tween_callback(p.queue_free)
+	var alpha := SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
+	ImpactParticleOverlay.spawn_burst(self, global_position, Color(0.85, 0.85, 0.95), alpha)
