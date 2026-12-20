@@ -599,7 +599,7 @@ func _ensure_trail_nodes() -> void:
 		ps.randomness = 0.4
 		ps.process_material = _make_smoke_material()
 		ps.z_as_relative = false
-		ps.z_index = 4092
+		ps.z_index = 4089
 		ps.visible = false
 		ps.emitting = false
 		_smoke = ps
@@ -658,7 +658,7 @@ func _ensure_sparks() -> void:
 	ps.amount = 14
 	ps.randomness = 0.6
 	ps.z_as_relative = false
-	ps.z_index = 4092
+	ps.z_index = 4090
 	ps.material = _ADDITIVE_MAT
 	var key := sparks_color.to_rgba32()
 	var pm: ParticleProcessMaterial

@@ -38,7 +38,7 @@ func _ready() -> void:
 	name = "BurnFlamesOverlay"
 	add_to_group("wrap_map_container")
 	z_as_relative = false
-	z_index = 4092
+	z_index = 4088
 	active = self
 	_ensure_ring()
 	set_process(false)

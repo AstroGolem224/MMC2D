@@ -32,7 +32,7 @@ var _accum: float = 0.0
 func _ready() -> void:
 	name = "ImpactParticleOverlay"
 	z_as_relative = false
-	z_index = 4092
+	z_index = 4088
 	active = self
 	_px.resize(_MAX_PARTICLES)
 	_py.resize(_MAX_PARTICLES)

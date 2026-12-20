@@ -59,7 +59,7 @@ var _nav_slide_until_ms: int = 0
 ## MEM-03: Eine einmal vorkonfigurierte Slow-Instanz (duration = SLOW_DURATION) statt
 ## pro Gegner/Tick zu duplizieren. StatusEffectComponent haelt die Resource read-only
 ## (kein Write auf data.*, per-Gegner-State liegt im Wrapper-Dict) → Sharing ist sicher.
-var _slowed_template: StatusEffectData
+static var _slowed_template: StatusEffectData = null
 var _bosses_buf: Array[Node2D] = []
 var _taken_buf: Dictionary = {}
 
@@ -101,13 +101,14 @@ func _ready() -> void:
 	add_to_group("ally")
 	add_to_group("akten_daemon")
 	add_to_group(&"wrap_shift_listener")
+	# Dedicated z-layer above actors and below projectile VFX (4088..4096) so daemons
+	# batch into 1 draw call instead of splitting the enemy atlas batch 12+ times.
 	z_as_relative = false
-	set_notify_transform(true)
-	if is_finite(global_position.y):
-		z_index = clampi(int(global_position.y * 0.25), -4095, 4096)
+	z_index = 4087
 	_ensure_body_collision()
-	_slowed_template = _SLOWED_DATA.duplicate() as StatusEffectData
-	_slowed_template.duration = SLOW_DURATION
+	if _slowed_template == null:
+		_slowed_template = _SLOWED_DATA.duplicate() as StatusEffectData
+		_slowed_template.duration = SLOW_DURATION
 	_aura_radius = AURA_BASE_RADIUS * _get_aoe_scale()
 	_build_visuals()
 	if not _all_daemons.has(self):
@@ -124,12 +125,7 @@ func _exit_tree() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_TRANSFORM_CHANGED:
-		if is_finite(global_position.y):
-			var new_z := clampi(int(global_position.y * 0.25), -4095, 4096)
-			if new_z != z_index:
-				z_index = new_z
-	elif what == NOTIFICATION_PREDELETE:
+	if what == NOTIFICATION_PREDELETE:
 		_all_daemons.erase(self)
 
 

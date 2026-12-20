@@ -8,6 +8,7 @@ const SLOW_DURATION := 3.0
 const _SLOWED_DATA  := preload("res://resources/status_effects/slowed_status.tres")
 const _DRECK_TEX    := preload("res://assets/weapons/sliced_projectiles/vfx_dreck_einschlag.png")
 const _HIT_VFX      := preload("res://scripts/vfx/sprite_hit_vfx.gd")
+static var _slowed_template: StatusEffectData = null
 
 
 func _ready() -> void:
@@ -24,9 +25,10 @@ func _reset_flight_state() -> void:
 
 func _apply_grease_config() -> void:
 	knockback_force = 450.0
-	var slowed := _SLOWED_DATA.duplicate() as StatusEffectData
-	slowed.duration = SLOW_DURATION
-	set_status(slowed, 1.0)
+	if _slowed_template == null:
+		_slowed_template = _SLOWED_DATA.duplicate() as StatusEffectData
+		_slowed_template.duration = SLOW_DURATION
+	set_status(_slowed_template, 1.0)
 
 
 func _on_area_entered(area: Area2D) -> void:

@@ -12,11 +12,17 @@ const GHOST_FADE_TIME: float = 0.35
 const GHOST_COLOR := Color(1.0, 0.45, 0.45, 0.55)
 const _GHOST_GROUP := &"symbiont_ghost"
 const _MAX_GHOSTS: int = 16
+const _MAX_BLOOD: int = 6
+static var _active_blood: int = 0
 static var _blood_ramp_tex: GradientTexture1D = null
 static var _blood_canvas_mat: CanvasItemMaterial = null
 
 ## Vom Leap-State gesetzt, solange der Symbiont in der Luft ist.
 var is_leaping: bool = false
+
+
+static func _on_blood_exiting() -> void:
+	_active_blood = maxi(0, _active_blood - 1)
 
 
 func _ready() -> void:
@@ -68,6 +74,8 @@ func spawn_ghost() -> void:
 func _spawn_crit_blood(hit_direction: Vector2) -> void:
 	if SettingsManager and (SettingsManager.vfx_disabled() or SettingsManager.get_reduced_motion()):
 		return
+	if _active_blood >= _MAX_BLOOD:
+		return
 	if _blood_ramp_tex == null:
 		var ramp := Gradient.new()
 		ramp.set_color(0, Color(1.0, 0.15, 0.1, 1.0))
@@ -101,6 +109,8 @@ func _spawn_crit_blood(hit_direction: Vector2) -> void:
 	ps.material = _blood_canvas_mat
 	if not EnemyBase.spawn_into_scene(get_tree(), ps):
 		return
+	_active_blood += 1
+	ps.tree_exiting.connect(_on_blood_exiting, CONNECT_ONE_SHOT)
 	ps.global_position = global_position
 	var tw := ps.create_tween()
 	tw.tween_interval(1.2)
