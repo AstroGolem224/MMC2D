@@ -415,6 +415,8 @@ func _clear_static_pools() -> void:
 	PagerBombeProjectile._active_exp_vfx = 0
 	KantinePfuetze.clear_registry()
 	PlTonerPuddle.clear_registry()
+	ClKryptoMinerZone.clear_registry()
+	PagerBeepOverlay.clear_all()
 
 
 # ---- Arena-Sequenz ----

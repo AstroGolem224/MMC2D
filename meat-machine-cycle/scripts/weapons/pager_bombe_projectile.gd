@@ -61,6 +61,7 @@ func _on_vfx_alpha_changed(a: float) -> void:
 
 ## STAB-101: SettingsManager (Autoload) ueberlebt dieses Projektil — Connection beim Freigeben trennen.
 func _exit_tree() -> void:
+	PagerBeepOverlay.unregister_pager(self)
 	if SettingsManager and SettingsManager.vfx_alpha_changed.is_connected(_on_vfx_alpha_changed):
 		SettingsManager.vfx_alpha_changed.disconnect(_on_vfx_alpha_changed)
 
@@ -103,16 +104,9 @@ func apply_size_scale(sc: float) -> void:
 				(col.shape as CircleShape2D).radius *= sc
 
 
-var _redraw_acc: float = 0.0
-
-
 func _process(delta: float) -> void:
 	if _landed:
 		_beep_timer += delta
-		_redraw_acc += delta
-		if _redraw_acc >= 0.05:
-			_redraw_acc = 0.0
-			queue_redraw()
 		if _beep_timer >= BEEP_DURATION:
 			_explode()
 		return
@@ -135,10 +129,11 @@ func _land() -> void:
 			(ch as CollisionShape2D).set_deferred("disabled", true)
 	if _bomb_sprite:
 		_bomb_sprite.visible = false
-	queue_redraw()
+	PagerBeepOverlay.register_pager(self)
 
 
 func _explode() -> void:
+	PagerBeepOverlay.unregister_pager(self)
 	if not is_inside_tree():
 		return
 	if not (SettingsManager and SettingsManager.vfx_disabled()) and _active_exp_vfx < _MAX_EXP_VFX:
@@ -205,20 +200,3 @@ func _on_area_entered(area: Area2D) -> void:
 	# Stop early if projectile hits an enemy hurtbox while flying
 	if area is Hurtbox and not (area as Hurtbox).is_player:
 		_land()
-
-
-func _draw() -> void:
-	if not _landed:
-		return
-	# Landed: ambient blue glow — pager body stays, soft ring pulses slowly
-	var reduced := SettingsManager != null and SettingsManager.get_reduced_motion()
-	var pulse := 0.75 if reduced else (absf(sin(_beep_timer * TAU * 0.9)) * 0.5 + 0.5)  # slow 0.9 Hz, range [0,1]
-	# Pager body
-	draw_rect(Rect2(-7.0, -4.0, 14.0, 8.0), Color(0.25, 0.28, 0.32, 0.85))
-	draw_rect(Rect2(-4.0, -2.0, 5.0, 4.0), Color(0.3, 0.75, 1.0, 0.4 + 0.3 * pulse))
-	# Outer soft glow rings
-	draw_arc(Vector2.ZERO, 16.0, 0.0, TAU, 16, Color(0.2, 0.7, 1.0, 0.12 + 0.10 * pulse), 6.0)
-	draw_arc(Vector2.ZERO, 24.0, 0.0, TAU, 16, Color(0.2, 0.7, 1.0, 0.06 + 0.06 * pulse), 3.0)
-	# Tiny LED blink: on during first half of pulse cycle (or static under Reduced Motion)
-	if reduced or pulse > 0.5:
-		draw_circle(Vector2(5.0, -2.5), 1.5, Color(0.4, 0.9, 1.0, pulse))

@@ -11,23 +11,20 @@ const _ZONE_TEX := preload("res://assets/sfx/hz_portal.png")
 
 var _lifetime: float = 0.0
 var _redraw_accum: float = 0.0
+var _scan_accum: float = 0.0
 var _buffed_bodies: Array[Node] = []
 var _zone_sprite: Sprite2D = null
+const _BUFF_RADIUS_SQ: float = (ZONE_RADIUS + 14.0) * (ZONE_RADIUS + 14.0)
 
 
 func _ready() -> void:
-	var shape := CircleShape2D.new()
-	shape.radius = ZONE_RADIUS
-	var col := CollisionShape2D.new()
-	col.shape = shape
-	add_child(col)
 	collision_layer = 0
-	collision_mask = 6  ## Layer 2 (PlayerBody=2) + Layer 3 (EnemyBody=4)
+	collision_mask = 6  ## Metadata preserved (IMP-002); flat EnemyQueryCache scan replaces Physics2D
+	monitoring = false
+	monitorable = false
 	# Boden-Zone: absolut unter allen y-sortierten Entities, ueber Floor-Tiles.
 	z_as_relative = false
 	z_index = -4093
-	body_entered.connect(_on_body_entered)
-	body_exited.connect(_on_body_exited)
 	_zone_sprite = Sprite2D.new()
 	_zone_sprite.texture = _ZONE_TEX
 	_zone_sprite.z_index = -1
@@ -44,19 +41,53 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	_lifetime += delta
+	if CoopManager.should_simulate():
+		_scan_accum += delta
+		if _scan_accum >= 0.15:
+			_scan_accum = 0.0
+			_sync_buffs_flat()
 	# SWARM-PERF-03: Redraw auf 20Hz gedrosselt statt pro Frame (Vorbild: aoe_zone_base).
 	_redraw_accum += delta
 	if _redraw_accum >= 0.05:
 		_redraw_accum = 0.0
 		queue_redraw()
-	var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
-	var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
-	if _zone_sprite and is_instance_valid(_zone_sprite):
-		_zone_sprite.modulate.a = lerpf(0.85, 0.1, clampf(_lifetime / ZONE_DURATION, 0.0, 1.0)) * vfx_scale
-		if not reduced_motion:
-			_zone_sprite.rotation = fmod(_zone_sprite.rotation + delta * 0.6, TAU)
+		var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
+		var reduced_motion := SettingsManager != null and SettingsManager.get_reduced_motion()
+		if _zone_sprite and is_instance_valid(_zone_sprite):
+			_zone_sprite.modulate.a = lerpf(0.85, 0.1, clampf(_lifetime / ZONE_DURATION, 0.0, 1.0)) * vfx_scale
+			if not reduced_motion:
+				_zone_sprite.rotation = fmod(_zone_sprite.rotation + 0.05 * 0.6, TAU)
 	if _lifetime >= ZONE_DURATION:
 		_expire()
+
+
+func _sync_buffs_flat() -> void:
+	var my_pos := global_position
+	var i := _buffed_bodies.size() - 1
+	while i >= 0:
+		var b := _buffed_bodies[i]
+		if not is_instance_valid(b) or not (b is Node2D) or b.is_queued_for_deletion() \
+				or my_pos.distance_squared_to((b as Node2D).global_position) > _BUFF_RADIUS_SQ:
+			_on_body_exited(b)
+		i -= 1
+	for lp: Node2D in EnemyBase.get_live_players():
+		if my_pos.distance_squared_to(lp.global_position) <= _BUFF_RADIUS_SQ:
+			_on_body_entered(lp)
+	if EnemyQueryCache:
+		var enemies := EnemyQueryCache.get_enemy_nodes_2d()
+		var positions := EnemyQueryCache.get_enemy_positions()
+		var n := mini(enemies.size(), positions.size())
+		var ox := my_pos.x
+		var oy := my_pos.y
+		var r := ZONE_RADIUS + 14.0
+		for j in n:
+			var ep := positions[j]
+			var dx := ep.x - ox
+			if dx > r or dx < -r: continue
+			var dy := ep.y - oy
+			if dy > r or dy < -r: continue
+			if dx * dx + dy * dy <= _BUFF_RADIUS_SQ:
+				_on_body_entered(enemies[j])
 
 
 func _draw() -> void:

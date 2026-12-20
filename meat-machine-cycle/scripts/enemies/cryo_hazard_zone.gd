@@ -16,6 +16,8 @@ var _lifetime: float = 3.5
 var _elapsed: float = 0.0
 var _tick: float = 0.0
 var _redraw_accum: float = 0.0
+var _scan_accum: float = 0.0
+var _radius_sq: float = 5476.0
 var _players_inside: Array[Node] = []
 var _zone_sprite: Sprite2D = null
 
@@ -23,22 +25,15 @@ var _zone_sprite: Sprite2D = null
 func setup(p_dps: float, p_radius: float, p_lifetime: float) -> void:
 	_dps = p_dps
 	_radius = p_radius
+	_radius_sq = (_radius + 14.0) * (_radius + 14.0)
 	_lifetime = maxf(0.05, p_lifetime)
 	collision_layer = 0
-	collision_mask = 2  # Player CharacterBody2D
-	monitoring = true
+	collision_mask = 0
+	monitoring = false
 	monitorable = false
 	# Boden-Zone: absolut unter allen y-sortierten Entities, ueber Floor-Tiles.
-	# Vorher relativ z=-1 -> verdeckte Gegner mit negativem Welt-y.
 	z_as_relative = false
 	z_index = -4093
-	var shape := CircleShape2D.new()
-	shape.radius = _radius
-	var col := CollisionShape2D.new()
-	col.shape = shape
-	add_child(col)
-	body_entered.connect(_on_body_entered)
-	body_exited.connect(_on_body_exited)
 	_zone_sprite = Sprite2D.new()
 	_zone_sprite.texture = _ZONE_TEX
 	_zone_sprite.z_index = -1
@@ -63,19 +58,35 @@ func _process(delta: float) -> void:
 		_zone_sprite.modulate.a = lerpf(0.8, 0.0, clampf(_elapsed / safe_life, 0.0, 1.0)) * vfx_scale
 		if not reduced_motion:
 			_zone_sprite.rotation = fmod(_zone_sprite.rotation + delta * 0.4, TAU)
-	if CoopManager.should_simulate() and not _players_inside.is_empty():
-		_tick += delta
-		if _tick >= TICK_INTERVAL:
-			_tick = 0.0
-			var idx := _players_inside.size() - 1
-			while idx >= 0:
-				var p := _players_inside[idx]
-				if not is_instance_valid(p):
-					_players_inside.remove_at(idx)
-				elif EnemyBase.is_live_player(p) and p.has_method("take_damage"):
-					## SWARM-BUG-04: is_dot=true — Tick erzeugt keine I-Frames/Hurt-State.
-					p.take_damage(_dps * TICK_INTERVAL, self, true)
-				idx -= 1
+	if CoopManager.should_simulate():
+		_scan_accum += delta
+		if _scan_accum >= 0.1:
+			_scan_accum = 0.0
+			var live := EnemyBase.get_live_players()
+			var my_pos := global_position
+			var si := _players_inside.size() - 1
+			while si >= 0:
+				var sp := _players_inside[si]
+				if not is_instance_valid(sp) or not EnemyBase.is_live_player(sp) or not (sp is Node2D) \
+						or my_pos.distance_squared_to((sp as Node2D).global_position) > _radius_sq:
+					_on_body_exited(sp as Node2D)
+				si -= 1
+			for lp: Node2D in live:
+				if my_pos.distance_squared_to(lp.global_position) <= _radius_sq:
+					_on_body_entered(lp)
+		if not _players_inside.is_empty():
+			_tick += delta
+			if _tick >= TICK_INTERVAL:
+				_tick = 0.0
+				var idx := _players_inside.size() - 1
+				while idx >= 0:
+					var p := _players_inside[idx]
+					if not is_instance_valid(p):
+						_players_inside.remove_at(idx)
+					elif EnemyBase.is_live_player(p) and p.has_method("take_damage"):
+						## SWARM-BUG-04: is_dot=true — Tick erzeugt keine I-Frames/Hurt-State.
+						p.take_damage(_dps * TICK_INTERVAL, self, true)
+					idx -= 1
 	if _elapsed >= safe_life:
 		_restore_all_players()
 		queue_free()

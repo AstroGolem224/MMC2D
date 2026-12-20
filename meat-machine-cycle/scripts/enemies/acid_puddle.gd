@@ -19,6 +19,8 @@ var _lifetime: float = 3.0
 var _elapsed: float = 0.0
 var _tick: float = 0.0
 var _redraw_accum: float = 0.0
+var _scan_accum: float = 0.0
+var _radius_sq: float = 1936.0
 var _players_inside: Array[Node] = []
 var _visual: Node2D = null
 
@@ -35,6 +37,7 @@ static func spawn(tree: SceneTree, pos: Vector2, dps: float, radius: float, life
 func setup(p_dps: float, p_radius: float, p_lifetime: float) -> void:
 	_dps = p_dps
 	_radius = p_radius
+	_radius_sq = (_radius + 14.0) * (_radius + 14.0)
 	_lifetime = p_lifetime
 
 
@@ -43,25 +46,12 @@ func _ready() -> void:
 	# Direkt ueber den Floor-Tiles (z=-4096), unter allen Gegnern/Effekten.
 	z_as_relative = false
 	z_index = -4095
+	collision_layer = 0
+	collision_mask = 0
+	monitoring = false
+	monitorable = false
 	_visual = _PuddleVisual.new(_radius)
 	add_child(_visual)
-	# Spawn passiert aus _physics_process des Gegners -> Physik-State-Aenderungen
-	# (Shapes, monitoring) sind waehrend des Query-Flush verboten, daher deferred.
-	_setup_collision.call_deferred()
-
-
-func _setup_collision() -> void:
-	collision_layer = 0
-	collision_mask = 1 << 1  # Layer 2: Player Body
-	monitoring = true
-	monitorable = false
-	var shape := CircleShape2D.new()
-	shape.radius = _radius
-	var col := CollisionShape2D.new()
-	col.shape = shape
-	add_child(col)
-	body_entered.connect(_on_body_entered)
-	body_exited.connect(_on_body_exited)
 
 
 func _process(delta: float) -> void:
@@ -79,7 +69,24 @@ func _process(delta: float) -> void:
 		if _redraw_accum >= 0.05:
 			_redraw_accum = 0.0
 			_visual.queue_redraw()
-	if not CoopManager.should_simulate() or _players_inside.is_empty():
+	if not CoopManager.should_simulate():
+		return
+	_scan_accum += delta
+	if _scan_accum >= 0.1:
+		_scan_accum = 0.0
+		var live := EnemyBase.get_live_players()
+		var my_pos := global_position
+		var si := _players_inside.size() - 1
+		while si >= 0:
+			var p := _players_inside[si]
+			if not is_instance_valid(p) or not EnemyBase.is_live_player(p) or not (p is Node2D) \
+					or my_pos.distance_squared_to((p as Node2D).global_position) > _radius_sq:
+				_on_body_exited(p)
+			si -= 1
+		for lp: Node2D in live:
+			if my_pos.distance_squared_to(lp.global_position) <= _radius_sq:
+				_on_body_entered(lp)
+	if _players_inside.is_empty():
 		return
 	_tick += delta
 	if _tick >= TICK_INTERVAL:
