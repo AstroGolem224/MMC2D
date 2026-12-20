@@ -54,10 +54,9 @@ func _physics_process(delta: float) -> void:
 		return
 	var dist := global_position.distance_to(_reposition_target)
 	if dist > 20.0:
-		velocity = (_reposition_target - global_position).normalized() * REPOSITION_SPEED * move_speed_multiplier
+		move_with_fast_path((_reposition_target - global_position).normalized() * REPOSITION_SPEED * move_speed_multiplier, delta, false)
 	else:
 		velocity = Vector2.ZERO
-	move_and_slide()
 
 
 func _calculate_reposition() -> void:

@@ -156,6 +156,9 @@ func _ready() -> void:
 	collision_mask = 0
 	monitoring = false
 	monitorable = false
+	var init_col := get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if init_col:
+		init_col.disabled = true
 	_spr1 = get_node_or_null("Spr1") as Sprite2D
 	_spr2 = get_node_or_null("Spr2") as Sprite2D
 	if _spr1:

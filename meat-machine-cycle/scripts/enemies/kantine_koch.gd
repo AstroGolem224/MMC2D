@@ -35,17 +35,16 @@ func _physics_process(delta: float) -> void:
 			_throw_soup()
 
 
-func _update_position(_delta: float) -> void:
+func _update_position(delta: float) -> void:
 	var dist := get_distance_to_player()
 	var dir := get_direction_to_player()
 	var spd := (enemy_data.move_speed if enemy_data else 70.0) * move_speed_multiplier
 	if dist < PREFERRED_RANGE - 50.0:
-		velocity = -dir * spd
+		move_with_fast_path(-dir * spd, delta, false)
 	elif dist > PREFERRED_RANGE + 50.0:
-		velocity = get_navigation_direction_to_player() * spd * 0.6
+		move_with_fast_path(get_navigation_direction_to_player() * spd * 0.6, delta, false)
 	else:
 		velocity = Vector2.ZERO
-	move_and_slide()
 
 
 func _throw_soup() -> void:

@@ -18,7 +18,7 @@ size = Vector2(59.2, 59.2)
 
 [node name="PrinterJam" type="CharacterBody2D"]
 collision_layer = 4
-collision_mask = 5
+collision_mask = 1
 script = ExtResource("1_script")
 enemy_category = 1
 enemy_data = ExtResource("2_enemy_data")

@@ -71,6 +71,8 @@ is_player = false
 shape = SubResource("CircleShape2D_hurt")
 
 [node name="Hitbox" type="Area2D" parent="."]
+monitoring = false
+monitorable = false
 script = ExtResource("13_hitbox")
 source_is_player = false
 damage = 25.0

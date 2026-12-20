@@ -17,6 +17,7 @@ const SCATTER_COOLDOWN: float = 3.0
 var _wander_dir: Vector2 = Vector2.RIGHT
 var _wander_timer: float = 0.0
 var _scatter_cooldown: float = 0.0
+var _contact_radius_sq: float = 1600.0
 
 @onready var _contact_area: Area2D = $ContactArea
 
@@ -27,7 +28,15 @@ func _ready() -> void:
 	_wander_timer = randf_range(0.5, WANDER_INTERVAL)
 	if _contact_area:
 		_contact_area.collision_mask = 2
-		_contact_area.body_entered.connect(_on_contact_body)
+		_contact_area.monitoring = false
+		_contact_area.monitorable = false
+		for ch in _contact_area.get_children():
+			if ch is CollisionShape2D:
+				var cshape := ch as CollisionShape2D
+				if cshape.shape is CircleShape2D:
+					var r := (cshape.shape as CircleShape2D).radius + 14.0
+					_contact_radius_sq = r * r
+				cshape.disabled = true
 
 
 func _physics_process(delta: float) -> void:
@@ -36,12 +45,18 @@ func _physics_process(delta: float) -> void:
 		return
 	if _scatter_cooldown > 0.0:
 		_scatter_cooldown -= delta
+	elif CoopManager.should_simulate():
+		var my_pos := global_position
+		for p: Node2D in EnemyBase.get_live_players():
+			if my_pos.distance_squared_to(p.global_position) <= _contact_radius_sq:
+				_scatter_cooldown = SCATTER_COOLDOWN
+				call_deferred("_scatter_trays")
+				break
 	_wander_timer -= delta
 	if _wander_timer <= 0.0:
 		_wander_timer = randf_range(1.5, WANDER_INTERVAL)
 		_wander_dir = Vector2(randf_range(-1, 1), randf_range(-1, 1)).normalized()
-	velocity = _wander_dir * WANDER_SPEED * move_speed_multiplier
-	move_and_slide()
+	move_with_fast_path(_wander_dir * WANDER_SPEED * move_speed_multiplier, delta, false)
 
 
 func _on_contact_body(body: Node) -> void:

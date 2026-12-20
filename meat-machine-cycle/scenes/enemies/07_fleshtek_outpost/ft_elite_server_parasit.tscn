@@ -19,7 +19,7 @@ radius = 31.8
 
 [node name="FtEliteServerParasit" type="CharacterBody2D"]
 collision_layer = 4
-collision_mask = 5
+collision_mask = 1
 script = ExtResource("1_script")
 enemy_category = 2
 enemy_data = ExtResource("2_enemy_data")
@@ -60,6 +60,8 @@ is_player = false
 shape = SubResource("hurt_shape")
 
 [node name="Hitbox" type="Area2D" parent="."]
+monitoring = false
+monitorable = false
 script = ExtResource("10_hitbox")
 damage = 15.0
 knockback_force = 80.0

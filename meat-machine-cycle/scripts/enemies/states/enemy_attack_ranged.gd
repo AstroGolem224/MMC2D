@@ -7,6 +7,7 @@ var _attack_timer: float = 0.0
 var _burst_count: int = 0
 var _burst_timer: float = 0.0
 var _retreat_speed: float = 100.0
+var _is_boss: bool = false
 
 
 func _get_burst_size() -> int:
@@ -29,6 +30,7 @@ func _get_projectile_speed() -> float:
 
 func enter(_previous_state_path: String, _data := {}) -> void:
 	_enemy = character as EnemyBase
+	_is_boss = _enemy.is_in_group(&"boss") if _enemy else false
 	_attack_timer = 0.0
 	_burst_count = 0
 
@@ -54,11 +56,9 @@ func physics_update(delta: float) -> void:
 	# Halte Abstand: Retreat bei < 100px
 	if dist_sq < 10000.0:
 		var away := -_enemy.get_direction_to_player()
-		_enemy.velocity = away * _retreat_speed + _enemy.knockback_velocity
-		_enemy.move_and_slide()
+		_enemy.move_with_fast_path(away * _retreat_speed + _enemy.knockback_velocity, delta, _is_boss)
 	elif _enemy.knockback_velocity != Vector2.ZERO:
-		_enemy.velocity = _enemy.knockback_velocity
-		_enemy.move_and_slide()
+		_enemy.move_with_fast_path(_enemy.knockback_velocity, delta, _is_boss)
 	else:
 		_enemy.velocity = Vector2.ZERO
 

@@ -79,25 +79,26 @@ func _physics_process(delta: float) -> void:
 	_update_movement(delta)
 
 
-func _update_movement(_delta: float) -> void:
+func _update_movement(delta: float) -> void:
 	if not target or not is_instance_valid(target):
 		return
 	var speed: float = (enemy_data.move_speed if enemy_data else 130.0) * move_speed_multiplier
 	var dist := get_distance_to_player()
 	var dir: Vector2
+	var vel: Vector2
 
 	if dist < MIN_KEEP_DISTANCE:
 		## Weicht vom Spieler weg
 		dir = -get_direction_to_player()
-		velocity = dir * speed * EVADE_SPEED_MULT + knockback_velocity
+		vel = dir * speed * EVADE_SPEED_MULT + knockback_velocity
 	else:
 		## Haelt Distanz — kreist leicht um den Spieler
 		var to_player := get_direction_to_player()
 		var perpendicular := Vector2(-to_player.y, to_player.x)
 		dir = (perpendicular + to_player * 0.2).normalized()
-		velocity = dir * speed * 0.6 + knockback_velocity
+		vel = dir * speed * 0.6 + knockback_velocity
 
-	move_and_slide()
+	move_with_fast_path(vel, delta, false)
 
 
 func _on_enemy_killed(enemy: Node, pos: Vector2) -> void:

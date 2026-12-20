@@ -174,6 +174,9 @@ func _ready() -> void:
 	collision_mask = 0
 	monitoring = false
 	monitorable = false
+	var init_col := get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if init_col:
+		init_col.disabled = true
 	_capture_baseline()
 	if _glow:
 		_glow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

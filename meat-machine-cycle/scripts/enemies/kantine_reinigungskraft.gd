@@ -67,7 +67,7 @@ func _physics_process(delta: float) -> void:
 		_update_patrol(delta)
 
 
-func _update_patrol(_delta: float) -> void:
+func _update_patrol(delta: float) -> void:
 	if _patrol_waypoints.is_empty():
 		return
 	var wp := _patrol_waypoints[_patrol_index]
@@ -75,8 +75,7 @@ func _update_patrol(_delta: float) -> void:
 	if dir.length() <= WAYPOINT_REACH_DIST:
 		_patrol_index = (_patrol_index + 1) % _patrol_waypoints.size()
 	else:
-		velocity = dir.normalized() * PATROL_SPEED * move_speed_multiplier
-		move_and_slide()
+		move_with_fast_path(dir.normalized() * PATROL_SPEED * move_speed_multiplier, delta, false)
 
 
 func _update_rage(delta: float) -> void:
@@ -87,8 +86,7 @@ func _update_rage(delta: float) -> void:
 	var rage_target: Node2D = _rage_target if is_instance_valid(_rage_target) else target
 	if is_instance_valid(rage_target):
 		var dir: Vector2 = get_navigation_direction_to_player() if rage_target == target else (rage_target.global_position - global_position).normalized()
-		velocity = dir * RAGE_SPEED * move_speed_multiplier
-		move_and_slide()
+		move_with_fast_path(dir * RAGE_SPEED * move_speed_multiplier, delta, false)
 	_slam_timer -= delta
 	if _slam_timer <= 0.0:
 		_slam_timer = SLAM_COOLDOWN
