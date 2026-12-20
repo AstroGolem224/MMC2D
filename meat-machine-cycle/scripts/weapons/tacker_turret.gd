@@ -186,8 +186,11 @@ func _trigger_stapled(enemy: Node2D) -> void:
 			1.5,
 			false
 		)
+	if enemy.has_method("apply_impact_punch"):
+		enemy.call("apply_impact_punch", 0, global_position.direction_to(enemy.global_position), 120.0, true)
 	if ScreenShakeSystem:
-		ScreenShakeSystem.hit_freeze(50)
+		ScreenShakeSystem.shake(0.14)
+		ScreenShakeSystem.zoom_kick(0.015, 75)
 
 
 func _deal_aoe(radius: float, damage: float) -> void:

@@ -7,7 +7,8 @@ const TRIGGER_EVERY: int = 4
 const MISS_DAMAGE: float = 0.0
 const JACKPOT_DAMAGE_MULTIPLIER: float = 4.0
 const ROLL_THRESHOLD: float = 0.5
-const IMPACT_FREEZE_DURATION: float = 0.05
+const IMPACT_MICRO_STUN_MS: int = 45
+const IMPACT_KNOCKBACK_FORCE: float = 140.0
 const JACKPOT_TEXT_SCALE: float = 2.0
 const MISS_TEXT: String = "MISS"
 const JACKPOT_COLOR: Color = Color(1.0, 0.78, 0.16, 1.0)
@@ -40,11 +41,11 @@ func modify_enemy_damage(context: Dictionary) -> void:
 		context["damage"] = original_damage * JACKPOT_DAMAGE_MULTIPLIER
 		if stack_count > 1:
 			context["damage"] = float(context["damage"]) * (1.0 + 0.25 * float(stack_count - 1))
-		_play_jackpot_feedback(hit_position, float(context["damage"]))
+		_play_jackpot_feedback(enemy, hit_position, float(context["damage"]), context.get("source"))
 
 
-func _play_jackpot_feedback(hit_position: Vector2, damage: float) -> void:
-	_start_impact_freeze()
+func _play_jackpot_feedback(enemy: Node2D, hit_position: Vector2, damage: float, source: Variant = null) -> void:
+	_play_impact_punch(enemy, hit_position, source)
 	_spawn_feedback_text(str(roundi(damage)), hit_position, JACKPOT_COLOR, JACKPOT_TEXT_SCALE, false)
 
 
@@ -67,7 +68,14 @@ func _spawn_feedback_text(text: String, hit_position: Vector2, color: Color,
 	)
 
 
-func _start_impact_freeze() -> void:
+func _play_impact_punch(enemy: Node2D, hit_position: Vector2, source: Variant = null) -> void:
+	var kb_dir := Vector2.ZERO
+	if is_instance_valid(source) and source is Node2D:
+		kb_dir = (source as Node2D).global_position.direction_to(hit_position)
+	elif is_instance_valid(player_node) and player_node is Node2D:
+		kb_dir = (player_node as Node2D).global_position.direction_to(hit_position)
+	if is_instance_valid(enemy) and enemy.has_method("apply_impact_punch"):
+		enemy.call("apply_impact_punch", IMPACT_MICRO_STUN_MS, kb_dir, IMPACT_KNOCKBACK_FORCE, true)
 	if CoopManager and CoopManager.is_coop():
 		if not is_instance_valid(player_node):
 			return
@@ -79,4 +87,5 @@ func _start_impact_freeze() -> void:
 			if is_instance_valid(lp) and player_node != lp:
 				return
 	if ScreenShakeSystem:
-		ScreenShakeSystem.freeze_frame(int(IMPACT_FREEZE_DURATION * 1000))
+		ScreenShakeSystem.shake(0.14)
+		ScreenShakeSystem.zoom_kick(0.018, 85)

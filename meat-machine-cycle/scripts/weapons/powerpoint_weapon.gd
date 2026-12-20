@@ -43,7 +43,7 @@ func _calc_dmg(base: float, st) -> float:
 	return float(_calc_hit(base, st)["damage"])
 
 
-func _spawn_proj(dir: Vector2, dmg: float, pierce: int, size: float, split: int = 0, is_crit: bool = false) -> Projectile:
+func _spawn_proj(dir: Vector2, dmg: float, pierce: int, size: float, split: int = 0, is_crit: bool = false, kb_force: float = 80.0) -> Projectile:
 	## R5-PROJ-01: Pool-Pfad (acquire) statt instantiate() — wie weapon_base._fire_impl.
 	## Per-Schuss hit_enemy-Lambdas werden in Projectile._reset_for_reuse() getrennt.
 	var proj: Node2D = Projectile.acquire(_PROJ)
@@ -52,7 +52,9 @@ func _spawn_proj(dir: Vector2, dmg: float, pierce: int, size: float, split: int 
 		return null
 	proj.global_position = global_position
 	if proj is Projectile:
-		(proj as Projectile)._owner_player = _owner_body
+		var p := proj as Projectile
+		p._owner_player = _owner_body
+		p.knockback_force = kb_force
 	if proj.has_method("launch"):
 		proj.launch(dir, dmg, weapon_data.projectile_speed, pierce, split, _PROJ, is_crit)
 	if proj.has_method("apply_size_scale"):
@@ -111,20 +113,18 @@ func _slide_details(dir: Vector2, st, size: float) -> void:
 	var hit := _calc_hit(15.0, st)
 	var pierce: int = 20 + (st.projectile_pierce if st else 0)
 	var split: int = st.projectile_split if st else 0
-	var proj := _spawn_proj(dir, float(hit["damage"]), pierce, size, split, bool(hit["is_crit"]))
-	if proj:
-		proj.hit_enemy.connect(func(_pos: Vector2) -> void:
-			if ScreenShakeSystem:
-				ScreenShakeSystem.hit_freeze(20))
+	_spawn_proj(dir, float(hit["damage"]), pierce, size, split, bool(hit["is_crit"]), 135.0)
 	_spawn_beam_vfx(global_position, dir, BEAM_LENGTH)
-	ScreenShakeSystem.shake(0.15)
+	ScreenShakeSystem.shake(0.18)
+	ScreenShakeSystem.zoom_kick(0.016, 75)
 
 
 # ── Slide 4: Probleme ───────────────────────────────────────────────────────
 
 func _slide_probleme(st) -> void:
 	SFX.play("shoot_pp_glitch", -1.0)
-	ScreenShakeSystem.hit_freeze(50)
+	ScreenShakeSystem.shake(0.22)
+	ScreenShakeSystem.zoom_kick(0.024, 100)
 	_spawn_screen_flash(Color(0.15, 0.35, 1.0, 0.5), 0.15)
 	var aoe_r := AOE_RADIUS * ((st as CharacterStats).aoe_size_scale if st else 1.0)
 	if EnemyQueryCache:
@@ -140,11 +140,15 @@ func _slide_probleme(st) -> void:
 			if dx > aoe_r or dx < -aoe_r: continue
 			var dy := ep.y - oy
 			if dy > aoe_r or dy < -aoe_r: continue
-			if dx * dx + dy * dy > r_sq: continue
+			var d_sq := dx * dx + dy * dy
+			if d_sq > r_sq: continue
 			var e := enemies[i]
 			if not is_instance_valid(e) or e.is_queued_for_deletion(): continue
 			if e.has_method("apply_status"):
 				e.apply_status(_SLOWED)
+			if e.has_method("apply_impact_punch"):
+				var push_dir := Vector2(dx, dy) if d_sq > 0.0001 else Vector2.RIGHT
+				e.call("apply_impact_punch", 50, push_dir, 155.0, false)
 			_flash_enemy_blue(e)
 	_spawn_ring_vfx(aoe_r, Color(0.3, 0.5, 1.0, 0.9), global_position)
 

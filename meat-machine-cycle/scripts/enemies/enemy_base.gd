@@ -407,10 +407,68 @@ var _stealth_probe_stats: CharacterStats = null
 var _hit_flash_end_ms: int = 0
 var _hit_flash_color: Color = Color(3.0, 3.0, 3.0, 1.0)
 const _HIT_FLASH_MS: int = 120
+var _micro_stun_end_ms: int = 0
+var _impact_squash_end_ms: int = 0
+var _impact_base_scale: Vector2 = Vector2.ONE
+const _IMPACT_SQUASH_MS: int = 90
+const _IMPACT_MAX_KNOCKBACK: float = 160.0
+const _IMPACT_BOSS_KB_SCALE: float = 0.2
 
 
 func is_hit_flashing() -> bool:
 	return _hit_flash_end_ms > 0
+
+
+## Zero-slowdown local impact replacement for global Engine.time_scale hit-stop:
+## pauses only this non-boss enemy briefly (no Timer node), triggers a crisp flash,
+## applies a zero-tween squash-and-stretch punch, and nudges it with capped knockback.
+func apply_impact_punch(stun_ms: int = 45, kb_dir: Vector2 = Vector2.ZERO, kb_force: float = 0.0, is_crit_flash: bool = false) -> void:
+	var now_ms := Time.get_ticks_msec()
+	var is_boss := is_in_group("boss")
+	if stun_ms > 0 and not is_boss:
+		_micro_stun_end_ms = maxi(_micro_stun_end_ms, now_ms + stun_ms)
+	if kb_force > 0.0 and kb_dir.length_squared() > 0.0001:
+		var dir_n := kb_dir.normalized()
+		if is_finite(dir_n.x) and is_finite(dir_n.y):
+			var max_kb := _IMPACT_MAX_KNOCKBACK * (_IMPACT_BOSS_KB_SCALE if is_boss else 1.0)
+			var applied_kb := minf(kb_force, max_kb)
+			var next_vel := dir_n * applied_kb
+			if next_vel.length_squared() > knockback_velocity.length_squared():
+				knockback_velocity = next_vel
+	if is_instance_valid(sprite):
+		_hit_flash_color = Color(3.4, 2.8, 1.4, 1.0) if is_crit_flash else Color(3.0, 3.0, 3.0, 1.0)
+		sprite.modulate = _hit_flash_color
+		_hit_flash_end_ms = maxi(_hit_flash_end_ms, now_ms + _HIT_FLASH_MS)
+		if not is_boss and sprite is Node2D and not (SettingsManager and SettingsManager.get_reduced_motion()):
+			var sp2d := sprite as Node2D
+			if _impact_squash_end_ms == 0:
+				var sc := sp2d.scale
+				if is_finite(sc.x) and is_finite(sc.y) and absf(sc.x) > 0.001 and absf(sc.y) > 0.001:
+					_impact_base_scale = sc
+				else:
+					return
+			_impact_squash_end_ms = maxi(_impact_squash_end_ms, now_ms + _IMPACT_SQUASH_MS)
+			sp2d.scale = Vector2(_impact_base_scale.x * 1.22, _impact_base_scale.y * 0.80)
+
+
+func _tick_impact_squash() -> void:
+	if _impact_squash_end_ms == 0:
+		return
+	if not is_instance_valid(sprite) or not (sprite is Node2D):
+		_impact_squash_end_ms = 0
+		return
+	var sp2d := sprite as Node2D
+	var now_ms := Time.get_ticks_msec()
+	if now_ms >= _impact_squash_end_ms:
+		_impact_squash_end_ms = 0
+		sp2d.scale = _impact_base_scale
+		return
+	var rem := clampf(float(_impact_squash_end_ms - now_ms) / float(_IMPACT_SQUASH_MS), 0.0, 1.0)
+	var t := rem * rem
+	sp2d.scale = Vector2(
+		_impact_base_scale.x * (1.0 + 0.22 * t),
+		_impact_base_scale.y * (1.0 - 0.20 * t)
+	)
 
 
 func _tick_hit_flash() -> void:
@@ -442,22 +500,37 @@ func _physics_process(delta: float) -> void:
 		_last_finite_position = gpos
 	if _hit_flash_end_ms > 0:
 		_tick_hit_flash()
+	if _impact_squash_end_ms > 0:
+		_tick_impact_squash()
 	# Koop-Remote: keine lokale Simulation (Knockback/Bewegung). Position/velocity kommen
 	# vom Synchronizer (host→client). Auf dem Host (is_multiplayer_authority==true) läuft alles.
 	# Der NaN-Guard oben + On-Screen-Visuals laufen immer (harmlos). Im SP greift dieser Guard nie.
 	var is_remote_client := CoopManager._active and not is_multiplayer_authority()
 	if not is_remote_client:
-		# Consolidated StateMachine step runs BEFORE knockback decay & separation steering
-		# (identical order to StateMachine priority 0 -> EnemyBase priority 1, minus 1 VM dispatch/tick).
-		if _driven_sm != null:
-			_driven_sm.step_physics(delta)
-		if knockback_velocity != Vector2.ZERO:
-			_apply_knockback(delta)
-		# R5-PHYS-01: Separation-Steering LAEUFT NACH move_and_slide() dieses Tick (siehe
-		# process_physics_priority in _ready) — direkte Positions-Korrektur statt zweitem
-		# move_and_slide()-Aufruf (kein doppelter Broadphase-Pass). Naechster Tick reagiert
-		# normal auf Waende/Decorations via des Gegners eigenem move_and_slide().
-		_apply_separation_steering(delta)
+		var micro_stunned := false
+		if _micro_stun_end_ms > 0:
+			if Time.get_ticks_msec() >= _micro_stun_end_ms:
+				_micro_stun_end_ms = 0
+			else:
+				micro_stunned = true
+		if micro_stunned:
+			if knockback_velocity != Vector2.ZERO:
+				move_with_fast_path(knockback_velocity, delta, false)
+				_apply_knockback(delta)
+			else:
+				velocity = Vector2.ZERO
+		else:
+			# Consolidated StateMachine step runs BEFORE knockback decay & separation steering
+			# (identical order to StateMachine priority 0 -> EnemyBase priority 1, minus 1 VM dispatch/tick).
+			if _driven_sm != null:
+				_driven_sm.step_physics(delta)
+			if knockback_velocity != Vector2.ZERO:
+				_apply_knockback(delta)
+			# R5-PHYS-01: Separation-Steering LAEUFT NACH move_and_slide() dieses Tick (siehe
+			# process_physics_priority in _ready) — direkte Positions-Korrektur statt zweitem
+			# move_and_slide()-Aufruf (kein doppelter Broadphase-Pass). Naechster Tick reagiert
+			# normal auf Waende/Decorations via des Gegners eigenem move_and_slide().
+			_apply_separation_steering(delta)
 	var on_screen := is_on_screen_cached()
 	if on_screen:
 		if _inline_z_sort:
@@ -498,6 +571,8 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if _hit_flash_end_ms > 0:
 		_tick_hit_flash()
+	if _impact_squash_end_ms > 0:
+		_tick_impact_squash()
 	if CoopManager._active and not is_multiplayer_authority():
 		return
 	_update_boss_decoration_interaction(delta)

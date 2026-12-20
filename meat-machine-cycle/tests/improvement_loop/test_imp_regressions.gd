@@ -8122,9 +8122,9 @@ func _test_imp055_upgrade_effects_and_character_safety() -> void:
 	CoopManager._is_host = true
 	g404.player_node = remote_p
 	var prev_ts := Engine.time_scale
-	g404._start_impact_freeze()
+	g404._play_impact_punch(null, Vector2.ZERO, remote_p)
 	_assert(is_equal_approx(Engine.time_scale, prev_ts),
-		"IMP-055: Glitch404Effect._start_impact_freeze() does not freeze Host time_scale for remote Co-op player")
+		"IMP-055: Glitch404Effect._play_impact_punch() does not freeze Host time_scale for remote Co-op player")
 	CoopManager._active = false
 	CoopManager._is_host = true
 	remove_child(remote_p)

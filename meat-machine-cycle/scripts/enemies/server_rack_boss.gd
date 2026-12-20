@@ -144,7 +144,10 @@ func _do_reboot_sequence() -> void:
 	if SFX:
 		SFX.play_varied("boss_server_reboot", -1.0, 0.05)
 	if ScreenShakeSystem:
-		ScreenShakeSystem.hit_freeze(100)
+		ScreenShakeSystem.shake(0.45)
+		ScreenShakeSystem.zoom_kick(0.032, 130)
+	if ScreenFX:
+		ScreenFX.flash(self, Color(0.85, 0.92, 1.0, 0.28), 0.18)
 	if not sprite or not is_instance_valid(sprite):
 		return
 	var reduced: bool = SettingsManager and SettingsManager.get_reduced_motion()

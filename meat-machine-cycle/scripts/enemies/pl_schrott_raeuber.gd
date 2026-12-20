@@ -1,6 +1,6 @@
 ## pl_schrott_raeuber.gd
 ## Looter. Sammelt XP-Gems ein. Beim Tod: Jackpot — scrap_gained-Burst +
-## Yellow-Ring + Hit-Freeze. Singleton: max 1 aktiv pro Arena (Anti-Cheese).
+## Yellow-Ring + Camera-Punch. Singleton: max 1 aktiv pro Arena (Anti-Cheese).
 ##
 ## Death-Override: ruft EnemyBase._on_died NICHT auf (wuerde sonst _drop_scrap
 ## doppelt feuern). Stattdessen Standard-Pipeline (EventBus + VFX + Sound)
@@ -15,7 +15,6 @@ const JACKPOT_MULT: int = 3
 const JACKPOT_FLOOR: int = 5
 const RING_RADIUS: float = 80.0
 const RING_COLOR := Color(1.0, 0.85, 0.2, 1.0)
-const HIT_FREEZE_MS: int = 50
 
 var stolen_scrap_value: int = 0
 ## Nur Instanzen, die den Counter inkrementiert haben, dekrementieren ihn wieder —
@@ -66,7 +65,8 @@ func _on_died() -> void:
 			HealthPickup.try_drop(get_parent(), global_position, luck)
 			MagnetPickup.try_drop(get_parent(), global_position)
 	if ScreenShakeSystem:
-		ScreenShakeSystem.hit_freeze(HIT_FREEZE_MS)
+		ScreenShakeSystem.shake(0.22)
+		ScreenShakeSystem.zoom_kick(0.022, 95)
 	_spawn_jackpot_ring()
 	_spawn_death_vfx()
 	_play_death_sound()

@@ -829,7 +829,8 @@ func _show_boss_quote(text: String) -> void:
 
 func _do_freeze_frame(duration: float) -> void:
 	if ScreenShakeSystem:
-		ScreenShakeSystem.hit_freeze(int(duration * 1000.0))
+		ScreenShakeSystem.shake(clampf(duration * 1.4, 0.35, 0.70))
+		ScreenShakeSystem.zoom_kick(clampf(duration * 0.08, 0.025, 0.045), 140)
 
 
 func _do_screen_flash(flash_color: Color, duration: float) -> void:

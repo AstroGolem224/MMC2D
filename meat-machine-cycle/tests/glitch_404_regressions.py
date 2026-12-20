@@ -43,16 +43,19 @@ def test_glitch_404_effect_is_pre_damage_and_juiced() -> None:
         "const TRIGGER_EVERY: int = 4",
         "const MISS_DAMAGE: float = 0.0",
         "const JACKPOT_DAMAGE_MULTIPLIER: float = 4.0",
-        "const IMPACT_FREEZE_DURATION: float = 0.05",
+        "const IMPACT_MICRO_STUN_MS: int = 45",
+        "const IMPACT_KNOCKBACK_FORCE: float = 140.0",
         "func modify_enemy_damage(context: Dictionary) -> void:",
         "_hit_counter += 1",
         "_hit_counter = 0",
         "context[\"damage\"] = MISS_DAMAGE",
         "context[\"damage\"] = original_damage * JACKPOT_DAMAGE_MULTIPLIER",
         "DamageNumber.spawn_custom",
-        "ScreenShakeSystem.freeze_frame(",
+        "apply_impact_punch",
+        "ScreenShakeSystem.zoom_kick(",
     ]:
         assert snippet in text, f"glitch_404_effect.gd missing {snippet}"
+    assert "freeze_frame(" not in text, "glitch_404_effect.gd must not trigger global freeze_frame"
     assert "func on_player_hit" not in text
     assert "_deal_bonus_damage" not in text
 
