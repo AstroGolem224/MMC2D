@@ -52,16 +52,33 @@ except ImportError:
     _PILImage = None
 
 
-def _visible_frame_height(path: Path, hframes: int, vframes: int) -> float | None:
+def _resolve_atlas_tres(tres_path: Path) -> tuple[Path, tuple[int, int, int, int]] | None:
+    text = tres_path.read_text(encoding="utf-8", errors="replace")
+    m_atlas = re.search(r'\[ext_resource type="Texture2D"[^\]]*?path="res://([^"]+)"', text)
+    m_reg = re.search(r"region = Rect2\(([0-9.]+), ([0-9.]+), ([0-9.]+), ([0-9.]+)\)", text)
+    if not m_atlas or not m_reg:
+        return None
+    img_path = ROOT / m_atlas.group(1)
+    if not img_path.exists():
+        return None
+    x, y, w, h = (int(round(float(m_reg.group(i)))) for i in range(1, 5))
+    return img_path, (x, y, x + w, y + h)
+
+
+def _visible_frame_height(path: Path, hframes: int, vframes: int, region: tuple[int, int, int, int] | None = None) -> float | None:
     if _PILImage is not None:
         with _PILImage.open(path) as im:
             rgba = im.convert("RGBA")
+            if region is not None:
+                rgba = rgba.crop(region)
             fw = max(1, rgba.width // max(1, hframes))
             fh = max(1, rgba.height // max(1, vframes))
             cell = rgba.crop((0, 0, fw, fh))
             mask = cell.getchannel("A").point(lambda a: 255 if a > 13 else 0)
             bbox = mask.getbbox()
             return float(bbox[3] - bbox[1]) if bbox else float(fh)
+    if region is not None:
+        return (region[3] - region[1]) / max(1, vframes)
     size = _png_size(path)
     if not size:
         return None
@@ -83,9 +100,16 @@ def _iter_sprite_densities():
             if not mtex or not mscale:
                 continue
             rel = id2path.get(mtex.group(1), "")
-            if not rel.endswith(".png"):
+            region = None
+            if rel.endswith(".png"):
+                png = ROOT / rel
+            elif rel.endswith("_atlas.tres"):
+                resolved = _resolve_atlas_tres(ROOT / rel)
+                if resolved is None:
+                    continue
+                png, region = resolved
+            else:
                 continue
-            png = ROOT / rel
             if not png.exists():
                 continue
             hf = re.search(r"hframes = (\d+)", block)
@@ -94,6 +118,7 @@ def _iter_sprite_densities():
                 png,
                 int(hf.group(1)) if hf else 1,
                 int(vf.group(1)) if vf else 1,
+                region=region,
             )
             if vis_h is None:
                 continue

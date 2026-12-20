@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://f4dd85baaa83"]
 
 [ext_resource type="Script" path="res://scripts/enemies/gy_weight_lifter.gd" id="1_gyweightlift"]
-[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/trash/gy_weight_lifter.png" id="2_gyweightlift"]
+[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/atlas/gy_weight_lifter_atlas.tres" id="2_gyweightlift"]
 [ext_resource type="Resource" path="res://resources/enemies/08_gym/gy_weight_lifter_data.tres" id="3_gyweightlift"]
 
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="hc_script"]

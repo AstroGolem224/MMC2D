@@ -4,7 +4,7 @@
 [ext_resource type="Resource" path="res://resources/enemies/04_cafeteria/kantine_tablett_traeger_data.tres" id="2_data"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="3_health"]
 [ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="4_hurtbox"]
-[ext_resource type="Texture2D" uid="uid://j2krd8rlqpia" path="res://assets/biomes/04_cafeteria/enemies/tablett_traeger/kantine_tablett_traeger_spritesheet3x3_256.png" id="5_sheet"]
+[ext_resource type="Texture2D" path="res://assets/biomes/04_cafeteria/enemies/atlas/kantine_tablett_traeger_spritesheet3x3_256_atlas.tres" id="5_sheet"]
 [ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="6_sprite"]
 [ext_resource type="Script" path="res://scripts/components/hitbox.gd" id="7_hitbox"]
 

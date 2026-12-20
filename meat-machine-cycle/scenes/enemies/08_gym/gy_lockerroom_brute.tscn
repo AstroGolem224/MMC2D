@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://e7612fe42800"]
 
 [ext_resource type="Script" path="res://scripts/enemies/gy_lockerroom_brute.gd" id="1_gylockerroom"]
-[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/trash/gy_lockerroom_brute_3x3_256.png" id="2_gylockerroom"]
+[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/atlas/gy_lockerroom_brute_3x3_256_atlas.tres" id="2_gylockerroom"]
 [ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="90_spranim"]
 [ext_resource type="Resource" path="res://resources/enemies/08_gym/gy_lockerroom_brute_data.tres" id="3_gylockerroom"]
 

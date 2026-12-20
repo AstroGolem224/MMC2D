@@ -8,7 +8,7 @@
 [ext_resource type="Script" path="res://scripts/enemies/states/enemy_dead.gd" id="6_dead"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="7_health"]
 [ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="8_hurtbox"]
-[ext_resource type="Texture2D" path="res://assets/biomes/07_fleshtek_outpost/enemies/trash/ft_o_synapse_spinne.png" id="9_tex"]
+[ext_resource type="Texture2D" path="res://assets/biomes/07_fleshtek_outpost/enemies/atlas/ft_o_synapse_spinne_atlas.tres" id="9_tex"]
 [ext_resource type="PackedScene" path="res://scenes/enemies/07_fleshtek_outpost/ft_o_drohne.tscn" id="10_spawn"]
 [ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="11_sprite"]
 

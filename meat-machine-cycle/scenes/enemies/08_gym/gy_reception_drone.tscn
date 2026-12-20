@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://d186c3e22d02"]
 
 [ext_resource type="Script" path="res://scripts/enemies/gy_reception_drone.gd" id="1_gyreceptiond"]
-[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/trash/gy_reception_drone.png" id="2_gyreceptiond"]
+[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/atlas/gy_reception_drone_atlas.tres" id="2_gyreceptiond"]
 [ext_resource type="Resource" path="res://resources/enemies/08_gym/gy_reception_drone_data.tres" id="3_gyreceptiond"]
 
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="hc_script"]

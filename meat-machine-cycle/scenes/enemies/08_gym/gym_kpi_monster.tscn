@@ -5,7 +5,7 @@
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="hc_gkpi"]
 [ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="hb_gkpi"]
 
-[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/elites/gym_kpi_monster_3x3_256.png" id="tex_sprite"]
+[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/atlas/gym_kpi_monster_3x3_256_atlas.tres" id="tex_sprite"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]
 radius = 17.7

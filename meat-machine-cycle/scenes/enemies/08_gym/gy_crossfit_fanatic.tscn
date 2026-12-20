@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://d13d7abbaa68"]
 
 [ext_resource type="Script" path="res://scripts/enemies/gy_crossfit_fanatic.gd" id="1_gycrossfitfa"]
-[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/trash/gy_crossfit_fanatic.png" id="2_gycrossfitfa"]
+[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/atlas/gy_crossfit_fanatic_atlas.tres" id="2_gycrossfitfa"]
 [ext_resource type="Resource" path="res://resources/enemies/08_gym/gy_crossfit_fanatic_data.tres" id="3_gycrossfitfa"]
 
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="hc_script"]

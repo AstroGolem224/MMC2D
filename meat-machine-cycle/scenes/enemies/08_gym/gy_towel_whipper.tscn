@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://8a5c822d1bc2"]
 
 [ext_resource type="Script" path="res://scripts/enemies/gy_towel_whipper.gd" id="1_gytowelwhipp"]
-[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/trash/gy_towel_whipper.png" id="2_gytowelwhipp"]
+[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/atlas/gy_towel_whipper_atlas.tres" id="2_gytowelwhipp"]
 [ext_resource type="Resource" path="res://resources/enemies/08_gym/gy_towel_whipper_data.tres" id="3_gytowelwhipp"]
 
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="hc_script"]

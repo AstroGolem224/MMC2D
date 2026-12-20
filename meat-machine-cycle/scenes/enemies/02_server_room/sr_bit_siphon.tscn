@@ -9,7 +9,7 @@
 [ext_resource type="Script" path="res://scripts/enemies/states/enemy_dead.gd" id="7_dead"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="8_hp"]
 [ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="9_hurt"]
-[ext_resource type="Texture2D" uid="uid://jc0wx6jr6uua" path="res://assets/biomes/02_server_room/enemies/trash/sc_trash_bit_siphon_spritesheet3x3_256.png" id="11_tex"]
+[ext_resource type="Texture2D" path="res://assets/biomes/02_server_room/enemies/atlas/sc_trash_bit_siphon_spritesheet3x3_256_atlas.tres" id="11_tex"]
 [ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="12_spr"]
 
 [sub_resource type="CircleShape2D" id="CS_body"]

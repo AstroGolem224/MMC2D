@@ -8,7 +8,7 @@
 [ext_resource type="Script" path="res://scripts/enemies/states/enemy_dead.gd" id="7_dead"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="8_health"]
 [ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="9_hurtbox"]
-[ext_resource type="Texture2D" path="res://assets/biomes/09_cloud/enemies/trash/cl_trash_trojaner_huelle_3x3_256.png" id="10_tex"]
+[ext_resource type="Texture2D" path="res://assets/biomes/09_cloud/enemies/atlas/cl_trash_trojaner_huelle_3x3_256_atlas.tres" id="10_tex"]
 [ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="11_sprite"]
 [ext_resource type="PackedScene" path="res://scenes/enemies/09_cloud/cl_ddos_kaskade.tscn" id="12_spawn"]
 

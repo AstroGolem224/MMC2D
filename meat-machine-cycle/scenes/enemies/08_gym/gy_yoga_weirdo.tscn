@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://cfb8d56cba6"]
 
 [ext_resource type="Script" path="res://scripts/enemies/gy_yoga_weirdo.gd" id="1_gyyogaweirdo"]
-[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/trash/gy_yoga_weirdo.png" id="2_gyyogaweirdo"]
+[ext_resource type="Texture2D" path="res://assets/biomes/08_gym/enemies/atlas/gy_yoga_weirdo_atlas.tres" id="2_gyyogaweirdo"]
 [ext_resource type="Resource" path="res://resources/enemies/08_gym/gy_yoga_weirdo_data.tres" id="3_gyyogaweirdo"]
 
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="hc_script"]

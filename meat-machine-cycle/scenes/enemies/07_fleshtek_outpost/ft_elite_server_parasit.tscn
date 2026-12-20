@@ -7,7 +7,7 @@
 [ext_resource type="Script" path="res://scripts/enemies/states/enemy_dead.gd" id="5_dead"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="6_health"]
 [ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="7_hurtbox"]
-[ext_resource type="Texture2D" path="res://assets/biomes/07_fleshtek_outpost/enemies/elites/ft_elite_server_parasit_3x3_256.png" id="8_tex"]
+[ext_resource type="Texture2D" path="res://assets/biomes/07_fleshtek_outpost/enemies/atlas/ft_elite_server_parasit_3x3_256_atlas.tres" id="8_tex"]
 [ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="9_sprite"]
 [ext_resource type="Script" path="res://scripts/components/hitbox.gd" id="10_hitbox"]
 
