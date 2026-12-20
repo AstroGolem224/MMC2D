@@ -111,6 +111,10 @@ func _test_biohazard_zone_visibility_and_layering() -> void:
 				found_zone = c as BiohazardZone
 			elif c is Gas9Cloud:
 				found_cloud = c as Gas9Cloud
+			elif c.name == "BiohazardZoneLayer":
+				for zc: Node in c.get_children():
+					if zc is BiohazardZone:
+						found_zone = zc as BiohazardZone
 
 	_ok(found_zone != null, "BiohazardSpitterProjectile spawns BiohazardZone on impact/max-range")
 	_ok(found_cloud != null, "BiohazardSpitterProjectile spawns Gas9Cloud alongside BiohazardZone")
