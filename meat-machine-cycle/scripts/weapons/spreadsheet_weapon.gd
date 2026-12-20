@@ -536,14 +536,17 @@ func _spawn_roi_burst(pos: Vector2) -> GPUParticles2D:
 	if not SceneHelper.spawn_into_scene(get_tree(), p):
 		return null
 	_active_roi_bursts += 1
-	p.tree_exiting.connect(func() -> void:
-		_active_roi_bursts = maxi(_active_roi_bursts - 1, 0), CONNECT_ONE_SHOT)
+	p.tree_exiting.connect(_on_roi_burst_exiting, CONNECT_ONE_SHOT)
 	p.global_position = pos
 	p.emitting = true
 	var tw := p.create_tween()
 	tw.tween_interval(_ROI_LIFETIME + 0.2)
 	tw.tween_callback(p.queue_free)
 	return p
+
+
+static func _on_roi_burst_exiting() -> void:
+	_active_roi_bursts = maxi(_active_roi_bursts - 1, 0)
 
 
 func _build_roi_burst() -> GPUParticles2D:

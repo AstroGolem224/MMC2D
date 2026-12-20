@@ -39,6 +39,8 @@ var _measure_elapsed: float = 0.0
 var _quality_preset: int = 1
 var _tag: String = "default"
 var _no_pp: bool = false
+var _clear_starter: bool = false
+var _extra_weapons: Array[String] = []
 
 var _arena: Node = null
 var _player: CharacterBody2D = null
@@ -206,6 +208,24 @@ func _apply_env_overrides() -> void:
 	if v == "1": _no_pp = true
 	v = OS.get_environment("MMC_BENCH_TAG")
 	if not v.is_empty(): _tag = v
+	v = OS.get_environment("MMC_BENCH_SCENE")
+	if not v.is_empty(): _scene_path = v
+	v = OS.get_environment("MMC_BENCH_CLEAR_STARTER")
+	if v == "1": _clear_starter = true
+	v = OS.get_environment("MMC_BENCH_NO_DAEMON")
+	if v == "1": _add_mainframe_stab = false
+	v = OS.get_environment("MMC_BENCH_NO_SUCKER")
+	if v == "1": _add_bio_sucker = false
+	v = OS.get_environment("MMC_BENCH_EXTRA_WEAPON")
+	if not v.is_empty():
+		for part in v.split(",", false):
+			var wp := part.strip_edges()
+			if not wp.is_empty():
+				if not wp.begins_with("res://"):
+					wp = "res://scenes/weapons/" + wp
+				if not wp.ends_with(".tscn"):
+					wp += ".tscn"
+				_extra_weapons.append(wp)
 
 
 func _on_enemy_killed(_e: Node, pos: Vector2) -> void:
@@ -297,8 +317,18 @@ func _configure_player_build() -> void:
 			st.damage_multiplier = 0.65
 	var wm := _player.get_node_or_null("WeaponManager") as WeaponManager
 	if wm:
-		if _profile == "fleisch_daemon_only":
+		if _profile == "fleisch_daemon_only" or _clear_starter:
 			wm.clear_weapons()
+		for wp in _extra_weapons:
+			var wsc := load(wp) as PackedScene
+			if wsc:
+				var w := wsc.instantiate() as WeaponBase
+				if w:
+					wm.add_weapon(w, true)
+					if "_spawn_timer" in w:
+						w.set("_spawn_timer", 0.05)
+			else:
+				push_warning("BENCH_SCENARIO: extra weapon failed to load: %s" % wp)
 		if _add_mainframe_stab and _mainframe_scene:
 			var stab := _mainframe_scene.instantiate() as WeaponBase
 			if stab:
@@ -624,10 +654,10 @@ func _dump_node_breakdown() -> void:
 		top_parts.append("%s=%d" % [pairs[i][1], pairs[i][0]])
 	var pooled_total := _count_dict_pool(Projectile._pool) + ImpactVFX._pool.size() + XPGem._pool.size() \
 		+ MeatcoinPickup._pool.size() + Gas9Cloud._pool.size() + BiohazardZone._pool.size() + BiohazardPuddle._pool.size()
-	print("SCENARIO_POOLS proj=%d imp=%d xp=%d coin=%d gas=%d bioz=%d pud=%d total_pooled=%d" % [
+	print("SCENARIO_POOLS proj=%d imp=%d xp=%d coin=%d gas=%d bioz=%d pud=%d total_pooled=%d | destructibles=%d proj_vfx=%d" % [
 		_count_dict_pool(Projectile._pool), ImpactVFX._pool.size(), XPGem._pool.size(),
 		MeatcoinPickup._pool.size(), Gas9Cloud._pool.size(), BiohazardZone._pool.size(), BiohazardPuddle._pool.size(),
-		pooled_total,
+		pooled_total, DestructibleDecoration._active.size(), Projectile._active_vfx_count,
 	])
 	print("SCENARIO_TOP_NODES " + " | ".join(top_parts))
 

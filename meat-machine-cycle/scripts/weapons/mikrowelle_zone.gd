@@ -27,8 +27,6 @@ static func _get_rad_material() -> ShaderMaterial:
 
 func _ready() -> void:
 	super._ready()
-	area_entered.connect(_on_area_entered)
-	area_exited.connect(_on_area_exited)
 	# Mikrowellen-Gerät-Sprite (Charakter-Visual, oben)
 	var sprite := Sprite2D.new()
 	sprite.texture = _TEXTURE
@@ -43,6 +41,21 @@ func _ready() -> void:
 	# Shared ShaderMaterial so all active microwave radiation discs batch cleanly.
 	_radiation_sprite.material = _get_rad_material()
 	add_child(_radiation_sprite)
+
+
+func _on_tick_enemies(hits: Array[Node2D]) -> void:
+	var i := _slowed_enemies.size() - 1
+	while i >= 0:
+		var er: Variant = _slowed_enemies[i]
+		if not is_instance_valid(er) or not hits.has(er):
+			_restore_speed(er)
+		i -= 1
+	for e: Node2D in hits:
+		if is_instance_valid(e) and e is EnemyBase and not _slowed_enemies.has(e):
+			_slowed_enemies.append(e)
+			(e as EnemyBase).move_speed_multiplier = maxf(
+					StatusEffectComponent.MIN_SPEED_MULTIPLIER,
+					(e as EnemyBase).move_speed_multiplier * SLOW_FACTOR)
 
 
 func configure(p_dps: float, p_size_scale: float = 1.0) -> void:

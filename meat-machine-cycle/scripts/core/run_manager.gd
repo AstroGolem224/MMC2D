@@ -411,6 +411,8 @@ func _clear_static_pools() -> void:
 	WeaponBase._firing_depth = 0
 	EnemyBase.clear_frame_caches()
 	AktenDaemonAlly.clear_registry()
+	PagerSlowZone.clear_registry()
+	PagerBombeProjectile._active_exp_vfx = 0
 
 
 # ---- Arena-Sequenz ----

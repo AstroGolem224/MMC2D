@@ -130,10 +130,20 @@ var _sparks: GPUParticles2D = null
 var _glow: Sprite2D = null
 ## True solange dieses Projektil einen aktiven Trail/Smoke hält (zählt gegen den globalen Cap).
 var _trail_active: bool = false
+var _sparks_active: bool = false
+var _glow_active: bool = false
 ## Zeitakkumulator für den Glow-Puls (sanftes Atmen der Halo-Skalierung).
 var _glow_t: float = 0.0
+var _glow_accum: float = 0.0
 ## Globaler Zähler aktiver Trails/Smokes (Anti-Clutter-Cap, klassenweit).
 static var _active_vfx_count: int = 0
+## Separate caps for HIGH-quality sparks & glow (never affect _active_vfx_count).
+const MAX_CONCURRENT_SPARKS: int = 16
+const MAX_CONCURRENT_GLOWS: int = 32
+static var _active_sparks_count: int = 0
+static var _active_glow_count: int = 0
+static var _smoke_mat_cache: Dictionary = {}
+static var _sparks_mat_cache: Dictionary = {}
 ## Test-Seam: 0 = SettingsManager fragen, 1 = HIGH erzwingen, -1 = aus erzwingen.
 ## Hält den Headless-Test hermetisch (kein Autoload-/Rendering-Abhängigkeit).
 static var _force_high_for_test: int = 0
@@ -220,6 +230,8 @@ static func clear_pool() -> void:
 	## Run-Boundary: globalen Kinetik-VFX-Cap-Zähler hart zurücksetzen (alle Projektile sind
 	## an diesem Punkt geparkt/gefreet → kein aktiver Trail mehr; defensiv gegen Drift).
 	_active_vfx_count = 0
+	_active_sparks_count = 0
+	_active_glow_count = 0
 
 
 ## Reset des vollen Flugzustands für Pool-Reuse. launch() setzt zusätzlich richtungs-/
@@ -230,6 +242,7 @@ func _reset_for_reuse() -> void:
 	## Normalerweise lief das schon via _exit_tree beim Parken; idempotent, daher sicher.
 	_deactivate_trail()
 	_glow_t = 0.0
+	_glow_accum = 0.0
 	## R5-PROJ-01: Per-Schuss hit_enemy-Connections trennen (powerpoint/kabel_peitsche
 	## connecten pro Schuss frische Lambda-/bind-Callables) — ohne Disconnect stauen sich
 	## Connections auf recycelten Projektilen auf → Hit-Callbacks feuern mehrfach.
@@ -527,6 +540,9 @@ func _make_trail_gradient() -> Gradient:
 ## ParticleProcessMaterial für den Rauchtrail (SMOKE): leichtes Aufsteigen, Dämpfung,
 ## Skalierung, Tönung aus trail_color, Alpha-Fade über die Lebensdauer.
 func _make_smoke_material() -> ParticleProcessMaterial:
+	var key := trail_color.to_rgba32()
+	if _smoke_mat_cache.has(key):
+		return _smoke_mat_cache[key] as ParticleProcessMaterial
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINT
 	pm.direction = Vector3(0, -1, 0)
@@ -545,6 +561,7 @@ func _make_smoke_material() -> ParticleProcessMaterial:
 	var agt := GradientTexture1D.new()
 	agt.gradient = ag
 	pm.color_ramp = agt
+	_smoke_mat_cache[key] = pm
 	return pm
 
 
@@ -643,25 +660,30 @@ func _ensure_sparks() -> void:
 	ps.z_as_relative = false
 	ps.z_index = 4093
 	ps.material = _ADDITIVE_MAT
-	var pm := ParticleProcessMaterial.new()
-	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINT
-	pm.direction = Vector3(0, 1, 0)
-	pm.spread = 70.0
-	pm.gravity = Vector3(0, 90, 0)
-	pm.initial_velocity_min = 30.0
-	pm.initial_velocity_max = 80.0
-	pm.damping_min = 10.0
-	pm.damping_max = 30.0
-	pm.scale_min = 0.06
-	pm.scale_max = 0.16
-	pm.color = sparks_color
-	# Hue-erhaltender Ausblend (funktioniert für warme UND kalte Funken: nur Alpha → 0).
-	var ag := Gradient.new()
-	ag.set_color(0, Color(sparks_color.r, sparks_color.g, sparks_color.b, 1.0))
-	ag.set_color(1, Color(sparks_color.r, sparks_color.g, sparks_color.b, 0.0))
-	var agt := GradientTexture1D.new()
-	agt.gradient = ag
-	pm.color_ramp = agt
+	var key := sparks_color.to_rgba32()
+	var pm: ParticleProcessMaterial
+	if _sparks_mat_cache.has(key):
+		pm = _sparks_mat_cache[key] as ParticleProcessMaterial
+	else:
+		pm = ParticleProcessMaterial.new()
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINT
+		pm.direction = Vector3(0, 1, 0)
+		pm.spread = 70.0
+		pm.gravity = Vector3(0, 90, 0)
+		pm.initial_velocity_min = 30.0
+		pm.initial_velocity_max = 80.0
+		pm.damping_min = 10.0
+		pm.damping_max = 30.0
+		pm.scale_min = 0.06
+		pm.scale_max = 0.16
+		pm.color = sparks_color
+		var ag := Gradient.new()
+		ag.set_color(0, Color(sparks_color.r, sparks_color.g, sparks_color.b, 1.0))
+		ag.set_color(1, Color(sparks_color.r, sparks_color.g, sparks_color.b, 0.0))
+		var agt := GradientTexture1D.new()
+		agt.gradient = ag
+		pm.color_ramp = agt
+		_sparks_mat_cache[key] = pm
 	ps.process_material = pm
 	ps.visible = false
 	ps.emitting = false
@@ -670,23 +692,38 @@ func _ensure_sparks() -> void:
 
 
 ## Aktiviert die konfigurierten VFX für diesen Flug. Aus launch() gerufen.
-## Glow: HIGH-gated, ungecapt. Trail/Smoke: HIGH-gated UND gegen den globalen Cap.
+## Glow/Sparks: HIGH-gated mit eigenen Caps (zählen NICHT gegen Trail-Cap).
 func _activate_vfx() -> void:
 	var high := _vfx_high()
 	if glow_enabled:
-		_ensure_glow()
-		if _glow:
-			_glow.visible = high
+		if high:
+			if not _glow_active and _active_glow_count < MAX_CONCURRENT_GLOWS:
+				_ensure_glow()
+				if _glow:
+					_glow.visible = true
+					_glow_active = true
+					_active_glow_count += 1
+		elif _glow:
+			_glow.visible = false
+			if _glow_active:
+				_glow_active = false
+				_active_glow_count = maxi(0, _active_glow_count - 1)
 	if sparks_enabled:
 		if high:
-			_ensure_sparks()
-			if _sparks:
-				_sparks.visible = true
-				_sparks.restart()
-				_sparks.emitting = true
+			if not _sparks_active and _active_sparks_count < MAX_CONCURRENT_SPARKS:
+				_ensure_sparks()
+				if _sparks:
+					_sparks.visible = true
+					_sparks.restart()
+					_sparks.emitting = true
+					_sparks_active = true
+					_active_sparks_count += 1
 		elif _sparks:
 			_sparks.emitting = false
 			_sparks.visible = false
+			if _sparks_active:
+				_sparks_active = false
+				_active_sparks_count = maxi(0, _active_sparks_count - 1)
 	if trail_mode == TrailMode.NONE or not high:
 		return
 	if _trail_active:
@@ -714,12 +751,19 @@ func on_wrap_world_shift(shift: Vector2) -> void:
 		_trail_line.points = pts
 
 
-## Deaktiviert Trail/Smoke und gibt den Cap-Slot frei. Idempotent (Guard via _trail_active),
-## daher sicher aus mehreren Lifecycle-Punkten (Park, Free, Reuse) aufrufbar.
+## Deaktiviert Trail/Smoke/Sparks/Glow und gibt Cap-Slots frei. Idempotent.
 func _deactivate_trail() -> void:
-	## Funken unabhängig vom Trail-Status stoppen (sparks zählen nicht gegen den Cap).
 	if _sparks:
 		_sparks.emitting = false
+		_sparks.visible = false
+	if _sparks_active:
+		_sparks_active = false
+		_active_sparks_count = maxi(0, _active_sparks_count - 1)
+	if _glow:
+		_glow.visible = false
+	if _glow_active:
+		_glow_active = false
+		_active_glow_count = maxi(0, _active_glow_count - 1)
 	if is_in_group(&"wrap_shift_listener"):
 		remove_from_group(&"wrap_shift_listener")
 	if not _trail_active:
@@ -765,11 +809,14 @@ func _physics_process(delta: float) -> void:
 	## Kinetik-Trail nachziehen (nur wenn aktiv; SMOKE braucht keinen Per-Frame-Push).
 	if _trail_active and trail_mode == TrailMode.KINETIC:
 		_append_trail_point()
-	## Glow-Puls: Outline-Helligkeit sanft atmen lassen (additiv, ~±25%), macht den Rand lebendig.
+	## Glow-Puls: 20 Hz statt 60 Hz (vermeidet Per-Tick Color-Update).
 	if _glow != null and _glow.visible:
 		_glow_t += delta
-		var k := 1.0 + 0.25 * sin(_glow_t * 9.0)
-		_glow.self_modulate = Color(glow_color.r * k, glow_color.g * k, glow_color.b * k, glow_color.a)
+		_glow_accum += delta
+		if _glow_accum >= 0.05:
+			_glow_accum = 0.0
+			var k := 1.0 + 0.25 * sin(_glow_t * 9.0)
+			_glow.self_modulate = Color(glow_color.r * k, glow_color.g * k, glow_color.b * k, glow_color.a)
 	if _traveled >= max_distance:
 		_despawn()
 

@@ -4,10 +4,17 @@ extends Area2D
 
 const BEEP_DURATION: float = 2.0
 const SLOW_ZONE_RADIUS: float = 95.0
+const _MAX_EXP_VFX: int = 12
 const _SLOW_ZONE := preload("res://scenes/weapons/pager_slow_zone.tscn")
 const _BOMB_TEX := preload("res://assets/weapons/sliced_projectiles/p2_matrix_a/wpn_proj_pager.png")
 const _VFX_SHEET := preload("res://assets/sfx/vfx_USB_and_pager.png")
 const _ADDITIVE_MAT := preload("res://assets/shaders/additive_canvas_mat.tres")
+
+static var _active_exp_vfx: int = 0
+
+
+static func _on_exp_vfx_exiting() -> void:
+	_active_exp_vfx = maxi(0, _active_exp_vfx - 1)
 
 @export var is_player_projectile: bool = true
 
@@ -26,7 +33,7 @@ var _owner_player: Node = null
 
 
 func _ready() -> void:
-	collision_layer = 1 << 5
+	collision_layer = 0  # Nothing scans Layer 6; keep monitorable=true for Godot 4.8 map_wall detection
 	collision_mask = (1 << 4) | 1
 	## Projektile rendern immer ueber allen anderen Objekten
 	z_as_relative = false
@@ -127,7 +134,7 @@ func _land() -> void:
 func _explode() -> void:
 	if not is_inside_tree():
 		return
-	if not (SettingsManager and SettingsManager.vfx_disabled()):
+	if not (SettingsManager and SettingsManager.vfx_disabled()) and _active_exp_vfx < _MAX_EXP_VFX:
 		# Explosions-VFX: Additive Blend, Scale-Pop 0.05→1 in 0.1s, dann Alpha-Fade
 		var exp_spr := Sprite2D.new()
 		exp_spr.texture = _VFX_SHEET
@@ -137,18 +144,20 @@ func _explode() -> void:
 		exp_spr.material = _ADDITIVE_MAT
 		var radius_vis := SLOW_ZONE_RADIUS * _size_scale * _aoe_scale
 		exp_spr.scale = Vector2.ONE * ((radius_vis * 2.0) / (float(_VFX_SHEET.get_width()) / 2.0))
-		exp_spr.z_index = 4
 		var exp_node := Node2D.new()
+		exp_node.z_as_relative = false
+		exp_node.z_index = 4092
 		exp_node.scale = Vector2.ONE * 0.05
 		exp_node.global_position = global_position
 		exp_node.add_child(exp_spr)
 		# R3-STAB-01: Szenenwechsel-sicher (current_scene kann 1 Frame null sein).
 		if SceneHelper.spawn_into_scene(get_tree(), exp_node):
+			_active_exp_vfx += 1
+			exp_node.tree_exiting.connect(_on_exp_vfx_exiting, CONNECT_ONE_SHOT)
 			var exp_tw := exp_node.create_tween()
 			exp_tw.tween_property(exp_node, "scale", Vector2.ONE, 0.1) \
 				.set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-			exp_tw.parallel().tween_callback(func() -> void:
-				if is_instance_valid(exp_spr): exp_spr.frame = 3).set_delay(0.15)
+			exp_tw.parallel().tween_property(exp_spr, "frame", 3, 0.0).set_delay(0.15)
 			exp_tw.tween_property(exp_spr, "modulate:a", 0.0, 0.35)
 			exp_tw.tween_callback(exp_node.queue_free)
 	# Burst damage to all enemies in explosion radius (host-authoritative, flat cache scan)
@@ -178,12 +187,8 @@ func _explode() -> void:
 			if hurtbox:
 				var dir := (enemy.global_position - global_position).normalized()
 				hurtbox.receive_hit(_damage, 60.0, dir, self, _is_crit)
-	# Spawn slow zone
-	var zone: PagerSlowZone = _SLOW_ZONE.instantiate()
-	zone.global_position = global_position
-	zone._owner_player = _owner_player
-	if SceneHelper.spawn_into_scene(get_tree(), zone):
-		zone.configure(8.0, SLOW_ZONE_RADIUS, _size_scale * _aoe_scale)
+	# Spawn or coalesce slow zone
+	PagerSlowZone.spawn_or_merge(get_tree(), global_position, _SLOW_ZONE, 8.0, SLOW_ZONE_RADIUS, _size_scale * _aoe_scale, _owner_player)
 	queue_free()
 
 

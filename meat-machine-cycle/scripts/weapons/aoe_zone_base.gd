@@ -15,6 +15,7 @@ var status_to_apply: StatusEffectData = null
 var _elapsed: float = 0.0
 var _tick_timer: float = 0.0
 var _redraw_accum: float = 0.0
+var _hits_buf: Array[Node2D] = []
 
 
 ## Boden-Zonen rendern absolut direkt über den Floor-Tiles (z=-4096) und damit
@@ -23,6 +24,16 @@ var _redraw_accum: float = 0.0
 func _ready() -> void:
 	z_as_relative = false
 	z_index = -4095
+	# All AOEZoneBase subclasses use flat EnemyQueryCache distance scans — disable Physics2D BVH work.
+	collision_layer = 0
+	collision_mask = 0
+	monitoring = false
+	monitorable = false
+	for child in get_children():
+		if child is CollisionShape2D:
+			(child as CollisionShape2D).disabled = true
+		elif child is CollisionPolygon2D:
+			(child as CollisionPolygon2D).disabled = true
 
 
 ## p_size_scale: kommt aus CharacterStats.aoe_size_scale (AOE Expander Powerup)
@@ -37,15 +48,8 @@ func setup(p_dps: float, p_radius: float, p_dur: float,
 
 
 func _resize_collision() -> void:
-	for child in get_children():
-		if child is CollisionShape2D:
-			var col := child as CollisionShape2D
-			if col.shape is CircleShape2D:
-				# SWARM-BUG-69: Shape vor Mutation duplizieren — SubResources werden
-				# zwischen allen Instanzen derselben Scene geteilt (vgl. projectile.gd).
-				col.shape = col.shape.duplicate()
-				(col.shape as CircleShape2D).radius = radius
-			return
+	# Shapes are disabled for BVH-free flat scans; keep helper as safe no-op if subclass expects override.
+	return
 
 
 const _FADE_OUT_DUR: float = 0.35
@@ -79,13 +83,11 @@ func _apply_tick() -> void:
 	var enemies := EnemyQueryCache.get_enemy_nodes_2d()
 	var positions := EnemyQueryCache.get_enemy_positions()
 	var n := mini(enemies.size(), positions.size())
-	if n == 0:
-		return
 	var ox := global_position.x
 	var oy := global_position.y
 	var r := radius + 20.0
 	var r_sq := r * r
-	var hits: Array[Node2D] = []
+	_hits_buf.clear()
 	for i in n:
 		var ep := positions[i]
 		var dx := ep.x - ox
@@ -95,8 +97,9 @@ func _apply_tick() -> void:
 		if dx * dx + dy * dy > r_sq: continue
 		var e := enemies[i]
 		if is_instance_valid(e) and not e.is_queued_for_deletion():
-			hits.append(e)
-	for enemy: Node2D in hits:
+			_hits_buf.append(e)
+	_on_tick_enemies(_hits_buf)
+	for enemy: Node2D in _hits_buf:
 		if not is_instance_valid(enemy):
 			continue
 		var hb: Hurtbox = (enemy as EnemyBase).hurtbox if enemy is EnemyBase else (enemy.get_node_or_null("Hurtbox") as Hurtbox)
@@ -106,6 +109,11 @@ func _apply_tick() -> void:
 			hb.receive_hit(tick_dmg, 0.0, Vector2.ZERO, self)
 		if status_to_apply and is_instance_valid(enemy) and enemy.has_method("apply_status"):
 			enemy.apply_status(status_to_apply, self)
+
+
+## Virtual hook invoked each tick with all live enemies inside radius + 20px.
+func _on_tick_enemies(_hits: Array[Node2D]) -> void:
+	pass
 
 
 ## Override fuer Effekte beim Ablauf (z.B. Explosion bei Mikrowelle)
