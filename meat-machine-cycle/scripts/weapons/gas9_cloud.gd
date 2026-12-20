@@ -220,12 +220,14 @@ func _process(delta: float) -> void:
 				if frame != _last_frame:
 					_spr1.frame = frame
 			if is_instance_valid(_spr2):
-				_spr2.visible = true
-				_spr2.modulate.a = 0.50 * inv_fade * vfx_scale
-				if not reduced and not settings_changed:
-					_spr2.rotation -= dt_vis * 0.55
-				if frame != _last_frame:
-					_spr2.frame = frame
+				var show_spr2 := (SettingsManager == null or SettingsManager.get_quality_preset() != SettingsManager.Quality.LOW)
+				_spr2.visible = show_spr2
+				if show_spr2:
+					_spr2.modulate.a = 0.50 * inv_fade * vfx_scale
+					if not reduced and not settings_changed:
+						_spr2.rotation -= dt_vis * 0.55
+					if frame != _last_frame:
+						_spr2.frame = frame
 			_last_frame = frame
 		else:
 			if is_instance_valid(_spr1):

@@ -34,13 +34,16 @@ func launch(direction: Vector2, damage: float) -> void:
 
 
 func _ready() -> void:
+	collision_layer = 0  # Keep monitorable=true for Godot 4.8 map_wall detection
 	collision_mask |= 1
 	area_entered.connect(_on_area_entered)
-	body_entered.connect(func(body: Node2D) -> void:
-		if not _hit and body.is_in_group("map_wall"):
-			_hit = true
-			queue_free()
-	)
+	body_entered.connect(_on_body_entered)
+
+
+func _on_body_entered(body: Node2D) -> void:
+	if not _hit and body.is_in_group("map_wall"):
+		_hit = true
+		queue_free()
 
 
 func _physics_process(delta: float) -> void:

@@ -147,40 +147,18 @@ func _draw_melee_vfx(direction: Vector2, eff_range: float) -> void:
 	# LOWEND-05: Rein kosmetischer Swing-Bogen — bei vfx_alpha~0 nicht spawnen.
 	if SettingsManager and SettingsManager.vfx_disabled():
 		return
+	const _MAX_SWING_VFX := 8
+	if _active_swing_vfx >= _MAX_SWING_VFX:
+		return
 	var vfx_alpha := SettingsManager.get_vfx_alpha()
-	var vfx := Node2D.new()
+	var vfx := _SwingArcVfx.new(direction, eff_range, vfx_alpha)
+	vfx.z_as_relative = false
+	vfx.z_index = 4088
 	_owner_body.add_child(vfx)
-	vfx.z_index = 6
-	vfx.set_meta("dir", direction)
-	vfx.set_meta("r", eff_range)
-	vfx.set_meta("t", 0.0)
-	# Swing-Bogen VFX: goldenes Polygon + heller Arc-Rand
-	var _draw_fn := func() -> void:
-		var d: Vector2 = vfx.get_meta("dir", Vector2.RIGHT)
-		var r: float   = vfx.get_meta("r", MELEE_RANGE)
-		var t: float   = vfx.get_meta("t", 0.0)
-		var alpha := (1.0 - t) * vfx_alpha
-		var pts := PackedVector2Array([Vector2.ZERO])
-		for i in 24:
-			var angle := -MELEE_ARC_HALF + (i / 23.0) * (2.0 * MELEE_ARC_HALF)
-			pts.append(d.rotated(angle) * r)
-		pts.append(Vector2.ZERO)
-		vfx.draw_colored_polygon(pts, Color(1.0, 0.75, 0.1, alpha * 0.65))
-		vfx.draw_arc(Vector2.ZERO, r, d.angle() - MELEE_ARC_HALF, d.angle() + MELEE_ARC_HALF,
-				20, Color(1.0, 0.95, 0.4, alpha * 0.95), 2.5)
-		# Impact-Linien
-		for i in 5:
-			var angle := -MELEE_ARC_HALF * 0.8 + (i / 4.0) * MELEE_ARC_HALF * 1.6
-			var start := d.rotated(angle) * r * 0.7
-			var end_v := d.rotated(angle) * r * lerpf(1.2, 1.5, float(i % 2))
-			vfx.draw_line(start, end_v, Color(1.0, 1.0, 0.6, alpha * 0.7), 1.5)
-	vfx.draw.connect(_draw_fn)
+	_active_swing_vfx += 1
+	vfx.tree_exiting.connect(_on_swing_vfx_exiting, CONNECT_ONE_SHOT)
 	var tw := vfx.create_tween()
-	tw.tween_method(func(t: float) -> void:
-		if is_instance_valid(vfx):
-			vfx.set_meta("t", t)
-			vfx.queue_redraw()
-	, 0.0, 1.0, 0.28).set_ease(Tween.EASE_IN)
+	tw.tween_property(vfx, "modulate:a", 0.0, 0.28).set_ease(Tween.EASE_IN)
 	tw.tween_callback(vfx.queue_free)
 
 
@@ -190,6 +168,8 @@ func _play_swing_anim(direction: Vector2, eff_range: float) -> void:
 	# LOWEND-05: Rein kosmetischer Swing-Sprite — Treffer sind bereits appliziert; bei vfx_alpha~0 nicht spawnen.
 	if SettingsManager and SettingsManager.vfx_disabled():
 		return
+	if _active_swing_vfx >= 8:
+		return
 	var spr := Sprite2D.new()
 	spr.texture = _SPRITE_SHEET
 	spr.hframes = 2
@@ -198,21 +178,21 @@ func _play_swing_anim(direction: Vector2, eff_range: float) -> void:
 	var frame_w := float(_SPRITE_SHEET.get_width()) / 2.0
 	spr.scale = Vector2.ONE * (eff_range / frame_w)
 	spr.rotation = direction.angle() - PI * 0.5
-	spr.z_index = 5
+	spr.z_as_relative = false
+	spr.z_index = 4088
 
 	var anchor := Node2D.new()
 	anchor.global_position = _owner_body.global_position + direction * eff_range * 0.55
 	anchor.add_child(spr)
 	if not SceneHelper.spawn_into_scene(get_tree(), anchor):
 		return  # R3-STAB-02: Szenenwechsel-sicher
+	_active_swing_vfx += 1
+	anchor.tree_exiting.connect(_on_swing_vfx_exiting, CONNECT_ONE_SHOT)
 
 	const FRAMES := 4
 	const DURATION := 0.35
 	var tw := anchor.create_tween()
-	tw.tween_method(func(idx: int) -> void:
-		if is_instance_valid(spr):
-			spr.frame = clampi(idx, 0, FRAMES - 1)
-	, 0, FRAMES - 1, DURATION)
+	tw.tween_property(spr, "frame", FRAMES - 1, DURATION).from(0)
 	tw.tween_callback(anchor.queue_free)
 
 
@@ -261,22 +241,62 @@ func _draw_ranged_vfx(aim: Vector2) -> void:
 	# LOWEND-05: Rein kosmetisches Muzzle-/Spread-Overlay — Projektile fliegen separat; bei vfx_alpha~0 nicht spawnen.
 	if SettingsManager and SettingsManager.vfx_disabled():
 		return
+	if _active_swing_vfx >= 8:
+		return
 	var vfx_alpha := SettingsManager.get_vfx_alpha()
-	var vfx := Node2D.new()
+	var vfx := _SpreadMuzzleVfx.new(aim, vfx_alpha)
+	vfx.z_as_relative = false
+	vfx.z_index = 4088
 	_owner_body.add_child(vfx)
-	vfx.z_index = 6
-	vfx.set_meta("aim", aim)
-	var _draw_fn := func() -> void:
-		var d: Vector2 = vfx.get_meta("aim", Vector2.RIGHT)
-		var spread := deg_to_rad(RANGED_SPREAD)
-		for i in RANGED_COUNT:
-			var t := float(i) / float(RANGED_COUNT - 1) - 0.5
-			var dir := d.rotated(spread * t)
-			vfx.draw_line(Vector2.ZERO, dir * 28.0,
-				Color(0.9, 0.85, 0.3, vfx_alpha * 0.85), 1.5)
-		vfx.draw_circle(Vector2.ZERO, 5.0, Color(1.0, 0.95, 0.5, vfx_alpha * 0.7))
-	vfx.draw.connect(_draw_fn, CONNECT_ONE_SHOT)
-	vfx.queue_redraw()
+	_active_swing_vfx += 1
+	vfx.tree_exiting.connect(_on_swing_vfx_exiting, CONNECT_ONE_SHOT)
 	var tw := vfx.create_tween()
 	tw.tween_property(vfx, "modulate:a", 0.0, 0.12).set_ease(Tween.EASE_IN)
 	tw.tween_callback(vfx.queue_free)
+
+
+static var _active_swing_vfx: int = 0
+
+
+static func _on_swing_vfx_exiting() -> void:
+	_active_swing_vfx = maxi(0, _active_swing_vfx - 1)
+
+
+class _SwingArcVfx extends Node2D:
+	var _dir: Vector2
+	var _r: float
+	var _alpha: float
+	func _init(p_dir: Vector2, p_r: float, p_alpha: float) -> void:
+		_dir = p_dir
+		_r = p_r
+		_alpha = p_alpha
+	func _draw() -> void:
+		var pts := PackedVector2Array([Vector2.ZERO])
+		for i in 24:
+			var angle := -MELEE_ARC_HALF + (i / 23.0) * (2.0 * MELEE_ARC_HALF)
+			pts.append(_dir.rotated(angle) * _r)
+		pts.append(Vector2.ZERO)
+		draw_colored_polygon(pts, Color(1.0, 0.75, 0.1, _alpha * 0.65))
+		draw_arc(Vector2.ZERO, _r, _dir.angle() - MELEE_ARC_HALF, _dir.angle() + MELEE_ARC_HALF,
+				20, Color(1.0, 0.95, 0.4, _alpha * 0.95), 2.5)
+		for i in 5:
+			var angle := -MELEE_ARC_HALF * 0.8 + (i / 4.0) * MELEE_ARC_HALF * 1.6
+			var start := _dir.rotated(angle) * _r * 0.7
+			var end_v := _dir.rotated(angle) * _r * lerpf(1.2, 1.5, float(i % 2))
+			draw_line(start, end_v, Color(1.0, 1.0, 0.6, _alpha * 0.7), 1.5)
+
+
+class _SpreadMuzzleVfx extends Node2D:
+	var _aim: Vector2
+	var _alpha: float
+	func _init(p_aim: Vector2, p_alpha: float) -> void:
+		_aim = p_aim
+		_alpha = p_alpha
+	func _draw() -> void:
+		var spread := deg_to_rad(RANGED_SPREAD)
+		for i in RANGED_COUNT:
+			var t := float(i) / float(RANGED_COUNT - 1) - 0.5
+			var dir := _aim.rotated(spread * t)
+			draw_line(Vector2.ZERO, dir * 28.0,
+				Color(0.9, 0.85, 0.3, _alpha * 0.85), 1.5)
+		draw_circle(Vector2.ZERO, 5.0, Color(1.0, 0.95, 0.5, _alpha * 0.7))

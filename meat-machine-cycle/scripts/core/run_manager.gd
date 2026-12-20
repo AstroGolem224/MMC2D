@@ -422,6 +422,9 @@ func _clear_static_pools() -> void:
 	PingWeapon._active_beams = 0
 	BurnFlamesOverlay.clear_all()
 	KantinePfuetzeOverlay.clear_all()
+	Co2FeuerloscherWeapon._active_cones = 0
+	MegaphonWeapon._active_cones = 0
+	AktenkofferWeapon._active_swing_vfx = 0
 
 
 # ---- Arena-Sequenz ----
