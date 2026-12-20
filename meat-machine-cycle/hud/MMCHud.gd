@@ -269,25 +269,25 @@ func _setup_toast_and_buff_ui() -> void:
 	_toast_panel.anchor_right = 0.5
 	_toast_panel.anchor_top = 0.0
 	_toast_panel.anchor_bottom = 0.0
-	_toast_panel.offset_left = -220.0
-	_toast_panel.offset_right = 220.0
-	_toast_panel.offset_top = 152.0
-	_toast_panel.offset_bottom = 192.0
+	_toast_panel.offset_left = -260.0
+	_toast_panel.offset_right = 260.0
+	_toast_panel.offset_top = 204.0
+	_toast_panel.offset_bottom = 250.0
 	var tsb := StyleBoxFlat.new()
-	tsb.bg_color = Color(0.02, 0.03, 0.06, 0.90)
+	tsb.bg_color = Color(0.02, 0.03, 0.06, 0.92)
 	tsb.border_color = C_SECONDARY
 	tsb.set_border_width_all(2)
 	tsb.set_corner_radius_all(3)
-	tsb.content_margin_left = 18.0
-	tsb.content_margin_right = 18.0
-	tsb.content_margin_top = 6.0
-	tsb.content_margin_bottom = 6.0
+	tsb.content_margin_left = 20.0
+	tsb.content_margin_right = 20.0
+	tsb.content_margin_top = 7.0
+	tsb.content_margin_bottom = 7.0
 	_toast_panel.add_theme_stylebox_override("panel", tsb)
 	_toast_label = Label.new()
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toast_label.add_theme_font_override("font", _ORBITRON)
-	_toast_label.add_theme_font_size_override("font_size", 15)
+	_toast_label.add_theme_font_size_override("font_size", 18)
 	_toast_label.add_theme_color_override("font_color", C_SECONDARY)
 	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_panel.add_child(_toast_label)
@@ -301,25 +301,25 @@ func _setup_toast_and_buff_ui() -> void:
 	_overclock_panel.anchor_right = 0.5
 	_overclock_panel.anchor_top = 1.0
 	_overclock_panel.anchor_bottom = 1.0
-	_overclock_panel.offset_left = -110.0
-	_overclock_panel.offset_right = 110.0
-	_overclock_panel.offset_top = -72.0
-	_overclock_panel.offset_bottom = -38.0
+	_overclock_panel.offset_left = -125.0
+	_overclock_panel.offset_right = 125.0
+	_overclock_panel.offset_top = -78.0
+	_overclock_panel.offset_bottom = -40.0
 	var osb := StyleBoxFlat.new()
-	osb.bg_color = Color(0.11, 0.03, 0.16, 0.90)
+	osb.bg_color = Color(0.11, 0.03, 0.16, 0.92)
 	osb.border_color = Color("e058ff")
 	osb.set_border_width_all(2)
 	osb.set_corner_radius_all(3)
-	osb.content_margin_left = 14.0
-	osb.content_margin_right = 14.0
-	osb.content_margin_top = 4.0
-	osb.content_margin_bottom = 4.0
+	osb.content_margin_left = 16.0
+	osb.content_margin_right = 16.0
+	osb.content_margin_top = 5.0
+	osb.content_margin_bottom = 5.0
 	_overclock_panel.add_theme_stylebox_override("panel", osb)
 	_overclock_label = Label.new()
 	_overclock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_overclock_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_overclock_label.add_theme_font_override("font", _MONO)
-	_overclock_label.add_theme_font_size_override("font_size", 14)
+	_overclock_label.add_theme_font_size_override("font_size", 15)
 	_overclock_label.add_theme_color_override("font_color", Color("f2a8ff"))
 	_overclock_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overclock_panel.add_child(_overclock_label)
@@ -1322,6 +1322,11 @@ func _style_powerups_panel() -> void:
 	if not powerups_panel:
 		return
 	var empty := StyleBoxEmpty.new()
+	empty.content_margin_left = 8.0
+	empty.content_margin_right = 8.0
+	empty.content_margin_top = 6.0
+	empty.content_margin_bottom = 6.0
+	powerups_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	powerups_panel.add_theme_stylebox_override("panel", empty)
 
 

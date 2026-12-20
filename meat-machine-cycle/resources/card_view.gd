@@ -121,11 +121,14 @@ static func from_weapon(w: WeaponData) -> CardView:
 	v.tag_color      = Color.TRANSPARENT
 	v.rarity_color   = _CardColors.rarity_color(6)
 	v.title_fallback   = w.weapon_name
-	v.effect_fallback  = "DMG %s | RATE %.1f/s | RANGE %d" % [
-		_format_float(w.damage),
-		w.fire_rate,
-		int(w.range_distance),
-	]
+	if w.fire_rate > 0.0 and w.range_distance > 0.0:
+		v.effect_fallback  = "DMG %s | RATE %.1f/s | RANGE %d" % [
+			_format_float(w.damage),
+			w.fire_rate,
+			int(w.range_distance),
+		]
+	else:
+		v.effect_fallback  = "DMG %s | ORBIT" % _format_float(w.damage)
 	v.flavor_fallback  = w.flavor_text
 	v.tag_fallback     = ""
 	return v

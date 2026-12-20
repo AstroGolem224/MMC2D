@@ -62,6 +62,8 @@ func set_biome_depth(depth: int) -> void:
 
 ## M4-C: Per-Spieler-Modus. true = haengt NICHT an globalen EventBus-Signalen.
 var _attributed: bool = false
+## Unterdrueckt Synergie-Toasts beim stillen Wiederherstellen nach Arena-Uebergang.
+var _suppress_synergy_toasts: bool = false
 
 
 ## M4-C: per-Spieler-Modus. VOR setup() aufrufen. Dann haengt der UM NICHT an den globalen
@@ -74,6 +76,8 @@ func setup_attributed() -> void:
 func setup(owner_stats: CharacterStats, player_node: Node2D = null, char_data: CharacterData = null) -> void:
 	_owner_stats = owner_stats
 	_player_node = player_node
+	if not _attributed:
+		add_to_group(&"upgrade_manager")
 	if char_data:
 		_preferred_tags = char_data.preferred_tags.duplicate()
 		_character_id = StringName(char_data.character_id)
@@ -489,25 +493,38 @@ func _check_dual_tag_synergies() -> void:
 
 
 ## Pro Tag unterschiedliche Boni (3er-Synergie pro Tier).
-func _apply_synergy_bonus(tag: UpgradeData.Tag, _count: int) -> void:
+func _apply_synergy_bonus(tag: UpgradeData.Tag, count: int) -> void:
+	var toast_key := ""
 	match tag:
 		UpgradeData.Tag.FLESH:
 			if _owner_stats:
 				_owner_stats.flesh_synergy_heal_per_kill += 2.0
+			toast_key = "SYNERGY_TOAST_FLESH"
 		UpgradeData.Tag.CHROME:
 			if _owner_stats:
 				_owner_stats.armor += 10.0
+			toast_key = "SYNERGY_TOAST_CHROME"
 		UpgradeData.Tag.NERVE:
 			if _owner_stats:
 				_owner_stats.move_speed *= 1.15
+			toast_key = "SYNERGY_TOAST_NERVE"
 		UpgradeData.Tag.VOLT:
 			if _owner_stats:
 				_owner_stats.status_duration_multiplier += 0.5  # Status-Effekte dauern +50% laenger
+			toast_key = "SYNERGY_TOAST_VOLT"
 		UpgradeData.Tag.GLITCH:
 			## Ehemals: +1 Upgrade-Auswahl automatisch bei 3+ GLITCH-Upgrades.
 			## Entfernt — der 4. Slot ist jetzt exklusiv an den UNIQUE "Random Access Memory"
 			## gebunden, damit Spieler ihn gezielt wählen müssen.
 			pass
+	if toast_key != "" and not _suppress_synergy_toasts and not _attributed:
+		var msg: String = (Loc.t(toast_key) % count) if Loc else ("%s (%d)" % [toast_key, count])
+		var col: Color = CardColors.tag_color(int(tag))
+		if EventBus and EventBus.has_signal(&"hud_toast_requested"):
+			EventBus.hud_toast_requested.emit(msg, col, 3.2)
+		var sfx := get_node_or_null("/root/SFX") if is_inside_tree() else null
+		if sfx and sfx.has_method("play"):
+			sfx.play("levelup", -2.0, 1.15)
 
 
 func get_tag_count(tag: UpgradeData.Tag) -> int:
@@ -708,7 +725,9 @@ func restore_upgrades(upgrade_ids: Array[StringName]) -> void:
 			_common_streak += 1
 		elif restored_ud:
 			_common_streak = 0
+	_suppress_synergy_toasts = true
 	_check_synergies()
+	_suppress_synergy_toasts = false
 	_check_dual_tag_synergies()
 
 

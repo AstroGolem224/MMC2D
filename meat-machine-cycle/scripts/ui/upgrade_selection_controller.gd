@@ -387,8 +387,84 @@ func _populate_card(index: int, data: UpgradeData) -> void:
 	powerup_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	powerup_card.setup(CardView.from_upgrade(data))
 	_ensure_focus_border(card)
+	_build_synergy_pill(card, data)
 
 	_reset_card_transform(card)
+
+
+func _get_local_upgrade_manager() -> UpgradeManager:
+	if CoopManager and CoopManager.is_coop() and is_instance_valid(_coop_local_player):
+		for child in _coop_local_player.get_children():
+			if child is UpgradeManager:
+				return child as UpgradeManager
+	var tree := get_tree()
+	if tree:
+		var node := tree.get_first_node_in_group(&"upgrade_manager")
+		if node is UpgradeManager:
+			return node as UpgradeManager
+	return null
+
+
+func _build_synergy_pill(card: Control, data: UpgradeData) -> void:
+	var um := _get_local_upgrade_manager()
+	if um == null or data == null:
+		return
+	var tag_idx: int = int(data.primary_tag)
+	var cur: int = um.get_tag_count(data.primary_tag)
+	var next_count: int = cur + 1
+	var tag_key := "TAG_%s" % CardView._TAG_NAMES[clampi(tag_idx, 0, CardView._TAG_NAMES.size() - 1)]
+	var tag_name := Loc.t(tag_key) if Loc else CardView._TAG_NAMES[clampi(tag_idx, 0, CardView._TAG_NAMES.size() - 1)]
+	var is_glitch := data.primary_tag == UpgradeData.Tag.GLITCH
+	var triggers_now := (not is_glitch and next_count % 3 == 0) or (is_glitch and next_count == 3)
+	var label_text := ""
+	if is_glitch:
+		if cur >= 3:
+			label_text = (Loc.t("SYNERGY_ACTIVE_BADGE") % [tag_name, cur]) if Loc else ("%s · %d" % [tag_name, cur])
+		elif next_count == 3:
+			label_text = (Loc.t("SYNERGY_CAPSTONE_BADGE") % [tag_name, cur, next_count]) if Loc else ("★ %s %d→%d · CAPSTONE!" % [tag_name, cur, next_count])
+		else:
+			label_text = (Loc.t("SYNERGY_COUNT_BADGE") % [tag_name, cur]) if Loc else ("%s · %d/3" % [tag_name, cur])
+	else:
+		if triggers_now:
+			label_text = (Loc.t("SYNERGY_NEXT_BADGE") % [tag_name, cur, next_count]) if Loc else ("★ %s %d→%d · SYNERGIE!" % [tag_name, cur, next_count])
+		else:
+			label_text = (Loc.t("SYNERGY_COUNT_BADGE") % [tag_name, cur % 3]) if Loc else ("%s · %d/3" % [tag_name, cur % 3])
+
+	var tag_col: Color = CardColors.tag_color(tag_idx)
+	var pill := PanelContainer.new()
+	pill.name = "SynergyPill"
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.anchor_left = 0.5
+	pill.anchor_right = 0.5
+	pill.anchor_top = 1.0
+	pill.anchor_bottom = 1.0
+	pill.offset_left = -152.0
+	pill.offset_right = 152.0
+	pill.offset_top = -26.0
+	pill.offset_bottom = 2.0
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(tag_col.r * 0.28, tag_col.g * 0.28, tag_col.b * 0.28, 0.98) if triggers_now else Color(0.05, 0.06, 0.10, 0.96)
+	sb.border_color = tag_col if triggers_now else Color(tag_col.r, tag_col.g, tag_col.b, 0.78)
+	sb.set_border_width_all(2 if triggers_now else 1)
+	sb.set_corner_radius_all(3)
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 10.0
+	sb.content_margin_top = 2.0
+	sb.content_margin_bottom = 2.0
+	pill.add_theme_stylebox_override("panel", sb)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_font_override("font", PixelMenuStyle.FONT_MONO)
+	lbl.add_theme_font_size_override("font_size", 13)
+	lbl.add_theme_color_override("font_color", tag_col.lightened(0.35) if triggers_now else tag_col)
+	lbl.add_theme_constant_override("outline_size", 1)
+	lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.06, 0.95))
+	pill.add_child(lbl)
+	card.add_child(pill)
 
 
 func _animate_entry() -> void:

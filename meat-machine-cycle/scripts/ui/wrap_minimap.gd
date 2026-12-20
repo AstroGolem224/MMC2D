@@ -12,7 +12,7 @@ const HUD_PANEL_WIDTH: float = 314.0
 const HUD_PANEL_HEIGHT: float = 318.0
 const HUD_RIGHT_MARGIN: float = 22.0
 const HUD_TOP_OFFSET: float = 132.0
-const RIGHT_CLUSTER_SHIFTED_TOP: float = 472.0
+const RIGHT_CLUSTER_SHIFTED_TOP: float = 492.0
 const RIGHT_CLUSTER_SHIFTED_BOTTOM: float = 1140.0
 
 # Tactical palette matching MMC + MMC2D cyber HUD

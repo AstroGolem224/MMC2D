@@ -71,7 +71,7 @@ func _apply_localized_texts() -> void:
 	if is_instance_valid(_title_lbl):
 		_title_lbl.text = Loc.t("FRO_TITLE") if Loc else "// ERSTES BRIEFING //"
 	if is_instance_valid(_sub_lbl):
-		_sub_lbl.text = Loc.t("FRO_SUBTITLE") if Loc else "Willkommen bei MeatCorp. Ueberleben ist Pflicht."
+		_sub_lbl.text = Loc.t("FRO_SUBTITLE") if Loc else "Willkommen bei MeatCorp. Überleben ist Pflicht."
 	var hints: Array
 	if Loc:
 		hints = [
@@ -89,9 +89,9 @@ func _apply_localized_texts() -> void:
 			["SHIFT / B", "Dash — kurz ausweichen"],
 			["Automatisch", "Waffe feuert von allein"],
 			["XP-Kugeln", "Einsammeln zum Leveln"],
-			["LEVEL UP", "Upgrade waehlen"],
-			["ESC", "Pause / Zurueck"],
-			["Muenzen", "Nach dem Run sammeln"],
+			["LEVEL UP", "Upgrade wählen"],
+			["ESC", "Pause / Zurück"],
+			["Münzen", "Nach dem Run sammeln"],
 		]
 	for i in mini(_hint_labels.size(), hints.size()):
 		var entry: Array = _hint_labels[i]
@@ -102,7 +102,7 @@ func _apply_localized_texts() -> void:
 		if is_instance_valid(v_lbl):
 			v_lbl.text = str(hints[i][1])
 	if is_instance_valid(_tip_lbl):
-		_tip_lbl.text = Loc.t("FRO_TIP") if Loc else "Tipp: Waffen schalten sich mit Upgrades frei. Jeder Charakter hat andere Staerken."
+		_tip_lbl.text = Loc.t("FRO_TIP") if Loc else "Tipp: Waffen schalten sich mit Upgrades frei. Jeder Charakter hat andere Stärken."
 	if is_instance_valid(_dismiss_lbl):
 		_dismiss_lbl.text = Loc.t("FRO_DISMISS") if Loc else "[ ENTER / Klick zum Fortfahren ]"
 
