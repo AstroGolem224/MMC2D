@@ -80,7 +80,9 @@ func add_xp(value: int) -> void:
 	var safe_xp_mult: float = xp_multiplier if is_finite(xp_multiplier) else 1.0
 	var safe_global: float = global_xp if is_finite(global_xp) else 1.1
 	var safe_biome: float = biome_xp if is_finite(biome_xp) else 1.0
-	var raw_gain: float = float(value) * maxf(0.0, safe_xp_mult) * maxf(0.0, safe_global) * maxf(0.0, safe_biome)
+	var debug_xp: float = BalanceDebugOverlay.get_xp_mult() if BalanceDebugOverlay else 1.0
+	var safe_debug_xp: float = debug_xp if is_finite(debug_xp) else 1.0
+	var raw_gain: float = float(value) * maxf(0.0, safe_xp_mult) * maxf(0.0, safe_global) * maxf(0.0, safe_biome) * maxf(0.0, safe_debug_xp)
 	if not is_finite(raw_gain) or raw_gain <= 0.0:
 		return
 	var gain: int = mini(MAX_XP_NEEDED, int(ceilf(minf(float(MAX_XP_NEEDED), raw_gain))))

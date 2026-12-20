@@ -47,6 +47,7 @@ BugReporter="*res://scripts/core/bug_reporter.gd"
 BugUploader="*res://scripts/core/bug_uploader.gd"
 BugFetcher="*res://scripts/core/bug_fetcher.gd"
 CoopManager="*res://scripts/coop/coop_manager.gd"
+BalanceDebugOverlay="*res://scripts/ui/balance_debug_overlay.gd"
 
 [display]
 

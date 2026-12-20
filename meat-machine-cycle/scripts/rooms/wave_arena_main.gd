@@ -540,7 +540,9 @@ func _process(delta: float) -> void:
 	# Zeit-Scaling host-/SP-autoritativ aus dem (pause-sicheren) _wave_timer treiben.
 	if CoopManager.should_simulate():
 		_advance_time_scaling(_wave_timer)
-	_spawn_timer += delta
+	var debug_spawn_mult: float = BalanceDebugOverlay.get_spawn_rate_mult() if BalanceDebugOverlay else 1.0
+	if debug_spawn_mult > 0.0:
+		_spawn_timer += delta * debug_spawn_mult
 
 	if _hud and _hud.has_method("set_timer"):
 		_hud.set_timer(_wave_timer)
@@ -568,7 +570,7 @@ func _process(delta: float) -> void:
 	var progress := clampf(_wave_timer / wave_dur, 0.0, 1.0)
 	var current_interval := lerpf(_get_spawn_interval_start(), _get_spawn_interval_min(), progress)
 
-	if _spawn_timer >= current_interval:
+	if debug_spawn_mult > 0.0 and _spawn_timer >= current_interval:
 		_spawn_timer = 0.0
 		# M4-D.2: Spawn-Gate — im Koop nur der Host spawnt (Clients überspringen).
 		# M4-D-Review FIX 2: zusätzlich wartet der Host mit dem ersten Spawn bis alle
@@ -599,12 +601,31 @@ static func scale_cap(base: int, density_scale: float) -> int:
 ## R2-LOW-04 war nur in arena_main.gd verdrahtet — der echte Gameplay-Pfad laeuft aber ueber
 ## WaveArenaMain, weshalb der Low-End-Hebel bisher wirkungslos blieb.
 func _scaled_cap(base: int) -> int:
+	var spawn_cap_mult: float = BalanceDebugOverlay.get_spawn_cap_mult() if BalanceDebugOverlay else 1.0
 	# LOWEND-R4-01: Im Koop bestimmt der schwaechste Peer die Dichte (worst-case ueber alle
 	# Peers) — das Client-Preset waere sonst wirkungslos, weil nur der Host spawnt.
 	if CoopManager.is_coop():
-		return scale_cap(base, CoopManager.get_min_density_scale())
+		return scale_cap(base, CoopManager.get_min_density_scale() * spawn_cap_mult)
 	var density_scale: float = SettingsManager.get_entity_density_scale() if SettingsManager else 1.0
-	return scale_cap(base, density_scale)
+	return scale_cap(base, density_scale * spawn_cap_mult)
+
+
+func get_balance_debug_snapshot() -> Dictionary:
+	var wave_dur := maxf(1.0, _get_wave_duration())
+	var progress := clampf(_wave_timer / wave_dur, 0.0, 1.0)
+	var base_interval := lerpf(_get_spawn_interval_start(), _get_spawn_interval_min(), progress)
+	var spawn_mult := BalanceDebugOverlay.get_spawn_rate_mult() if BalanceDebugOverlay else 1.0
+	return {
+		"elapsed_s": _wave_timer,
+		"base_interval_s": base_interval,
+		"eff_interval_s": (base_interval / spawn_mult) if spawn_mult > 0.0 else INF,
+		"enemies_alive": EnemyQueryCache.get_enemies().size() if EnemyQueryCache else 0,
+		"enemy_cap": _scaled_cap(_get_max_enemies()),
+		"xp_level": _xp_manager.current_level if is_instance_valid(_xp_manager) else 1,
+		"xp_current": _xp_manager.current_xp if is_instance_valid(_xp_manager) else 0,
+		"xp_needed": _xp_manager.xp_to_next_level if is_instance_valid(_xp_manager) else 1,
+		"arena_index": RunManager.arena_index if RunManager else 0,
+	}
 
 
 ## LOWEND-R4-02: Freie Slots unterhalb des Population-Caps — Boss-Minion-Spawns clampen

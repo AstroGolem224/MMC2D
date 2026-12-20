@@ -29,6 +29,7 @@ func _ready() -> void:
 	await _test_first_run_overlay()
 	await _test_weapon_swap_panel()
 	await _test_upgrade_selection()
+	await _test_balance_debug_overlay()
 
 	print("=== REMAINING MENUS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -496,6 +497,139 @@ func _test_upgrade_selection() -> void:
 
 	us.queue_free()
 	await get_tree().process_frame
+
+
+func _test_balance_debug_overlay() -> void:
+	print("-- 11) BalanceDebugOverlay (ß Ingame Debug Sliders) --")
+	var dbg := get_node_or_null("/root/BalanceDebugOverlay")
+	_assert(dbg != null, "BalanceDebugOverlay autoload exists")
+	if dbg == null:
+		return
+
+	dbg.reset_defaults()
+	dbg.close()
+	await get_tree().process_frame
+	_assert(not dbg.is_open() and not dbg.is_processing(), "BalanceDebugOverlay starts closed and idle (0 _process cost)")
+	_assert(is_equal_approx(dbg.get_spawn_rate_mult(), 1.0) and is_equal_approx(dbg.get_xp_mult(), 1.0),
+		"BalanceDebugOverlay defaults to 1.0x spawnrate and 1.0x XP")
+
+	# Toggle open via German 'ß' Unicode (0x00DF)
+	var ev_ss := InputEventKey.new()
+	ev_ss.pressed = true
+	ev_ss.unicode = 0x00DF
+	dbg.call("_unhandled_input", ev_ss)
+	await get_tree().process_frame
+	_assert(dbg.is_open() and dbg.is_processing(), "Pressing ß (unicode 0x00DF) opens BalanceDebugOverlay and wakes refresh loop")
+
+	var spawn_sl := dbg.find_child("SpawnRateSlider", true, false) as Control
+	var xp_sl := dbg.find_child("XpMultSlider", true, false) as Control
+	var reset_btn := dbg.find_child("ResetBalanceBtn", true, false) as Button
+	_assert(spawn_sl != null and xp_sl != null and reset_btn != null,
+		"BalanceDebugOverlay builds SpawnRateSlider, XpMultSlider and ResetBalanceBtn")
+	if spawn_sl != null and xp_sl != null:
+		var inner_spawn := spawn_sl.get("_slider") as Control
+		var inner_xp := xp_sl.get("_slider") as Control
+		_assert(inner_spawn != null and inner_spawn.focus_mode == Control.FOCUS_NONE \
+				and inner_xp != null and inner_xp.focus_mode == Control.FOCUS_NONE,
+			"BalanceDebugOverlay sliders use FOCUS_NONE so WASD/Space gameplay input is never stolen")
+
+	# ß must NOT toggle while a TextEdit has focus (e.g. typing in Bug-Report)
+	var te := TextEdit.new()
+	add_child(te)
+	te.grab_focus()
+	await get_tree().process_frame
+	dbg.call("_unhandled_input", ev_ss)
+	_assert(dbg.is_open(), "BalanceDebugOverlay ignores ß while TextEdit has focus")
+	te.release_focus()
+	te.queue_free()
+	await get_tree().process_frame
+
+	# Slider changes update multipliers and emit values_changed
+	var sig_hits := [0]
+	var cb := func(_s: float, _x: float) -> void:
+		sig_hits[0] += 1
+	dbg.values_changed.connect(cb)
+	if spawn_sl != null:
+		spawn_sl.emit_signal("value_changed", 2.0)
+	if xp_sl != null:
+		xp_sl.emit_signal("value_changed", 0.5)
+	_assert(is_equal_approx(dbg.get_spawn_rate_mult(), 2.0) and is_equal_approx(dbg.get_spawn_cap_mult(), 2.0) \
+			and is_equal_approx(dbg.get_xp_mult(), 0.5) and sig_hits[0] == 2,
+		"BalanceDebugOverlay sliders update spawn_rate_mult, spawn_cap_mult & xp_mult and emit values_changed")
+
+	# Cap multiplier clamps at 3.0x even at 5.0x spawnrate
+	dbg.set_spawn_rate_mult(5.0)
+	_assert(is_equal_approx(dbg.get_spawn_rate_mult(), 5.0) and is_equal_approx(dbg.get_spawn_cap_mult(), 3.0),
+		"BalanceDebugOverlay clamps spawn_cap_mult to 3.0x at 5.0x spawnrate")
+
+	# Closing via physical KEY_MINUS (DE-QWERTZ ß physical key) stops _process and shows compact active badge
+	var ev_phys := InputEventKey.new()
+	ev_phys.pressed = true
+	ev_phys.physical_keycode = KEY_MINUS
+	dbg.call("_unhandled_input", ev_phys)
+	await get_tree().process_frame
+	var badge := dbg.find_child("BalanceDebugBadge", true, false) as Control
+	_assert(not dbg.is_open() and not dbg.is_processing() and badge != null and badge.visible,
+		"Pressing physical KEY_MINUS (ß) closes panel, stops _process, and shows active override badge")
+
+	# Live XPManager integration: 1.0x vs 2.0x vs 0.0x
+	var orig_arena_idx: int = RunManager.arena_index if RunManager else 0
+	var orig_biome_xp: float = RunManager.biome_xp_multiplier if RunManager else 1.0
+	if RunManager:
+		RunManager.arena_index = 2
+		RunManager.biome_xp_multiplier = 1.0
+
+	var xpm1 := XPManager.new()
+	xpm1.setup_attributed()
+	add_child(xpm1)
+	dbg.set_xp_mult(1.0)
+	xpm1.add_xp(20)
+	var gain_1x := xpm1.current_xp
+
+	var xpm2 := XPManager.new()
+	xpm2.setup_attributed()
+	add_child(xpm2)
+	dbg.set_xp_mult(2.0)
+	xpm2.add_xp(20)
+	var gain_2x := xpm2.current_xp
+
+	var xpm0 := XPManager.new()
+	xpm0.setup_attributed()
+	add_child(xpm0)
+	dbg.set_xp_mult(0.0)
+	xpm0.add_xp(20)
+	var gain_0x := xpm0.current_xp
+
+	_assert(gain_1x > 0 and gain_2x == gain_1x * 2 and gain_0x == 0,
+		"XPManager scales XP gain by BalanceDebugOverlay.xp_mult (1x=%d, 2x=%d, 0x=%d)" % [gain_1x, gain_2x, gain_0x])
+	xpm1.queue_free()
+	xpm2.queue_free()
+	xpm0.queue_free()
+	if RunManager:
+		RunManager.arena_index = orig_arena_idx
+		RunManager.biome_xp_multiplier = orig_biome_xp
+
+	# Live WaveArenaMain cap scaling integration
+	var wa_script := load("res://scripts/rooms/wave_arena_main.gd") as GDScript
+	var wa_inst: Node = wa_script.new()
+	dbg.set_spawn_rate_mult(1.0)
+	var cap_1x: int = int(wa_inst.call("_scaled_cap", 40))
+	dbg.set_spawn_rate_mult(2.0)
+	var cap_2x: int = int(wa_inst.call("_scaled_cap", 40))
+	dbg.set_spawn_rate_mult(5.0)
+	var cap_5x: int = int(wa_inst.call("_scaled_cap", 40))
+	_assert(cap_2x == cap_1x * 2 and cap_5x == cap_1x * 3,
+		"WaveArenaMain._scaled_cap scales with BalanceDebugOverlay spawn_rate_mult (1x=%d, 2x=%d, 5x=%d)" % [cap_1x, cap_2x, cap_5x])
+	wa_inst.free()
+
+	# Reset button / reset_defaults restores 1.0x and hides corner badge
+	dbg.reset_defaults()
+	await get_tree().process_frame
+	_assert(is_equal_approx(dbg.get_spawn_rate_mult(), 1.0) and is_equal_approx(dbg.get_xp_mult(), 1.0) \
+			and (badge == null or not badge.visible),
+		"BalanceDebugOverlay.reset_defaults() restores 1.0x multipliers and hides override badge")
+	if dbg.values_changed.is_connected(cb):
+		dbg.values_changed.disconnect(cb)
 
 
 func _all_descendants(root: Node) -> Array[Node]:

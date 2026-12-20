@@ -442,19 +442,21 @@ func _process(delta: float) -> void:
 		_cleanup_gems()
 
 	# Gegner-Spawn laeuft immer (Phase 2 Koop: nur Host spawnt; Clients erhalten Replikate)
-	_spawn_timer -= delta
-	if _spawn_timer <= 0.0:
-		if _coop_sim:
-			_spawn_enemy_wave()
-		if _endless_mode:
-			var boost_factor := clampf(1.0 - _endless_wave * ENDLESS_SPAWN_BOOST_PER_WAVE, 0.2, 1.0)
-			_spawn_timer = maxf(0.2, SPAWN_INTERVAL_MIN * boost_factor)
-		else:
-			var progress := clampf(_arena_timer / BOSS_WAVE_TIMES.back(), 0.0, 1.0)
-			_spawn_timer = lerpf(SPAWN_INTERVAL_START, SPAWN_INTERVAL_MIN, pow(progress, 0.5))
-	elif _coop_sim and _pending_wave_spawns > 0:
-		# R5-SPAWN-01: Rest der Welle ueber Folge-Frames nachziehen (max. 3/Frame)
-		_drain_spawn_queue()
+	var debug_spawn_mult: float = BalanceDebugOverlay.get_spawn_rate_mult() if BalanceDebugOverlay else 1.0
+	if debug_spawn_mult > 0.0:
+		_spawn_timer -= delta * debug_spawn_mult
+		if _spawn_timer <= 0.0:
+			if _coop_sim:
+				_spawn_enemy_wave()
+			if _endless_mode:
+				var boost_factor := clampf(1.0 - _endless_wave * ENDLESS_SPAWN_BOOST_PER_WAVE, 0.2, 1.0)
+				_spawn_timer = maxf(0.2, SPAWN_INTERVAL_MIN * boost_factor)
+			else:
+				var progress := clampf(_arena_timer / BOSS_WAVE_TIMES.back(), 0.0, 1.0)
+				_spawn_timer = lerpf(SPAWN_INTERVAL_START, SPAWN_INTERVAL_MIN, pow(progress, 0.5))
+		elif _coop_sim and _pending_wave_spawns > 0:
+			# R5-SPAWN-01: Rest der Welle ueber Folge-Frames nachziehen (max. 3/Frame)
+			_drain_spawn_queue()
 
 
 # R2-LOW-04 (LOWEND-04): Entity-Dichte-Skalierung am Quality-Preset. Kapselt den
@@ -468,6 +470,30 @@ func _density_scale() -> float:
 	if CoopManager and CoopManager.is_coop():
 		return CoopManager.get_min_density_scale()
 	return SettingsManager.get_entity_density_scale() if SettingsManager else 1.0
+
+
+func get_balance_debug_snapshot() -> Dictionary:
+	var base_interval: float
+	if _endless_mode:
+		var boost_factor := clampf(1.0 - _endless_wave * ENDLESS_SPAWN_BOOST_PER_WAVE, 0.2, 1.0)
+		base_interval = maxf(0.2, SPAWN_INTERVAL_MIN * boost_factor)
+	else:
+		var progress := clampf(_arena_timer / BOSS_WAVE_TIMES.back(), 0.0, 1.0)
+		base_interval = lerpf(SPAWN_INTERVAL_START, SPAWN_INTERVAL_MIN, pow(progress, 0.5))
+	var spawn_mult := BalanceDebugOverlay.get_spawn_rate_mult() if BalanceDebugOverlay else 1.0
+	var base_cap := ENDLESS_MAX_ENEMIES if _endless_mode else MAX_ENEMIES
+	var cap_mult := BalanceDebugOverlay.get_spawn_cap_mult() if BalanceDebugOverlay else 1.0
+	return {
+		"elapsed_s": _arena_timer,
+		"base_interval_s": base_interval,
+		"eff_interval_s": (base_interval / spawn_mult) if spawn_mult > 0.0 else INF,
+		"enemies_alive": EnemyQueryCache.get_enemies().size() if EnemyQueryCache else 0,
+		"enemy_cap": maxi(1, int(round(base_cap * _density_scale() * cap_mult))),
+		"xp_level": _xp_manager.current_level if is_instance_valid(_xp_manager) else 1,
+		"xp_current": _xp_manager.current_xp if is_instance_valid(_xp_manager) else 0,
+		"xp_needed": _xp_manager.xp_to_next_level if is_instance_valid(_xp_manager) else 1,
+		"arena_index": RunManager.arena_index if RunManager else 0,
+	}
 
 
 ## Phase 2 Koop: Bridge fuer die geerbten Koop-Spawn-Helfer — _spawn_enemy_coop/_coop_spawn_boss
@@ -505,7 +531,8 @@ func _drain_spawn_queue() -> void:
 		return
 	var alive := EnemyQueryCache.get_enemies().size()
 	var base_cap := ENDLESS_MAX_ENEMIES if _endless_mode else MAX_ENEMIES
-	var max_e := maxi(1, int(round(base_cap * _density_scale())))
+	var spawn_cap_mult := BalanceDebugOverlay.get_spawn_cap_mult() if BalanceDebugOverlay else 1.0
+	var max_e := maxi(1, int(round(base_cap * _density_scale() * spawn_cap_mult)))
 	if alive >= max_e:
 		_pending_wave_spawns = 0
 		return
