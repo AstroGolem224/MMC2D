@@ -14,6 +14,10 @@ func _on_died() -> void:
 	super._on_died()
 
 
+static func _on_paper_shower_exiting() -> void:
+	_active_paper_showers = maxi(_active_paper_showers - 1, 0)
+
+
 func _spawn_paper_shower() -> void:
 	if SettingsManager and SettingsManager.vfx_disabled():
 		return
@@ -32,8 +36,7 @@ func _spawn_paper_shower() -> void:
 	_active_paper_showers += 1
 	# tree_exiting feuert sowohl bei queue_free() als auch bei Szenen-Teardown —
 	# verhindert Zaehler-Vergiftung bei Biom-Wechseln waehrend aktiver Partikel.
-	particles.tree_exiting.connect(func() -> void:
-		_active_paper_showers = maxi(_active_paper_showers - 1, 0), CONNECT_ONE_SHOT)
+	particles.tree_exiting.connect(_on_paper_shower_exiting, CONNECT_ONE_SHOT)
 	particles.emitting = true
 	var tw := particles.create_tween()
 	tw.tween_interval(2.5)

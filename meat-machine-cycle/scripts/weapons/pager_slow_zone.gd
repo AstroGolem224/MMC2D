@@ -11,6 +11,7 @@ const _VFX_SHEET := preload("res://assets/sfx/vfx_USB_and_pager.png")
 var _slowed_enemies: Array = []
 var _zone_sprite: Sprite2D = null
 var _base_zone_scale: float = 0.0
+var _vis_acc: float = 0.0
 
 
 func _ready() -> void:
@@ -44,6 +45,10 @@ func configure(p_dps: float, p_radius: float, p_size_scale: float = 1.0) -> void
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	_vis_acc += delta
+	if _vis_acc < 0.05:
+		return
+	_vis_acc = 0.0
 	if not (_zone_sprite and is_instance_valid(_zone_sprite)):
 		return
 	if SettingsManager and SettingsManager.get_reduced_motion():
@@ -85,19 +90,21 @@ func _on_area_exited(area: Area2D) -> void:
 
 
 func _slow_enemy_anims(enemy: Node) -> void:
-	for node in enemy.find_children("*", "AnimationPlayer", true, false):
-		(node as AnimationPlayer).speed_scale = ANIM_SLOW_FACTOR
-	for node in enemy.find_children("*", "AnimatedSprite2D", true, false):
-		(node as AnimatedSprite2D).speed_scale = ANIM_SLOW_FACTOR
+	for ch in enemy.get_children():
+		if ch is AnimationPlayer:
+			(ch as AnimationPlayer).speed_scale = ANIM_SLOW_FACTOR
+		elif ch is AnimatedSprite2D:
+			(ch as AnimatedSprite2D).speed_scale = ANIM_SLOW_FACTOR
 
 
 func _restore_enemy_anims(enemy: Node) -> void:
 	if not is_instance_valid(enemy):
 		return
-	for node in enemy.find_children("*", "AnimationPlayer", true, false):
-		(node as AnimationPlayer).speed_scale = 1.0
-	for node in enemy.find_children("*", "AnimatedSprite2D", true, false):
-		(node as AnimatedSprite2D).speed_scale = 1.0
+	for ch in enemy.get_children():
+		if ch is AnimationPlayer:
+			(ch as AnimationPlayer).speed_scale = 1.0
+		elif ch is AnimatedSprite2D:
+			(ch as AnimatedSprite2D).speed_scale = 1.0
 
 
 func _restore_speed(enemy_raw: Variant) -> void:

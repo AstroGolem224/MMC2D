@@ -30,13 +30,10 @@ func _ready() -> void:
 	collision_mask = (1 << 4) | 1
 	## Projektile rendern immer ueber allen anderen Objekten
 	z_as_relative = false
-	z_index = 4096
+	z_index = 4094
 	monitoring = true
 	area_entered.connect(_on_area_entered)
-	body_entered.connect(func(body: Node2D) -> void:
-		if not _landed and body.is_in_group("map_wall"):
-			_landed = true
-	)
+	body_entered.connect(_on_body_entered)
 	_bomb_sprite = Sprite2D.new()
 	_bomb_sprite.texture = _BOMB_TEX
 	_bomb_sprite.scale = Vector2.ONE * (14.3 / float(_BOMB_TEX.get_width()))
@@ -44,6 +41,11 @@ func _ready() -> void:
 	modulate.a = clampf(SettingsManager.get_vfx_alpha(), 0.05, 1.0) if SettingsManager else 1.0
 	if SettingsManager:
 		SettingsManager.vfx_alpha_changed.connect(_on_vfx_alpha_changed)
+
+
+func _on_body_entered(body: Node2D) -> void:
+	if not _landed and body.is_in_group("map_wall"):
+		_landed = true
 
 
 func _on_vfx_alpha_changed(a: float) -> void:
@@ -94,10 +96,16 @@ func apply_size_scale(sc: float) -> void:
 				(col.shape as CircleShape2D).radius *= sc
 
 
+var _redraw_acc: float = 0.0
+
+
 func _process(delta: float) -> void:
 	if _landed:
 		_beep_timer += delta
-		queue_redraw()
+		_redraw_acc += delta
+		if _redraw_acc >= 0.05:
+			_redraw_acc = 0.0
+			queue_redraw()
 		if _beep_timer >= BEEP_DURATION:
 			_explode()
 		return
@@ -143,20 +151,30 @@ func _explode() -> void:
 				if is_instance_valid(exp_spr): exp_spr.frame = 3).set_delay(0.15)
 			exp_tw.tween_property(exp_spr, "modulate:a", 0.0, 0.35)
 			exp_tw.tween_callback(exp_node.queue_free)
-	# Burst damage to all enemies in explosion radius (host-authoritative, snapshot against live cache mutation)
-	if CoopManager.should_simulate():
+	# Burst damage to all enemies in explosion radius (host-authoritative, flat cache scan)
+	if CoopManager.should_simulate() and EnemyQueryCache:
 		var explosion_radius := SLOW_ZONE_RADIUS * _size_scale * _aoe_scale
-		for node_raw: Variant in EnemyQueryCache.get_enemies().duplicate():
-			if not is_instance_valid(node_raw) or not (node_raw is Node2D):
+		var r_sq := explosion_radius * explosion_radius
+		var ox := global_position.x
+		var oy := global_position.y
+		var enemies := EnemyQueryCache.get_enemy_nodes_2d()
+		var positions := EnemyQueryCache.get_enemy_positions()
+		var n := mini(enemies.size(), positions.size())
+		var hits: Array[Node2D] = []
+		for i in n:
+			var ep := positions[i]
+			var dx := ep.x - ox
+			if dx > explosion_radius or dx < -explosion_radius: continue
+			var dy := ep.y - oy
+			if dy > explosion_radius or dy < -explosion_radius: continue
+			if dx * dx + dy * dy > r_sq: continue
+			var e := enemies[i]
+			if is_instance_valid(e) and not e.is_queued_for_deletion():
+				hits.append(e)
+		for enemy: Node2D in hits:
+			if not is_instance_valid(enemy):
 				continue
-			var enemy := node_raw as Node2D
-			if enemy.global_position.distance_to(global_position) > explosion_radius:
-				continue
-			var hurtbox: Hurtbox = null
-			for child in enemy.get_children():
-				if child is Hurtbox:
-					hurtbox = child as Hurtbox
-					break
+			var hurtbox := enemy.get_node_or_null("Hurtbox") as Hurtbox
 			if hurtbox:
 				var dir := (enemy.global_position - global_position).normalized()
 				hurtbox.receive_hit(_damage, 60.0, dir, self, _is_crit)

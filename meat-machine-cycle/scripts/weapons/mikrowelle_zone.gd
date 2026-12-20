@@ -12,8 +12,17 @@ const _RAD_TEX    := preload("res://assets/weapons/microwave_radiation_v2.png")
 const _DEATH_VFX  := preload("res://scenes/vfx/death_explosion.tscn")
 const _FADE_SHADER := preload("res://assets/shaders/microwave_zone_fade.gdshader")
 
+static var _shared_rad_mat: ShaderMaterial = null
 var _radiation_sprite: Sprite2D = null
 var _slowed_enemies: Array = []
+var _vis_acc: float = 0.0
+
+
+static func _get_rad_material() -> ShaderMaterial:
+	if _shared_rad_mat == null:
+		_shared_rad_mat = ShaderMaterial.new()
+		_shared_rad_mat.shader = _FADE_SHADER
+	return _shared_rad_mat
 
 
 func _ready() -> void:
@@ -31,10 +40,8 @@ func _ready() -> void:
 	_radiation_sprite.texture = _RAD_TEX
 	_radiation_sprite.z_as_relative = false
 	_radiation_sprite.z_index = -4095
-	# Radialer Alpha-Verlauf: Mitte transparenter als Rand.
-	var rad_mat := ShaderMaterial.new()
-	rad_mat.shader = _FADE_SHADER
-	_radiation_sprite.material = rad_mat
+	# Shared ShaderMaterial so all active microwave radiation discs batch cleanly.
+	_radiation_sprite.material = _get_rad_material()
 	add_child(_radiation_sprite)
 
 
@@ -48,6 +55,11 @@ func configure(p_dps: float, p_size_scale: float = 1.0) -> void:
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	_vis_acc += delta
+	if _vis_acc < 0.05:
+		return
+	var dt_vis := _vis_acc
+	_vis_acc = 0.0
 	if is_instance_valid(_radiation_sprite):
 		var vfx_scale: float = 0.0 if (SettingsManager and SettingsManager.vfx_disabled()) else (SettingsManager.get_vfx_alpha() if SettingsManager else 1.0)
 		_radiation_sprite.visible = vfx_scale > 0.001
@@ -59,7 +71,7 @@ func _process(delta: float) -> void:
 			var t := absf(sin(_elapsed * 2.0))  # langsameres Pulsieren (war 6.0)
 			# +25% transparenter (0.21..0.49 -> 0.16..0.37); radialer Verlauf via Shader
 			_radiation_sprite.modulate.a = lerpf(0.16, 0.37, t) * vfx_scale
-			_radiation_sprite.rotation += delta * 0.45
+			_radiation_sprite.rotation += dt_vis * 0.45
 
 
 func _exit_tree() -> void:
@@ -103,11 +115,30 @@ func _on_expire() -> void:
 	for enemy_raw: Variant in _slowed_enemies.duplicate():
 		_restore_speed(enemy_raw)
 	_slowed_enemies.clear()
-	if CoopManager.should_simulate():
-		for area_raw: Variant in get_overlapping_areas().duplicate():
-			if not is_instance_valid(area_raw) or not (area_raw is Hurtbox) or (area_raw as Hurtbox).is_player:
-				continue
-			(area_raw as Hurtbox).receive_hit(EXPLOSION_DMG, 60.0, Vector2.ZERO, self)
+	if CoopManager.should_simulate() and EnemyQueryCache:
+		var enemies := EnemyQueryCache.get_enemy_nodes_2d()
+		var positions := EnemyQueryCache.get_enemy_positions()
+		var n := mini(enemies.size(), positions.size())
+		var ox := global_position.x
+		var oy := global_position.y
+		var r := radius + 20.0
+		var r_sq := r * r
+		var hits: Array[Hurtbox] = []
+		for i in n:
+			var ep := positions[i]
+			var dx := ep.x - ox
+			if dx > r or dx < -r: continue
+			var dy := ep.y - oy
+			if dy > r or dy < -r: continue
+			if dx * dx + dy * dy > r_sq: continue
+			var enemy := enemies[i]
+			if not is_instance_valid(enemy) or enemy.is_queued_for_deletion(): continue
+			var hb: Hurtbox = (enemy as EnemyBase).hurtbox if enemy is EnemyBase else (enemy.get_node_or_null("Hurtbox") as Hurtbox)
+			if is_instance_valid(hb) and not hb.is_player:
+				hits.append(hb)
+		for hb: Hurtbox in hits:
+			if is_instance_valid(hb):
+				hb.receive_hit(EXPLOSION_DMG, 60.0, Vector2.ZERO, self)
 	if SettingsManager and SettingsManager.vfx_disabled():
 		return
 	var vfx := _DEATH_VFX.instantiate()

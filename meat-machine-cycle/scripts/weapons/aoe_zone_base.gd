@@ -74,13 +74,34 @@ func _apply_tick() -> void:
 	if not CoopManager.should_simulate():
 		return
 	var tick_dmg := dps * TICK_RATE
-	for area_raw: Variant in get_overlapping_areas().duplicate():
-		if not is_instance_valid(area_raw) or not (area_raw is Hurtbox):
+	if not EnemyQueryCache:
+		return
+	var enemies := EnemyQueryCache.get_enemy_nodes_2d()
+	var positions := EnemyQueryCache.get_enemy_positions()
+	var n := mini(enemies.size(), positions.size())
+	if n == 0:
+		return
+	var ox := global_position.x
+	var oy := global_position.y
+	var r := radius + 20.0
+	var r_sq := r * r
+	var hits: Array[Node2D] = []
+	for i in n:
+		var ep := positions[i]
+		var dx := ep.x - ox
+		if dx > r or dx < -r: continue
+		var dy := ep.y - oy
+		if dy > r or dy < -r: continue
+		if dx * dx + dy * dy > r_sq: continue
+		var e := enemies[i]
+		if is_instance_valid(e) and not e.is_queued_for_deletion():
+			hits.append(e)
+	for enemy: Node2D in hits:
+		if not is_instance_valid(enemy):
 			continue
-		var hb := area_raw as Hurtbox
-		if hb.is_player:
+		var hb: Hurtbox = (enemy as EnemyBase).hurtbox if enemy is EnemyBase else (enemy.get_node_or_null("Hurtbox") as Hurtbox)
+		if not is_instance_valid(hb) or hb.is_player:
 			continue
-		var enemy := hb.get_parent()
 		if tick_dmg > 0.0:
 			hb.receive_hit(tick_dmg, 0.0, Vector2.ZERO, self)
 		if status_to_apply and is_instance_valid(enemy) and enemy.has_method("apply_status"):

@@ -321,7 +321,7 @@ func _tick_contact(delta: float) -> void:
 	for hb: Area2D in _hitboxes_cache:
 		if not is_instance_valid(hb) or not hb.monitoring:
 			continue
-		for area_raw: Variant in hb.get_overlapping_areas().duplicate():
+		for area_raw: Variant in hb.get_overlapping_areas():
 			if not is_instance_valid(area_raw) or not (area_raw is Hurtbox):
 				continue
 			var area := area_raw as Hurtbox

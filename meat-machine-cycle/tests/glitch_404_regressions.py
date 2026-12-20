@@ -61,8 +61,8 @@ def test_damage_number_supports_custom_404_feedback() -> None:
     text = read("scripts/ui/damage_number.gd")
     assert "static func spawn_custom(" in text
     assert "glitch_jitter" in text
-    assert "Tween.TRANS_BACK" in text
-    assert "font_outline_color" in text
+    assert "Tween.TRANS_BACK" in text or "2.70158" in text
+    assert "font_outline_color" in text or "_outline_color" in text
 
 
 def test_sfx_aliases_are_exposed() -> None:

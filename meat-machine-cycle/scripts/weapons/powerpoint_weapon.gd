@@ -127,14 +127,25 @@ func _slide_probleme(st) -> void:
 	ScreenShakeSystem.hit_freeze(50)
 	_spawn_screen_flash(Color(0.15, 0.35, 1.0, 0.5), 0.15)
 	var aoe_r := AOE_RADIUS * ((st as CharacterStats).aoe_size_scale if st else 1.0)
-	for e in EnemyQueryCache.get_enemies().duplicate():
-		if not is_instance_valid(e) or not e is Node2D:
-			continue
-		if global_position.distance_to((e as Node2D).global_position) > aoe_r:
-			continue
-		if e.has_method("apply_status"):
-			e.apply_status(_SLOWED)
-		_flash_enemy_blue(e as Node2D)
+	if EnemyQueryCache:
+		var r_sq := aoe_r * aoe_r
+		var ox := global_position.x
+		var oy := global_position.y
+		var enemies := EnemyQueryCache.get_enemy_nodes_2d()
+		var positions := EnemyQueryCache.get_enemy_positions()
+		var n := mini(enemies.size(), positions.size())
+		for i in n:
+			var ep := positions[i]
+			var dx := ep.x - ox
+			if dx > aoe_r or dx < -aoe_r: continue
+			var dy := ep.y - oy
+			if dy > aoe_r or dy < -aoe_r: continue
+			if dx * dx + dy * dy > r_sq: continue
+			var e := enemies[i]
+			if not is_instance_valid(e) or e.is_queued_for_deletion(): continue
+			if e.has_method("apply_status"):
+				e.apply_status(_SLOWED)
+			_flash_enemy_blue(e)
 	_spawn_ring_vfx(aoe_r, Color(0.3, 0.5, 1.0, 0.9), global_position)
 
 
@@ -148,14 +159,29 @@ func _slide_fazit(st) -> void:
 	var dmg := float(hit["damage"])
 	var is_crit := bool(hit["is_crit"])
 	var radius := AOE_RADIUS * ((st as CharacterStats).aoe_size_scale if st else 1.0)
-	for e in EnemyQueryCache.get_enemies().duplicate():
-		if not is_instance_valid(e) or not e is Node2D:
-			continue
-		if blast_pos.distance_to((e as Node2D).global_position) > radius:
-			continue
-		var hb := (e as Node2D).get_node_or_null("Hurtbox")
-		if hb is Hurtbox:
-			(hb as Hurtbox).receive_hit(dmg, 80.0, ((e as Node2D).global_position - blast_pos).normalized(), self, is_crit)
+	if EnemyQueryCache:
+		var r_sq := radius * radius
+		var ox := blast_pos.x
+		var oy := blast_pos.y
+		var enemies := EnemyQueryCache.get_enemy_nodes_2d()
+		var positions := EnemyQueryCache.get_enemy_positions()
+		var n := mini(enemies.size(), positions.size())
+		var hits: Array[Node2D] = []
+		for i in n:
+			var ep := positions[i]
+			var dx := ep.x - ox
+			if dx > radius or dx < -radius: continue
+			var dy := ep.y - oy
+			if dy > radius or dy < -radius: continue
+			if dx * dx + dy * dy > r_sq: continue
+			var e := enemies[i]
+			if is_instance_valid(e) and not e.is_queued_for_deletion():
+				hits.append(e)
+		for e: Node2D in hits:
+			if not is_instance_valid(e): continue
+			var hb: Hurtbox = (e as EnemyBase).hurtbox if e is EnemyBase else (e.get_node_or_null("Hurtbox") as Hurtbox)
+			if hb != null:
+				hb.receive_hit(dmg, 80.0, (e.global_position - blast_pos).normalized(), self, is_crit)
 	# VFX
 	ScreenShakeSystem.shake(0.25)
 	_spawn_screen_flash(Color(1.0, 0.9, 0.3, 0.55), 0.2)
@@ -256,16 +282,28 @@ func _flash_enemy_blue(enemy: Node2D) -> void:
 	tw.tween_property(enemy, "modulate", Color.WHITE, 0.5)
 
 
+const _MAX_BULLET_PTS: int = 18
+static var _active_bullet_pts: int = 0
+
+
+static func _on_bullet_pt_exiting() -> void:
+	_active_bullet_pts = maxi(0, _active_bullet_pts - 1)
+
+
 func _spawn_bullet_points(impact_pos: Vector2) -> void:
 	if SettingsManager and SettingsManager.vfx_disabled():
 		return
 	for i in 6:
+		if _active_bullet_pts >= _MAX_BULLET_PTS:
+			return
 		var sq := Polygon2D.new()
 		sq.polygon = PackedVector2Array([Vector2(-2,-2), Vector2(2,-2), Vector2(2,2), Vector2(-2,2)])
 		sq.color = Color(0.9, 0.95, 1.0)
 		sq.global_position = impact_pos + Vector2(randf_range(-6, 6), randf_range(-6, 6))
 		if not SceneHelper.spawn_into_scene(get_tree(), sq):
 			return  # R3-STAB-02: Szenenwechsel-sicher
+		_active_bullet_pts += 1
+		sq.tree_exiting.connect(_on_bullet_pt_exiting, CONNECT_ONE_SHOT)
 		var target := impact_pos + Vector2.from_angle(randf() * TAU) * randf_range(40, 110)
 		var tw := sq.create_tween()
 		tw.tween_property(sq, "global_position", target, 0.28).set_ease(Tween.EASE_OUT)

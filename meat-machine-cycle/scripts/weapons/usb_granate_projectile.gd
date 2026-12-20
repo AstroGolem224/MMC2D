@@ -32,13 +32,10 @@ func _ready() -> void:
 	collision_mask = (1 << 4) | 1
 	## Projektile rendern immer ueber allen anderen Objekten
 	z_as_relative = false
-	z_index = 4096
+	z_index = 4094
 	monitoring = true
 	area_entered.connect(_on_area_entered)
-	body_entered.connect(func(body: Node2D) -> void:
-		if not _landed and not _exploded and body.is_in_group("map_wall"):
-			_explode()
-	)
+	body_entered.connect(_on_body_entered)
 	_proj_sprite = Sprite2D.new()
 	_proj_sprite.texture = _USB_TEX
 	_proj_sprite.scale = Vector2.ONE * (27.5 / float(_USB_TEX.get_width()))
@@ -47,6 +44,11 @@ func _ready() -> void:
 	modulate.a = clampf(SettingsManager.get_vfx_alpha(), 0.05, 1.0) if SettingsManager else 1.0
 	if SettingsManager:
 		SettingsManager.vfx_alpha_changed.connect(_on_vfx_alpha_changed)
+
+
+func _on_body_entered(body: Node2D) -> void:
+	if not _landed and not _exploded and body.is_in_group("map_wall"):
+		_explode()
 
 
 func _on_vfx_alpha_changed(a: float) -> void:
@@ -133,23 +135,33 @@ func _explode() -> void:
 		px_vfx.setup(_PIXEL_EXPLODE_TEX, 58.0)
 		px_vfx.global_position = global_position
 		SceneHelper.spawn_into_scene(get_tree(), px_vfx)
-	# AoE: Schaden + CONFUSED auf alle Gegner im Radius (host-autoritativ, Snapshot gegen Cache-Mutation)
-	if CoopManager.should_simulate():
+	# AoE: Schaden + CONFUSED auf alle Gegner im Radius (host-autoritativ, flat cache scan)
+	if CoopManager.should_simulate() and EnemyQueryCache:
 		var radius := EXPLOSION_RADIUS * _size_scale * _aoe_scale
-		for node_raw: Variant in EnemyQueryCache.get_enemies().duplicate():
-			if not is_instance_valid(node_raw) or not (node_raw is Node2D):
+		var r_sq := radius * radius
+		var ox := global_position.x
+		var oy := global_position.y
+		var enemies := EnemyQueryCache.get_enemy_nodes_2d()
+		var positions := EnemyQueryCache.get_enemy_positions()
+		var n := mini(enemies.size(), positions.size())
+		var hits: Array[Node2D] = []
+		for i in n:
+			var ep := positions[i]
+			var dx := ep.x - ox
+			if dx > radius or dx < -radius: continue
+			var dy := ep.y - oy
+			if dy > radius or dy < -radius: continue
+			if dx * dx + dy * dy > r_sq: continue
+			var e := enemies[i]
+			if is_instance_valid(e) and not e.is_queued_for_deletion():
+				hits.append(e)
+		for enemy: Node2D in hits:
+			if not is_instance_valid(enemy):
 				continue
-			var enemy := node_raw as Node2D
-			if enemy.global_position.distance_to(global_position) > radius:
-				continue
-			# Schaden via Hurtbox
-			for child in enemy.get_children():
-				if child is Hurtbox:
-					var hurtbox := child as Hurtbox
-					var dir := (enemy.global_position - global_position).normalized()
-					hurtbox.receive_hit(_damage, 40.0, dir, self, _is_crit)
-					break
-			# CONFUSED applizieren
+			var hurtbox := enemy.get_node_or_null("Hurtbox") as Hurtbox
+			if hurtbox:
+				var dir := (enemy.global_position - global_position).normalized()
+				hurtbox.receive_hit(_damage, 40.0, dir, self, _is_crit)
 			if is_instance_valid(enemy) and enemy.has_method("apply_status"):
 				enemy.apply_status(_CONFUSED, self)
 	queue_free()

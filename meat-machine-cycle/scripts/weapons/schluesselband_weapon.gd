@@ -84,7 +84,7 @@ func _tick_contact_cooldowns(delta: float) -> void:
 
 
 func _check_contact() -> void:
-	for area_raw: Variant in _orbit_area.get_overlapping_areas().duplicate():
+	for area_raw: Variant in _orbit_area.get_overlapping_areas():
 		if not is_instance_valid(area_raw) or not (area_raw is Hurtbox) or (area_raw as Hurtbox).is_player:
 			continue
 		var area := area_raw as Hurtbox
