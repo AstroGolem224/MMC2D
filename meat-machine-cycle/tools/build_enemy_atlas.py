@@ -23,6 +23,9 @@ OFFICE_SHEETS = [
     ("hr_manager", "assets/biomes/01_office/enemies/elites/of_elite_hr_manager_3x3_256.png"),
     ("compliance_officer", "assets/biomes/01_office/enemies/elites/of_elite_compliance_officer_3x3_256.png"),
     ("performance_reviewer", "assets/biomes/01_office/enemies/elites/of_elite_performance_reviewer_3x3_256.png"),
+    ("hopper_zecke", "assets/biomes/05_fleshtek_lab/enemies/trash/hopper_zecke/hopper_zecke.png"),
+    ("abteilungsleiter", "assets/biomes/01_office/enemies/bosses/abteilungsleiter/der_abteilungsleiter_mini_boss_spritesheet6x6.png"),
+    ("printer_elite", "assets/biomes/01_office/enemies/bosses/printer_jam/printer_jam_mini_boss.png"),
 ]
 
 

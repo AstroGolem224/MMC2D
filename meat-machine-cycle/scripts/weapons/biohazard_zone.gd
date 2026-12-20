@@ -37,6 +37,18 @@ var _pending_pos: Vector2 = Vector2.ZERO
 var _queued_attach: bool = false
 
 
+static func _get_layer(parent: Node) -> Node2D:
+	var existing := parent.get_node_or_null("BiohazardZoneLayer") as Node2D
+	if is_instance_valid(existing):
+		return existing
+	var layer := Node2D.new()
+	layer.name = "BiohazardZoneLayer"
+	layer.z_as_relative = false
+	layer.z_index = -4095
+	parent.add_child(layer)
+	return layer
+
+
 static func spawn_or_merge(parent: Node, spawn_pos: Vector2, status: StatusEffectData,
 		aoe_scale: float, owner_player: Node, scene: PackedScene) -> BiohazardZone:
 	if not is_instance_valid(parent) or not parent.is_inside_tree() or parent.is_queued_for_deletion():
@@ -84,7 +96,7 @@ static func spawn_or_merge(parent: Node, spawn_pos: Vector2, status: StatusEffec
 	zone._pending_pos = spawn_pos
 	zone._queued_attach = true
 	_active.append(zone)
-	SceneHelper.add_child_deferred_safe(parent, zone, spawn_pos)
+	SceneHelper.add_child_deferred_safe(_get_layer(parent), zone, spawn_pos)
 	return zone
 
 

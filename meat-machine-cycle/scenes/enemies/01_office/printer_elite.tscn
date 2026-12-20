@@ -8,7 +8,7 @@
 [ext_resource type="Script" path="res://scripts/enemies/states/enemy_dead.gd" id="6_dead"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="7_health"]
 [ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="8_hurtbox"]
-[ext_resource type="Texture2D" path="res://assets/biomes/01_office/enemies/bosses/printer_jam/printer_jam_mini_boss.png" id="9_sheet"]
+[ext_resource type="Texture2D" path="res://assets/biomes/01_office/enemies/atlas/printer_elite_atlas.tres" id="9_sheet"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
 size = Vector2(52.0, 52.0)

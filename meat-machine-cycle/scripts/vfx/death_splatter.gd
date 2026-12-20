@@ -24,6 +24,8 @@ func _ready() -> void:
 	if (SettingsManager and SettingsManager.vfx_disabled()) or not is_instance_valid(_sprite):
 		queue_free()
 		return
+	z_as_relative = false
+	z_index = -4092
 	_base_alpha = SettingsManager.get_vfx_alpha() if SettingsManager else 1.0
 	if spritesheet:
 		_sprite.texture = spritesheet

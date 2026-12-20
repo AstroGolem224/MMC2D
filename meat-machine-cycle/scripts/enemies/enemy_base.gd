@@ -1129,7 +1129,18 @@ func _spawn_death_vfx() -> void:
 	vfx.global_position = global_position
 	if is_boss and vfx.has_method("set_boss_scale"):
 		vfx.set_boss_scale(2.5)
-	scene_root.add_child(vfx)
+	if gore == 0 or is_boss:
+		var layer_name := "DeathSplatterLayer_%d" % int(enemy_category)
+		var layer := scene_root.get_node_or_null(layer_name) as Node2D
+		if not is_instance_valid(layer):
+			layer = Node2D.new()
+			layer.name = layer_name
+			layer.z_as_relative = false
+			layer.z_index = -4092
+			scene_root.add_child(layer)
+		layer.add_child(vfx)
+	else:
+		scene_root.add_child(vfx)
 
 
 const _DEATH_SOUND_GROUP := &"death_sound_player"

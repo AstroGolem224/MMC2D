@@ -8,7 +8,7 @@
 [ext_resource type="Script" path="res://scripts/enemies/states/enemy_dead.gd" id="6_dead"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="7_health"]
 [ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="8_hurtbox"]
-[ext_resource type="Texture2D" path="res://assets/biomes/05_fleshtek_lab/enemies/trash/hopper_zecke/hopper_zecke.png" id="9_sheet"]
+[ext_resource type="Texture2D" path="res://assets/biomes/01_office/enemies/atlas/hopper_zecke_atlas.tres" id="9_sheet"]
 [ext_resource type="Script" path="res://scripts/enemies/enemy_sprite.gd" id="10_sprite"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]
