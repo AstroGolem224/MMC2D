@@ -10,7 +10,7 @@
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="7_health"]
 [ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="8_hurtbox"]
 [ext_resource type="Script" path="res://scripts/components/hitbox.gd" id="10_hitbox"]
-[ext_resource type="Texture2D" path="res://assets/biomes/01_office/enemies/trash/of_trash_cubicle_drone_3x3_256.png" id="11_sheet"]
+[ext_resource type="Texture2D" path="res://assets/biomes/01_office/enemies/atlas/cubicle_drone_atlas.tres" id="11_sheet"]
 [ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="12_sprite"]
 [ext_resource type="Script" path="res://scripts/enemies/vfx/cubicle_drone_wobble.gd" id="13_wobble"]
 

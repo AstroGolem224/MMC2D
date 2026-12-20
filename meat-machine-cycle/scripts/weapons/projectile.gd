@@ -359,13 +359,13 @@ func _ready() -> void:
 	if is_player_projectile:
 		collision_layer = 1 << 5  # Layer 6: Player Hitbox
 		collision_mask = (1 << 4) | 1  # Layer 5: Enemy Hurtbox + Layer 1: Walls/Decorations
+		z_index = 4094
 	else:
 		collision_layer = 1 << 6  # Layer 7: Enemy Hitbox
 		collision_mask = (1 << 3) | 1  # Layer 4: Player Hurtbox + Layer 1: Map Walls
-	## Projektile rendern ueber allen anderen Objekten (Characters clampen z_index
-	## auf ±4095, Decorator ebenso — 4096 garantiert Topmost).
+		z_index = 4095
+	## Projektile rendern ueber allen y-sortierten Actors (max 4092 effektiv) und unter Overlays (4096).
 	z_as_relative = false
-	z_index = 4096
 	## PERF-206: Sprite-Child einmalig auflösen (persistiert über Pool-Reuse hinweg).
 	var spr_node := get_node_or_null("Sprite")
 	if spr_node == null:
@@ -562,7 +562,7 @@ func _ensure_trail_nodes() -> void:
 		line.begin_cap_mode = Line2D.LINE_CAP_ROUND
 		line.end_cap_mode = Line2D.LINE_CAP_ROUND
 		line.z_as_relative = false
-		line.z_index = 4095  # knapp unter dem Projektil (4096)
+		line.z_index = 4093  # knapp unter dem Projektil (4096)
 		line.gradient = _make_trail_gradient()
 		line.width_curve = _TRAIL_WIDTH_CURVE
 		if trail_additive:
@@ -582,7 +582,7 @@ func _ensure_trail_nodes() -> void:
 		ps.randomness = 0.4
 		ps.process_material = _make_smoke_material()
 		ps.z_as_relative = false
-		ps.z_index = 4095
+		ps.z_index = 4093
 		ps.visible = false
 		ps.emitting = false
 		_smoke = ps
@@ -622,7 +622,7 @@ func _ensure_glow() -> void:
 	s.scale = src.scale * (1.0 + glow_outline_width * 0.05)
 	s.self_modulate = glow_color
 	s.z_as_relative = false
-	s.z_index = 4095  # knapp unter dem Projektil-Sprite (4096)
+	s.z_index = 4093  # knapp unter dem Projektil-Sprite (4096)
 	s.material = _ADDITIVE_MAT
 	s.visible = false
 	_glow = s
@@ -641,7 +641,7 @@ func _ensure_sparks() -> void:
 	ps.amount = 14
 	ps.randomness = 0.6
 	ps.z_as_relative = false
-	ps.z_index = 4095
+	ps.z_index = 4093
 	ps.material = _ADDITIVE_MAT
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINT

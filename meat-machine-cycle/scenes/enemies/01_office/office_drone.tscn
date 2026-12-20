@@ -10,7 +10,7 @@
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="7_health"]
 [ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="8_hurtbox"]
 [ext_resource type="Script" path="res://scripts/components/hitbox.gd" id="10_hitbox"]
-[ext_resource type="Texture2D" path="res://assets/biomes/01_office/enemies/trash/office_drone/office_drone_walk_4x4_256.png" id="11_sheet"]
+[ext_resource type="Texture2D" path="res://assets/biomes/01_office/enemies/atlas/office_drone_atlas.tres" id="11_sheet"]
 [ext_resource type="Script" path="res://scripts/enemies/office_drone_sprite.gd" id="12_sprite"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]

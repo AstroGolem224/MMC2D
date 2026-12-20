@@ -96,7 +96,7 @@ static func clear_pool() -> void:
 
 func _ready() -> void:
 	z_as_relative = false
-	z_index = 4096
+	z_index = 4092
 	if not _built:
 		_build()
 		_built = true

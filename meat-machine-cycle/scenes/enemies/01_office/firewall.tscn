@@ -9,7 +9,7 @@
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="7_health"]
 [ext_resource type="Script" path="res://scripts/components/hurtbox.gd" id="8_hurtbox"]
 [ext_resource type="Script" path="res://scripts/components/hitbox.gd" id="9_hitbox"]
-[ext_resource type="Texture2D" path="res://assets/biomes/01_office/enemies/trash/of_trash_firewall_3x3_256.png" id="10_sheet"]
+[ext_resource type="Texture2D" path="res://assets/biomes/01_office/enemies/atlas/firewall_atlas.tres" id="10_sheet"]
 [ext_resource type="Script" path="res://scripts/enemies/hover_loop_sprite.gd" id="11_sprite"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]

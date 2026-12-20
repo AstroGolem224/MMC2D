@@ -258,6 +258,9 @@ func _boot_arena() -> void:
 			var ks := str(k)
 			if ks.contains("boss") or ks.contains("mech") or ks.contains("elite") or ks.contains("karen") or ks.contains("fleischwolf"):
 				continue
+			if OS.get_environment("MMC_BENCH_TRASH_ONLY") == "1":
+				if ks in ["hr_manager", "compliance_officer", "performance_reviewer", "abteilungsleiter"]:
+					continue
 			var sc = dict[k]
 			if sc is PackedScene:
 				_enemy_scenes_list.append(sc)
@@ -574,11 +577,49 @@ func _dump_node_breakdown() -> void:
 	print("SCENARIO_TOP_NODES " + " | ".join(top_parts))
 
 
+func _dump_draw_breakdown() -> void:
+	var draws_by_z: Dictionary = {}
+	var stack: Array[Node] = [_arena]
+	var tex_by_z: Dictionary = {}
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if not is_instance_valid(n):
+			continue
+		if n is CanvasItem and (n as CanvasItem).is_visible_in_tree():
+			if n is Sprite2D and (n as Sprite2D).texture != null:
+				var sp := n as Sprite2D
+				var zi := sp.z_index if not sp.z_as_relative else (sp.get_parent() as CanvasItem).z_index + sp.z_index if sp.get_parent() is CanvasItem else sp.z_index
+				var bucket := "z_actor" if (zi > -4090 and zi < 4096) else ("z_%d" % zi)
+				draws_by_z[bucket] = int(draws_by_z.get(bucket, 0)) + 1
+				var tpath := sp.texture.resource_path.get_file()
+				if tpath.is_empty(): tpath = "proc"
+				var tkey := "%s:%s" % [bucket, tpath]
+				tex_by_z[tkey] = int(tex_by_z.get(tkey, 0)) + 1
+			elif n is Label or n is ColorRect or n is CPUParticles2D or n is GPUParticles2D:
+				var k := "node:%s" % n.get_class()
+				draws_by_z[k] = int(draws_by_z.get(k, 0)) + 1
+		for ch in n.get_children():
+			stack.append(ch)
+	var zp: Array = []
+	for k in draws_by_z.keys(): zp.append([int(draws_by_z[k]), str(k)])
+	zp.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var zout: Array[String] = []
+	for i in mini(12, zp.size()): zout.append("%s=%d" % [zp[i][1], zp[i][0]])
+	print("SCENARIO_VISIBLE_BY_Z " + " | ".join(zout))
+	var tp: Array = []
+	for k in tex_by_z.keys(): tp.append([int(tex_by_z[k]), str(k)])
+	tp.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var tout: Array[String] = []
+	for i in mini(14, tp.size()): tout.append("%s=%d" % [tp[i][1], tp[i][0]])
+	print("SCENARIO_TOP_TEX " + " | ".join(tout))
+
+
 func _finish() -> void:
 	_phase = "done"
 	_sample_scene_counts()
 	if OS.get_environment("MMC_BENCH_DUMP") == "1":
 		_dump_node_breakdown()
+		_dump_draw_breakdown()
 	for act in ["move_left", "move_right", "move_up", "move_down", "primary_fire"]:
 		Input.action_release(act)
 
@@ -672,6 +713,12 @@ func _finish() -> void:
 		_peak_gas, _peak_bio_zones, _peak_puddles, _peak_smoke, _peak_daemons,
 		_peak_projs, _peak_xp, _peak_impacts, _peak_deaths, _peak_areas,
 	])
+	var shot_path := OS.get_environment("MMC_BENCH_SHOT")
+	if not shot_path.is_empty() and DisplayServer.get_name() != "headless":
+		var img := get_viewport().get_texture().get_image()
+		if img != null and not img.is_empty():
+			img.save_png(shot_path)
+			print("SCENARIO_SHOT=%s (%dx%d)" % [shot_path, img.get_width(), img.get_height()])
 	get_tree().quit(0)
 
 
