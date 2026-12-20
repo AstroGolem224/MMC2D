@@ -26,10 +26,7 @@ var _vfx_alpha: float = 1.0
 var _counted: bool = false
 var _redraw_accum: float = 0.0
 
-## Pre-allocated single-draw-call buffers (6 flames * 3 layers * (8+1) verts = 162 verts).
-var _pts: PackedVector2Array = PackedVector2Array()
-var _cols: PackedColorArray = PackedColorArray()
-var _idx: PackedInt32Array = PackedInt32Array()
+## Pre-allocated particle data (rendered in a single draw call by BurnFlamesOverlay).
 
 
 ## Liefert false, wenn VFX deaktiviert oder Cap erreicht — Aufrufer spawnt dann nichts.
@@ -72,13 +69,9 @@ func setup(p_spread: float = 14.0) -> void:
 	_flife.resize(_PARTICLE_COUNT)
 	_fage.resize(_PARTICLE_COUNT)
 	_fwob.resize(_PARTICLE_COUNT)
-	var max_layers := _PARTICLE_COUNT * 3
-	_pts.resize(max_layers * (_SEGS + 1))
-	_cols.resize(max_layers * (_SEGS + 1))
-	_idx.resize(max_layers * _SEGS * 3)
 	for i in _PARTICLE_COUNT:
 		_reset_flame(i, randf_range(0.0, _LIFE_MAX))
-	queue_redraw()
+	BurnFlamesOverlay.register_emitter(self)
 
 
 func _reset_flame(i: int, start_age: float = 0.0) -> void:
@@ -91,14 +84,14 @@ func _reset_flame(i: int, start_age: float = 0.0) -> void:
 
 func _on_vfx_alpha_changed(v: float) -> void:
 	_vfx_alpha = v
-	queue_redraw()
 
 
 func _on_reduced_motion_changed(_enabled: bool) -> void:
-	queue_redraw()
+	pass
 
 
 func _release_active_slot() -> void:
+	BurnFlamesOverlay.unregister_emitter(self)
 	if _counted:
 		_active_count = maxi(0, _active_count - 1)
 		_counted = false
@@ -131,54 +124,3 @@ func _process(delta: float) -> void:
 	_redraw_accum += delta
 	if _redraw_accum >= _REDRAW_INTERVAL:
 		_redraw_accum = 0.0
-		queue_redraw()
-
-
-func _push_layer(vbase: int, ibase: int, cx: float, cy: float, r: float, col: Color) -> void:
-	_pts[vbase] = Vector2(cx, cy)
-	_cols[vbase] = col
-	for s in _SEGS:
-		var u := _flame_ring[s]
-		_pts[vbase + 1 + s] = Vector2(cx + u.x * r, cy + u.y * r)
-		_cols[vbase + 1 + s] = col
-	var ii := ibase
-	for s in _SEGS:
-		_idx[ii] = vbase
-		_idx[ii + 1] = vbase + 1 + s
-		_idx[ii + 2] = vbase + 1 + ((s + 1) % _SEGS)
-		ii += 3
-
-
-func _draw() -> void:
-	if _vfx_alpha <= 0.01:
-		return
-	var vc := 0
-	var ic := 0
-	for i in _PARTICLE_COUNT:
-		var t := _fage[i] / _flife[i]
-		var r := _fbase_r[i] * (1.0 - t * 0.7)
-		var a := (1.0 - t) * 0.85 * _vfx_alpha
-		if a <= 0.01 or r <= 0.5:
-			continue
-		var cx := _fx[i] + sin(_fwob[i] + t * 8.0) * 3.0
-		var cy := -t * _RISE
-		# Außen rot, Mitte orange, Kern gelb-weiß — in EINEM Draw-Call gebatcht.
-		_push_layer(vc, ic, cx, cy, r, Color(0.95, 0.25, 0.05, a * 0.5))
-		vc += _SEGS + 1
-		ic += _SEGS * 3
-		_push_layer(vc, ic, cx, cy + r * 0.08, r * 0.65, Color(1.0, 0.55, 0.12, a * 0.75))
-		vc += _SEGS + 1
-		ic += _SEGS * 3
-		_push_layer(vc, ic, cx, cy + r * 0.14, r * 0.32, Color(1.0, 0.9, 0.5, a))
-		vc += _SEGS + 1
-		ic += _SEGS * 3
-	if ic > 0:
-		if ic == _idx.size() and vc == _pts.size():
-			RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _idx, _pts, _cols)
-		else:
-			RenderingServer.canvas_item_add_triangle_array(
-				get_canvas_item(),
-				_idx.slice(0, ic),
-				_pts.slice(0, vc),
-				_cols.slice(0, vc)
-			)

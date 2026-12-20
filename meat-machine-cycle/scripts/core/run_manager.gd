@@ -420,6 +420,7 @@ func _clear_static_pools() -> void:
 	KaffekanneWeapon._active_cones = 0
 	PingPulseOverlay.clear_all()
 	PingWeapon._active_beams = 0
+	BurnFlamesOverlay.clear_all()
 
 
 # ---- Arena-Sequenz ----
