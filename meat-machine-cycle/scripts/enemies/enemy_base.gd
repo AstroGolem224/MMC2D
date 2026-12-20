@@ -1444,14 +1444,15 @@ static func is_live_player(node: Variant) -> bool:
 ## when set (for isolated tests where target may not be in the "player" group).
 static func get_live_players(fallback_target: Variant = null) -> Array[Node2D]:
 	var result: Array[Node2D] = []
-	for p: Variant in PlayerQueryCache.get_players():
-		if is_live_player(p):
-			result.append(p as Node2D)
-	if result.is_empty():
-		var single: Variant = PlayerQueryCache.get_player()
-		if is_live_player(single):
-			result.append(single as Node2D)
-	if is_live_player(fallback_target):
+	if PlayerQueryCache:
+		for p: Variant in PlayerQueryCache.get_players():
+			if is_live_player(p):
+				result.append(p as Node2D)
+		if result.is_empty():
+			var single: Variant = PlayerQueryCache.get_player()
+			if is_live_player(single):
+				result.append(single as Node2D)
+	if fallback_target != null and is_live_player(fallback_target):
 		var fb := fallback_target as Node2D
 		if not (fb in result):
 			result.append(fb)

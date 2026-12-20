@@ -33,9 +33,10 @@ func physics_update(delta: float) -> void:
 	if dense_lod and (int(Engine.get_physics_frames()) & 1) != (_enemy._sep_phase & 1):
 		return
 	if _enemy.is_target_stealthed():
-		_enemy.velocity = kb
 		if kb != Vector2.ZERO:
-			_enemy.move_and_slide()
+			_enemy.move_with_fast_path(kb, delta, _is_boss)
+		else:
+			_enemy.velocity = Vector2.ZERO
 		return
 	var dist_sq := _enemy.get_distance_squared_to_player()
 	if dist_sq < _detect_range_sq:

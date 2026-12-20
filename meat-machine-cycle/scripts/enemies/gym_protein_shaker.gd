@@ -35,8 +35,7 @@ func _physics_process(delta: float) -> void:
 	if not player:
 		return
 	var dir := get_navigation_direction_to_player()
-	velocity = dir * (enemy_data.move_speed if enemy_data and enemy_data.move_speed > 0.0 else RUSH_SPEED) * move_speed_multiplier + knockback_velocity
-	move_and_slide()
+	move_with_fast_path(dir * (enemy_data.move_speed if enemy_data and enemy_data.move_speed > 0.0 else RUSH_SPEED) * move_speed_multiplier + knockback_velocity, delta, false)
 
 
 func _on_died_explode() -> void:

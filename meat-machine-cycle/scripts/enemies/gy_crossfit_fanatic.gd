@@ -24,5 +24,4 @@ func _physics_process(delta: float) -> void:
 		return
 	var base_spd := enemy_data.move_speed if enemy_data and enemy_data.move_speed > 0.0 else BASE_SPEED
 	var spd := base_spd * (BURST_SPEED / BASE_SPEED) if _burst_active > 0.0 else base_spd
-	velocity = get_navigation_direction_to_player() * spd * move_speed_multiplier + knockback_velocity
-	move_and_slide()
+	move_with_fast_path(get_navigation_direction_to_player() * spd * move_speed_multiplier + knockback_velocity, delta, false)

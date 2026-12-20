@@ -421,6 +421,7 @@ func _clear_static_pools() -> void:
 	PingPulseOverlay.clear_all()
 	PingWeapon._active_beams = 0
 	BurnFlamesOverlay.clear_all()
+	KantinePfuetzeOverlay.clear_all()
 
 
 # ---- Arena-Sequenz ----

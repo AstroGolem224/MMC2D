@@ -31,7 +31,8 @@ func _physics_process(delta: float) -> void:
 	if not player:
 		return
 	if global_position.distance_to(player.global_position) > 160.0:
-		velocity = get_navigation_direction_to_player() * (enemy_data.move_speed if enemy_data else MOVE_SPEED) * move_speed_multiplier + knockback_velocity
+		move_with_fast_path(get_navigation_direction_to_player() * (enemy_data.move_speed if enemy_data else MOVE_SPEED) * move_speed_multiplier + knockback_velocity, delta, false)
+	elif knockback_velocity != Vector2.ZERO:
+		move_with_fast_path(knockback_velocity, delta, false)
 	else:
-		velocity = knockback_velocity
-	move_and_slide()
+		velocity = Vector2.ZERO

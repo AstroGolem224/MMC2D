@@ -50,11 +50,10 @@ func physics_update(delta: float) -> void:
 			_consume_pickup(_target_pickup)
 			_target_pickup = null
 			return
-		_enemy.velocity = (dir / maxf(dist, 0.001)) * speed * LOOT_SPEED_MULT + _enemy.knockback_velocity
+		_enemy.move_with_fast_path((dir / maxf(dist, 0.001)) * speed * LOOT_SPEED_MULT + _enemy.knockback_velocity, delta, false)
 	else:
 		var flee := -_enemy.get_direction_to_player()
-		_enemy.velocity = flee * speed * FLEE_SPEED_MULT + _enemy.knockback_velocity
-	_enemy.move_and_slide()
+		_enemy.move_with_fast_path(flee * speed * FLEE_SPEED_MULT + _enemy.knockback_velocity, delta, false)
 
 
 func _find_nearest_pickup() -> Node:

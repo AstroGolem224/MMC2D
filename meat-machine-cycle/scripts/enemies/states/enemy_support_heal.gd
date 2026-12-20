@@ -88,9 +88,10 @@ func physics_update(delta: float) -> void:
 		return
 
 	if _enemy.is_target_stealthed():
-		_enemy.velocity = kb
 		if kb != Vector2.ZERO:
-			_enemy.move_and_slide()
+			_enemy.move_with_fast_path(kb, delta, _is_boss)
+		else:
+			_enemy.velocity = Vector2.ZERO
 		return
 
 	var dist_sq := _enemy.get_distance_squared_to_player()
@@ -113,12 +114,10 @@ func physics_update(delta: float) -> void:
 		base_vel = perp * speed * 0.4 + kb
 
 	if offscreen_lod:
-		_enemy.velocity = base_vel * 2.0
-		_enemy.move_and_slide()
+		_enemy.move_with_fast_path(base_vel * 2.0, delta, _is_boss)
 		_enemy.velocity = base_vel
 	else:
-		_enemy.velocity = base_vel
-		_enemy.move_and_slide()
+		_enemy.move_with_fast_path(base_vel, delta, _is_boss)
 
 
 func _try_heal_nearby() -> void:

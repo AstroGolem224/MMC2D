@@ -90,15 +90,16 @@ func _refresh() -> void:
 		return
 	var raw_nodes: Array = tree.get_nodes_in_group(&"enemy")
 	var valid_nodes: Array[Node] = []
-	_cache_2d.clear()
+	var valid_2d: Array[Node2D] = []
 	for raw: Variant in raw_nodes:
 		if not is_instance_valid(raw) or not (raw is Node):
 			continue
 		var n := raw as Node
 		valid_nodes.append(n)
 		if n is Node2D:
-			_cache_2d.append(n as Node2D)
+			valid_2d.append(n as Node2D)
 	_cached_nodes = valid_nodes
+	_cache_2d = valid_2d
 
 
 func _on_enemy_killed(_enemy: Node, _pos: Vector2) -> void:

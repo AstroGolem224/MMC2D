@@ -31,11 +31,12 @@ func _physics_process(delta: float) -> void:
 		return
 	var player := _get_target()
 	if not player or is_target_stealthed():
-		velocity = knockback_velocity
-		move_and_slide()
+		if knockback_velocity != Vector2.ZERO:
+			move_with_fast_path(knockback_velocity, delta, false)
+		else:
+			velocity = Vector2.ZERO
 		return
-	velocity = get_navigation_direction_to_player() * (enemy_data.move_speed if enemy_data else 94.5) * move_speed_multiplier + knockback_velocity
-	move_and_slide()
+	move_with_fast_path(get_navigation_direction_to_player() * (enemy_data.move_speed if enemy_data else 94.5) * move_speed_multiplier + knockback_velocity, delta, false)
 
 func _on_died() -> void:
 	# Parent kann waehrend Run-Teardown/Arena-Wechsel bereits geloest sein →

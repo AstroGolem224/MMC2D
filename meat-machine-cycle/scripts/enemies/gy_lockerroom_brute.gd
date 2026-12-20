@@ -12,5 +12,4 @@ func _physics_process(delta: float) -> void:
 	if not player:
 		return
 	var base_spd := enemy_data.move_speed if enemy_data and enemy_data.move_speed > 0.0 else MOVE_SPEED
-	velocity = get_navigation_direction_to_player() * base_spd * move_speed_multiplier + knockback_velocity
-	move_and_slide()
+	move_with_fast_path(get_navigation_direction_to_player() * base_spd * move_speed_multiplier + knockback_velocity, delta, false)

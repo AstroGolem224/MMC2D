@@ -17,7 +17,7 @@ func enter(_previous_state_path: String, _data := {}) -> void:
 			_attack_range = _enemy.enemy_data.attack_range
 
 
-func physics_update(_delta: float) -> void:
+func physics_update(delta: float) -> void:
 	if not _enemy:
 		return
 	if _locked_dir == Vector2.ZERO or _enemy.is_on_wall():
@@ -31,5 +31,4 @@ func physics_update(_delta: float) -> void:
 			finished.emit("Attack", {})
 			return
 	var speed: float = (_enemy.enemy_data.move_speed if _enemy.enemy_data else 110.0) * _enemy.move_speed_multiplier * _enemy.phase_speed_multiplier
-	_enemy.velocity = _locked_dir * speed + _enemy.knockback_velocity
-	_enemy.move_and_slide()
+	_enemy.move_with_fast_path(_locked_dir * speed + _enemy.knockback_velocity, delta, false)

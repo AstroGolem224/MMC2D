@@ -74,13 +74,15 @@ func _sync_buffs_flat() -> void:
 		if my_pos.distance_squared_to(lp.global_position) <= _BUFF_RADIUS_SQ:
 			_on_body_entered(lp)
 	if EnemyQueryCache:
-		var enemies := EnemyQueryCache.get_enemy_nodes_2d()
 		var positions := EnemyQueryCache.get_enemy_positions()
+		var enemies := EnemyQueryCache._cache_2d
 		var n := mini(enemies.size(), positions.size())
 		var ox := my_pos.x
 		var oy := my_pos.y
 		var r := ZONE_RADIUS + 14.0
 		for j in n:
+			if j >= enemies.size():
+				break
 			var ep := positions[j]
 			var dx := ep.x - ox
 			if dx > r or dx < -r: continue

@@ -15,7 +15,6 @@ extends Area2D
 
 var _lifetime: float = 0.0
 var _dot_timer: float = 0.0
-var _redraw_accum: float = 0.0
 const DOT_TICK: float = 0.5
 const _MAX_ACTIVE: int = 24
 const _SCAN_INTERVAL: float = 0.1
@@ -59,9 +58,11 @@ func _ready() -> void:
 		if is_instance_valid(oldest) and not oldest.is_queued_for_deletion():
 			oldest._expire()
 	_active.append(self)
+	KantinePfuetzeOverlay.register_puddle(self)
 
 
 func _exit_tree() -> void:
+	KantinePfuetzeOverlay.unregister_puddle(self)
 	_active.erase(self)
 	_clear_slows()
 
@@ -80,11 +81,6 @@ func _process(delta: float) -> void:
 		if _dot_timer >= DOT_TICK and not _slowed_bodies.is_empty():
 			_dot_timer = 0.0
 			_apply_dot()
-	## SWARM-PERF-03: Redraw auf 20Hz gedrosselt statt pro Frame (Vorbild: aoe_zone_base).
-	_redraw_accum += delta
-	if _redraw_accum >= 0.05:
-		_redraw_accum = 0.0
-		queue_redraw()
 
 
 func _sync_players_flat() -> void:
@@ -100,12 +96,6 @@ func _sync_players_flat() -> void:
 	for p: Node2D in live_players:
 		if my_pos.distance_squared_to(p.global_position) <= _radius_sq:
 			_on_body_entered(p)
-
-
-func _draw() -> void:
-	var vfx_scale := maxf(0.25, SettingsManager.get_vfx_alpha()) if SettingsManager else 1.0
-	var a := tint.a * clampf(1.0 - (_lifetime / maxf(0.05, duration)) * 0.55, 0.08, 1.0) * vfx_scale
-	draw_circle(Vector2.ZERO, pfuetze_radius, Color(tint.r, tint.g, tint.b, a))
 
 
 func _apply_dot() -> void:
