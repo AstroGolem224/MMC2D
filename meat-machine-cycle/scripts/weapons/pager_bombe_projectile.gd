@@ -52,7 +52,7 @@ func _ready() -> void:
 
 func _on_body_entered(body: Node2D) -> void:
 	if not _landed and body.is_in_group("map_wall"):
-		_landed = true
+		_land()
 
 
 func _on_vfx_alpha_changed(a: float) -> void:
@@ -124,8 +124,15 @@ func _process(delta: float) -> void:
 
 
 func _land() -> void:
+	if _landed:
+		return
 	_landed = true
 	_direction = Vector2.ZERO
+	set_deferred("monitoring", false)
+	set_deferred("monitorable", false)
+	for ch in get_children():
+		if ch is CollisionShape2D:
+			(ch as CollisionShape2D).set_deferred("disabled", true)
 	if _bomb_sprite:
 		_bomb_sprite.visible = false
 	queue_redraw()
@@ -210,8 +217,8 @@ func _draw() -> void:
 	draw_rect(Rect2(-7.0, -4.0, 14.0, 8.0), Color(0.25, 0.28, 0.32, 0.85))
 	draw_rect(Rect2(-4.0, -2.0, 5.0, 4.0), Color(0.3, 0.75, 1.0, 0.4 + 0.3 * pulse))
 	# Outer soft glow rings
-	draw_arc(Vector2.ZERO, 16.0, 0.0, TAU, 32, Color(0.2, 0.7, 1.0, 0.12 + 0.10 * pulse), 6.0)
-	draw_arc(Vector2.ZERO, 24.0, 0.0, TAU, 32, Color(0.2, 0.7, 1.0, 0.06 + 0.06 * pulse), 3.0)
+	draw_arc(Vector2.ZERO, 16.0, 0.0, TAU, 16, Color(0.2, 0.7, 1.0, 0.12 + 0.10 * pulse), 6.0)
+	draw_arc(Vector2.ZERO, 24.0, 0.0, TAU, 16, Color(0.2, 0.7, 1.0, 0.06 + 0.06 * pulse), 3.0)
 	# Tiny LED blink: on during first half of pulse cycle (or static under Reduced Motion)
 	if reduced or pulse > 0.5:
 		draw_circle(Vector2(5.0, -2.5), 1.5, Color(0.4, 0.9, 1.0, pulse))

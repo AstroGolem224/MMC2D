@@ -269,10 +269,17 @@ var _overclock_flash_t: float = 0.0
 const _OVERCLOCK_FLASH_DUR: float = 0.25
 var _glitch_accum: float = 0.0
 const _GLITCH_INTERVAL: float = 0.07
+var _step_accum: float = 0.0
+const _STEP_INTERVAL: float = 0.05
 
 func _process(delta: float) -> void:
 	if CoopManager and not CoopManager.should_simulate():
 		return
+	_step_accum += delta
+	if _step_accum < _STEP_INTERVAL:
+		return
+	delta = _step_accum
+	_step_accum = 0.0
 	_tint_elapsed += delta
 	_to_remove_cache.clear()
 	var to_remove: Array = _to_remove_cache

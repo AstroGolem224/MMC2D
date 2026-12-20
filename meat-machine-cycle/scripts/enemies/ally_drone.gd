@@ -181,7 +181,7 @@ func _update_target() -> void:
 func _check_contact() -> void:
 	if not CoopManager.should_simulate() or not is_instance_valid(_hitbox):
 		return
-	for area_raw: Variant in _hitbox.get_overlapping_areas().duplicate():
+	for area_raw: Variant in _hitbox.get_overlapping_areas():
 		if not is_instance_valid(area_raw) or not (area_raw is Hurtbox):
 			continue
 		var area := area_raw as Hurtbox

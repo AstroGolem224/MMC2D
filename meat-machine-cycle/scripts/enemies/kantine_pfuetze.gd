@@ -17,7 +17,16 @@ var _lifetime: float = 0.0
 var _dot_timer: float = 0.0
 var _redraw_accum: float = 0.0
 const DOT_TICK: float = 0.5
+const _MAX_ACTIVE: int = 24
+const _SCAN_INTERVAL: float = 0.1
+static var _active: Array[KantinePfuetze] = []
 var _slowed_bodies: Array[Node] = []
+var _scan_accum: float = 0.0
+var _radius_sq: float = 6400.0
+
+
+static func clear_registry() -> void:
+	_active.clear()
 
 
 func _ready() -> void:
@@ -27,23 +36,33 @@ func _ready() -> void:
 	z_as_relative = false
 	z_index = -4095
 	tint.a = maxf(tint.a - 0.20, 0.05)
+	_radius_sq = (pfuetze_radius + 14.0) * (pfuetze_radius + 14.0)
 	var col := get_node_or_null("CollisionShape2D") as CollisionShape2D
 	if col:
-		var shape := CircleShape2D.new()
-		shape.radius = pfuetze_radius
-		col.shape = shape
+		col.disabled = true
 	collision_layer = 0
 	## Player-Body-Layer: Player-CharacterBody2D ist auf collision_layer=2. mask=1 trifft
 	## ihn NIE (1 & 2 == 0) → body_entered feuerte nie, Slow+DoT griffen nicht. Wie alle
 	## echten Hazard-Zonen (cooling_fluid/cryo/biohazard/pl_toner/corruption).
 	collision_mask = 2
-	monitoring = true
+	monitoring = false
 	monitorable = false
-	body_entered.connect(_on_body_entered)
-	body_exited.connect(_on_body_exited)
+	# Evict oldest puddle if cap reached (prevents 160+ overlapping puddles in intense waves).
+	var i := _active.size() - 1
+	while i >= 0:
+		var z := _active[i]
+		if not is_instance_valid(z) or not z.is_inside_tree() or z.is_queued_for_deletion():
+			_active.remove_at(i)
+		i -= 1
+	while _active.size() >= _MAX_ACTIVE:
+		var oldest: KantinePfuetze = _active.pop_front()
+		if is_instance_valid(oldest) and not oldest.is_queued_for_deletion():
+			oldest._expire()
+	_active.append(self)
 
 
 func _exit_tree() -> void:
+	_active.erase(self)
 	_clear_slows()
 
 
@@ -53,6 +72,10 @@ func _process(delta: float) -> void:
 		_expire()
 		return
 	if CoopManager.should_simulate():
+		_scan_accum += delta
+		if _scan_accum >= _SCAN_INTERVAL:
+			_scan_accum = 0.0
+			_sync_players_flat()
 		_dot_timer += delta
 		if _dot_timer >= DOT_TICK and not _slowed_bodies.is_empty():
 			_dot_timer = 0.0
@@ -62,6 +85,21 @@ func _process(delta: float) -> void:
 	if _redraw_accum >= 0.05:
 		_redraw_accum = 0.0
 		queue_redraw()
+
+
+func _sync_players_flat() -> void:
+	var live_players := EnemyBase.get_live_players()
+	var my_pos := global_position
+	var i := _slowed_bodies.size() - 1
+	while i >= 0:
+		var b := _slowed_bodies[i]
+		if not is_instance_valid(b) or not EnemyBase.is_live_player(b) or not (b is Node2D) \
+				or my_pos.distance_squared_to((b as Node2D).global_position) > _radius_sq:
+			_on_body_exited(b)
+		i -= 1
+	for p: Node2D in live_players:
+		if my_pos.distance_squared_to(p.global_position) <= _radius_sq:
+			_on_body_entered(p)
 
 
 func _draw() -> void:

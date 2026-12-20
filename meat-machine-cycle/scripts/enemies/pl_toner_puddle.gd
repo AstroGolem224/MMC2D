@@ -12,19 +12,45 @@ const TICK_DAMAGE: float = 6.0
 const SLOW_MULT: float = 0.5
 const RADIUS: float = 60.0
 const FADE_OUT_FRACTION: float = 0.25  ## Letztes Viertel der Lifetime fadet aus
+const _MAX_ACTIVE: int = 16
+const _SCAN_INTERVAL: float = 0.1
+const _RADIUS_SQ: float = (RADIUS + 14.0) * (RADIUS + 14.0)
+
+static var _active: Array[PlTonerPuddle] = []
 
 var _elapsed: float = 0.0
 var _tick: float = 0.0
+var _scan_accum: float = 0.0
 var _players_inside: Array[Node] = []
 @onready var _burn: Sprite2D = $Burn
+
+
+static func clear_registry() -> void:
+	_active.clear()
 
 
 func _ready() -> void:
 	## z_index + z_as_relative kommen aus der Szene (z=-4095, absolut),
 	## damit die Zone direkt über den Floor-Tiles (z=-4096) liegt und
 	## unter allen Decorations/Enemies/Effekten bleibt.
-	body_entered.connect(_on_body_entered)
-	body_exited.connect(_on_body_exited)
+	collision_layer = 0
+	collision_mask = 0
+	monitoring = false
+	monitorable = false
+	var col := get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if col:
+		col.disabled = true
+	var i := _active.size() - 1
+	while i >= 0:
+		var z := _active[i]
+		if not is_instance_valid(z) or not z.is_inside_tree() or z.is_queued_for_deletion():
+			_active.remove_at(i)
+		i -= 1
+	while _active.size() >= _MAX_ACTIVE:
+		var oldest: PlTonerPuddle = _active.pop_front()
+		if is_instance_valid(oldest) and not oldest.is_queued_for_deletion():
+			oldest.queue_free()
+	_active.append(self)
 
 
 func _process(delta: float) -> void:
@@ -32,8 +58,15 @@ func _process(delta: float) -> void:
 	if _elapsed >= LIFETIME:
 		queue_free()
 		return
-	_animate_fade()
-	if not CoopManager.should_simulate() or _players_inside.is_empty():
+	if _elapsed > LIFETIME * (1.0 - FADE_OUT_FRACTION):
+		_animate_fade()
+	if not CoopManager.should_simulate():
+		return
+	_scan_accum += delta
+	if _scan_accum >= _SCAN_INTERVAL:
+		_scan_accum = 0.0
+		_sync_players_flat()
+	if _players_inside.is_empty():
 		return
 	_tick += delta
 	if _tick >= TICK_INTERVAL:
@@ -47,6 +80,21 @@ func _process(delta: float) -> void:
 				## SWARM-BUG-04: is_dot=true — Tick erzeugt keine I-Frames/Hurt-State.
 				p.take_damage(TICK_DAMAGE, self, true)
 			idx -= 1
+
+
+func _sync_players_flat() -> void:
+	var live_players := EnemyBase.get_live_players()
+	var my_pos := global_position
+	var i := _players_inside.size() - 1
+	while i >= 0:
+		var p := _players_inside[i]
+		if not is_instance_valid(p) or not EnemyBase.is_live_player(p) or not (p is Node2D) \
+				or my_pos.distance_squared_to((p as Node2D).global_position) > _RADIUS_SQ:
+			_on_body_exited(p)
+		i -= 1
+	for lp: Node2D in live_players:
+		if my_pos.distance_squared_to(lp.global_position) <= _RADIUS_SQ:
+			_on_body_entered(lp)
 
 
 func _animate_fade() -> void:
@@ -77,6 +125,7 @@ func _on_body_exited(body: Node) -> void:
 
 
 func _exit_tree() -> void:
+	_active.erase(self)
 	for p in _players_inside:
 		if is_instance_valid(p):
 			_modify_speed(p, 1.0 / SLOW_MULT)

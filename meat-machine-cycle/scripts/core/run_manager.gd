@@ -413,6 +413,8 @@ func _clear_static_pools() -> void:
 	AktenDaemonAlly.clear_registry()
 	PagerSlowZone.clear_registry()
 	PagerBombeProjectile._active_exp_vfx = 0
+	KantinePfuetze.clear_registry()
+	PlTonerPuddle.clear_registry()
 
 
 # ---- Arena-Sequenz ----
