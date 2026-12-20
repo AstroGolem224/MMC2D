@@ -79,6 +79,85 @@ func _test_options_menu() -> void:
 	ev_e.pressed = true
 	opts.call("_input", ev_e)
 	_assert(String(opts.get("current_tab")) == "video", "MMCOptions E key switches audio -> video")
+	await get_tree().process_frame
+
+	# Verify Video tab Postprocess Master hierarchy & dependent toggle locking/dimming
+	var orig_pp: bool = SettingsManager.get_postprocess_enabled() if SettingsManager else true
+	var orig_hdr: bool = SettingsManager.get_hdr_2d_enabled() if SettingsManager else true
+	var orig_crt: bool = SettingsManager.get_scanlines_enabled() if SettingsManager else true
+	if SettingsManager:
+		SettingsManager.set_postprocess_enabled(true)
+		SettingsManager.set_hdr_2d_enabled(true)
+		SettingsManager.set_scanlines_enabled(true)
+	opts.call("_pull_from_settings_manager")
+	opts.set_tab("video")
+	await get_tree().process_frame
+
+	var row_keys: Array[String] = []
+	for child in rows_node.get_children():
+		if child.has_meta("setting_key"):
+			row_keys.append(str(child.get_meta("setting_key")))
+	var idx_pp := row_keys.find("postprocess")
+	var idx_hdr := row_keys.find("hdr_2d")
+	var idx_crt := row_keys.find("scanlines")
+	_assert(idx_pp >= 0 and idx_hdr == idx_pp + 1 and idx_crt == idx_pp + 2,
+		"MMCOptions Video tab orders postprocess master directly above hdr_2d and scanlines (keys=%s)" % str(row_keys))
+
+	var find_toggle := func(k: String) -> BaseButton:
+		for n in _all_descendants(rows_node):
+			if n is BaseButton and n.has_meta("setting_key") and str(n.get_meta("setting_key")) == k:
+				return n as BaseButton
+		return null
+	var find_row_hbox := func(k: String) -> Control:
+		for n in _all_descendants(rows_node):
+			if n is HBoxContainer and n.has_meta("setting_key") and str(n.get_meta("setting_key")) == k:
+				return n as Control
+		return null
+
+	var tg_pp := find_toggle.call("postprocess") as BaseButton
+	var tg_hdr := find_toggle.call("hdr_2d") as BaseButton
+	var tg_crt := find_toggle.call("scanlines") as BaseButton
+	_assert(tg_pp != null and tg_hdr != null and tg_crt != null, "MMCOptions Video tab finds postprocess, hdr_2d & scanlines CyberToggles")
+	if tg_pp != null and tg_hdr != null and tg_crt != null:
+		_assert(not tg_hdr.disabled and not tg_crt.disabled and tg_hdr.button_pressed and tg_crt.button_pressed,
+			"MMCOptions dependent toggles start enabled & ON when postprocess is ON")
+		# Turn Postprocess OFF -> children must disable, dim, visually flip OFF, and preserve saved intent
+		tg_pp.button_pressed = false
+		await get_tree().process_frame
+		await get_tree().process_frame
+		tg_pp = find_toggle.call("postprocess") as BaseButton
+		tg_hdr = find_toggle.call("hdr_2d") as BaseButton
+		tg_crt = find_toggle.call("scanlines") as BaseButton
+		var row_hdr := find_row_hbox.call("hdr_2d") as Control
+		var row_crt := find_row_hbox.call("scanlines") as Control
+		var cur_settings: Dictionary = opts.get_settings()
+		_assert(tg_hdr != null and tg_hdr.disabled and not tg_hdr.button_pressed and tg_hdr.focus_mode == Control.FOCUS_NONE,
+			"MMCOptions disables & hides focus on hdr_2d when postprocess is OFF")
+		_assert(tg_crt != null and tg_crt.disabled and not tg_crt.button_pressed and tg_crt.focus_mode == Control.FOCUS_NONE,
+			"MMCOptions disables & hides focus on scanlines when postprocess is OFF")
+		_assert(row_hdr != null and row_hdr.modulate.a < 0.6 and row_crt != null and row_crt.modulate.a < 0.6,
+			"MMCOptions dims hdr_2d & scanlines rows when postprocess is OFF")
+		_assert(bool(cur_settings.get("hdr_2d", false)) and bool(cur_settings.get("scanlines", false)),
+			"MMCOptions preserves saved hdr_2d & scanlines preferences while postprocess is OFF")
+		# Turn Postprocess back ON -> children re-enable & visually restore their saved ON state
+		tg_pp.button_pressed = true
+		await get_tree().process_frame
+		await get_tree().process_frame
+		tg_hdr = find_toggle.call("hdr_2d") as BaseButton
+		tg_crt = find_toggle.call("scanlines") as BaseButton
+		row_hdr = find_row_hbox.call("hdr_2d") as Control
+		row_crt = find_row_hbox.call("scanlines") as Control
+		_assert(tg_hdr != null and not tg_hdr.disabled and tg_hdr.button_pressed and tg_hdr.focus_mode == Control.FOCUS_ALL,
+			"MMCOptions restores hdr_2d enabled & ON when postprocess is turned back ON")
+		_assert(tg_crt != null and not tg_crt.disabled and tg_crt.button_pressed and tg_crt.focus_mode == Control.FOCUS_ALL,
+			"MMCOptions restores scanlines enabled & ON when postprocess is turned back ON")
+		_assert(row_hdr != null and is_equal_approx(row_hdr.modulate.a, 1.0) and row_crt != null and is_equal_approx(row_crt.modulate.a, 1.0),
+			"MMCOptions restores full alpha on hdr_2d & scanlines rows when postprocess is ON")
+
+	if SettingsManager:
+		SettingsManager.set_hdr_2d_enabled(orig_hdr)
+		SettingsManager.set_scanlines_enabled(orig_crt)
+		SettingsManager.set_postprocess_enabled(orig_pp)
 
 	opts.close()
 	await opts.closed

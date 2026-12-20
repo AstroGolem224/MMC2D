@@ -29,10 +29,10 @@ func _init() -> void:
 func _ready() -> void:
 	custom_minimum_size = Vector2(W, H)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	mouse_default_cursor_shape = Control.CURSOR_ARROW if disabled else Control.CURSOR_POINTING_HAND
 	clip_text = true
 	text = ""
-	focus_mode = Control.FOCUS_ALL
+	focus_mode = Control.FOCUS_NONE if disabled else Control.FOCUS_ALL
 	_anim_t = 1.0 if button_pressed else 0.0
 	toggled.connect(func(on: bool):
 		if SettingsManager and SettingsManager.get_reduced_motion():
@@ -50,7 +50,7 @@ func _ready() -> void:
 
 
 func set_on(v: bool) -> void:
-	button_pressed = v
+	set_pressed_no_signal(v)
 	_anim_t = 1.0 if v else 0.0
 	_flicker_t = 0.0
 	set_process(false)
@@ -84,13 +84,13 @@ func _draw() -> void:
 
 	## 1. BG: fast schwarz, egal ob ON oder OFF.
 	var bg: Color = COL_BG
-	if _flicker_t > 0.04:
+	if not disabled and _flicker_t > 0.04:
 		bg = Color(0.4, 0.55, 0.6, 0.7)  ## kurzer Flicker
 	draw_rect(Rect2(0, 0, sz.x, sz.y), bg, true)
 
-	## 2. 1-px Rand (dimmed cyan off, green on — kein glow).
-	var frame: Color = COL_FRAME_OFF.lerp(COL_FRAME_ON, _anim_t)
-	if is_hovered():
+	## 2. 1-px Rand (dimmed cyan off, green on — neutral grau bei disabled).
+	var frame: Color = Color(COL_KNOB_OFF.r, COL_KNOB_OFF.g, COL_KNOB_OFF.b, 0.35) if disabled else COL_FRAME_OFF.lerp(COL_FRAME_ON, _anim_t)
+	if not disabled and is_hovered():
 		frame = frame.lerp(Color(0, 0.851, 1, 0.75), 0.4)
 	draw_rect(Rect2(0, 0, sz.x, sz.y), frame, false, 1.0)
 
@@ -98,17 +98,17 @@ func _draw() -> void:
 	var knob_w: float = floor(sz.x * 0.42)
 	var knob_h: float = floor(sz.y - PAD * 2.0)
 	var knob_x: float = floor(lerp(PAD, sz.x - PAD - knob_w, _anim_t))
-	var knob_col: Color = COL_KNOB_OFF.lerp(COL_KNOB_ON, _anim_t)
+	var knob_col: Color = Color(COL_KNOB_OFF.r, COL_KNOB_OFF.g, COL_KNOB_OFF.b, 0.45) if disabled else COL_KNOB_OFF.lerp(COL_KNOB_ON, _anim_t)
 	draw_rect(Rect2(knob_x, PAD, knob_w, knob_h), knob_col, true)
 
 	## 4. ON-Halo: sehr dezentes grünes Rechteck hinter dem Knob (keine Ringe).
-	if _anim_t > 0.1:
+	if not disabled and _anim_t > 0.1:
 		draw_rect(
 			Rect2(knob_x - 2.0, 1.0, knob_w + 4.0, sz.y - 2.0),
 			Color(COL_KNOB_GLOW_ON.r, COL_KNOB_GLOW_ON.g, COL_KNOB_GLOW_ON.b, COL_KNOB_GLOW_ON.a * _anim_t),
 			true
 		)
 
-	## 5. Focus-Rand (außen, 1 px magenta, kein Draw-Center).
-	if has_focus():
+	## 5. Focus-Rand (außen, 1 px amber, kein Draw-Center).
+	if not disabled and has_focus():
 		draw_rect(Rect2(-1, -1, sz.x + 2, sz.y + 2), COL_FOCUS, false, 1.0)

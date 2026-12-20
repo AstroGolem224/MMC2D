@@ -56,7 +56,7 @@ const FONT_RAJDHANI   := PixelMenuStyle.FONT_MONO
 var settings: Dictionary = {
 	"master_vol": 100, "music_vol": 70, "sfx_vol": 80,
 	"global_music": false, "global_music_track": 0,
-	"resolution_index": 0, "vsync": true, "max_fps": 60, "scanlines": true, "hdr_2d": true,
+	"resolution_index": 0, "vsync": true, "max_fps": 60, "postprocess": true, "hdr_2d": true, "scanlines": true,
 	"quality_preset": 2,
 	"key_up": "W", "key_down": "S", "key_left": "A", "key_right": "D",
 	"key_fire": "LMB", "key_special": "RMB", "key_dash": "SPACE",
@@ -78,6 +78,7 @@ var _fade_tween: Tween = null
 var _toast_tween: Tween = null
 var _nav_buttons: Array[Button] = []
 var _rec_dot: _RecDot = null
+var _dependent_toggles: Dictionary = {}  # master_key -> Array[{row, tg, readout, key}]
 
 ## Mapping MMCOptions-Key-IDs → InputMap-Actions (Keybind-Persistenz via SettingsManager).
 const _KEY_TO_ACTION: Dictionary = {
@@ -699,6 +700,7 @@ func _rebuild_rows() -> void:
 					if ci >= 0:
 						prev_ctrl_idx = ci
 					break
+	_dependent_toggles.clear()
 	for c in rows.get_children():
 		rows.remove_child(c)
 		c.queue_free()
@@ -761,9 +763,9 @@ func _build_video() -> void:
 		{"value": 144, "label": "144 FPS"},
 		{"value": 0,   "label": Loc.t("OPT_MAX_FPS_UNLIMITED")},
 	])
-	_toggle_row(Loc.t("OPT_HDR_2D_ROW"), Loc.t("OPT_DESC_HDR_2D"), "hdr_2d")
 	_toggle_row(Loc.t("OPT_POSTPROCESS_ROW"), Loc.t("OPT_DESC_POSTPROCESS"), "postprocess")
-	_toggle_row(Loc.t("OPT_SCANLINES_ROW"), Loc.t("OPT_DESC_SCANLINES"), "scanlines")
+	_toggle_row(Loc.t("OPT_HDR_2D_ROW"), Loc.t("OPT_DESC_HDR_2D"), "hdr_2d", "postprocess")
+	_toggle_row(Loc.t("OPT_SCANLINES_ROW"), Loc.t("OPT_DESC_SCANLINES"), "scanlines", "postprocess")
 	# LOWEND-05: Minimum 0.0 (statt 0.3), damit der "VFX aus"-Bereich (<=0.05) erreichbar wird
 	# und das Spawn-Gating (SettingsManager.vfx_disabled) auf Low-End-Hardware echte Last spart.
 	_slider_row(Loc.t("OPT_VFX_ALPHA_ROW"), Loc.t("OPT_DESC_VFX_ALPHA"), "vfx_alpha", 0.0, 1.0, 0.05, "")
@@ -892,7 +894,9 @@ func _build_accessibility() -> void:
 
 # ── Row factories ─────────────────────────────────────────────────
 ## Kompakte Pixel-Terminal-Zeile: Setting-Label links, Control mittig, Readout rechts.
-func _row_shell(name_txt: String, desc_txt: String) -> Array:
+## Optionales `indent_px > 0` rückt Unter-Optionen mit einer vertikalen Führungslinie ein,
+## behält aber dieselbe Gesamtbreite (360 px) der Label-Spalte bei, damit alle Controls bündig bleiben.
+func _row_shell(name_txt: String, desc_txt: String, indent_px: int = 0) -> Array:
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 0)
 
@@ -901,7 +905,6 @@ func _row_shell(name_txt: String, desc_txt: String) -> Array:
 	row.custom_minimum_size = Vector2(0, 62)
 
 	var lbl_col := VBoxContainer.new()
-	lbl_col.custom_minimum_size = Vector2(360, 0)
 	lbl_col.add_theme_constant_override("separation", 3)
 	lbl_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var nm := Label.new()
@@ -918,7 +921,28 @@ func _row_shell(name_txt: String, desc_txt: String) -> Array:
 		dc.add_theme_font_size_override("font_size", 13)
 		dc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl_col.add_child(dc)
-	row.add_child(lbl_col)
+	if indent_px > 0:
+		var indent_box := MarginContainer.new()
+		indent_box.custom_minimum_size = Vector2(360, 0)
+		indent_box.add_theme_constant_override("margin_left", indent_px)
+		indent_box.add_theme_constant_override("margin_top", 8)
+		indent_box.add_theme_constant_override("margin_bottom", 8)
+		indent_box.add_theme_constant_override("margin_right", 0)
+		var sub_hb := HBoxContainer.new()
+		sub_hb.add_theme_constant_override("separation", 10)
+		var guide := ColorRect.new()
+		guide.custom_minimum_size = Vector2(2, 0)
+		guide.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		guide.color = Color(C_SECONDARY.r, C_SECONDARY.g, C_SECONDARY.b, 0.42)
+		sub_hb.add_child(guide)
+		lbl_col.custom_minimum_size = Vector2(maxi(120, 360 - indent_px - 12), 0)
+		lbl_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sub_hb.add_child(lbl_col)
+		indent_box.add_child(sub_hb)
+		row.add_child(indent_box)
+	else:
+		lbl_col.custom_minimum_size = Vector2(360, 0)
+		row.add_child(lbl_col)
 
 	var val_col := HBoxContainer.new()
 	val_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -940,7 +964,7 @@ func _row_shell(name_txt: String, desc_txt: String) -> Array:
 	outer.add_child(rule)
 
 	rows.add_child(outer)
-	return [val_col, readout]
+	return [val_col, readout, row]
 
 
 func _slider_row(n: String, d: String, key: String, mn: float, mx: float, st: float, unit: String) -> void:
@@ -966,10 +990,15 @@ func _slider_row(n: String, d: String, key: String, mn: float, mx: float, st: fl
 	)
 
 
-func _toggle_row(n: String, d: String, key: String) -> void:
-	var parts = _row_shell(n, d)
+func _toggle_row(n: String, d: String, key: String, parent_key: String = "") -> void:
+	var is_child := not parent_key.is_empty()
+	var parts = _row_shell(n, d, 14 if is_child else 0)
 	var val_col: HBoxContainer = parts[0]
 	var readout: Label = parts[1]
+	var row: HBoxContainer = parts[2]
+	row.set_meta("setting_key", key)
+	if row.get_parent() != null:
+		row.get_parent().set_meta("setting_key", key)
 
 	## Spacer stellt den Toggle bündig rechts ans Readout.
 	var spacer := Control.new()
@@ -977,6 +1006,7 @@ func _toggle_row(n: String, d: String, key: String) -> void:
 	val_col.add_child(spacer)
 
 	var tg = CyberToggleScene.new()
+	tg.set_meta("setting_key", key)
 	tg.set_on(bool(settings[key]))
 	val_col.add_child(tg)
 
@@ -986,8 +1016,53 @@ func _toggle_row(n: String, d: String, key: String) -> void:
 		settings[key] = on
 		readout.text = "ON" if on else "OFF"
 		readout.add_theme_color_override("font_color", C_OK if on else C_INK_FAINT)
+		_sync_dependent_toggles(key)
 		_emit_changed()
 	)
+
+	if is_child:
+		var entry := {"row": row, "tg": tg, "readout": readout, "key": key}
+		if not _dependent_toggles.has(parent_key):
+			_dependent_toggles[parent_key] = []
+		(_dependent_toggles[parent_key] as Array).append(entry)
+		_apply_dependent_row_state(entry, bool(settings.get(parent_key, true)))
+
+
+## Synchronisiert alle Unter-Toggles (z. B. hdr_2d & scanlines), die von einem Master-Toggle abhängen.
+func _sync_dependent_toggles(master_key: String) -> void:
+	if not _dependent_toggles.has(master_key):
+		return
+	var master_on := bool(settings.get(master_key, true))
+	for entry in _dependent_toggles[master_key]:
+		_apply_dependent_row_state(entry, master_on)
+
+
+## Deaktiviert & dimmt abhängige Unter-Optionen optisch, ohne deren gespeicherten Wert in `settings` zu überschreiben.
+func _apply_dependent_row_state(entry: Dictionary, master_on: bool) -> void:
+	var row: HBoxContainer = entry.get("row")
+	var tg: BaseButton = entry.get("tg")
+	var readout: Label = entry.get("readout")
+	var child_key: String = str(entry.get("key", ""))
+	if not is_instance_valid(row) or not is_instance_valid(tg) or not is_instance_valid(readout):
+		return
+	if master_on:
+		var cur_val := bool(settings.get(child_key, false))
+		tg.disabled = false
+		tg.focus_mode = Control.FOCUS_ALL
+		tg.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		tg.call("set_on", cur_val)
+		readout.text = "ON" if cur_val else "OFF"
+		readout.add_theme_color_override("font_color", C_OK if cur_val else C_INK_FAINT)
+		row.modulate.a = 1.0
+	else:
+		tg.disabled = true
+		tg.focus_mode = Control.FOCUS_NONE
+		tg.mouse_default_cursor_shape = Control.CURSOR_ARROW
+		tg.call("set_on", false)
+		readout.text = "OFF"
+		readout.add_theme_color_override("font_color", C_INK_FAINT)
+		row.modulate.a = 0.42
+	tg.queue_redraw()
 
 
 func _dropdown_row(n: String, d: String, key: String, opts: Array) -> void:
