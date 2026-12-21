@@ -74,7 +74,6 @@ func _physics_process(delta: float) -> void:
 	var is_frozen: bool = has_status(StatusEffectData.StatusType.FROZEN)
 	if is_frozen:
 		velocity = Vector2.ZERO
-		move_and_slide()
 		return
 
 	_charge_timer -= delta
@@ -95,7 +94,6 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 	else:
 		velocity = Vector2.ZERO
-		move_and_slide()
 
 	## Trigger charge
 	if _charge_timer <= 0.0:
@@ -116,7 +114,10 @@ func _charge_speed_for_phase() -> float:
 func _start_charge() -> void:
 	_charge_timer = _charge_cooldown_for_phase()
 	if target and is_instance_valid(target):
-		_charge_dir = (target.global_position - global_position).normalized()
+		if has_line_of_sight_to_player():
+			_charge_dir = (target.global_position - global_position).normalized()
+		else:
+			_charge_dir = get_navigation_direction_to_player()
 	else:
 		_charge_dir = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)).normalized()
 	_is_charging = true

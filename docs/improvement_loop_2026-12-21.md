@@ -134,3 +134,21 @@
 - **Live-PauseMenu-Prüfung (Xvfb Vulkan):** `PauseMenu` mit realem `GameManager.pause_game()` verifiziert — `ZEIT 00:00 | KILLS 142 | LEVEL 12 | MAX-COMBO X37 | QUESTS 4` passt sauber und scharf neben `// PAUSE //`.
 - **Verify:** `ui_shop_char_biome 34/0`, `ui_pixel 58/0`, `ui_rem 101/0`, `ui_res 85/0`, `design_review 1044/0`, `IMP 1231/0`, Xvfb-Vulkan-Screenshots von `CharacterSelectNew`, `LevelUpRing` & `PauseMenu` visuell geprüft.
 
+### IMP-R12 · 9-Biom-CPU-Scan, Physics-Fast-Path-Migration, GPU-Draw-Call-Check & Boss-Wall-Charge-Fix
+- **9-Biom-Baseline (`fleisch_extreme` headless, 180 Frames, 0 Frames >16ms über alle 9 Biome):**
+  - Ausreißer identifiziert: `main_recycling` (`phys 7.35 ms, p95 9.06`), `main_cloud` (`proc 5.42 ms, phys 7.04, 1%low 71.4`), `main_server_room` (`proc 5.39 ms`), `main_gym` (`pActive=244`).
+- **Ursache & Fixes (rohe `move_and_slide()`-Aufrufe in Gegnern & States):**
+  - `gym_betriebspruefer.gd`, `gym_kpi_monster.gd`, `gym_personal_trainer.gd`, `gym_spinning_klasse.gd`, `pl_mahnschreiben.gd`, `performance_reviewer_attack.gd`: auf `move_with_fast_path()` umgestellt bzw. bei `velocity == Vector2.ZERO` übersprungen.
+  - `gym_aktionaer.gd`, `patrol_chase.gd`, `akten_daemon_ally.gd`, `abteilungsleiter_boss.gd`: redundante `move_and_slide()`-Aufrufe bei `Vector2.ZERO` / Frozen entfernt.
+  - **`abteilungsleiter_boss.gd` (Root-Cause-AI-Fix für Wayfinding-Flake):** `_start_charge()` prüft jetzt `has_line_of_sight_to_player()` und nutzt bei verdeckter Sichtlinie `get_navigation_direction_to_player()`, sodass der Boss nicht mehr stur in Raumwände chargt.
+- **Vorher/Nachher-Messwerte (headless `fleisch_extreme`, `task-2853` vs. `task-2894`):**
+  - `arena_main`: `proc 4.21 → 3.58 ms (-15.0%; -40.9% ggü. R6-Start 6.06 ms)`, `phys 6.22 → 5.68 ms`, `pActive 117 → 101`, `1%low 77.6 → 79.7 FPS`.
+  - `main_recycling`: `phys 7.35 → 5.79 ms (-21.2%)`, `p95 9.06 → 6.23 ms (-31.2%)`, `pActive 72 → 59`, `1%low 76.7 → 83.8 FPS`.
+  - `main_cloud`: `proc 5.42 → 4.67 ms (-13.8%)`, `phys 7.04 → 5.95 ms (-15.5%)`, `p95 8.01 → 6.05 ms (-24.5%)`, `1%low 71.4 → 83.5 FPS (+12.1)`.
+  - `main_gym`: `pActive 244 → 212`.
+- **Vulkan-GPU-Scan (Xvfb, 90 Frames, `fleisch_extreme`):**
+  - `arena_main`: `draws=282 (max=306), prims=15192, rcpu=0.60 ms, rgpu=0.12 ms, vram=292.1 MB`.
+  - `main_recycling`: `draws=155 (max=198), prims=12027, rcpu=0.60 ms, rgpu=0.10 ms, vram=308.6 MB`.
+  - `main_cloud`: `draws=154 (max=177), prims=13439, rcpu=0.58 ms, rgpu=0.10 ms, vram=284.0 MB`.
+- **Verify:** `wayfinding` **5×/5** `87/0` (0% Flake!), `R5 179/0`, `R3 14/0`, `IMP 1231/0`.
+

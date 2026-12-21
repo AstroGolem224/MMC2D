@@ -267,7 +267,8 @@ func _physics_process(delta: float) -> void:
 			global_position = next_pos
 			_clamp_to_leash()
 			return
-	move_and_slide()
+	if velocity != Vector2.ZERO:
+		move_and_slide()
 	_clamp_to_leash()
 
 

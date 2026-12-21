@@ -43,9 +43,8 @@ func _physics_process(delta: float) -> void:
 		if _mark_timer <= 0.0:
 			_remove_mark()
 
-	## No movement
+	## Stationary — no movement or physics slide needed
 	velocity = Vector2.ZERO
-	move_and_slide()
 
 
 func _trigger_projection() -> void:

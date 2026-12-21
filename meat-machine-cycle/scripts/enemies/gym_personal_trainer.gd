@@ -88,7 +88,8 @@ func _update_movement(_delta: float) -> void:
 		velocity = dir.normalized() * speed * move_speed_multiplier + knockback_velocity
 	else:
 		velocity = knockback_velocity
-	move_and_slide()
+	if velocity != Vector2.ZERO:
+		move_with_fast_path(velocity, _delta, false)
 
 
 func _pulse_aura() -> void:

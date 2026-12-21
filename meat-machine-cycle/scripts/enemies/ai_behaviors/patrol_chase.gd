@@ -24,7 +24,6 @@ func _physics_process(_delta: float) -> void:
 		return
 	if not target or not EnemyBase.is_live_player(target):
 		enemy.velocity = Vector2.ZERO
-		enemy.move_and_slide()
 		return
 	var to_target: Vector2 = target.global_position - enemy.global_position
 	var spd_mult: float = (enemy as EnemyBase).move_speed_multiplier * (enemy as EnemyBase).phase_speed_multiplier if enemy is EnemyBase else 1.0

@@ -49,7 +49,6 @@ func _physics_process(delta: float) -> void:
 	_is_frozen = has_status(StatusEffectData.StatusType.FROZEN)
 	if _is_frozen:
 		velocity = Vector2.ZERO
-		move_and_slide()
 		return
 
 	## Move center toward player
@@ -59,7 +58,7 @@ func _physics_process(delta: float) -> void:
 		velocity = dir * _center_speed * move_speed_multiplier + knockback_velocity
 	else:
 		velocity = knockback_velocity
-	move_and_slide()
+	move_with_fast_path(velocity, delta, false)
 
 	## Rotate orbit
 	_orbit_angle += ORBIT_SPEED * delta

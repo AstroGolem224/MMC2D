@@ -70,7 +70,8 @@ func _physics_process(delta: float) -> void:
 		velocity = dir * move_spd * move_speed_multiplier + knockback_velocity
 	else:
 		velocity = knockback_velocity
-	move_and_slide()
+	if velocity != Vector2.ZERO:
+		move_with_fast_path(velocity, delta, false)
 
 	## Contact / melee attack
 	if dist <= (enemy_data.attack_range if enemy_data and enemy_data.attack_range > 0.0 else MELEE_RANGE) and _attack_timer >= (enemy_data.attack_cooldown if enemy_data and enemy_data.attack_cooldown > 0.0 else ATTACK_COOLDOWN):
@@ -80,7 +81,6 @@ func _physics_process(delta: float) -> void:
 
 func _move_idle(_delta: float) -> void:
 	velocity = Vector2.ZERO
-	move_and_slide()
 
 
 func _do_melee_hit(player: Node2D) -> void:

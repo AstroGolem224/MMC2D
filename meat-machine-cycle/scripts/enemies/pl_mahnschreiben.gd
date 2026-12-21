@@ -62,6 +62,6 @@ func _physics_process(delta: float) -> void:
 				_vel_dir = next_dir.normalized()
 	var speed: float = (enemy_data.move_speed if enemy_data else 140.0) * move_speed_multiplier * _speed_jitter
 	velocity = _vel_dir * speed + knockback_velocity
-	move_and_slide()
+	move_with_fast_path(velocity, delta, false)
 	if sprite and sprite is Node2D:
 		(sprite as Node2D).rotation = _vel_dir.angle()

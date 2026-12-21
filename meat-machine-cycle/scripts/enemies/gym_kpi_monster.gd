@@ -70,7 +70,7 @@ func _physics_process(delta: float) -> void:
 		velocity = dir * _move_speed * move_speed_multiplier + knockback_velocity
 	else:
 		velocity = knockback_velocity
-	move_and_slide()
+	move_with_fast_path(velocity, delta, false)
 
 	## Q4 step shockwave
 	if _current_quarter == 3:

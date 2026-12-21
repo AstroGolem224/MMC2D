@@ -48,7 +48,8 @@ func physics_update(delta: float) -> void:
 		_enemy.velocity = -_enemy.get_direction_to_player() * 120.0 + _enemy.knockback_velocity
 	else:
 		_enemy.velocity = _enemy.knockback_velocity
-	_enemy.move_and_slide()
+	if _enemy.velocity != Vector2.ZERO:
+		_enemy.move_with_fast_path(_enemy.velocity, delta, false)
 
 	if not _enemy.can_attack or _enemy.is_target_stealthed():
 		_telegraphing = false
