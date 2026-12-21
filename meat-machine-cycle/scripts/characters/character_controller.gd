@@ -593,6 +593,8 @@ var _last_finite_position: Vector2 = Vector2.ZERO
 var _overclock_active: bool = false
 var _overclock_end_ms: int = 0
 var _overclock_emit_acc: float = 0.0
+var _overclock_aura: Node2D = null
+var _overclock_aura_t: float = 0.0
 
 
 func apply_overclock_buff(duration_s: float = 12.0, atk_mult: float = 1.30, spd_mult: float = 1.25, xp_mult: float = 1.25) -> void:
@@ -605,8 +607,36 @@ func apply_overclock_buff(duration_s: float = 12.0, atk_mult: float = 1.30, spd_
 	stats.temp_attack_speed_mult = clampf(atk_mult, 1.0, 3.0) if is_finite(atk_mult) else 1.30
 	stats.temp_move_speed_mult = clampf(spd_mult, 1.0, 3.0) if is_finite(spd_mult) else 1.25
 	stats.temp_xp_mult = clampf(xp_mult, 1.0, 3.0) if is_finite(xp_mult) else 1.25
+	_ensure_overclock_aura()
+	if is_instance_valid(_overclock_aura):
+		_overclock_aura.visible = true
+		_overclock_aura.queue_redraw()
 	if EventBus and (not CoopManager.is_coop() or _is_my_coop_player()):
 		EventBus.overclock_updated.emit(maxf(0.0, float(_overclock_end_ms - now_ms) * 0.001))
+
+
+func _ensure_overclock_aura() -> void:
+	if is_instance_valid(_overclock_aura):
+		return
+	_overclock_aura = Node2D.new()
+	_overclock_aura.name = "OverclockAura"
+	_overclock_aura.z_as_relative = true
+	_overclock_aura.z_index = -1
+	_overclock_aura.visible = false
+	_overclock_aura.draw.connect(_draw_overclock_aura)
+	add_child(_overclock_aura)
+
+
+func _draw_overclock_aura() -> void:
+	if not is_instance_valid(_overclock_aura):
+		return
+	var reduced: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
+	var pulse := 0.5 if reduced else (0.5 + 0.5 * sin(_overclock_aura_t * 5.0))
+	var r := 32.0 + pulse * 3.0
+	_overclock_aura.draw_circle(Vector2.ZERO, r, Color(0.878, 0.345, 1.0, 0.10 + pulse * 0.06))
+	_overclock_aura.draw_arc(Vector2.ZERO, r, _overclock_aura_t * 2.1, _overclock_aura_t * 2.1 + PI * 0.72, 20, Color("e058ff"), 2.4, true)
+	_overclock_aura.draw_arc(Vector2.ZERO, r, _overclock_aura_t * 2.1 + PI, _overclock_aura_t * 2.1 + PI * 1.72, 20, Color("58dfeb"), 2.4, true)
+	_overclock_aura.draw_arc(Vector2.ZERO, r - 6.0, -_overclock_aura_t * 1.6, -_overclock_aura_t * 1.6 + TAU, 28, Color(0.345, 0.875, 0.922, 0.32 + pulse * 0.18), 1.4, true)
 
 
 func _update_overclock(delta: float) -> void:
@@ -616,6 +646,10 @@ func _update_overclock(delta: float) -> void:
 	if now_ms >= _overclock_end_ms:
 		_clear_overclock(true)
 		return
+	if is_instance_valid(_overclock_aura) and _overclock_aura.visible:
+		if not (SettingsManager != null and SettingsManager.get_reduced_motion()):
+			_overclock_aura_t += delta
+			_overclock_aura.queue_redraw()
 	_overclock_emit_acc += delta
 	if _overclock_emit_acc >= 0.2:
 		_overclock_emit_acc = 0.0
@@ -629,6 +663,8 @@ func _clear_overclock(emit_signal: bool = false) -> void:
 	_overclock_active = false
 	_overclock_end_ms = 0
 	_overclock_emit_acc = 0.0
+	if is_instance_valid(_overclock_aura):
+		_overclock_aura.visible = false
 	if stats != null:
 		stats.temp_attack_speed_mult = 1.0
 		stats.temp_move_speed_mult = 1.0

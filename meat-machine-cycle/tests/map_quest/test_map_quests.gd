@@ -450,6 +450,45 @@ func _test_live_arena_quests() -> void:
 		_assert(hud._boss_phase_thresholds.is_empty(), "_hide_boss_panel clears phase thresholds")
 		dummy_boss.free()
 
+		# 8) IMP-R16: QuestIndicator avoids RightCluster (PowerupsPanel) & EquippedWeaponsStrip+DashBadge
+		if indicator != null:
+			var vp_sz := indicator.get_viewport_rect().size
+			var rc := hud.get_node_or_null("Root/RightCluster") as Control
+			if is_instance_valid(rc) and rc.visible:
+				var rc_rect := rc.get_global_rect()
+				var probe := Vector2(rc_rect.position.x + rc_rect.size.x * 0.5, rc_rect.position.y + 12.0)
+				var shifted := indicator._avoid_hud_corners(probe, vp_sz)
+				_assert(shifted.x < rc_rect.position.x,
+					"QuestIndicator shifts left of RightCluster (probe=%s -> shifted=%s, rc.x=%.1f)" % [probe, shifted, rc_rect.position.x])
+			var strip_probe := Vector2(200.0, vp_sz.y - 220.0)
+			var strip_shifted := indicator._avoid_hud_corners(strip_probe, vp_sz)
+			_assert(strip_shifted.y <= vp_sz.y - 260.0,
+				"QuestIndicator avoids bottom-left EquippedWeaponsStrip+DashBadge (y=%.1f <= %.1f)" % [strip_shifted.y, vp_sz.y - 260.0])
+
+	# 9) IMP-R16: Anti-repeat quest weighting (hard cap after 2 consecutive identical types)
+	var test_rng := RandomNumberGenerator.new()
+	test_rng.seed = 1337
+	var bad_repeat := 0
+	for lt in 4:
+		for _j in 50:
+			if MapQuestSpawner.pick_next_type(test_rng, lt, 2) == lt:
+				bad_repeat += 1
+	_assert(bad_repeat == 0, "pick_next_type never produces 3 identical quests in a row (bad=%d)" % bad_repeat)
+	var damped_hits := 0
+	for _k in 400:
+		if MapQuestSpawner.pick_next_type(test_rng, 2, 1) == 2:
+			damped_hits += 1
+	_assert(damped_hits < 90, "pick_next_type damps immediate quest repeats (%d/400 < 90)" % damped_hits)
+
+	# 10) IMP-R16: OverclockAura shows on apply_overclock_buff and hides on _clear_overclock
+	var oc_player := player as CharacterController
+	if oc_player != null:
+		oc_player.apply_overclock_buff(6.0, 1.30, 1.25, 1.25)
+		var aura := oc_player.get_node_or_null("OverclockAura") as Node2D
+		_assert(aura != null and aura.visible, "OverclockAura node created and visible while overclocked")
+		oc_player._clear_overclock(true)
+		_assert(aura != null and not aura.visible, "OverclockAura hidden when overclock expires")
+
 	arena.queue_free()
 	await get_tree().process_frame
 

@@ -177,10 +177,15 @@ func _avoid_hud_corners(edge_pos: Vector2, viewport_size: Vector2) -> Vector2:
 			p.y = maxf(p.y, 132.0)
 		else:
 			p.x = minf(p.x, viewport_size.x - 610.0)
-	if p.x < 420.0 and p.y > viewport_size.y - 190.0:
-		p.y = minf(p.y, viewport_size.y - 200.0)
+	if p.x < 475.0 and p.y > viewport_size.y - 258.0:
+		p.y = minf(p.y, viewport_size.y - 268.0)
 	var hud_node := get_tree().get_first_node_in_group("mmc_hud") if get_tree() else null
 	if hud_node != null:
+		var rc: Control = hud_node.get_node_or_null("Root/RightCluster") as Control
+		if is_instance_valid(rc) and rc.visible:
+			var rc_rect := rc.get_global_rect().grow(18.0)
+			if rc_rect.has_point(p):
+				p.x = minf(p.x, rc_rect.position.x - 16.0)
 		if "boss_panel" in hud_node:
 			var bp: Control = hud_node.get("boss_panel") as Control
 			if is_instance_valid(bp) and bp.visible:

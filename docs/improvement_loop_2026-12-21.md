@@ -186,3 +186,23 @@
   - Pulst synchron mit `_low_hp_pulse_t` (`0.58 ↔ 1.0`) und bleibt bei `reduced_motion` ruhig (`0.70`).
 - **Visuell geprüft (Xvfb Vulkan, `1280×720`):** 3-Geister-Trail hinter Roxy, `DASH` / `0.5s` / `DASH ✕` neben `LOCHER-SHOTGUN`, saubere Karmesin-Vignette. *(Nebenfund für IMP-R16: `QuestIndicator` überlapt rechts unter der Minimap `ACQUIRED MODS 00` / `PowerupsPanel`!)*
 - **Verify:** `IMP 1231/0`, `ui_rem 101/0`, `map_quest 213/0`, `design_review 1044/0`.
+
+### IMP-R16 · `EnemyBase` Subclass-Perf-Promotion (`pActive 207 → 11`), Quest-Anti-Repeat, `OverclockAura` & `QuestIndicator`-Overlap-Fix
+- **Engine-Durchbruch in `enemy_base.gd` (`_promote_super_phys_perf_flags()`):**
+  - Diagnose über `diag_gym_sr.gd`/`diag_sleep.gd`: Alle 37 `EnemyBase`-Subklassen mit `super._physics_process(delta)` (inkl. aller `gy_*`/`gym_*`, `kantine_*`, `ft_*`, `pl_ergonomie_reiter`, `corpo_agent`) hatten `set_notify_transform(true)` aktiv → GodotPhysics2D berechnete Fake-`linear_velocity` (`(-110, 74)`) und hielt jeden Body dauerhaft wach (`sleep=false`, `pActive=207` bei `alive=234`!).
+  - Beim ersten `super._physics_process()`-Aufruf promoviert `EnemyBase` diese Subklassen jetzt sicher (nur wenn `_notification` nicht überschrieben ist): `_inline_z_sort = true`, `set_notify_transform(false)`, leeres `_process()` aus (außer Bosse/Deco-Passthrough), `hover_loop_sprite` in `_driven_sprite` konsolidiert.
+  - **Messwert `main_gym` (`fleisch_extreme`, headless, 180 Frames):**
+    - `pActive`: **`207 → 11 (-94.7%)`**, `pPairs`: `41 → 35`.
+    - `proc`: **`5.68 ms (p95 6.78) → 5.24 ms (p95 5.40, -20.4% p95)`**.
+    - `1% low FPS`: **`75.0 → 80.8 FPS (+7.7%)`**, `p99`: `13.34 → 12.38 ms`, `orphans`: `94 → 63`.
+    - Stichprobe `main_kantine`: `pActive=11`, `1%low=83.4 FPS`, `proc=4.77 ms`, `phys=5.71 ms`. `main_fleshtek`: `pActive=11`, `phys=4.85 ms` *(Hinweis: `fleshtek` & `server_room` haben weiterhin `proc ~6.8–7.1 ms, orphans ~211–223` — vorgemerkt für IMP-R17).*
+- **Quest-Anti-Repeat (`map_quest_spawner.gd`):**
+  - `pick_next_type(rng, last_type, repeat_count)` (bestehendes `pick_type(rng)` bleibt kompatibel): dämpft sofortige Wiederholung (`0.35` vs `1.0` Gewicht, ~10% statt 25%) und schließt **3× derselbe Quest-Typ hintereinander strikt aus**.
+- **Player-`OverclockAura` (`character_controller.gd`):**
+  - Leichtgewichtiger prozeduraler `Node2D`-Ring (`#e058ff` + `#58dfeb` Doppel-Arcs unter dem Spieler, 0 Texturen/Shader, 0 Draw-Calls wenn inaktiv, `reduced_motion`-sicher) während aktivem `OVERCLOCK_SHRINE`-Buff.
+- **`QuestIndicator`-Overlap-Fix (`quest_indicator.gd`):**
+  - Schiebt rechte Quest-Pfeile sauber links neben `Root/RightCluster` (`ACQUIRED MODS`/`PowerupsPanel`) statt darüber.
+  - Erweitert Links-Unten-Schutz auf `EquippedWeaponsStrip` + `DashBadge` (`x < 475, y > h - 258 → y <= h - 268`).
+- **Visuell geprüft (Xvfb Vulkan, `1280×720`):** `OVERCLOCK · 21m` sauber links von `ACQUIRED MODS 00`, `OverclockAura` um Roxy synchron zum `OVERCLOCK · 12s`-Badge. *(Nebenfund für IMP-R17: oranger `_DirectionIndicators`-Pfeil streift oben rechts `ELAPSED 00:00`.)*
+- **Verify:** `IMP 1231/0`, `wayfinding 87/0`, `map_quest 219/0` (+6 neue Assertions), `ui_rem 101/0`, `design_review 1044/0`.
+

@@ -256,6 +256,24 @@ func _sync_perf_flags() -> void:
 				sprite.tree_exiting.connect(_on_driven_sprite_exiting, CONNECT_ONE_SHOT)
 
 
+var _super_phys_perf_promoted: bool = false
+
+
+func _promote_super_phys_perf_flags() -> void:
+	_super_phys_perf_promoted = true
+	var mask: int = _get_script_override_mask(get_script())
+	if (mask & 1) == 0 and not _deco_passthrough_cached:
+		set_process(false)
+	if (mask & 4) == 0 and not _inline_z_sort:
+		_inline_z_sort = true
+		set_notify_transform(false)
+	if _driven_sprite == null and sprite != null and sprite.has_method(&"step_anim") and sprite.is_physics_processing():
+		sprite.set_physics_process(false)
+		_driven_sprite = sprite
+		if not sprite.tree_exiting.is_connected(_on_driven_sprite_exiting):
+			sprite.tree_exiting.connect(_on_driven_sprite_exiting, CONNECT_ONE_SHOT)
+
+
 func _on_driven_sm_exiting() -> void:
 	_driven_sm = null
 
@@ -489,6 +507,8 @@ func _tick_hit_flash() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not _super_phys_perf_promoted and _perf_flags_synced:
+		_promote_super_phys_perf_flags()
 	var gpos := global_position
 	if not is_finite(gpos.x) or not is_finite(gpos.y):
 		push_warning("EnemyBase: NaN position detected on %s, restoring to %s" % [name, _last_finite_position])

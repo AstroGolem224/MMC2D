@@ -40,6 +40,8 @@ var _elite_retry: float = 0.0
 var _inventory_synced: bool = false
 var _quest_streak: int = 0
 var _streak_timer: float = 0.0
+var _last_quest_type: int = -1
+var _same_type_count: int = 0
 
 
 static func streak_multiplier(streak: int) -> float:
@@ -57,6 +59,22 @@ static func pick_position(player_pos: Vector2, top: float, bottom: float, rng: R
 
 static func pick_type(rng: RandomNumberGenerator) -> int:
 	return rng.randi_range(0, 3)
+
+
+static func pick_next_type(rng: RandomNumberGenerator, last_type: int, repeat_count: int) -> int:
+	if last_type < 0 or last_type >= 4 or repeat_count <= 0:
+		return rng.randi_range(0, 3)
+	if repeat_count >= 2:
+		var pick := rng.randi_range(0, 2)
+		return pick if pick < last_type else pick + 1
+	var total := 3.35
+	var roll := rng.randf_range(0.0, total)
+	var acc := 0.0
+	for i in 4:
+		acc += 0.35 if i == last_type else 1.0
+		if roll <= acc:
+			return i
+	return (last_type + 1) % 4
 
 
 func setup(player_node: Node2D, top: float, bottom: float) -> void:
@@ -148,7 +166,12 @@ func spawn_next(forced_type: int = -1, force_golden: bool = false) -> void:
 		_player = PlayerQueryCache.get_player()
 	if not _running or not _should_simulate() or is_instance_valid(_active_poi) or not is_instance_valid(_player):
 		return
-	var quest_type := forced_type if forced_type >= 0 and forced_type < SCENES.size() else pick_type(_rng)
+	var quest_type := forced_type if forced_type >= 0 and forced_type < SCENES.size() else pick_next_type(_rng, _last_quest_type, _same_type_count)
+	if quest_type == _last_quest_type:
+		_same_type_count += 1
+	else:
+		_last_quest_type = quest_type
+		_same_type_count = 1
 	var pos := _pick_clear_position(quest_type)
 	if not pos.is_finite():
 		return
