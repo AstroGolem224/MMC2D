@@ -127,3 +127,10 @@
   - **Deutsche Umlaute (`loc.gd`, `achievement_tracker.gd`):** 23 weitere ASCII-Umlaute in `NPC_*`, `FLAVOR_*`, `ACHIEVE_*`, `QUOTE_*`, `CREDITS_SKIP`, `UPGRADE_HINT_GAMEPAD*`, `COOP_BETA_*` und `delegationsmeister` bereinigt.
 - **Verify:** `passives 10/0`, `upgrades 4/0`, `upgrades_merge 79/0`, `puss_shop 163/0`, `design_review 1044/0`, `IMP 1231/0`, `ui_shop_char_biome 34/0`, `ui_pixel 58/0`, `pytest 38/0`, Xvfb-Vulkan-Screenshots von PUSS-Shop (Offer/Weapon/Run) & `WeaponSwapPanel` visuell geprüft.
 
+### IMP-R11 · `LevelUpRing`-VFX, Passiv-Titel-Umlaute, Achievement-Politur & Live-PauseMenu-Verify
+- **Welt-VFX für Level-Ups (`scripts/vfx/level_up_ring.gd` + `.uid` + `MMCHud.gd`):** Prozeduraler, expandierender Doppel-Schockwellenring (Cyan `#27e5ff` + Gold `#ffe066`) mit aufsteigendem `LVL %d`-Burst direkt am lokalen Spieler (`PROCESS_MODE_ALWAYS`, 0 Texturen/Shader, `reduced_motion`-sicher, Auto-Free nach `0.58s`). In `MMCHud._on_leveled_up()` angebunden — funktioniert automatisch in SP & Koop.
+- **Passiv-Titel in Charakterauswahl (`character_select_new_controller.gd`):** Korrekte Umlaute & Bindestriche für alle 7 betroffenen IDs (`BEAMTEN-MENTALITÄT`, `PRAKTIKANTEN-GLÜCK`, `GEBÄUDEMANAGEMENT`, `BLUTROTE BÜROKRATIE`, `UNTERLASSUNGSERKLÄRUNG`, `NOTFALL-BREMSE`, `DIY-IMPLANTATE`).
+- **Achievement-Texte (`achievement_tracker.gd`):** Tippfehler `Vorstellungsgespraeach → Vorstellungsgespräch` sowie Umlaute (`Büro-Aufstand`, `Erster Überstunden-Tag`, `Schließe`, `Beförderung`, `Büro-Diplomat`, `Event-Räume`, `Überstunden-König`, `Unberührt`) korrigiert (`steam_id`-Werte unverändert).
+- **Live-PauseMenu-Prüfung (Xvfb Vulkan):** `PauseMenu` mit realem `GameManager.pause_game()` verifiziert — `ZEIT 00:00 | KILLS 142 | LEVEL 12 | MAX-COMBO X37 | QUESTS 4` passt sauber und scharf neben `// PAUSE //`.
+- **Verify:** `ui_shop_char_biome 34/0`, `ui_pixel 58/0`, `ui_rem 101/0`, `ui_res 85/0`, `design_review 1044/0`, `IMP 1231/0`, Xvfb-Vulkan-Screenshots von `CharacterSelectNew`, `LevelUpRing` & `PauseMenu` visuell geprüft.
+

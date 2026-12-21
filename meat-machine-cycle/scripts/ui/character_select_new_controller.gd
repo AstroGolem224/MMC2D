@@ -719,7 +719,16 @@ func _refresh() -> void:
 	var pid := d.passive_ability_id
 	var ploc := "PASSIVE_" + pid.to_upper()
 	var pdesc := Loc.t(ploc) if Loc else ""
-	_lbl_passive_name.text = "// " + pid.replace("_", " ").to_upper()
+	var ptitle: String = {
+		"blutrote_buerokratie": "BLUTROTE BÜROKRATIE",
+		"gebaeudemanagement": "GEBÄUDEMANAGEMENT",
+		"beamten_mentalitaet": "BEAMTEN-MENTALITÄT",
+		"praktikanten_glueck": "PRAKTIKANTEN-GLÜCK",
+		"unterlassungserklaerung": "UNTERLASSUNGSERKLÄRUNG",
+		"notfall_bremse": "NOTFALL-BREMSE",
+		"diy_implantate": "DIY-IMPLANTATE",
+	}.get(pid, pid.replace("_", " ").to_upper())
+	_lbl_passive_name.text = "// " + ptitle
 	_lbl_passive_desc.text = pdesc if pdesc != ploc else ""
 
 	var wdata: WeaponData = _weapon_by_id.get(d.starting_weapon_id, null)

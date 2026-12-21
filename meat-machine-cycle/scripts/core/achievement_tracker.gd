@@ -11,26 +11,26 @@ extends Node
 const ACHIEVEMENTS: Dictionary = {
 	# --- Kill-Achievements ---
 	&"erster_kill": {"title": "Erster Arbeitstag", "desc": "Eliminiere deinen ersten Mitarbeiter.", "steam_id": "ERSTER_ARBEITSTAG"},
-	&"buero_aufstand": {"title": "Buero-Aufstand", "desc": "Besiege 100 Gegner in einem Run.", "steam_id": "BUERO_AUFSTAND"},
+	&"buero_aufstand": {"title": "Büro-Aufstand", "desc": "Besiege 100 Gegner in einem Run.", "steam_id": "BUERO_AUFSTAND"},
 	&"massenentlassung": {"title": "Massenentlassung", "desc": "Besiege 500 Gegner in einem Run.", "steam_id": "MASSENENTLASSUNG"},
 	&"betriebsklima": {"title": "Vergiftetes Betriebsklima", "desc": "Besiege insgesamt 5000 Gegner.", "steam_id": "BETRIEBSKLIMA"},
 	&"volkszorn": {"title": "Volkszorn", "desc": "Besiege insgesamt 20000 Gegner.", "steam_id": "VOLKSZORN"},
 	# --- Boss-Achievements ---
-	&"erster_chef": {"title": "Vorstellungsgespraeach", "desc": "Besiege deinen ersten Boss.", "steam_id": "VORSTELLUNGSGESPRAEACH"},
+	&"erster_chef": {"title": "Vorstellungsgespräch", "desc": "Besiege deinen ersten Boss.", "steam_id": "VORSTELLUNGSGESPRAEACH"},
 	&"mittleres_management": {"title": "Mittleres Management", "desc": "Besiege insgesamt 5 Bosse.", "steam_id": "MITTLERES_MANAGEMENT"},
 	&"reorganisation": {"title": "Reorganisation", "desc": "Besiege insgesamt 15 Bosse.", "steam_id": "REORGANISATION"},
 	# --- Run-Achievements ---
-	&"erster_sieg": {"title": "Erster Ueberstunden-Tag", "desc": "Schliesse einen Run ab.", "steam_id": "ERSTER_UEBERSTUNDEN_TAG"},
-	&"stammarbeiter": {"title": "Stammarbeiter", "desc": "Schliesse 5 Runs ab.", "steam_id": "STAMMARBEITER"},
-	&"lebensarbeiter": {"title": "Lebensarbeiter", "desc": "Schliesse 25 Runs ab.", "steam_id": "LEBENSARBEITER"},
-	&"vierzig_jahre_treu": {"title": "40 Jahre treu", "desc": "Schliesse 40 Runs ab. Die Betriebsrente wartet.", "steam_id": "VIERZIG_JAHRE_TREU"},
+	&"erster_sieg": {"title": "Erster Überstunden-Tag", "desc": "Schließe einen Run ab.", "steam_id": "ERSTER_UEBERSTUNDEN_TAG"},
+	&"stammarbeiter": {"title": "Stammarbeiter", "desc": "Schließe 5 Runs ab.", "steam_id": "STAMMARBEITER"},
+	&"lebensarbeiter": {"title": "Lebensarbeiter", "desc": "Schließe 25 Runs ab.", "steam_id": "LEBENSARBEITER"},
+	&"vierzig_jahre_treu": {"title": "40 Jahre treu", "desc": "Schließe 40 Runs ab. Die Betriebsrente wartet.", "steam_id": "VIERZIG_JAHRE_TREU"},
 	# --- Charakter-Achievements ---
 	&"vielseiter": {"title": "Vielseiter", "desc": "Gewinne mit 3 verschiedenen Charakteren.", "steam_id": "VIELSEITER"},
 	&"hr_albtraum": {"title": "HR-Albtraum", "desc": "Gewinne mit allen Charakteren mindestens einmal.", "steam_id": "HR_ALBTRAUM"},
 	&"null_erreich": {"title": "Systemfehler", "desc": "Schalte den Charakter NULL frei.", "steam_id": "SYSTEMFEHLER"},
 	# --- Level-Achievements ---
 	&"aufstieg": {"title": "Aufstieg", "desc": "Erreiche Level 10 in einem Run.", "steam_id": "AUFSTIEG"},
-	&"befoerderung": {"title": "Befoerderung", "desc": "Erreiche Level 20 in einem Run.", "steam_id": "BEFOERDERUNG"},
+	&"befoerderung": {"title": "Beförderung", "desc": "Erreiche Level 20 in einem Run.", "steam_id": "BEFOERDERUNG"},
 	# --- Upgrade-Achievements ---
 	&"upgrade_junkie": {"title": "Upgrade-Junkie", "desc": "Sammle insgesamt 20 verschiedene Upgrades.", "steam_id": "UPGRADE_JUNKIE"},
 	&"upgrade_sucht": {"title": "Upgrade-Sucht", "desc": "Sammle insgesamt 40 verschiedene Upgrades.", "steam_id": "UPGRADE_SUCHT"},
@@ -41,16 +41,16 @@ const ACHIEVEMENTS: Dictionary = {
 	&"combo_wahnsinn": {"title": "Combo-Wahnsinn", "desc": "Erreiche einen x10-Combo.", "steam_id": "COMBO_WAHNSINN"},
 	&"combo_gott": {"title": "Combo-Gott", "desc": "Erreiche einen x25-Combo.", "steam_id": "COMBO_GOTT"},
 	# --- Event-Achievements ---
-	&"buero_diplomat": {"title": "Buero-Diplomat", "desc": "Schliesse 10 Event-Raeume ab.", "steam_id": "BUERO_DIPLOMAT"},
+	&"buero_diplomat": {"title": "Büro-Diplomat", "desc": "Schließe 10 Event-Räume ab.", "steam_id": "BUERO_DIPLOMAT"},
 	&"vollzeit_rebell": {"title": "Vollzeit-Rebell", "desc": "Lehne ein MeatCorp-Angebot ab.", "steam_id": "VOLLZEIT_REBELL"},
 	# --- Ally-Achievements ---
 	&"delegationsmeister": {"title": "Delegationsmeister", "desc": "Deine Verbündeten erledigen 50 Gegner für dich (gesamt).", "steam_id": "DELEGATIONSMEISTER"},
 	# --- Zeit-Achievements ---
-	&"ueberstunden_koenig": {"title": "Ueberstunden-Koenig", "desc": "Spiele insgesamt 10 Stunden Meat Machine Cycle.", "steam_id": "UEBERSTUNDEN_KOENIG"},
-	&"wieselflink": {"title": "Wieselflink", "desc": "Schliesse das Spiel in unter 25 Minuten ab.", "steam_id": "WIESELFLINK"},
+	&"ueberstunden_koenig": {"title": "Überstunden-König", "desc": "Spiele insgesamt 10 Stunden Meat Machine Cycle.", "steam_id": "UEBERSTUNDEN_KOENIG"},
+	&"wieselflink": {"title": "Wieselflink", "desc": "Schließe das Spiel in unter 25 Minuten ab.", "steam_id": "WIESELFLINK"},
 	# --- Special ---
 	&"geheimakte": {"title": "Geheimakte", "desc": "Betrete den Geheimraum.", "steam_id": "GEHEIMAKTE"},
-	&"unberuehrt": {"title": "Unberuehrt", "desc": "Schliesse eine Arena ohne Schaden zu nehmen ab.", "steam_id": "UNBERUEHRT"},
+	&"unberuehrt": {"title": "Unberührt", "desc": "Schließe eine Arena ohne Schaden zu nehmen ab.", "steam_id": "UNBERUEHRT"},
 }
 
 # Laufzeit-Tracking (pro Run / pro Arena, nicht persistiert)

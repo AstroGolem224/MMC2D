@@ -985,6 +985,10 @@ func _on_xp_changed(current_xp: int, xp_to_next: int, new_level: int) -> void:
 func _on_leveled_up(new_level: int) -> void:
 	set_level(new_level)
 	_flash_level()
+	if PlayerQueryCache:
+		var lp := PlayerQueryCache.get_local_player()
+		if is_instance_valid(lp):
+			LevelUpRing.spawn_on(lp, new_level)
 
 
 func _on_player_damaged(amount: float, _source: Node) -> void:
