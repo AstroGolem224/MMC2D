@@ -206,3 +206,17 @@
 - **Visuell geprüft (Xvfb Vulkan, `1280×720`):** `OVERCLOCK · 21m` sauber links von `ACQUIRED MODS 00`, `OverclockAura` um Roxy synchron zum `OVERCLOCK · 12s`-Badge. *(Nebenfund für IMP-R17: oranger `_DirectionIndicators`-Pfeil streift oben rechts `ELAPSED 00:00`.)*
 - **Verify:** `IMP 1231/0`, `wayfinding 87/0`, `map_quest 219/0` (+6 neue Assertions), `ui_rem 101/0`, `design_review 1044/0`.
 
+### IMP-R17 · UI-Audit (`MMCOptions`, `Credits`, `SaveManagement`), dynamische `StatsRow`-Ausweichlogik & Abschluss-Verify
+- **UI- & Lokalisierungs-Audit (Xvfb Vulkan, `1280×720`):**
+  - Geprüft: `MMCOptions` (`video`, `controls`, `gameplay`, `accessibility`, `bugreport`), `CreditsScreen`, `SaveManagementPanel` (read-only).
+  - `MMCOptions.gd`: hartcodiertes `"Language"` → `Loc.t("OPT_LANGUAGE")` (**`SPRACHE`** im deutschen Gameplay-Tab).
+  - `loc.gd`: `KEY_SECONDARY_FIRE` (`SEKUNDAER → SEKUNDÄR`) und `OPT_DESC_REDUCED_MOTION` (veraltetes `Hit-Freeze` nach Option-B-Hitstop-Entfernung in allen 5 Sprachen auf `Flimmern`/`flicker`/`scintillements`/`sfarfallio`/`parpadeo` aktualisiert).
+  - `diag_ft_sr.gd`-Check: `main_fleshtek` (`orphans=0` im Leerlauf; `211–223` im Benchmark stammen von ~`94–103` Kills/s), `sm_phys=13` offen für spätere Runde.
+- **Dynamische `StatsRow`- / HUD-Ausweichlogik (`MMCHud.gd`, `boss_indicator.gd`, `quest_indicator.gd`):**
+  - Off-screen-Gegnerpfeile (`_DirectionIndicators`), `BossIndicator` und `QuestIndicator` vermeiden jetzt dynamisch `Root/StatsRow.get_global_rect().grow(18.0)` (statt festem `600px`-Wert, der den 5-Chip-`StatsRow` inkl. `NAECHSTER BOSS` nicht abdeckte), plus `WrapMinimap`, `RightCluster`, `BossPanel` und `EquippedWeaponsStrip`/`DashBadge`.
+- **Abschluss-Verify (alle `RC=0`):**
+  - `tests/run_all.sh`: **`ALLE GRÜN`** (u. a. `Spreadsheet-Weapon 20/0`, `TIME-SCALING 47/0`, `features 101/0`, `killed_by_dot 0 failures`, `passives 10/0`, `boss_kill_counter 0 failures`).
+  - `IMP 1231/0`, `MAP_QUEST 219/0`, `WAYFIND 87/0`, `MINIMAP 153/0`, `UI_REM 101/0`, `UI_RES 85/0`, `UI_PIX (RC=0)`, `UI_SCB (RC=0)`, `WEAPON 73/0`, `COOP 50/0`, `DESIGN 1044/0`, `pytest 4/0`.
+- **Tatsächliche Loop-Laufzeit (ehrlicher Stand):**
+  - Start: `2026-12-21 00:25 CET` · Erster Commit `f4a3ada` (`00:30:26`) · Letzter Loop-Commit `9e27461` (`01:57:29`, `IMP-R16`) · Abbruch/Hänger `cap_imp_r17_verify.gd` (`task-3324`): `02:00:24 CET`.
+  - **Aktive Loop-Zeit:** **~1h 35min** (`00:25 → 02:00 CET`, davon `1h 27min` Commit-Spanne `IMP-R1..R16`), **nicht** die geplanten 5h — zwischen `02:00` und `10:37 CET` hing `task-3324` ohne Notification. Abschluss (`IMP-R17`, Verify, Commit & Push): `10:38 → 10:41 CET`.

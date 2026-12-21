@@ -1206,7 +1206,7 @@ func _language_cycler_row() -> void:
 	const LANG_CODES  : Array[String] = ["DE",      "EN",      "FR",       "IT",       "ES"     ]
 	const LANG_NAMES  : Array[String] = ["DEUTSCH", "ENGLISH", "FRANÇAIS", "ITALIANO", "ESPAÑOL"]
 
-	var parts := _row_shell("Language", Loc.t("OPT_DESC_LANGUAGE"))
+	var parts := _row_shell(Loc.t("OPT_LANGUAGE"), Loc.t("OPT_DESC_LANGUAGE"))
 	var val_col: HBoxContainer = parts[0]
 	(parts[1] as Label).text = ""
 

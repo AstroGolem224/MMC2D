@@ -147,7 +147,7 @@ const _STRINGS: Dictionary = {
 	"KEY_MOVE_UP":            {"de": "HOCH",               "en": "UP",                 "fr": "HAUT",                "it": "SU",                  "es": "ARRIBA"},
 	"KEY_MOVE_DOWN":          {"de": "RUNTER",             "en": "DOWN",               "fr": "BAS",                 "it": "GIÙ",                 "es": "ABAJO"},
 	"KEY_PRIMARY_FIRE":       {"de": "SCHIESSEN",          "en": "SHOOT",              "fr": "TIRER",               "it": "SPARARE",             "es": "DISPARAR"},
-	"KEY_SECONDARY_FIRE":     {"de": "SEKUNDAER",          "en": "SECONDARY",          "fr": "SECONDAIRE",          "it": "SECONDARIO",          "es": "SECUNDARIO"},
+	"KEY_SECONDARY_FIRE":     {"de": "SEKUNDÄR",           "en": "SECONDARY",          "fr": "SECONDAIRE",          "it": "SECONDARIO",          "es": "SECUNDARIO"},
 	"KEY_DASH":               {"de": "DASH",               "en": "DASH",               "fr": "ESQUIVE",             "it": "SCHIVATA",            "es": "ESQUIVAR"},
 	"KEY_INTERACT":           {"de": "INTERAGIEREN",       "en": "INTERACT",           "fr": "INTERAGIR",           "it": "INTERAGISCI",         "es": "INTERACTUAR"},
 	"KEY_MUSIC_PREV":         {"de": "MUSIK VORHERIGER",   "en": "MUSIC PREV",         "fr": "MUSIQUE PRÉC.",       "it": "MUSICA PREC.",        "es": "MÚSICA ANT."},
@@ -187,7 +187,7 @@ const _STRINGS: Dictionary = {
 	"OPT_DESC_GORE":         {"de": "Blut-/Splatter-Intensität",       "en": "Blood / splatter intensity",   "fr": "Intensité sang/éclaboussures", "it": "Intensità sangue/schizzi",     "es": "Intensidad sangre/salpicaduras"},
 	"OPT_DESC_LANGUAGE":     {"de": "Sprache / Langue / Lingua / Idioma", "en": "Sprache / Langue / Lingua / Idioma", "fr": "Sprache / Langue / Lingua / Idioma", "it": "Sprache / Langue / Lingua / Idioma", "es": "Sprache / Langue / Lingua / Idioma"},
 	"OPT_DESC_SCREEN_SHAKE": {"de": "Kamera-Wackeln bei Treffern",    "en": "Camera shake on hits",         "fr": "Tremblement caméra aux coups", "it": "Vibrazione camera ai colpi",   "es": "Vibración cámara en impactos"},
-	"OPT_DESC_REDUCED_MOTION": {"de": "Shake, Hit-Freeze & Slow-Mo aus, Vollbild-Blitze gedämpft", "en": "Disables shake, hit-freeze & slow-mo, dims full-screen flashes", "fr": "Désactive secousses, hit-freeze et ralenti, atténue les flashs", "it": "Disattiva shake, hit-freeze e slow-mo, attenua i flash", "es": "Desactiva sacudidas, hit-freeze y cámara lenta, atenúa destellos"},
+	"OPT_DESC_REDUCED_MOTION": {"de": "Shake, Flimmern & Slow-Mo aus, Vollbild-Blitze gedämpft", "en": "Disables shake, flicker & slow-mo, dims full-screen flashes", "fr": "Désactive secousses, scintillements et ralenti, atténue les flashs", "it": "Disattiva shake, sfarfallio e slow-mo, attenua i flash", "es": "Desactiva sacudidas, parpadeo y cámara lenta, atenúa destellos"},
 	"OPT_DESC_COLORBLIND":   {"de": "Farbenblind-Filter",              "en": "Colorblind filter",            "fr": "Filtre daltonisme",            "it": "Filtro daltonismo",            "es": "Filtro daltonismo"},
 	# ── Schwierigkeitsgrade ──
 	"DIFF_EASY":           {"de": "Intern",            "en": "Intern",          "fr": "Stagiaire",       "it": "Stagista",        "es": "Becario"},

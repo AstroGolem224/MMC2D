@@ -1865,6 +1865,39 @@ class _DirectionIndicators extends Control:
 		var sy: float = INF if is_zero_approx(dir.y) else absf(half_h / dir.y)
 		var s: float = minf(sx, sy)
 		var tip := Vector2(cx + dir.x * s, cy + dir.y * s)
+		# Keep enemy arrows clear of HUD corners (StatsRow, Minimap, RightCluster, BossPanel, Portrait/WeaponsStrip).
+		var tree := get_tree()
+		if tree != null:
+			var mm: Node = tree.get_first_node_in_group("wrap_minimap")
+			if is_instance_valid(mm) and mm.has_method("get_hud_rect"):
+				var mm_rect: Rect2 = (mm.call("get_hud_rect") as Rect2).grow(18.0)
+				if mm_rect.has_point(tip):
+					if tip.x >= vp_size.x - EDGE_INSET - 24.0:
+						tip.y = maxf(tip.y, mm_rect.end.y + 12.0)
+					else:
+						tip.x = minf(tip.x, mm_rect.position.x - 14.0)
+			var hud_node: Node = get_parent().get_parent() if get_parent() != null else null
+			if hud_node != null:
+				var sr := hud_node.get_node_or_null("Root/StatsRow") as Control
+				if is_instance_valid(sr) and sr.visible:
+					var sr_rect := sr.get_global_rect().grow(18.0)
+					if sr_rect.has_point(tip):
+						if tip.x >= vp_size.x - EDGE_INSET - 24.0:
+							tip.y = maxf(tip.y, sr_rect.end.y + 14.0)
+						else:
+							tip.x = minf(tip.x, sr_rect.position.x - 18.0)
+				var rc := hud_node.get_node_or_null("Root/RightCluster") as Control
+				if is_instance_valid(rc) and rc.visible:
+					var rc_rect := rc.get_global_rect().grow(14.0)
+					if rc_rect.has_point(tip):
+						tip.x = minf(tip.x, rc_rect.position.x - 14.0)
+				var bp := hud_node.get("boss_panel") as Control
+				if is_instance_valid(bp) and bp.visible:
+					var bp_rect := bp.get_global_rect().grow(16.0)
+					if bp_rect.has_point(tip):
+						tip.y = bp_rect.end.y + 16.0
+		if tip.x < 475.0 and tip.y > vp_size.y - 258.0:
+			tip.y = minf(tip.y, vp_size.y - 268.0)
 		var back: Vector2 = tip - dir * arrow_len
 		var perp := Vector2(-dir.y, dir.x)
 		var side: Vector2 = perp * (arrow_w * 0.5)

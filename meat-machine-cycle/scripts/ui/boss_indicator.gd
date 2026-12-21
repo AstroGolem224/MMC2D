@@ -158,6 +158,31 @@ func _avoid_minimap(edge_pos: Vector2, viewport_size: Vector2) -> Vector2:
 				p.y = maxf(p.y, mm_rect.end.y + 14.0)
 			else:
 				p.x = minf(p.x, mm_rect.position.x - 14.0)
+	if p.x < 475.0 and p.y > viewport_size.y - 258.0:
+		p.y = minf(p.y, viewport_size.y - 268.0)
+	var tree_h := get_tree()
+	if tree_h != null:
+		var hud_node := tree_h.get_first_node_in_group("mmc_hud")
+		if hud_node != null:
+			var sr := hud_node.get_node_or_null("Root/StatsRow") as Control
+			if is_instance_valid(sr) and sr.visible:
+				var sr_rect := sr.get_global_rect().grow(18.0)
+				if sr_rect.has_point(p):
+					if p.x >= viewport_size.x - EDGE_MARGIN - 24.0:
+						p.y = maxf(p.y, sr_rect.end.y + 14.0)
+					else:
+						p.x = minf(p.x, sr_rect.position.x - 18.0)
+			var rc := hud_node.get_node_or_null("Root/RightCluster") as Control
+			if is_instance_valid(rc) and rc.visible:
+				var rc_rect := rc.get_global_rect().grow(18.0)
+				if rc_rect.has_point(p):
+					p.x = minf(p.x, rc_rect.position.x - 16.0)
+			if "boss_panel" in hud_node:
+				var bp := hud_node.get("boss_panel") as Control
+				if is_instance_valid(bp) and bp.visible:
+					var bp_rect := bp.get_global_rect().grow(20.0)
+					if bp_rect.has_point(p):
+						p.y = bp_rect.end.y + 18.0
 	return p
 
 

@@ -172,15 +172,18 @@ func _avoid_hud_corners(edge_pos: Vector2, viewport_size: Vector2) -> Vector2:
 				p.y = maxf(p.y, mm_rect.end.y + 12.0)
 			else:
 				p.x = minf(p.x, mm_rect.position.x - 12.0)
-	if p.x > viewport_size.x - 600.0 and p.y < 126.0:
-		if p.x >= viewport_size.x - EDGE_MARGIN - 24.0:
-			p.y = maxf(p.y, 132.0)
-		else:
-			p.x = minf(p.x, viewport_size.x - 610.0)
 	if p.x < 475.0 and p.y > viewport_size.y - 258.0:
 		p.y = minf(p.y, viewport_size.y - 268.0)
 	var hud_node := get_tree().get_first_node_in_group("mmc_hud") if get_tree() else null
 	if hud_node != null:
+		var sr: Control = hud_node.get_node_or_null("Root/StatsRow") as Control
+		if is_instance_valid(sr) and sr.visible:
+			var sr_rect := sr.get_global_rect().grow(18.0)
+			if sr_rect.has_point(p):
+				if p.x >= viewport_size.x - EDGE_MARGIN - 24.0:
+					p.y = maxf(p.y, sr_rect.end.y + 14.0)
+				else:
+					p.x = minf(p.x, sr_rect.position.x - 18.0)
 		var rc: Control = hud_node.get_node_or_null("Root/RightCluster") as Control
 		if is_instance_valid(rc) and rc.visible:
 			var rc_rect := rc.get_global_rect().grow(18.0)
