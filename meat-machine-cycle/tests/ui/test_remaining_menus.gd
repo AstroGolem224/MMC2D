@@ -168,13 +168,27 @@ func _test_options_menu() -> void:
 		var orig_boss_tracks: Array[AudioStream] = MusicManager.boss_tracks.duplicate()
 		var orig_menu_track: AudioStream = MusicManager.menu_track
 
+		var silent_pcm := PackedByteArray()
+		silent_pcm.resize(16000)
 		var s_biome_a := AudioStreamWAV.new()
+		s_biome_a.format = AudioStreamWAV.FORMAT_8_BITS
+		s_biome_a.mix_rate = 16000
+		s_biome_a.data = silent_pcm
 		s_biome_a.resource_name = "biome_track_alpha"
 		var s_biome_b := AudioStreamWAV.new()
+		s_biome_b.format = AudioStreamWAV.FORMAT_8_BITS
+		s_biome_b.mix_rate = 16000
+		s_biome_b.data = silent_pcm
 		s_biome_b.resource_name = "biome_track_beta"
 		var s_boss := AudioStreamWAV.new()
+		s_boss.format = AudioStreamWAV.FORMAT_8_BITS
+		s_boss.mix_rate = 16000
+		s_boss.data = silent_pcm
 		s_boss.resource_name = "boss_track_omega"
 		var s_menu := AudioStreamWAV.new()
+		s_menu.format = AudioStreamWAV.FORMAT_8_BITS
+		s_menu.mix_rate = 16000
+		s_menu.data = silent_pcm
 		s_menu.resource_name = "menu_track_main"
 
 		SettingsManager.set_global_music_enabled(false)

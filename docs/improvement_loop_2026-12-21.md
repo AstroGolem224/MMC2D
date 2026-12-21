@@ -95,3 +95,11 @@
 - **Beobachtung (`test_remaining_menus`):** 1× transienter `biome_track_beta`-Ausrutscher durch 0-Sample-`AudioStreamWAV`-Finish-Race im headless Dummy-Audio-Treiber (`play_specific_track(0)` → `finished` → Index 1); sofort 2× `101/0` reproduziert.
 - **Verify:** `IMP 1231/0`, `ui_pixel 58/0`, `ui_rem 101/0` (2×), `ui_res 85/0`, `ui_shop_char_biome 34/0`, alle 6 geänderten Screens per Nachher-Screenshot verifiziert.
 
+### IMP-R8 · Quest-Streak-Momentum, Destructible-Cache & Test-Stabilität
+- **Quest-Streak-System (`map_quest_spawner.gd` + `loc.gd`):** Aufeinanderfolgende Map-Quests innerhalb von `45s` steigern den Reward-Multiplikator (`1.0× → 1.25× → 1.50× → 1.75× → 2.00×` Cap ab Serie `x5`), inklusive lokalisiertem Toast-Suffix `QUEST_STREAK_SUFFIX` (5 Sprachen) und sauberem Expiry-/Stop-Reset. Profitiert auch beim anschließenden Elite-Kill-Kopfgeld.
+- **`DestructibleDecoration` Positions-Cache (`destructible_decoration.gd`):** Flaches `PackedVector2Array` einmal pro Physics-Frame (dirty-markiert bei Spawn/Tod/Exit/Predelete) statt pro Gegner × Decoration `is_instance_valid` + `global_position`-Reads.
+- **Test-Flake behoben (`test_remaining_menus.gd`):** Synthetische `AudioStreamWAV`-Tracks erhalten einen 1s-Stille-Puffer, sodass der Dummy-Audio-Treiber nicht mehr sofort `finished` auslöst (`ui_rem` 3× hintereinander `101/0`, 0% Flake).
+- **Neue Tests (`test_map_quests.gd`):** 11 neue Assertions für Streak-Multiplikatoren, Live-Increment, Toast-Suffix, Timer-Expiry und `stop()`-Reset (`193 → 204 passed, 0 failed`).
+- **Messwerte (`fleisch_extreme` headless):** `proc avg 4.21 → 3.85 ms` (`-36.5%` ggü. R6-Start `6.06 ms`), `phys avg 6.36 → 5.86 ms` (`p95 6.89 → 6.11 ms`).
+- **Verify:** `map_quest 204/0`, `ui_rem 101/0` (3×), `wrap_maps 184/0`, `IMP 1231/0`, `wayfinding 87/0` (2× nach 1× `1304 vs 1350px` Boss-Timing-Flake), `pytest 51/0` + breiter 15-Suiten-Sweep grün.
+

@@ -381,7 +381,42 @@ func _test_live_arena_quests() -> void:
 		_assert(tag_dist.contains(Loc.t("QUEST_TAG_GOLD_ZONE")) and tag_dist.contains("50%") and tag_dist.contains("m"),
 			"QuestIndicator formats golden zone + progress + distance (got '%s')" % tag_dist)
 
+	# 7) Test Quest Streak momentum (1.0 -> 1.25 -> 1.50 -> 1.75 -> 2.0 cap + expiry/stop reset)
+	_assert(is_equal_approx(MapQuestSpawner.streak_multiplier(0), 1.0), "Quest streak mult 0 = 1.0x")
+	_assert(is_equal_approx(MapQuestSpawner.streak_multiplier(1), 1.0), "Quest streak mult 1 = 1.0x")
+	_assert(is_equal_approx(MapQuestSpawner.streak_multiplier(2), 1.25), "Quest streak mult 2 = 1.25x")
+	_assert(is_equal_approx(MapQuestSpawner.streak_multiplier(3), 1.50), "Quest streak mult 3 = 1.50x")
+	_assert(is_equal_approx(MapQuestSpawner.streak_multiplier(5), 2.0), "Quest streak mult 5 = 2.0x")
+	_assert(is_equal_approx(MapQuestSpawner.streak_multiplier(9), 2.0), "Quest streak mult caps at 2.0x")
+	spawner._quest_streak = 0
+	spawner._streak_timer = 0.0
+	spawner._clear_poi()
+	spawner.spawn_next(MapQuestSpawner.Type.CHEST)
+	var c1 := spawner._active_poi as ChestPoi
+	if c1 != null:
+		c1._complete()
+		await get_tree().process_frame
+		_assert(spawner._quest_streak == 1 and spawner._streak_timer > 0.0, "First quest starts streak at 1 with active timer")
+	spawner._clear_poi()
+	spawner.spawn_next(MapQuestSpawner.Type.CHEST)
+	var c2 := spawner._active_poi as ChestPoi
+	var streak_toasts: Array[String] = []
+	var st_cb := func(t: String, _c: Color, _d: float) -> void: streak_toasts.append(t)
+	EventBus.hud_toast_requested.connect(st_cb)
+	if c2 != null:
+		c2._complete()
+		await get_tree().process_frame
+		_assert(spawner._quest_streak == 2, "Second quest inside window bumps streak to 2")
+		_assert(streak_toasts.size() >= 1 and streak_toasts[0].contains("x2") and streak_toasts[0].contains("+25%"),
+			"Second quest toast announces streak bonus (got '%s')" % (streak_toasts[0] if streak_toasts.size() > 0 else ""))
+	EventBus.hud_toast_requested.disconnect(st_cb)
+	spawner._process(MapQuestSpawner.STREAK_WINDOW_S + 1.0)
+	_assert(spawner._quest_streak == 0 and spawner._streak_timer == 0.0, "Quest streak expires cleanly after window")
+
+	spawner._quest_streak = 3
+	spawner._streak_timer = 20.0
 	spawner.stop()
+	_assert(spawner._quest_streak == 0 and spawner._streak_timer == 0.0, "stop() resets quest streak state")
 	arena.queue_free()
 	await get_tree().process_frame
 

@@ -23,39 +23,56 @@ var network_synced: bool = false
 
 
 static var _active: Array[DestructibleDecoration] = []
+static var _pos_cache: PackedVector2Array = PackedVector2Array()
+static var _pos_cache_frame: int = -1
+static var _pos_cache_dirty: bool = true
+
+
+static func _rebuild_pos_cache() -> void:
+	_pos_cache.clear()
+	var i := _active.size() - 1
+	while i >= 0:
+		var d: DestructibleDecoration = _active[i]
+		if not is_instance_valid(d) or d._dead or d.is_queued_for_deletion():
+			_active.remove_at(i)
+		else:
+			_pos_cache.append(d.global_position)
+		i -= 1
+	_pos_cache_dirty = false
 
 
 static func is_near_any(pos: Vector2, pad: float = 56.0) -> bool:
-	var n := _active.size()
+	if _active.is_empty():
+		return false
+	var cur_frame := int(Engine.get_physics_frames())
+	if _pos_cache_dirty or cur_frame != _pos_cache_frame:
+		_pos_cache_frame = cur_frame
+		_rebuild_pos_cache()
+	var n := _pos_cache.size()
 	if n == 0:
 		return false
 	var pad_sq := pad * pad
 	var px := pos.x
 	var py := pos.y
-	var i := n - 1
-	while i >= 0:
-		var d: DestructibleDecoration = _active[i]
-		if not is_instance_valid(d) or d._dead or d.is_queued_for_deletion():
-			_active.remove_at(i)
-			i -= 1
-			continue
-		var dp := d.global_position
+	for i in n:
+		var dp := _pos_cache[i]
 		var dx := dp.x - px
 		if dx <= pad and dx >= -pad:
 			var dy := dp.y - py
 			if dy <= pad and dy >= -pad and (dx * dx + dy * dy <= pad_sq):
 				return true
-		i -= 1
 	return false
 
 
 func _exit_tree() -> void:
 	_active.erase(self)
+	_pos_cache_dirty = true
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		_active.erase(self)
+		_pos_cache_dirty = true
 
 
 func setup(texture: Texture2D, norm_scale: float, drop_type: DropType, on_destroyed: Callable) -> void:
@@ -66,6 +83,7 @@ func setup(texture: Texture2D, norm_scale: float, drop_type: DropType, on_destro
 	add_to_group("decoration")
 	if not _active.has(self):
 		_active.append(self)
+		_pos_cache_dirty = true
 
 	var sprite := Sprite2D.new()
 	sprite.texture = texture
@@ -125,6 +143,7 @@ func _on_hit(damage: float, _kf: float, _dir: Vector2, _src: Node) -> void:
 	if _hp > 0.0:
 		return
 	_dead = true
+	_pos_cache_dirty = true
 	_drop_pickup()
 	if network_synced and CoopManager and CoopManager.is_coop() and CoopManager.is_host() \
 			and is_inside_tree() and multiplayer.has_multiplayer_peer() and not multiplayer.get_peers().is_empty():
@@ -139,6 +158,7 @@ func _rpc_destroy() -> void:
 	if _dead:
 		return
 	_dead = true
+	_pos_cache_dirty = true
 	if _on_destroyed.is_valid():
 		_on_destroyed.call()
 	queue_free()

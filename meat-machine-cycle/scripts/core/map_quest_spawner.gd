@@ -15,6 +15,9 @@ const SCENES := [
 const POI_CLEARANCE := 36.0
 const ZONE_CLEARANCE := 48.0
 const OVERCLOCK_DURATION_S: float = 12.0
+const STREAK_WINDOW_S: float = 45.0
+const STREAK_BONUS_PER_STEP: float = 0.25
+const STREAK_MAX_BONUS: float = 1.0
 
 var _player: Node2D
 var _arena: Node
@@ -35,6 +38,12 @@ var _elite_scenes: Array[PackedScene] = []
 var _pending_elites: Array[Dictionary] = []
 var _elite_retry: float = 0.0
 var _inventory_synced: bool = false
+var _quest_streak: int = 0
+var _streak_timer: float = 0.0
+
+
+static func streak_multiplier(streak: int) -> float:
+	return 1.0 + minf(float(maxi(streak - 1, 0)) * STREAK_BONUS_PER_STEP, STREAK_MAX_BONUS)
 
 
 static func pick_position(player_pos: Vector2, top: float, bottom: float, rng: RandomNumberGenerator) -> Vector2:
@@ -106,6 +115,10 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_arena) and "_transitioning" in _arena and _arena._transitioning:
 		stop()
 		return
+	if _streak_timer > 0.0:
+		_streak_timer = maxf(0.0, _streak_timer - delta)
+		if _streak_timer <= 0.0:
+			_quest_streak = 0
 	_settle_pending_swaps()
 	if _is_coop() and not CoopManager.all_peers_arena_ready():
 		return
@@ -289,6 +302,8 @@ func stop() -> void:
 	_pending_swaps.clear()
 	_pending_elites.clear()
 	_local_offer = -1
+	_quest_streak = 0
+	_streak_timer = 0.0
 	_cancel_panel()
 	_clear_poi(true)
 	if _is_coop() and CoopManager.is_host() and _has_connected_peer():
@@ -301,8 +316,19 @@ func _rpc_stop() -> void:
 	_pending_swaps.clear()
 	_pending_elites.clear()
 	_local_offer = -1
+	_quest_streak = 0
+	_streak_timer = 0.0
 	_cancel_panel()
 	_clear_poi(true)
+
+
+func _streak_suffix() -> String:
+	if _quest_streak < 2:
+		return ""
+	var pct := int(roundf((streak_multiplier(_quest_streak) - 1.0) * 100.0))
+	if Loc:
+		return Loc.t("QUEST_STREAK_SUFFIX") % [_quest_streak, pct]
+	return " · STREAK x%d (+%d%%)" % [_quest_streak, pct]
 
 
 func _emit_quest_toast(text: String, color: Color, duration: float = 2.6, sfx_key: String = "") -> void:
@@ -316,6 +342,12 @@ func _on_quest_poi_completed(poi: Node, quest_type: int) -> void:
 	if not _running or not _should_simulate() or poi != _active_poi or quest_type != _active_type:
 		return
 	var was_golden: bool = poi.get("is_golden") == true
+	if _streak_timer > 0.0:
+		_quest_streak += 1
+	else:
+		_quest_streak = 1
+	_streak_timer = STREAK_WINDOW_S
+	var s_suffix := _streak_suffix()
 	match quest_type:
 		Type.ZONE_CAPTURE:
 			_record_progress(&"zone_completed")
@@ -337,16 +369,16 @@ func _on_quest_poi_completed(poi: Node, quest_type: int) -> void:
 						var um: Variant = p.get("_coop_upgrades")
 						if is_instance_valid(um) and "legendary_inject_pending" in um:
 							um.legendary_inject_pending = true
-				_emit_quest_toast(Loc.t("QUEST_TOAST_GOLD_ZONE") if Loc else "GOLD ZONE!", Color("ffb84f"), 3.2, "levelup")
+				_emit_quest_toast((Loc.t("QUEST_TOAST_GOLD_ZONE") if Loc else "GOLD ZONE!") + s_suffix, Color("ffb84f"), 3.2, "levelup")
 			else:
-				_emit_quest_toast(Loc.t("QUEST_TOAST_ZONE") if Loc else "ZONE SECURED", Color("58dfeb"), 2.4, "crystal_collection")
+				_emit_quest_toast((Loc.t("QUEST_TOAST_ZONE") if Loc else "ZONE SECURED") + s_suffix, Color("58dfeb"), 2.4, "crystal_collection")
 		Type.CHEST:
 			var r := _grant_chest_reward()
-			var txt := (Loc.t("QUEST_TOAST_CHEST") % [int(r["coins"]), int(r["xp"])]) if Loc else ("+%d MC · +%d XP" % [int(r["coins"]), int(r["xp"])])
+			var txt := ((Loc.t("QUEST_TOAST_CHEST") % [int(r["coins"]), int(r["xp"])]) if Loc else ("+%d MC · +%d XP" % [int(r["coins"]), int(r["xp"])])) + s_suffix
 			_emit_quest_toast(txt, Color("77df82"), 2.4, "crystal_collection")
 		Type.ELITE_TRIGGER:
 			var er := _grant_chest_reward(QuestRewardMath.ELITE_REWARD_MULT)
-			var etxt := (Loc.t("QUEST_TOAST_ELITE_SPAWN") % int(er["coins"])) if Loc else ("ELITE +%d MC" % int(er["coins"]))
+			var etxt := ((Loc.t("QUEST_TOAST_ELITE_SPAWN") % int(er["coins"])) if Loc else ("ELITE +%d MC" % int(er["coins"]))) + s_suffix
 			_emit_quest_toast(etxt, Color("f2a544"), 2.8, "crystal_collection")
 			_spawn_elite.call_deferred(pos)
 		Type.OVERCLOCK_SHRINE:
@@ -355,7 +387,7 @@ func _on_quest_poi_completed(poi: Node, quest_type: int) -> void:
 				if is_instance_valid(p) and p.has_method("apply_overclock_buff"):
 					p.call("apply_overclock_buff", OVERCLOCK_DURATION_S, 1.30, 1.25, 1.25)
 			_grant_chest_reward(0.5)
-			var otxt := (Loc.t("QUEST_TOAST_OVERCLOCK") % int(OVERCLOCK_DURATION_S)) if Loc else ("OVERCLOCK %ds" % int(OVERCLOCK_DURATION_S))
+			var otxt := ((Loc.t("QUEST_TOAST_OVERCLOCK") % int(OVERCLOCK_DURATION_S)) if Loc else ("OVERCLOCK %ds" % int(OVERCLOCK_DURATION_S))) + s_suffix
 			_emit_quest_toast(otxt, Color("e058ff"), 3.0, "levelup")
 
 
@@ -409,7 +441,7 @@ func _peer_id(p: Node) -> int:
 func _grant_chest_reward(bonus: float = 1.0) -> Dictionary:
 	if not _should_simulate():
 		return {"coins": 0, "xp": 0}
-	var mult := _time_mult() * bonus
+	var mult := _time_mult() * bonus * streak_multiplier(_quest_streak)
 	var coins := QuestRewardMath.chest_coin_count(mult, _rng)
 	var xp := QuestRewardMath.chest_xp_value(mult)
 	for p in _players():
