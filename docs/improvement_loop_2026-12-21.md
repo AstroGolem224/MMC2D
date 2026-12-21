@@ -152,3 +152,12 @@
   - `main_cloud`: `draws=154 (max=177), prims=13439, rcpu=0.58 ms, rgpu=0.10 ms, vram=284.0 MB`.
 - **Verify:** `wayfinding` **5×/5** `87/0` (0% Flake!), `R5 179/0`, `R3 14/0`, `IMP 1231/0`.
 
+### IMP-R13 · 25/25 reale ENet-Co-op-Smokes & Multi-Resolution-UI-Audit (`1280×720` / `2560×1080`)
+- **25/25 Multi-Peer ENet-Co-op-Integrations-Smokes (`tests/coop/integration/`, alle `RC=0`, `PASS`):**
+  - Batch 1 (12): `enet`, `arena_enemy`, `enemy_combat`, `office_boss`, `ceo_boss`, `fleshtek_boss`, `multiarena`, `passive_repl`, `progression_levelup` (`4/4` sequential picks), `runstate_sync`, `downstate`, `projectile`.
+  - Batch 2 (13): `arena_load`, `arena_overlay`, `arena_transition`, `character_select`, `disconnect`, `effect_class`, `effect`, `enemy_sync`, `meta`, `mitosis`, `player_hp`, `player_sync`, `progression_xp`.
+- **Multi-Resolution-UI-Audit (Xvfb Vulkan, echte Fenstergrößen `1280×720` 16:9 & `2560×1080` 21:9):**
+  - Live-HUD (`BossPanel` + `BossPhaseTicks` `[0.5, 0.2]`, Low-HP red fill, `QuestStreakBadge`, `OverclockBadge`, `EquippedWeaponsStrip`, `PowerupsPanel` 0-mod brackets, `QuestIndicator`) und `PauseMenu` (`ZEIT 00:00 | KILLS 88 | LEVEL 7 | MAX-COMBO X27 | QUESTS 3`) visuell geprüft: null Clipping, null Überlappung.
+  - `QuestIndicator` weicht auf `2560×1080` exakt über `SERIE x2 (+25%) · 31s` + `OVERCLOCK · 8s` aus (`ZONE · 28m`).
+  - *(Hinweis: Xvfb-Screen war auf `1280×1024` begrenzt, daher wurde `5120×1440` vom X-Server auf `1280×720` geklemmt.)*
+
