@@ -173,3 +173,16 @@
 - **Visuell geprüft (Xvfb Vulkan):** `OptionsMenu`, `CoopLobby`, pulsierendes `SERIE x4 (+75%) · 8s` & `BOSS DOWN`-Ring.
 - **Verify:** `map_quest 213/0`, `weapon_data 73/0`, `ui_shop_char_biome 34/0`, `ui_res 85/0`, `ui_rem 101/0`, `ui_pixel 58/0`, `coop 50/0`, `design_review 1044/0`, `IMP 1231/0`.
 
+### IMP-R15 · Dash-Afterimage-Trail, HUD-`DashBadge` & Low-HP-Vignette
+- **Dash Afterimage Ghost Trail (`character_controller.gd`):**
+  - `start_dash()` spawnt 3 leichtgewichtige cyan-getönte `Sprite2D`-Geister (Intervall `clampf((DASH_DURATION * dash_distance_mult) / 3.0, 0.025, 0.05)`, sofort + 2× über `_update_dash_ghosts(delta)` in `_physics_process`).
+  - Kopiert `texture`, `centered`, `offset`, `flip_h/v`, `region_*`, `hframes/vframes/frame`, `texture_filter`, Transform & `z_index - 1` (`z_as_relative = false`), blendet `modulate:a 0.52 → 0.0` in `0.18s` aus und gibt sich per `queue_free()` frei. Strikt `reduced_motion`-sicher; `end_dash()` und Tod stoppen verbleibende Geister.
+  - Öffentliches Helper `get_dash_cooldown_ratio()`.
+- **HUD-`DashBadge` (`MMCHud.gd`):**
+  - Kompakter `96×36px`-Chip rechts im `EquippedWeaponsStrip` (`STRIP_W=438.0`, `DASH_RIGHT=422.0`, passt sauber neben beide Waffenslots ohne Verschiebung).
+  - 3 Zustände mit Change-Gating (keine Idle-Allocs): **Bereit** (Cyan `DASH` + voller Fill), **Cooldown** (helles `#d6ebff` `0.Xs` + links→rechts Fill-Balken `anchor_right`, im End-Screenshot nach Kontrast-Politur deutlich lesbar), **Deaktiviert** (Karmesin `DASH ✕`, bei `dash_disabled`).
+- **Low-HP-Edge-Vignette (`MMCHud.gd`):**
+  - `LowHpVignette` (`Control`, `PRESET_FULL_RECT`, `MOUSE_FILTER_IGNORE`, Child-Index `0` hinter allen Panels) zeichnet 4 nahtlose mitered Karmesin-Trapeze (0 Texturen, 0 Shader, 0 Draw-Calls wenn verborgen) nur bei `<30% HP` und `hp > 0`.
+  - Pulst synchron mit `_low_hp_pulse_t` (`0.58 ↔ 1.0`) und bleibt bei `reduced_motion` ruhig (`0.70`).
+- **Visuell geprüft (Xvfb Vulkan, `1280×720`):** 3-Geister-Trail hinter Roxy, `DASH` / `0.5s` / `DASH ✕` neben `LOCHER-SHOTGUN`, saubere Karmesin-Vignette. *(Nebenfund für IMP-R16: `QuestIndicator` überlapt rechts unter der Minimap `ACQUIRED MODS 00` / `PowerupsPanel`!)*
+- **Verify:** `IMP 1231/0`, `ui_rem 101/0`, `map_quest 213/0`, `design_review 1044/0`.

@@ -159,6 +159,13 @@ var _weapon_slot_icons: Array[TextureRect] = []
 var _weapon_slot_labels: Array[Label] = []
 var _weapon_by_id: Dictionary = {}
 var _weapons_seeded: bool = false
+var _dash_panel: PanelContainer = null
+var _dash_fill_rect: ColorRect = null
+var _dash_label: Label = null
+var _last_dash_state: int = -1
+var _last_dash_pct: int = -1
+var _last_dash_tenths: int = -1
+var _low_hp_vignette: Control = null
 const _COMBO_MILESTONES: Array[int] = [25, 50, 100, 200, 500]
 
 
@@ -240,6 +247,7 @@ func _ready() -> void:
 	_setup_hover_ui()
 	_setup_toast_and_buff_ui()
 	_setup_weapons_strip()
+	_setup_low_hp_vignette()
 	call_deferred("_refresh_weapons_strip")
 
 
@@ -536,6 +544,142 @@ func _setup_weapons_strip() -> void:
 		_weapon_slot_icons.append(icon)
 		_weapon_slot_labels.append(lbl)
 
+	_dash_panel = PanelContainer.new()
+	_dash_panel.name = "DashBadge"
+	_dash_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dash_panel.custom_minimum_size = Vector2(96.0, 36.0)
+	_dash_panel.visible = false
+	var dsb := StyleBoxFlat.new()
+	dsb.bg_color = Color(0.02, 0.03, 0.06, 0.84)
+	dsb.border_color = C_SECONDARY
+	dsb.set_border_width_all(1)
+	dsb.set_corner_radius_all(3)
+	dsb.set_content_margin_all(1.0)
+	_dash_panel.add_theme_stylebox_override("panel", dsb)
+
+	var d_wrap := Control.new()
+	d_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	d_wrap.clip_contents = true
+	d_wrap.custom_minimum_size = Vector2(94.0, 34.0)
+	_dash_panel.add_child(d_wrap)
+
+	_dash_fill_rect = ColorRect.new()
+	_dash_fill_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dash_fill_rect.anchor_left = 0.0
+	_dash_fill_rect.anchor_top = 0.0
+	_dash_fill_rect.anchor_bottom = 1.0
+	_dash_fill_rect.anchor_right = 1.0
+	_dash_fill_rect.color = Color(0.152, 0.898, 1.0, 0.22)
+	d_wrap.add_child(_dash_fill_rect)
+
+	_dash_label = Label.new()
+	_dash_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dash_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_dash_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_dash_label.add_theme_font_override("font", _MONO)
+	_dash_label.add_theme_font_size_override("font_size", 12)
+	_dash_label.add_theme_color_override("font_color", C_SECONDARY)
+	_dash_label.text = "DASH"
+	d_wrap.add_child(_dash_label)
+	_weapons_strip.add_child(_dash_panel)
+
+
+func _setup_low_hp_vignette() -> void:
+	if root == null or is_instance_valid(_low_hp_vignette):
+		return
+	_low_hp_vignette = Control.new()
+	_low_hp_vignette.name = "LowHpVignette"
+	_low_hp_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_low_hp_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_low_hp_vignette.visible = false
+	_low_hp_vignette.draw.connect(_draw_low_hp_vignette)
+	_low_hp_vignette.resized.connect(_low_hp_vignette.queue_redraw)
+	root.add_child(_low_hp_vignette)
+	root.move_child(_low_hp_vignette, 0)
+
+
+func _draw_low_hp_vignette() -> void:
+	if not is_instance_valid(_low_hp_vignette):
+		return
+	var s := _low_hp_vignette.size
+	if s.x <= 2.0 or s.y <= 2.0:
+		return
+	var t := clampf(minf(s.x, s.y) * 0.14, 60.0, 180.0)
+	var edge := Color(C_DANGER.r, C_DANGER.g, C_DANGER.b, 0.30)
+	var zero := Color(C_DANGER.r, C_DANGER.g, C_DANGER.b, 0.0)
+	var w := s.x
+	var h := s.y
+	_low_hp_vignette.draw_polygon(
+		PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w - t, t), Vector2(t, t)]),
+		PackedColorArray([edge, edge, zero, zero])
+	)
+	_low_hp_vignette.draw_polygon(
+		PackedVector2Array([Vector2(0, h), Vector2(t, h - t), Vector2(w - t, h - t), Vector2(w, h)]),
+		PackedColorArray([edge, zero, zero, edge])
+	)
+	_low_hp_vignette.draw_polygon(
+		PackedVector2Array([Vector2(0, 0), Vector2(t, t), Vector2(t, h - t), Vector2(0, h)]),
+		PackedColorArray([edge, zero, zero, edge])
+	)
+	_low_hp_vignette.draw_polygon(
+		PackedVector2Array([Vector2(w, 0), Vector2(w, h), Vector2(w - t, h - t), Vector2(w - t, t)]),
+		PackedColorArray([edge, edge, zero, zero])
+	)
+
+
+func _update_dash_badge() -> void:
+	if not is_instance_valid(_dash_panel) or not is_instance_valid(_dash_fill_rect) or not is_instance_valid(_dash_label):
+		return
+	var player: Node = PlayerQueryCache.get_local_player() if PlayerQueryCache else null
+	if not (player is CharacterController):
+		if _dash_panel.visible:
+			_dash_panel.visible = false
+		_last_dash_state = -1
+		return
+	if not _dash_panel.visible:
+		_dash_panel.visible = true
+	var cc := player as CharacterController
+	var state: int = 0
+	var ratio: float = 0.0
+	if cc.dash_disabled:
+		state = 2
+	else:
+		ratio = cc.get_dash_cooldown_ratio()
+		state = 1 if ratio > 0.005 else 0
+	var fill_pct: int = 0 if state == 2 else (100 if state == 0 else clampi(int(roundf((1.0 - ratio) * 40.0)), 0, 40))
+	var tenths: int = int(ceilf(maxf(0.0, cc._dash_cooldown_timer) * 10.0)) if state == 1 else 0
+	if state == _last_dash_state and fill_pct == _last_dash_pct and tenths == _last_dash_tenths:
+		return
+	var state_changed := state != _last_dash_state
+	_last_dash_state = state
+	_last_dash_pct = fill_pct
+	_last_dash_tenths = tenths
+	if state_changed:
+		var dsb := _dash_panel.get_theme_stylebox("panel") as StyleBoxFlat
+		if state == 0:
+			if dsb != null:
+				dsb.border_color = C_SECONDARY
+			_dash_fill_rect.color = Color(0.152, 0.898, 1.0, 0.22)
+			_dash_fill_rect.anchor_right = 1.0
+			_dash_label.add_theme_color_override("font_color", C_SECONDARY)
+			_dash_label.text = "DASH"
+		elif state == 1:
+			if dsb != null:
+				dsb.border_color = Color(C_SECONDARY.r, C_SECONDARY.g, C_SECONDARY.b, 0.45)
+			_dash_fill_rect.color = Color(0.152, 0.898, 1.0, 0.24)
+			_dash_label.add_theme_color_override("font_color", Color(0.84, 0.92, 1.0))
+		else:
+			if dsb != null:
+				dsb.border_color = C_DANGER
+			_dash_fill_rect.color = Color(C_DANGER.r, C_DANGER.g, C_DANGER.b, 0.16)
+			_dash_fill_rect.anchor_right = 0.0
+			_dash_label.add_theme_color_override("font_color", C_DANGER)
+			_dash_label.text = "DASH ✕"
+	if state == 1:
+		_dash_fill_rect.anchor_right = clampf(float(fill_pct) / 40.0, 0.0, 1.0)
+		_dash_label.text = "0.%ds" % tenths if tenths < 10 else "%.1fs" % (float(tenths) / 10.0)
+
 
 func _on_weapon_changed_deferred(_payload = null) -> void:
 	call_deferred("_refresh_weapons_strip")
@@ -718,12 +862,17 @@ func _process(delta: float) -> void:
 	# R3: Mehr-Boss-Leisten poll-basiert aktualisieren (O(1)-Frühausstieg bei <2 Bossen).
 	_update_multi_boss()
 	_update_quest_streak_badge(delta)
+	_update_dash_badge()
 
-	if _hp_low_state == 1 and is_instance_valid(hp_bar) and not (SettingsManager and SettingsManager.get_reduced_motion()):
-		if _hp_bar_tween == null or not _hp_bar_tween.is_valid() or not _hp_bar_tween.is_running():
+	if _hp_low_state == 1 and is_instance_valid(hp_bar):
+		var rm: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
+		if not rm:
 			_low_hp_pulse_t += delta
 			var k := 0.85 + 0.30 * (0.5 + 0.5 * sin(_low_hp_pulse_t * 6.0))
-			hp_bar.modulate = Color(k, k, k, 1.0)
+			if _hp_bar_tween == null or not _hp_bar_tween.is_valid() or not _hp_bar_tween.is_running():
+				hp_bar.modulate = Color(k, k, k, 1.0)
+			if is_instance_valid(_low_hp_vignette) and _low_hp_vignette.visible:
+				_low_hp_vignette.modulate.a = 0.58 + 0.42 * (0.5 + 0.5 * sin(_low_hp_pulse_t * 6.0))
 	if _streak_expiring and is_instance_valid(_streak_panel) and _streak_panel.visible and not (SettingsManager and SettingsManager.get_reduced_motion()):
 		_streak_pulse_t += delta
 		_streak_panel.modulate.a = 0.72 + 0.28 * (0.5 + 0.5 * sin(_streak_pulse_t * 7.5))
@@ -765,6 +914,11 @@ func set_hp(current: float, max_val: float) -> void:
 	hp_bar.value = safe_cur
 	hp_read.text = "%d / %d" % [int(ceil(safe_cur)), int(_max_hp)]
 	var low_state: int = 1 if (safe_cur / _max_hp < 0.3) else 0
+	if is_instance_valid(_low_hp_vignette):
+		var show_vig: bool = (low_state == 1 and safe_cur > 0.0)
+		if _low_hp_vignette.visible != show_vig:
+			_low_hp_vignette.visible = show_vig
+			_low_hp_vignette.modulate.a = 0.70
 	if low_state != _hp_low_state:
 		_hp_low_state = low_state
 		hp_read.add_theme_color_override("font_color", C_DANGER if low_state == 1 else C_OK)
@@ -1818,6 +1972,8 @@ func _apply_glitch_to_boss_name() -> void:
 func _on_reduced_motion_changed(enabled: bool) -> void:
 	if enabled and is_instance_valid(_streak_panel):
 		_streak_panel.modulate.a = 1.0
+	if enabled and is_instance_valid(_low_hp_vignette):
+		_low_hp_vignette.modulate.a = 0.70
 	if enabled and is_instance_valid(hp_bar):
 		if _hp_bar_tween == null or not _hp_bar_tween.is_valid() or not _hp_bar_tween.is_running():
 			hp_bar.modulate = Color.WHITE

@@ -50,6 +50,9 @@ const DASH_COOLDOWN: float = 0.8
 const DASH_IFRAMES: float = 0.3
 var can_dash: bool = true
 var _dash_cooldown_timer: float = 0.0
+var _dash_ghost_remaining: int = 0
+var _dash_ghost_accum: float = 0.0
+var _dash_ghost_interval: float = 0.045
 
 ## Referenzen
 @onready var sprite: Node = get_node_or_null("Sprite")
@@ -656,6 +659,7 @@ func _physics_process(delta: float) -> void:
 	_update_aim()
 	_update_invincibility(delta)
 	_update_dash_cooldown(delta)
+	_update_dash_ghosts(delta)
 	_update_overclock(delta)
 	_apply_knockback(delta)
 	if _passive:
@@ -758,6 +762,12 @@ func start_dash() -> void:
 		_heal_vfx_tween = null
 	if sprite:
 		sprite.modulate.a = 0.5
+	var reduced_motion: bool = SettingsManager != null and SettingsManager.get_reduced_motion()
+	if not reduced_motion and sprite is Sprite2D:
+		_dash_ghost_interval = clampf((DASH_DURATION * maxf(0.25, dash_distance_mult)) / 3.0, 0.025, 0.05)
+		_dash_ghost_remaining = 2
+		_dash_ghost_accum = 0.0
+		_spawn_dash_ghost()
 	if _pixel_shadow:
 		_pixel_shadow.set_dash_state(true)
 	if GamepadManager and (not CoopManager.is_coop() or _is_my_coop_player()):
@@ -770,10 +780,64 @@ func start_dash() -> void:
 
 
 func end_dash() -> void:
+	_dash_ghost_remaining = 0
 	if sprite and not (health_component and health_component.is_dead):
 		sprite.modulate.a = 1.0
 	if _pixel_shadow:
 		_pixel_shadow.set_dash_state(false)
+
+
+func get_dash_cooldown_ratio() -> float:
+	if DASH_COOLDOWN <= 0.0:
+		return 0.0
+	return clampf(_dash_cooldown_timer / DASH_COOLDOWN, 0.0, 1.0)
+
+
+func _update_dash_ghosts(delta: float) -> void:
+	if _dash_ghost_remaining <= 0:
+		return
+	if (health_component != null and health_component.is_dead) or (SettingsManager != null and SettingsManager.get_reduced_motion()):
+		_dash_ghost_remaining = 0
+		return
+	_dash_ghost_accum += delta
+	if _dash_ghost_accum >= _dash_ghost_interval:
+		_dash_ghost_accum -= _dash_ghost_interval
+		_dash_ghost_remaining -= 1
+		_spawn_dash_ghost()
+
+
+func _spawn_dash_ghost() -> void:
+	if not is_inside_tree() or not (sprite is Sprite2D):
+		return
+	var spr := sprite as Sprite2D
+	if spr.texture == null:
+		return
+	var parent := get_parent()
+	if parent == null:
+		return
+	var ghost := Sprite2D.new()
+	ghost.name = "DashGhost"
+	ghost.texture = spr.texture
+	ghost.centered = spr.centered
+	ghost.offset = spr.offset
+	ghost.flip_h = spr.flip_h
+	ghost.flip_v = spr.flip_v
+	ghost.region_enabled = spr.region_enabled
+	ghost.region_rect = spr.region_rect
+	ghost.hframes = spr.hframes
+	ghost.vframes = spr.vframes
+	ghost.frame = spr.frame
+	ghost.texture_filter = spr.texture_filter
+	ghost.global_position = spr.global_position
+	ghost.global_rotation = spr.global_rotation
+	ghost.global_scale = spr.global_scale
+	ghost.z_as_relative = false
+	ghost.z_index = clampi(z_index - 1, -4096, 4096)
+	ghost.modulate = Color(0.22, 0.92, 1.0, 0.52)
+	parent.add_child(ghost)
+	var tw := ghost.create_tween()
+	tw.tween_property(ghost, "modulate:a", 0.0, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_callback(ghost.queue_free)
 
 
 func _update_dash_cooldown(delta: float) -> void:
