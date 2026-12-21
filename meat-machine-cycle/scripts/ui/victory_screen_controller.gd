@@ -171,7 +171,7 @@ func _build_ui(kills: int, mins: int, secs: int, level: int, damage: float, endl
 	top_row.add_theme_constant_override("separation", 18)
 	top_bar.add_child(top_row)
 
-	var top_brand_txt := "// MEAT CORP · ZYKLUS ABGESCHLOSSEN //" if _is_final else "// MEAT CORP · LEISTUNGSPRUEFUNG //"
+	var top_brand_txt := "// MEAT CORP · ZYKLUS ABGESCHLOSSEN //" if _is_final else "// MEAT CORP · LEISTUNGSPRÜFUNG //"
 	var top_brand := _lbl(top_brand_txt, 18, PixelMenuStyle.COL_AMBER_BRIGHT, PixelMenuStyle.FONT_PIXEL_BOLD)
 	top_brand.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	top_row.add_child(top_brand)

@@ -86,3 +86,12 @@
   - `bench_entity_density` (`--fixed-fps 60`, `n=240`): `0.896 → 0.885 ms` (`max 2.293 → 1.494 ms`, `orphans=0`; pre-restore gemessen, keine Änderung an `sfx_manager.gd`).
 - **Verify:** `IMP 1231/0`, `map_quest 193/0`, `R5 179/0`, `R3 14/0`, `server_boss 30/0`.
 
+### IMP-R7 · 9-Screen Visueller UI/UX-Audit & Umlaut-Politur
+- **Geprüfte Screens (Xvfb Vulkan):** `main_menu`, `character_select_new`, `biome_select`, `unlock_shop` (Charaktere & Artefakte), `pause_menu`, `death_screen`, `victory_screen`, `post_biome_selection` (PUSS-Shop).
+- **Behobene sichtbare Defekte:**
+  - `loc.gd`: 26 deutsche UI-/Dialog-/Achievement-Strings bereinigt (`KÜNDIGEN`, `< ZURÜCK`, `ZURÜCK`, `ZURÜCKSETZEN`, `HAUPTMENÜ`, `BESTÄTIGEN`, `GESPERRT` statt `LOCKED`, `MUSIK NÄCHSTER`, `Flackernde Neonröhren.`, `ETAGE GESÄUBERT`, `QUOTA: ERFÜLLT`, `NÄCHSTE STATION:`, `CHEF BESIEGT! NÄCHSTE WELLE`, `Überstunden-Pille`, `Erster Überstunden-Tag`, `Überstunden-König`, `für`/`gehört`). `HUD_NEXT_BOSS` & `HUD_INSPECT_HINT` wegen `IMP`-Assertion unangetastet.
+  - `victory_screen_controller.gd`: `LEISTUNGSPRÜFUNG` im Top-Brand-Banner.
+  - `klaus_data.tres`: `Zuverlässiger` & `Überstunde`.
+- **Beobachtung (`test_remaining_menus`):** 1× transienter `biome_track_beta`-Ausrutscher durch 0-Sample-`AudioStreamWAV`-Finish-Race im headless Dummy-Audio-Treiber (`play_specific_track(0)` → `finished` → Index 1); sofort 2× `101/0` reproduziert.
+- **Verify:** `IMP 1231/0`, `ui_pixel 58/0`, `ui_rem 101/0` (2×), `ui_res 85/0`, `ui_shop_char_biome 34/0`, alle 6 geänderten Screens per Nachher-Screenshot verifiziert.
+
