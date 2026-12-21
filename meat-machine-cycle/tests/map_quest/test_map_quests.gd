@@ -417,6 +417,39 @@ func _test_live_arena_quests() -> void:
 	spawner._streak_timer = 20.0
 	spawner.stop()
 	_assert(spawner._quest_streak == 0 and spawner._streak_timer == 0.0, "stop() resets quest streak state")
+	_assert(spawner.is_in_group("map_quest_spawner"), "MapQuestSpawner joins map_quest_spawner group")
+
+	var hud := get_tree().get_first_node_in_group("mmc_hud") as MMCHud
+	if hud != null:
+		spawner._quest_streak = 3
+		spawner._streak_timer = 28.0
+		hud._streak_poll_accum = 1.0
+		hud._update_quest_streak_badge(0.01)
+		_assert(hud._streak_panel != null and hud._streak_panel.visible and hud._streak_label.text.contains("x3"),
+			"QuestStreakBadge shows active streak x3")
+		spawner._quest_streak = 0
+		spawner._streak_timer = 0.0
+		hud._streak_poll_accum = 1.0
+		hud._update_quest_streak_badge(0.01)
+		_assert(not hud._streak_panel.visible, "QuestStreakBadge hides after streak reset")
+		hud.set_hp(20.0, 100.0)
+		_assert(hud._hp_bar_fill != null and hud._hp_bar_fill.bg_color == MMCHud.C_DANGER, "HP bar fill turns danger red below 30%")
+		hud.set_hp(80.0, 100.0)
+		_assert(hud._hp_bar_fill != null and hud._hp_bar_fill.bg_color == hud._hp_fill_ok_color, "HP bar fill restores healthy color >= 30%")
+		var ceo_scr: Script = load("res://scripts/enemies/ceo_mech.gd")
+		var dummy_boss := CharacterBody2D.new()
+		dummy_boss.set_script(ceo_scr)
+		hud._on_boss_spawned(dummy_boss, 1000.0, "CEO-MECH")
+		_assert(hud._boss_phase_thresholds == [0.5, 0.2] and hud._boss_total_phases == 3,
+			"BossBar resolves CEO-MECH exact phase thresholds [0.5, 0.2]")
+		hud._on_boss_hp_changed(450.0, 1000.0)
+		_assert(hud._boss_phase == 2, "BossBar advances live phase indicator to 2 at 45% HP")
+		hud._on_boss_hp_changed(150.0, 1000.0)
+		_assert(hud._boss_phase == 3, "BossBar advances live phase indicator to 3 at 15% HP")
+		hud._hide_boss_panel()
+		_assert(hud._boss_phase_thresholds.is_empty(), "_hide_boss_panel clears phase thresholds")
+		dummy_boss.free()
+
 	arena.queue_free()
 	await get_tree().process_frame
 

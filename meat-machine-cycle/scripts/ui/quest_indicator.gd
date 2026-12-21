@@ -179,6 +179,24 @@ func _avoid_hud_corners(edge_pos: Vector2, viewport_size: Vector2) -> Vector2:
 			p.x = minf(p.x, viewport_size.x - 610.0)
 	if p.x < 420.0 and p.y > viewport_size.y - 190.0:
 		p.y = minf(p.y, viewport_size.y - 200.0)
+	var hud_node := get_tree().get_first_node_in_group("mmc_hud") if get_tree() else null
+	if hud_node != null:
+		if "boss_panel" in hud_node:
+			var bp: Control = hud_node.get("boss_panel") as Control
+			if is_instance_valid(bp) and bp.visible:
+				var bp_rect := bp.get_global_rect().grow(24.0)
+				if bp_rect.has_point(p):
+					p.y = bp_rect.end.y + 18.0
+		var badge_top := viewport_size.y
+		for bname in ["_overclock_panel", "_streak_panel"]:
+			if bname in hud_node:
+				var badge: Control = hud_node.get(bname) as Control
+				if is_instance_valid(badge) and badge.visible:
+					var br := badge.get_global_rect()
+					if p.x >= br.position.x - 40.0 and p.x <= br.end.x + 40.0:
+						badge_top = minf(badge_top, br.position.y)
+		if badge_top < viewport_size.y and p.y > badge_top - 24.0:
+			p.y = badge_top - 24.0
 	return p
 
 

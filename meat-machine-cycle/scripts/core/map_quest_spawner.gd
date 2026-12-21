@@ -66,6 +66,7 @@ func setup(player_node: Node2D, top: float, bottom: float) -> void:
 	_arena = get_parent()
 	# Keep MapQuestSpawner anchored at (0,0) so WrapWorldController shifts/wraps QuestPoi directly.
 	add_to_group("wrap_map_container")
+	add_to_group("map_quest_spawner")
 	_rng.randomize()
 	if EventBus:
 		EventBus.quest_poi_completed.connect(_on_quest_poi_completed)

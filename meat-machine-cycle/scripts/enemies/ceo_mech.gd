@@ -95,6 +95,10 @@ func get_total_phases() -> int:
 	return PHASE_CONFIG.size()
 
 
+func get_phase_thresholds() -> Array[float]:
+	return [0.50, 0.20]
+
+
 ## Setzt das Phase-Glow ShaderMaterial auf den Hauptsprite. Erzeugt bei jedem
 ## Aufruf ein neues Material, damit Phase-2 und Phase-3 nicht uniformi-mixen.
 func _apply_phase_glow(color: Color, pulse_speed: float) -> void:

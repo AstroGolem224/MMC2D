@@ -139,6 +139,16 @@ var _toast_label: Label = null
 var _toast_tween: Tween = null
 var _overclock_panel: PanelContainer = null
 var _overclock_label: Label = null
+var _streak_panel: PanelContainer = null
+var _streak_label: Label = null
+var _streak_poll_accum: float = 0.0
+var _last_streak_sig: Vector3i = Vector3i(-1, -1, -1)
+var _hp_bar_fill: StyleBoxFlat = null
+var _hp_fill_ok_color: Color = Color(0.203, 0.85, 0.586, 1.0)
+var _hp_fill_ok_shadow: Color = Color(0.239, 1.0, 0.69, 0.18)
+var _low_hp_pulse_t: float = 0.0
+var _boss_phase_thresholds: Array[float] = []
+var _boss_ticks_overlay: Control = null
 var _combo_tween: Tween = null
 var _last_combo_milestone: int = 0
 var _weapons_strip: HBoxContainer = null
@@ -176,6 +186,7 @@ func _ready() -> void:
 
 	## Placeholder-Text aus .tscn überschreiben — verhindert sichtbaren "07"/"78 / 120"/"x12"/"08:34" Flash
 	## vor dem ersten EventBus-Signal (passiert wenn player_stats_changed vor HUD-connect fired).
+	_style_hp_bar_fill()
 	set_level(_level)
 	set_hp(_hp, _max_hp)
 	set_xp(_xp, _xp_needed)
@@ -325,6 +336,38 @@ func _setup_toast_and_buff_ui() -> void:
 	_overclock_panel.add_child(_overclock_label)
 	root.add_child(_overclock_panel)
 
+	_streak_panel = PanelContainer.new()
+	_streak_panel.name = "QuestStreakBadge"
+	_streak_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_streak_panel.visible = false
+	_streak_panel.anchor_left = 0.5
+	_streak_panel.anchor_right = 0.5
+	_streak_panel.anchor_top = 1.0
+	_streak_panel.anchor_bottom = 1.0
+	_streak_panel.offset_left = -165.0
+	_streak_panel.offset_right = 165.0
+	_streak_panel.offset_top = -78.0
+	_streak_panel.offset_bottom = -40.0
+	var ssb := StyleBoxFlat.new()
+	ssb.bg_color = Color(0.14, 0.08, 0.01, 0.92)
+	ssb.border_color = C_WARN
+	ssb.set_border_width_all(2)
+	ssb.set_corner_radius_all(3)
+	ssb.content_margin_left = 14.0
+	ssb.content_margin_right = 14.0
+	ssb.content_margin_top = 5.0
+	ssb.content_margin_bottom = 5.0
+	_streak_panel.add_theme_stylebox_override("panel", ssb)
+	_streak_label = Label.new()
+	_streak_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_streak_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_streak_label.add_theme_font_override("font", _MONO)
+	_streak_label.add_theme_font_size_override("font_size", 15)
+	_streak_label.add_theme_color_override("font_color", Color("ffe082"))
+	_streak_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_streak_panel.add_child(_streak_label)
+	root.add_child(_streak_panel)
+
 
 func show_toast(text: String, color: Color = C_SECONDARY, duration: float = 2.4) -> void:
 	if not is_instance_valid(_toast_panel) or not is_instance_valid(_toast_label):
@@ -360,10 +403,50 @@ func _on_overclock_updated(remaining_s: float) -> void:
 		return
 	if remaining_s <= 0.05:
 		_overclock_panel.visible = false
+	else:
+		_overclock_panel.visible = true
+		var secs := maxi(1, int(ceilf(remaining_s)))
+		_overclock_label.text = (Loc.t("HUD_OVERCLOCK_BADGE") % secs) if Loc else ("OVERCLOCK · %ds" % secs)
+	_position_streak_badge()
+
+
+func _position_streak_badge() -> void:
+	if not is_instance_valid(_streak_panel):
 		return
-	_overclock_panel.visible = true
-	var secs := maxi(1, int(ceilf(remaining_s)))
-	_overclock_label.text = (Loc.t("HUD_OVERCLOCK_BADGE") % secs) if Loc else ("OVERCLOCK · %ds" % secs)
+	var oc_vis := is_instance_valid(_overclock_panel) and _overclock_panel.visible
+	var bot := -84.0 if oc_vis else -40.0
+	_streak_panel.offset_top = bot - 38.0
+	_streak_panel.offset_bottom = bot
+
+
+func _update_quest_streak_badge(delta: float) -> void:
+	if not is_instance_valid(_streak_panel) or not is_instance_valid(_streak_label):
+		return
+	_streak_poll_accum += delta
+	if _streak_poll_accum < 0.25:
+		return
+	_streak_poll_accum = 0.0
+	var tree := get_tree()
+	if tree == null:
+		return
+	var sp := tree.get_first_node_in_group("map_quest_spawner") as MapQuestSpawner
+	var streak: int = sp._quest_streak if sp != null else 0
+	var timer_s: float = sp._streak_timer if sp != null else 0.0
+	var oc_vis: int = 1 if (is_instance_valid(_overclock_panel) and _overclock_panel.visible) else 0
+	if streak < 2 or timer_s <= 0.05:
+		if _streak_panel.visible:
+			_streak_panel.visible = false
+		_last_streak_sig = Vector3i(0, 0, oc_vis)
+		return
+	var secs := maxi(1, int(ceilf(timer_s)))
+	var sig := Vector3i(streak, secs, oc_vis)
+	if sig == _last_streak_sig:
+		return
+	_last_streak_sig = sig
+	var bonus_pct := int(roundf((MapQuestSpawner.streak_multiplier(streak) - 1.0) * 100.0))
+	_streak_label.text = (Loc.t("HUD_QUEST_STREAK") % [streak, bonus_pct, secs]) if Loc else ("STREAK x%d (+%d%%) · %ds" % [streak, bonus_pct, secs])
+	_position_streak_badge()
+	_streak_panel.visible = true
 
 
 func _setup_weapons_strip() -> void:
@@ -579,6 +662,7 @@ func _apply_selected_character_portrait() -> void:
 func _on_language_changed(_new_lang: String) -> void:
 	_apply_selected_character_portrait()
 	_refresh_weapons_strip()
+	_last_streak_sig = Vector3i(-1, -1, -1)
 	if is_instance_valid(_inspect_label):
 		_inspect_label.text = Loc.t("HUD_INSPECT_HINT") if Loc else "[P] INSPECT"
 	if is_instance_valid(nextboss_chip) and nextboss_chip.visible:
@@ -619,6 +703,13 @@ func _process(delta: float) -> void:
 
 	# R3: Mehr-Boss-Leisten poll-basiert aktualisieren (O(1)-Frühausstieg bei <2 Bossen).
 	_update_multi_boss()
+	_update_quest_streak_badge(delta)
+
+	if _hp_low_state == 1 and is_instance_valid(hp_bar) and not (SettingsManager and SettingsManager.get_reduced_motion()):
+		if _hp_bar_tween == null or not _hp_bar_tween.is_valid() or not _hp_bar_tween.is_running():
+			_low_hp_pulse_t += delta
+			var k := 0.85 + 0.30 * (0.5 + 0.5 * sin(_low_hp_pulse_t * 6.0))
+			hp_bar.modulate = Color(k, k, k, 1.0)
 
 	if _glitch_enabled and _boss_hp > 0.0 and not (SettingsManager and SettingsManager.get_reduced_motion()):
 		_glitch_t += delta
@@ -635,6 +726,17 @@ func _process(delta: float) -> void:
 # PUBLIC API
 # ════════════════════════════════════════════════════════════════════
 
+func _style_hp_bar_fill() -> void:
+	if not is_instance_valid(hp_bar):
+		return
+	var base := hp_bar.get_theme_stylebox("fill")
+	if base is StyleBoxFlat:
+		_hp_bar_fill = (base as StyleBoxFlat).duplicate() as StyleBoxFlat
+		_hp_fill_ok_color = _hp_bar_fill.bg_color
+		_hp_fill_ok_shadow = _hp_bar_fill.shadow_color
+		hp_bar.add_theme_stylebox_override("fill", _hp_bar_fill)
+
+
 func set_hp(current: float, max_val: float) -> void:
 	if not is_finite(current) or not is_finite(max_val):
 		return
@@ -649,6 +751,13 @@ func set_hp(current: float, max_val: float) -> void:
 	if low_state != _hp_low_state:
 		_hp_low_state = low_state
 		hp_read.add_theme_color_override("font_color", C_DANGER if low_state == 1 else C_OK)
+		if _hp_bar_fill != null:
+			_hp_bar_fill.bg_color = C_DANGER if low_state == 1 else _hp_fill_ok_color
+			_hp_bar_fill.shadow_color = Color(1.0, 0.168, 0.352, 0.36) if low_state == 1 else _hp_fill_ok_shadow
+		_low_hp_pulse_t = 0.0
+		if low_state == 0 and is_instance_valid(hp_bar):
+			if _hp_bar_tween == null or not _hp_bar_tween.is_valid() or not _hp_bar_tween.is_running():
+				hp_bar.modulate = Color.WHITE
 
 
 func set_xp(current: int, needed: int) -> void:
@@ -1066,14 +1175,49 @@ func _coop_seed_powerups_from_player() -> void:
 			add_powerup(ud.upgrade_name.to_upper(), int(ud.rarity) >= 5)
 
 
+func _resolve_boss_phase_thresholds(boss: Node) -> Array[float]:
+	var out: Array[float] = []
+	if not is_instance_valid(boss):
+		return out
+	if boss.has_method("get_phase_thresholds"):
+		var raw: Variant = boss.call("get_phase_thresholds")
+		if raw is Array:
+			for v: Variant in raw:
+				var f := float(v)
+				if f > 0.01 and f < 0.99:
+					out.append(f)
+			out.sort()
+			out.reverse()
+			return out
+	var scr: Script = boss.get_script() as Script
+	if scr != null:
+		var cmap: Dictionary = scr.get_script_constant_map()
+		for k in ["PHASE2_HP_PCT", "PHASE3_HP_PCT", "PHASE4_HP_PCT", "PHASE2_THRESHOLD", "PHASE3_THRESHOLD"]:
+			if cmap.has(k):
+				var fv := float(cmap[k])
+				if fv > 0.01 and fv < 0.99 and not out.has(fv):
+					out.append(fv)
+	out.sort()
+	out.reverse()
+	return out
+
+
+func _set_boss_phase_thresholds(thresholds: Array[float]) -> void:
+	_boss_phase_thresholds = thresholds
+	if is_instance_valid(_boss_ticks_overlay):
+		_boss_ticks_overlay.queue_redraw()
+
+
 func _on_boss_spawned(_boss: Node, max_hp: float, boss_name_str: String) -> void:
 	# R3: Namen pro Boss-Instanz merken (für poll-basierte Mehr-Boss-Leisten).
 	if is_instance_valid(_boss):
 		_boss_names[_boss.get_instance_id()] = boss_name_str.to_upper()
-	# BUG-06: query actual phase count — bosses expose get_total_phases(); fallback 1 for single-phase.
-	var total_phases := 1
+	var thresholds := _resolve_boss_phase_thresholds(_boss)
+	_set_boss_phase_thresholds(thresholds)
+	# BUG-06: query actual phase count — bosses expose get_total_phases(); fallback to thresholds + 1.
+	var total_phases := maxi(1, thresholds.size() + 1)
 	if is_instance_valid(_boss) and _boss.has_method("get_total_phases"):
-		total_phases = maxi(1, _boss.get_total_phases())
+		total_phases = maxi(total_phases, int(_boss.get_total_phases()))
 	set_boss(boss_name_str.to_upper(), max_hp, max_hp, 1, total_phases)
 	## Sync Glitch-Layer mit dem neuen BossName-Text.
 	if _glitch_b: _glitch_b.text = boss_name.text
@@ -1093,6 +1237,15 @@ func _on_boss_hp_changed(current: float, max_hp: float) -> void:
 	boss_bar.max_value = _boss_max_hp
 	boss_bar.value = safe_cur
 	boss_hp_read.text = "%d / %d" % [int(ceil(safe_cur)), int(_boss_max_hp)]
+	if not _boss_phase_thresholds.is_empty():
+		var hp_pct := safe_cur / _boss_max_hp
+		var live_phase := 1
+		for t_val: float in _boss_phase_thresholds:
+			if hp_pct <= t_val:
+				live_phase += 1
+		if live_phase != _boss_phase:
+			_boss_phase = mini(live_phase, maxi(1, _boss_total_phases))
+			_rebuild_phases()
 	# R4-CPU-01 Review-Fix: dieser signal-getriebene Zeile-0-Write laeuft am Poll vorbei
 	# und kann in Multi-Boss-Situationen den falschen Boss anzeigen (boss_hp_changed traegt
 	# keine Identitaet; take_damage emittiert auch bei old==new, z.B. Hit auf 0-HP-Fragment).
@@ -1142,6 +1295,7 @@ func _hide_boss_panel() -> void:
 	_glitch_loop_active = false
 	_boss_hp = 0.0
 	_boss_seen_alive = false
+	_set_boss_phase_thresholds([])
 	boss_panel.visible = false
 	_clear_extra_rows()
 	_boss_names.clear()
@@ -1585,7 +1739,25 @@ func _style_boss_bar() -> void:
 	fill.shadow_color = Color(1, 0.168, 0.352, 0.20)
 	fill.shadow_size = 14
 	boss_bar.add_theme_stylebox_override("fill", fill)
-	boss_bar.modulate = neon(C_DANGER, GLOW_BAR)
+	boss_bar.self_modulate = neon(C_DANGER, GLOW_BAR)
+	_boss_ticks_overlay = Control.new()
+	_boss_ticks_overlay.name = "BossPhaseTicks"
+	_boss_ticks_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_ticks_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_boss_ticks_overlay.draw.connect(_draw_boss_phase_ticks)
+	boss_bar.add_child(_boss_ticks_overlay)
+
+
+func _draw_boss_phase_ticks() -> void:
+	if not is_instance_valid(_boss_ticks_overlay) or _boss_phase_thresholds.is_empty():
+		return
+	var sz := _boss_ticks_overlay.size
+	if sz.x <= 4.0 or sz.y <= 0.0:
+		return
+	for t_val: float in _boss_phase_thresholds:
+		var x := clampf(sz.x * t_val, 3.0, sz.x - 3.0)
+		_boss_ticks_overlay.draw_rect(Rect2(x - 2.0, -2.0, 4.0, sz.y + 4.0), Color(0.02, 0.01, 0.03, 0.94))
+		_boss_ticks_overlay.draw_rect(Rect2(x - 0.75, -1.0, 1.5, sz.y + 2.0), Color(1.0, 0.96, 0.88, 0.96))
 
 
 ## Boss-Name als 3-Label-RGB-Glitch (Cyan + Magenta zueinander versetzt) wenn Boss aktiv.
@@ -1598,27 +1770,33 @@ var _glitch_loop_active: bool = false
 func _apply_glitch_to_boss_name() -> void:
 	if not boss_name:
 		return
+	boss_name.add_theme_font_override("font", _ORBITRON)
+	boss_name.add_theme_font_size_override("font_size", 18)
+	boss_name.add_theme_constant_override("outline_size", 2)
 	## Klone als Kinder von boss_name — kein HBoxContainer-Layout-Konflikt.
-	_glitch_b = _make_glitch_clone(boss_name, C_SECONDARY, Vector2(-2, 0))
-	_glitch_r = _make_glitch_clone(boss_name, C_PRIMARY,   Vector2( 2, 0))
+	_glitch_b = _make_glitch_clone(boss_name, Color(C_SECONDARY.r, C_SECONDARY.g, C_SECONDARY.b, 0.55), Vector2(-1.5, 0))
+	_glitch_r = _make_glitch_clone(boss_name, Color(C_PRIMARY.r, C_PRIMARY.g, C_PRIMARY.b, 0.55), Vector2(1.5, 0))
 	boss_name.add_child(_glitch_b)
 	boss_name.add_child(_glitch_r)
 	var reduced := SettingsManager != null and SettingsManager.get_reduced_motion()
 	_glitch_b.visible = not reduced
 	_glitch_r.visible = not reduced
-	## Original-BossName mit moderatem Danger-Multiplikator (war 2.5, zu hell).
-	boss_name.modulate = Color.WHITE * 1.6
-	boss_name.add_theme_color_override("font_color", C_DANGER)
+	## Original-BossName crisp lesbar über dem Glitch-Halo.
+	boss_name.modulate = Color.WHITE * 1.15
+	boss_name.add_theme_color_override("font_color", Color("ffe6ec"))
 
 
 func _on_reduced_motion_changed(enabled: bool) -> void:
+	if enabled and is_instance_valid(hp_bar):
+		if _hp_bar_tween == null or not _hp_bar_tween.is_valid() or not _hp_bar_tween.is_running():
+			hp_bar.modulate = Color.WHITE
 	if is_instance_valid(_glitch_b):
 		_glitch_b.visible = not enabled
-		_glitch_b.position = Vector2(-2, 0)
+		_glitch_b.position = Vector2(-1.5, 0)
 		_glitch_b.visible_ratio = 1.0
 	if is_instance_valid(_glitch_r):
 		_glitch_r.visible = not enabled
-		_glitch_r.position = Vector2(2, 0)
+		_glitch_r.position = Vector2(1.5, 0)
 		_glitch_r.visible_ratio = 1.0
 	if enabled:
 		_glitch_loop_active = false
@@ -1629,8 +1807,10 @@ func _on_reduced_motion_changed(enabled: bool) -> void:
 func _make_glitch_clone(orig: Label, tint: Color, pos_offset: Vector2) -> Label:
 	var lbl := Label.new()
 	lbl.text = orig.text
+	lbl.add_theme_font_override("font", _ORBITRON)
+	lbl.add_theme_font_size_override("font_size", 18)
 	lbl.add_theme_color_override("font_color", tint)
-	lbl.modulate = Color.WHITE * 1.3
+	lbl.modulate = Color.WHITE * 1.05
 	lbl.position = pos_offset
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	## Additive Blend — Cyan + Magenta blenden sich auf hellem BG zu Weiß.
