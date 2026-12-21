@@ -161,3 +161,15 @@
   - `QuestIndicator` weicht auf `2560×1080` exakt über `SERIE x2 (+25%) · 31s` + `OVERCLOCK · 8s` aus (`ZONE · 28m`).
   - *(Hinweis: Xvfb-Screen war auf `1280×1024` begrenzt, daher wurde `5120×1440` vom X-Server auf `1280×720` geklemmt.)*
 
+### IMP-R14 · `.tres`/Loc-Umlaute, vollständige Ingrid/Kosta-Tooltips, Streak-Endspurt & Combo-/Boss-Burstringe
+- **Wichtige Tooltip-Korrektur (`loc.gd`):** Beim `.tres`-Audit entdeckt, dass `ingrid_data.tres` (`passive_damage_mult = 0.7`) und `kosta_data.tres` (`passive_luck = 0.15`, `passive_xp_mult = 1.25`) zusätzlich zu ihren `.gd`-Passiven statische Werte tragen — `PASSIVE_DELEGATION` und `PASSIVE_PRAKTIKANTEN_GLUECK` vereinen jetzt in allen 5 Sprachen beide Anteile präzise.
+- **Sichtbare `.tres`- & UI-Umlaute:**
+  - 8 Ressourcen (`carmen_data`, `jurgen_data`, `kosta_data`, `maxim_data`, `roxy_data`, `sabine_data`, `unit_404_data`, `grease_gun_data`): 12 ASCII-Umlaute/`ß` bereinigt.
+  - Per Xvfb-Screenshot auf `coop_lobby.tscn` aufgedeckt: `COOP_NET_TOGGLE` + Fallbacks (`UEBERS INTERNET → ÜBERS INTERNET`), plus 7 letzte `loc.gd`-Umlaute (`VIC_SUBTITLE`, `MAP_SUBTITLE`, `VIC_ENDLESS_WAVES`, `BIOME_SELECT_SUB`, `BIOME_9_DESC`, `SHOP_UNLOCK_ROBERT`, `VICTORY_CREDITS_MSG`).
+- **`QuestStreakBadge` Endspurt-Warnung (`MMCHud.gd`):** Bei `≤ 10s` Restzeit wechselt der Rahmen/Text auf `C_DANGER` / `#ff9aa2` mit sanftem Opazitäts-Puls (`0.72 ↔ 1.0`, `reduced_motion`-sicher, stellt Amber oberhalb `10s` wieder her).
+- **Wiederverwendbare `LevelUpRing.spawn_burst()`-Ringe (`level_up_ring.gd` + `MMCHud.gd`):**
+  - Combo-Meilensteine (`25/50/100/200/500`): `x%d!`-Ring in Tier-Farbe.
+  - Boss-Clear (`_on_boss_died` beim letzten Boss): großer gold/roter **`BOSS DOWN`**-Schockwellenring (`radius 175`).
+- **Visuell geprüft (Xvfb Vulkan):** `OptionsMenu`, `CoopLobby`, pulsierendes `SERIE x4 (+75%) · 8s` & `BOSS DOWN`-Ring.
+- **Verify:** `map_quest 213/0`, `weapon_data 73/0`, `ui_shop_char_biome 34/0`, `ui_res 85/0`, `ui_rem 101/0`, `ui_pixel 58/0`, `coop 50/0`, `design_review 1044/0`, `IMP 1231/0`.
+

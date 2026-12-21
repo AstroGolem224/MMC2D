@@ -7,7 +7,7 @@
 script = ExtResource("1_script")
 weapon_id = &"grease_gun"
 weapon_name = "Industrial Grease Gun"
-flavor_text = "Eigentlich fuer Aufzugsschienen. Eigentlich."
+flavor_text = "Eigentlich für Aufzugsschienen. Eigentlich."
 damage = 11.0
 fire_rate = 1.4
 range_distance = 350.0

@@ -143,6 +143,8 @@ var _streak_panel: PanelContainer = null
 var _streak_label: Label = null
 var _streak_poll_accum: float = 0.0
 var _last_streak_sig: Vector3i = Vector3i(-1, -1, -1)
+var _streak_expiring: bool = false
+var _streak_pulse_t: float = 0.0
 var _hp_bar_fill: StyleBoxFlat = null
 var _hp_fill_ok_color: Color = Color(0.203, 0.85, 0.586, 1.0)
 var _hp_fill_ok_shadow: Color = Color(0.239, 1.0, 0.69, 0.18)
@@ -436,6 +438,8 @@ func _update_quest_streak_badge(delta: float) -> void:
 	if streak < 2 or timer_s <= 0.05:
 		if _streak_panel.visible:
 			_streak_panel.visible = false
+			_streak_panel.modulate.a = 1.0
+		_streak_expiring = false
 		_last_streak_sig = Vector3i(0, 0, oc_vis)
 		return
 	var secs := maxi(1, int(ceilf(timer_s)))
@@ -445,6 +449,16 @@ func _update_quest_streak_badge(delta: float) -> void:
 	_last_streak_sig = sig
 	var bonus_pct := int(roundf((MapQuestSpawner.streak_multiplier(streak) - 1.0) * 100.0))
 	_streak_label.text = (Loc.t("HUD_QUEST_STREAK") % [streak, bonus_pct, secs]) if Loc else ("STREAK x%d (+%d%%) · %ds" % [streak, bonus_pct, secs])
+	var expiring := secs <= 10
+	if expiring != _streak_expiring:
+		_streak_expiring = expiring
+		_streak_pulse_t = 0.0
+		var ssb := _streak_panel.get_theme_stylebox("panel") as StyleBoxFlat
+		if ssb != null:
+			ssb.border_color = C_DANGER if expiring else C_WARN
+		_streak_label.add_theme_color_override("font_color", Color("ff9aa2") if expiring else Color("ffe082"))
+		if not expiring:
+			_streak_panel.modulate.a = 1.0
 	_position_streak_badge()
 	_streak_panel.visible = true
 
@@ -710,6 +724,9 @@ func _process(delta: float) -> void:
 			_low_hp_pulse_t += delta
 			var k := 0.85 + 0.30 * (0.5 + 0.5 * sin(_low_hp_pulse_t * 6.0))
 			hp_bar.modulate = Color(k, k, k, 1.0)
+	if _streak_expiring and is_instance_valid(_streak_panel) and _streak_panel.visible and not (SettingsManager and SettingsManager.get_reduced_motion()):
+		_streak_pulse_t += delta
+		_streak_panel.modulate.a = 0.72 + 0.28 * (0.5 + 0.5 * sin(_streak_pulse_t * 7.5))
 
 	if _glitch_enabled and _boss_hp > 0.0 and not (SettingsManager and SettingsManager.get_reduced_motion()):
 		_glitch_t += delta
@@ -1034,6 +1051,10 @@ func _on_enemy_killed(_enemy: Node, _position: Vector2) -> void:
 		if SFX:
 			SFX.play("levelup" if _combo >= 100 else "crystal_collection", -3.0)
 		_punch_combo_chip(1.22)
+		if PlayerQueryCache:
+			var lp := PlayerQueryCache.get_local_player()
+			if is_instance_valid(lp):
+				LevelUpRing.spawn_burst(lp, "x%d!" % _combo, m_col, Color.WHITE, 96.0)
 	elif _combo > 0 and _combo % 5 == 0:
 		_punch_combo_chip(1.10)
 	if _combo_reset_timer:
@@ -1270,6 +1291,10 @@ func _on_boss_hp_changed(current: float, max_hp: float) -> void:
 func _on_boss_died() -> void:
 	if _alive_boss_count() == 0:
 		_hide_boss_panel()
+		if PlayerQueryCache:
+			var lp := PlayerQueryCache.get_local_player()
+			if is_instance_valid(lp):
+				LevelUpRing.spawn_burst(lp, "BOSS DOWN", Color("ffe066"), C_DANGER, 175.0)
 	else:
 		_update_multi_boss()
 
@@ -1791,6 +1816,8 @@ func _apply_glitch_to_boss_name() -> void:
 
 
 func _on_reduced_motion_changed(enabled: bool) -> void:
+	if enabled and is_instance_valid(_streak_panel):
+		_streak_panel.modulate.a = 1.0
 	if enabled and is_instance_valid(hp_bar):
 		if _hp_bar_tween == null or not _hp_bar_tween.is_valid() or not _hp_bar_tween.is_running():
 			hp_bar.modulate = Color.WHITE

@@ -20,7 +20,7 @@ passive_damage_mult = 1.0
 passive_luck = 0.0
 passive_xp_mult = 1.0
 description = "Jurist aus der Rechtsabteilung. Hat sich per Vertrag von jeglicher ambulanter Fortbewegung befreit."
-flavor_text = "\"Klausel 4a: Der Arbeitnehmer ist von Fortbewegung zu Fuss entbunden. Verstoss = Haftungsklage.\""
+flavor_text = "\"Klausel 4a: Der Arbeitnehmer ist von Fortbewegung zu Fuß entbunden. Verstoß = Haftungsklage.\""
 unlock_requirement = ""
 is_unlocked = false
 scene_path = "res://scenes/characters/maxim.tscn"

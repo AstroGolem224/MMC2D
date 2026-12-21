@@ -101,7 +101,7 @@ func _apply_localized_texts() -> void:
 	if is_instance_valid(_beta_lbl):
 		_beta_lbl.text = "%s\n%s\n%s" % [Loc.t("COOP_BETA_NOTICE"), Loc.t("COOP_BETA_TURN"), Loc.t("COOP_BETA_HOST")]
 	if is_instance_valid(_net_mode_lbl):
-		_net_mode_lbl.text = _t("COOP_NET_TOGGLE", "UEBERS INTERNET (ROOM-CODE)")
+		_net_mode_lbl.text = _t("COOP_NET_TOGGLE", "ÜBERS INTERNET (ROOM-CODE)")
 	if is_instance_valid(_net_state_lbl):
 		_net_state_lbl.text = _t("COOP_ON", "AN") if _internet_mode else _t("COOP_OFF", "AUS")
 	if is_instance_valid(_mode_badge):
@@ -281,7 +281,7 @@ func _setup_net_toggle() -> void:
 	row.add_theme_constant_override("separation", 14)
 
 	_net_mode_lbl = Label.new()
-	_net_mode_lbl.text = _t("COOP_NET_TOGGLE", "UEBERS INTERNET (ROOM-CODE)")
+	_net_mode_lbl.text = _t("COOP_NET_TOGGLE", "ÜBERS INTERNET (ROOM-CODE)")
 	_net_mode_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_net_mode_lbl.add_theme_font_override("font", PixelMenuStyle.FONT_PIXEL_BOLD)
 	_net_mode_lbl.add_theme_font_size_override("font_size", 14)
