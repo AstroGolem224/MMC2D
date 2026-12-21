@@ -25,6 +25,8 @@ var _new_badge_label: Label
 var _explain_label: Label
 var _hint_label: Label
 var _reward_label: Label
+var _reward_stats_label: Label
+var _current_stats_label: Label
 var _reward_icon: TextureRect
 var _options: VBoxContainer
 var _buttons: Array[Button] = []
@@ -176,12 +178,20 @@ func _build_ui() -> void:
 	_reward_label = _make_label("", f_pixel, 24, COLOR_TEXT)
 	_reward_label.name = "RewardName"
 	reward_text.add_child(_reward_label)
+	_reward_stats_label = _make_label("", f_mono, 15, COLOR_CYAN)
+	_reward_stats_label.name = "RewardStats"
+	reward_text.add_child(_reward_stats_label)
 
 	column.add_child(_make_rule())
 
 	_explain_label = _make_label(Loc.t("SWAP_EXPLAIN"), f_mono, 16, PixelMenuStyle.COL_STEEL)
 	_explain_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_explain_label)
+
+	_current_stats_label = _make_label("", f_mono, 14, COLOR_MUTED)
+	_current_stats_label.name = "CurrentWeaponStats"
+	_current_stats_label.visible = false
+	column.add_child(_current_stats_label)
 
 	_options = VBoxContainer.new()
 	_options.add_theme_constant_override("separation", 10)
@@ -299,12 +309,15 @@ func _try_show_next() -> void:
 	var view := CardView.from_weapon(_active_offer)
 	_reward_label.text = _localized_weapon_title(_active_offer)
 	_reward_icon.texture = view.icon if view else null
+	if is_instance_valid(_reward_stats_label):
+		_reward_stats_label.text = view.effect_fallback if view else ""
 
 	for button in _buttons:
 		_options.remove_child(button)
 		button.queue_free()
 	_buttons.clear()
 
+	var cur_stat_parts: Array[String] = []
 	var manager := _player.get_node_or_null("WeaponManager") if is_instance_valid(_player) else null
 	if manager:
 		var raw_weapons: Variant = manager.get("_weapons")
@@ -315,7 +328,14 @@ func _try_show_next() -> void:
 				var w_raw: Variant = weapons[index]
 				var data: WeaponData = w_raw.weapon_data if (is_instance_valid(w_raw) and "weapon_data" in w_raw) else null
 				var wname: String = _localized_weapon_title(data) if data else ((Loc.t("SWAP_WEAPON_FALLBACK") if Loc else "Waffe %d") % (index + 1))
+				if data != null:
+					var cview := CardView.from_weapon(data)
+					if cview != null and not cview.effect_fallback.is_empty():
+						cur_stat_parts.append("%s  ·  %s" % [wname, cview.effect_fallback])
 				_add_option(Loc.t("SWAP_REPLACE") % wname, index, COLOR_CYAN)
+	if is_instance_valid(_current_stats_label):
+		_current_stats_label.text = " // ".join(cur_stat_parts)
+		_current_stats_label.visible = not cur_stat_parts.is_empty()
 	_add_option(Loc.t("SWAP_DECLINE"), -1, COLOR_GOLD)
 
 	for index in _buttons.size():

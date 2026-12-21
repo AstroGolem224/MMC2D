@@ -44,7 +44,7 @@ const ACHIEVEMENTS: Dictionary = {
 	&"buero_diplomat": {"title": "Buero-Diplomat", "desc": "Schliesse 10 Event-Raeume ab.", "steam_id": "BUERO_DIPLOMAT"},
 	&"vollzeit_rebell": {"title": "Vollzeit-Rebell", "desc": "Lehne ein MeatCorp-Angebot ab.", "steam_id": "VOLLZEIT_REBELL"},
 	# --- Ally-Achievements ---
-	&"delegationsmeister": {"title": "Delegationsmeister", "desc": "Deine Verbündeten erledigen 50 Gegner fuer dich (gesamt).", "steam_id": "DELEGATIONSMEISTER"},
+	&"delegationsmeister": {"title": "Delegationsmeister", "desc": "Deine Verbündeten erledigen 50 Gegner für dich (gesamt).", "steam_id": "DELEGATIONSMEISTER"},
 	# --- Zeit-Achievements ---
 	&"ueberstunden_koenig": {"title": "Ueberstunden-Koenig", "desc": "Spiele insgesamt 10 Stunden Meat Machine Cycle.", "steam_id": "UEBERSTUNDEN_KOENIG"},
 	&"wieselflink": {"title": "Wieselflink", "desc": "Schliesse das Spiel in unter 25 Minuten ab.", "steam_id": "WIESELFLINK"},

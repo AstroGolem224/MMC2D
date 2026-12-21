@@ -113,3 +113,17 @@
 - **Neue Tests (`test_map_quests.gd`):** 9 Assertions für Gruppe, `QuestStreakBadge`, Low-HP-Fill-Wechsel & -Restore, `CEO-MECH`-Thresholds `[0.5, 0.2]`, Live-Phase `2`/`3` und Tick-Reset (`204 → 213 passed, 0 failed`).
 - **Verify:** `map_quest 213/0`, `ui_rem 101/0`, `IMP 1231/0`, `minimap_route 153/0`, `result_screens 85/0`, `design_review 1044/0`, Xvfb-Vulkan-Screenshots visuell geprüft.
 
+### IMP-R10 · Passives-/Upgrades-/XP-Audit, `WeaponSwapPanel`-Statvergleich, PUSS-Lokalisierung & Umlaute
+- **5 falsche/unvollständige Passiv-Beschreibungen in 5 Sprachen korrigiert (`loc.gd`):**
+  - `PASSIVE_DELEGATION` (`ingrid`): statt falschem „Eigener Schaden -30%“ jetzt real `Pro Ally-Kill: +4% DMG für 5s (max 6 Stacks). Ab 3 Stacks: +1 HP/Ally-Kill.`
+  - `PASSIVE_PRAKTIKANTEN_GLUECK` (`kosta`): statt falschem „+15% Glück / +25% XP“ jetzt real `Level-Up: zufälliger Stat-Bonus (+2% Crit/+5 Speed/+1% DMG/+2 Max-HP). Boss-Phase: 1,2s Stealth.`
+  - `PASSIVE_ORGANISCH` (`dr_fleisch`): präzisiert (`+1% Max-HP/Kill`, `Bei erlittenem Treffer`).
+  - `PASSIVE_REGULATORISCH` (`sabine`): ergänzt (`Jeder 5. Treffer: Slowed + Weakened (3s)`).
+  - `PASSIVE_GEBAEUDEMANAGEMENT` (`jurgen`): `Slowed` statt `1s Stun`, `max 3` Fallen (entspricht `jurgen_trap.gd`).
+- **Audit-Befunde bestätigt:** `PingProjectile.is_null_player` funktioniert + wird bei Pool-Reuse sauber resettet; `koffein_implantat` (`accuracy_malus_deg`), `discount_panzerung` (`ARMOR_PER_STACK=5.0`, 3-Stack-Cap mit `subdermal_patch`), `cyber_organik`, `hostile_takeover` und `BalanceConfig`-XP-Kurve (Biom 1 `16 * 1.2^(L-1)`, Biom 2+ `360 * (1 + i*0.25) * 1.12^(L-1)`, kein Override-`.tres`) alle konsistent.
+- **UI/UX per Xvfb-Screenshot veredelt:**
+  - **`WeaponSwapPanel` (`weapon_swap_panel.gd`):** Zeigt jetzt `DMG | RATE | RANGE` (bzw. `ORBIT`) sowohl für die angebotene neue Waffe als auch für die zu ersetzende Slot-2-Waffe (nutzt `CardView.from_weapon()`; im Live-Screenshot `LOCHER-SHOTGUN` `DMG 18 | RATE 0.8/s | RANGE 280` vs. `Aktenkoffer des Schmerzes` `DMG 15 | RATE 2.0/s | RANGE 50`).
+  - **PUSS-Shop (`loc.gd`):** `PUSS_BTN_SETTINGS` (`EINSTELLUNGEN`), `PUSS_BTN_QUIT` (`ZUM HAUPTMENÜ`) im deutschen Lauf-Tab lokalisiert.
+  - **Deutsche Umlaute (`loc.gd`, `achievement_tracker.gd`):** 23 weitere ASCII-Umlaute in `NPC_*`, `FLAVOR_*`, `ACHIEVE_*`, `QUOTE_*`, `CREDITS_SKIP`, `UPGRADE_HINT_GAMEPAD*`, `COOP_BETA_*` und `delegationsmeister` bereinigt.
+- **Verify:** `passives 10/0`, `upgrades 4/0`, `upgrades_merge 79/0`, `puss_shop 163/0`, `design_review 1044/0`, `IMP 1231/0`, `ui_shop_char_biome 34/0`, `ui_pixel 58/0`, `pytest 38/0`, Xvfb-Vulkan-Screenshots von PUSS-Shop (Offer/Weapon/Run) & `WeaponSwapPanel` visuell geprüft.
+
